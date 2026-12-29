@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { runRow } from "../acceptance/runRow";
 
 test("run detail fills the shell cell and switches responsive inspector modes", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -45,9 +46,11 @@ for (const width of [390, 1440, 2400]) {
     await page.addInitScript(() => localStorage.setItem("elsa-studio-theme-mode", "light"));
     await page.goto("/golden-runs.html?workbench-shell=1");
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
-    await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
+    await runRow(page, "run-01").getByRole("link").click();
     const header = page.locator(".wf-detail-header");
     const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+    // A narrow run page opens on the timeline and shows the canvas in its own tab.
+    if (width < 600) await page.getByRole("tab", { name: "Diagram", exact: true }).click();
     await expect(canvas).toBeVisible();
     const pageBox = (await page.locator(".golden-runs-page").boundingBox())!;
     await expect(page.locator(".studio-page-header")).toHaveCount(0);
@@ -56,7 +59,7 @@ for (const width of [390, 1440, 2400]) {
     await expect(heading).toHaveAttribute("title", "Run · Billing workflow");
     await expect(page.getByRole("heading", { name: "Run · Billing workflow", exact: true })).toHaveCount(1);
     await expect(header.getByRole("button", { name: "Refresh execution", exact: true })).toBeVisible();
-    await expect(header.getByRole("button", { name: "Refresh execution", exact: true })).toHaveAttribute("data-size", "sm");
+    expect((await header.getByRole("button", { name: "Refresh execution", exact: true }).boundingBox())!.height).toBe(34);
     await expect(header.getByText("Running", { exact: true })).toBeVisible();
     await expect(canvas.locator(":scope > header")).toHaveCount(0);
     await expect(canvas.locator(".wf-instance-breadcrumb")).toHaveCount(0);
@@ -65,6 +68,8 @@ for (const width of [390, 1440, 2400]) {
     expect(titleBox.height).toBeLessThanOrEqual(32);
     const actionsBox = (await header.locator(".wf-detail-header__actions").boundingBox())!;
     const breadcrumbBox = (await header.getByRole("link", { name: "Runs", exact: true }).boundingBox())!;
+    // The title already names the run, so the trail beside it stays one short line.
+    expect((await header.getByRole("navigation", { name: "Breadcrumb", exact: true }).boundingBox())!.height).toBeLessThanOrEqual(24);
     const canvasBox = (await canvas.boundingBox())!;
     const headerBox = (await header.boundingBox())!;
     expect(canvasBox.height).toBeGreaterThan(600);
@@ -73,7 +78,10 @@ for (const width of [390, 1440, 2400]) {
     expect(titleBox.y - pageBox.y).toBeGreaterThanOrEqual(8);
     expect(pageBox.x + pageBox.width - actionsBox.x - actionsBox.width).toBeGreaterThanOrEqual(12);
     expect(breadcrumbBox.y - (await header.boundingBox())!.y).toBeLessThanOrEqual(48);
-    expect(canvasBox.y - headerBox.y - headerBox.height).toBeLessThanOrEqual(1);
+    const aboveCanvasBox = width < 600
+      ? (await page.locator(".wf-run-primary-views").boundingBox())!
+      : headerBox;
+    expect(canvasBox.y - aboveCanvasBox.y - aboveCanvasBox.height).toBeLessThanOrEqual(1);
     expect(canvasBox.y - breadcrumbBox.y - breadcrumbBox.height).toBeLessThanOrEqual(width < 600 ? 180 : 24);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: test.info().outputPath("run-layout.png"), fullPage: true });
@@ -85,7 +93,7 @@ test("Run workspace hierarchy stays compact in dark mode", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("elsa-studio-theme-mode", "dark"));
   await page.goto("/golden-runs.html?workbench-shell=1");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
-  await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
+  await runRow(page, "run-01").getByRole("link").click();
 
   const header = page.locator(".wf-detail-header");
   const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
@@ -139,10 +147,10 @@ for (const width of [390, 1440]) {
       await details.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
       await canvas.locator(".react-flow__node").first().click();
       await expect(details.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
-      await expect(details.getByText("Activity details", { exact: true })).toBeVisible();
+      await expect(details.getByRole("heading", { name: "Write Line", exact: true })).toBeVisible();
     } else {
       await canvas.locator(".react-flow__node").first().click();
-      await expect(details.getByText("Activity details", { exact: true })).toBeVisible();
+      await expect(details.getByRole("heading", { name: "Write Line", exact: true })).toBeVisible();
     }
     const pageBox = (await pageRoot.boundingBox())!;
     const workbenchBox = (await workbench.boundingBox())!;
@@ -164,7 +172,7 @@ test("Executable Inspector confirms Explain with a toast without moving the canv
   await page.getByRole("button", { name: "Explain", exact: true }).click();
 
   const toast = page.getByRole("region", { name: "Notifications" }).locator(".studio-toast");
-  await expect(toast).toContainText("Sent editor-artifact to Weaver");
+  await expect(toast).toContainText("Sent editor-artifact to the assistant");
   await expect(toast).toHaveAttribute("data-level", "success");
   await expect(page.locator(".wf-status-line")).toHaveCount(0);
   expect((await canvas.boundingBox())!.y).toBe(canvasTop);

@@ -25,6 +25,9 @@ public static class JobSummary
                 "**Bootstrap.** Every package is packed at its first computed version. The publish job refuses if " +
                 $"`{GitPublishState.DefaultBranch}` exists or the feed holds any version of these packages that does not sort below it; " +
                 $"otherwise it pushes them all and creates `{GitPublishState.DefaultBranch}` recording them.",
+            PublishMode.Candidate =>
+                "**Release candidate.** The packages the server images ship, and everything of ours they reference, packed at final " +
+                "versions for qualification. Nothing is pushed or recorded (spec 150 GA-002).",
             _ => throw new ArgumentOutOfRangeException(nameof(plan), plan.Mode, null)
         }).Append("\n\n");
 

@@ -1,0 +1,14 @@
+using Elsa.Foundation.Identity.Core.Authorization;
+
+namespace Elsa.Workflows.Publishing.Api.Authorization;
+
+internal sealed class WorkflowPublishingPermissionContributor : IPermissionContributor
+{
+    public string OwnerId => "Elsa.Workflows.Publishing.Api";
+
+    public IEnumerable<Permission> Contribute() =>
+    [
+        new(WorkflowPublishingPermissions.Read, "Read workflow publications", "Workflow publishing", "Read workflow publication state and validation results."),
+        new(WorkflowPublishingPermissions.Manage, "Manage workflow publications", "Workflow publishing", "Publish, retract, and test workflow versions.")
+    ];
+}

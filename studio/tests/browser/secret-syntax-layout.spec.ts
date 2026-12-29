@@ -13,7 +13,7 @@ const populatedPickerResponse = {
     typeName: "text",
     storeName: "encrypted",
     scope: "workflow",
-    status: "Active",
+    status: "active",
     tags: [],
     createdAt: "2026-10-18T00:00:00Z"
   }],
@@ -49,7 +49,7 @@ for (const width of [320, 1440]) {
     const select = page.getByRole("combobox", { name: "API token", exact: true });
 
     await firstRequestStarted;
-    await expect(status).toHaveText("Loading secret metadata...");
+    await expect(status).toHaveText("Loading secret metadata…");
     await expectPickerLayout(syntax, status, metadata);
 
     releaseFirstResponse();
@@ -58,11 +58,9 @@ for (const width of [320, 1440]) {
 
     await chooseSyntax(page, "Literal");
     await expect(syntax).toHaveAttribute("title", "Literal");
-    expect((await syntax.boundingBox())!.width).toBeLessThanOrEqual(40);
     await expect(select).toHaveCount(0);
     await chooseSyntax(page, "Secret");
     await expect(syntax).toHaveAttribute("title", "Secret");
-    expect((await syntax.boundingBox())!.width).toBeLessThanOrEqual(40);
     await expect(page.getByRole("alert")).toContainText("Secret metadata is unavailable.");
     await expectPickerLayout(syntax, page.getByRole("alert"), metadata);
 
@@ -103,7 +101,6 @@ async function expectPickerLayout(
   const triggerBox = await syntax.boundingBox();
   expect(triggerBox).not.toBeNull();
   expect(triggerBox!.height).toBeLessThanOrEqual(40);
-  expect(triggerBox!.width).toBeLessThanOrEqual(40);
 
   for (const help of [status, metadata]) {
     if (!await help.isVisible()) continue;

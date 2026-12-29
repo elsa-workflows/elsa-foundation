@@ -17,22 +17,40 @@ Use this matrix to choose focused checks while iterating. It summarizes existing
 ### Backend behavior
 
 - **Inner loop:** build and test the affected project or an appropriate [solution filter](../reference/developer-solution-filters.md). For Workbench startup and its REST smoke test, use the [backend source quickstart](backend-source-quickstart.md); use the [E2E guide](../../e2e-tests/README.md) to select other suites and their process-ownership rules.
-- **Evidence:** Foundation PR CI builds the full solution and runs its configured test jobs, including selected EF suites. When changing design, publishing, runtime, activity, stimulus, or scheduling behavior, run the relevant E2E suite against a rebuilt server as described in [Backend e2e tests](task-paths.md#backend-e2e-tests). Record the affected suites and the required bite-proof; Actions only supplies jobs already configured for the PR.
+- **Evidence:** Foundation PR CI runs the affected [PR-tier tests](merging.md#ci-tiers). EF container suites run in the full tier (see [Persistence](#persistence)). When changing design, publishing, runtime, activity, stimulus, or scheduling behavior, run the relevant E2E suite against a rebuilt server as described in [Backend e2e tests](task-paths.md#backend-e2e-tests). Record the affected suites and the required bite-proof.
+
+#### Where can I find a focused test?
+
+- **Public activity contracts.** For `AddActivity<T>` registration, find `Registers_declared` in [`ActivityRegistryTests.cs`](../../engine/tests/Activities/Core/Tests/ActivityRegistryTests.cs). For standalone leaf replay, find `Leaf_replays` in [`ActivityConformanceTests.cs`](../../engine/tests/Activities/Core/Tests/ActivityConformanceTests.cs).
+- **Sequence child ordering.** For the design-time rules in [`SequenceStructureHandler.cs`](../../modules/Activities/src/Sequence/Internal/SequenceStructureHandler.cs#L33-L65), see the tests for [authored order](../../modules/Activities/tests/Sequence/Tests/SequenceChildTimeRelationTests.cs) and [result availability](../../modules/Activities/tests/Sequence/Tests/SequenceChildResultFactsTests.cs). Run both with the [focused command in the Sequence README](../../modules/Activities/src/Sequence/README.md#child-ordering).
+- **Engine waits and run status.** `Registered_wait` in [`InstalledActivityTests.cs`](../../engine/tests/Hosting/Tests/InstalledActivityTests.cs) exercises an activity wait through a native turn. With an allowed key, the actor stays `Running` until event delivery resumes the activity. `The_list_shows` in [`EngineRunListTests.cs`](../../engine/tests/Hosting/Tests/EngineRunListTests.cs) reads seeded runs to check how [`EngineRunStates.Status`](../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EngineRunStates.cs) reports explicit workflow suspension (`Suspended`) and faults (`Faulted`).
+
+#### Does a descending `For` include its end?
+
+Follow `ForRange.Create` from [`For.cs`](../../modules/Activities/src/ControlFlow/For/Activities/For.cs) to the comparison in [`ForRange.Contains`](../../modules/Activities/src/ControlFlow/For/Internal/ForRange.cs). The tests are under `modules/Activities/tests`, with the same `ControlFlow` folder. Open [`Tests/For/ForRangeTests.cs`](../../modules/Activities/tests/ControlFlow/Tests/For/ForRangeTests.cs) and go up one directory from `For` to find the [test project](../../modules/Activities/tests/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj). From the repository root, run just the two descending cases.
+
+```bash
+dotnet test modules/Activities/tests/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj \
+  -c Release -p:RestoreLockedMode=true -m:1 \
+  --filter 'FullyQualifiedName=Elsa.Activities.For.Tests.ForRangeTests.Walk_NegativeStep_CountsDown|FullyQualifiedName=Elsa.Activities.For.Tests.ForRangeTests.Walk_NegativeStepInclusiveEnd_VisitsEnd'
+```
+
+Expect two passing tests. With `Start = 5`, `End = 0` and `Step = -1`, the last index is 1 by default and 0 when `EndInclusive` is true. These cases check only the range arithmetic. Omit `--filter` and its argument for the whole project. Use the rebuilt-server E2E suite to verify workflow execution.
 
 ### Studio UI
 
-- **Inner loop:** use the Node.js and pinned pnpm versions in the Studio contribution guide. Run `pnpm install --frozen-lockfile` from `studio/`, then the affected package's existing test, typecheck, or build script; for example, `pnpm --filter @elsa-workflows/studio-workflows test`. See the [Studio guide](../../studio/CONTRIBUTING.md#local-checks-and-hosted-checks) for root checks and Foundation [CI](../../.github/workflows/ci.yml) for browser-test setup.
-- **Evidence:** Foundation PR CI runs Studio lint, typecheck, workspace tests and bundle-budget checks when Studio changed, inside `Build & test`. The Chromium browser tests, Studio .NET build and composed UX acceptance run in `CI`'s nightly schedule and on `gh workflow run ci.yml --ref <branch> -f suite=studio`; dispatch them before merging a change that needs browser proof. The three extra shuffled Workflows test passes run nightly and on demand (`-f suite=studio-order`). For a visible paired source change, use the [Studio source quickstart](../../studio/docs/contributing/studio-source-quickstart.md) and record the exact checkout revision and browser result.
+- **Inner loop:** use the Node.js and pinned pnpm versions in the Studio contribution guide. Run `pnpm install --frozen-lockfile` from `studio/`, then the affected package's existing test, typecheck, or build script; for example, `pnpm --filter @elsa-workflows/studio-workflows test`. See the [Studio guide](../../studio/CONTRIBUTING.md#local-checks-and-hosted-checks) for root checks and the [browser-test workflow](../../.github/workflows/studio-browser.yml) for browser-test setup.
+- **Evidence:** Foundation PR CI runs Studio lint, typecheck, workspace tests and bundle-budget checks when Studio changed, inside `Build & test`, and the Chromium browser tests beside it when the frontend changed. The Studio .NET tests and composed UX acceptance run nightly and on `gh workflow run nightly.yml --ref <branch> -f suite=studio`; dispatch them before merging a change that needs their proof. The three extra shuffled Workflows test passes run nightly and on demand (`-f suite=studio-order`). For a visible paired source change, use the [Studio source quickstart](../../studio/docs/contributing/studio-source-quickstart.md) and record the exact checkout revision and browser result.
 
 ### Persistence
 
 - **Inner loop:** run the affected provider test project as a whole. The [solution-filter guide](../reference/developer-solution-filters.md) identifies the Testcontainers-backed profile; those tests need Docker. Use the E2E guide for persistence behavior exercised through a rebuilt Workbench.
 - **Evidence:** Foundation PR CI runs no Testcontainers suite. The EF container matrix and the Secrets/PostgreSQL composition job run in `CI`'s nightly schedule and on manual dispatch only (#2632), not as a required PR check. Run the affected provider suite locally, or dispatch `CI` on the branch, and record the result; do not use the nightly's existence as evidence for an affected suite that did not run.
 
-### Kernel prototype
+### Workflow engine
 
-- **Inner loop:** build and run the standalone kernel model under `prototypes/kernel-model` as its README describes; it has its own projects and no server consumer.
-- **Evidence:** `Kernel prototype gate` (workflow `CI`, not a required check) runs on a non-draft PR that changes `prototypes/kernel-model/**`, `tools/ci/kernel_prototype_gate.py` or `.github/workflows/ci.yml`, and reports as skipped otherwise. The larger sizes run in the `Kernel prototype nightly` jobs of `CI`'s nightly schedule; dispatch `CI` with `suite=kernel-gate` or `suite=kernel-nightly` to run either on a branch.
+- **Inner loop:** run the engine check that covers the change; see the [engine checks](../../engine/tests/README.md).
+- **Evidence:** `Build & test` includes the gate of the `Engine` workflow on a PR that changes the engine, and the larger sizes run nightly. Run either on a branch with `gh workflow run engine.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
 
 ### Cross-repository change
 

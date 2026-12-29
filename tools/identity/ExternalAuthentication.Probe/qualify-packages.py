@@ -12,10 +12,10 @@ import zipfile
 
 REPO = Path(__file__).resolve().parents[3]
 ROOTS = [
-    'extensions/Identity/src/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj',
-    'extensions/Identity/src/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj',
-    'extensions/Identity/src/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj',
-    'essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj',
+    'modules/Identity/src/ExternalAuthentication/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj',
+    'modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj',
+    'modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj',
+    'modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj',
 ]
 
 

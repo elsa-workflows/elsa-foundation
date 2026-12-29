@@ -96,5 +96,10 @@ public sealed class FoundationStudioHostBootTests(FoundationStudioHostBootTests.
     }
 
     /// <summary>The Foundation Studio app, started once for the class from its committed Development configuration.</summary>
-    public sealed class Host() : StudioAppProcess("Elsa.Studio.Foundation.Host");
+    public sealed class Host() : StudioAppProcess("Elsa.Studio.Foundation.Host", new Dictionary<string, string>
+    {
+        // The first host to run under a user account creates the account's data protection key and warns that it is stored
+        // unencrypted. Which host is first depends on the machine and the order of the tests, not on the shell.
+        ["Logging__LogLevel__Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager"] = "Error"
+    });
 }

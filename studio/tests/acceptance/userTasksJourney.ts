@@ -1,5 +1,5 @@
-import { confirmNewResource } from "../newResourceDialog";
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { openNewTab, openPage, switchToTab } from "../areaNavigation";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
@@ -23,19 +23,16 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
   const watchDirectory = (sent: { url(): string }) => { if (new URL(sent.url()).pathname.endsWith("/runtime/user-task-targets")) directoryReads.push(sent.url()); };
   page.on("request", watchDirectory);
   const signedInBackend = new URL(page.url()).searchParams.get("backend");
-  const operate = page.locator(".sidebar").getByRole("navigation", { name: "Operate", exact: true });
-  const operateToggle = operate.getByRole("button", { name: "Operate", exact: true });
-  if (await operateToggle.getAttribute("aria-expanded") === "false") await operateToggle.click();
-  await operate.getByRole("link", { name: "User tasks", exact: true }).click();
+  await openPage(page, "Operate", "User tasks");
   await expect(page).toHaveURL(/\/user-tasks(?:\?|$)/);
   expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
-  await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "User tasks management", exact: true }).getByRole("complementary")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No tasks yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "User tasks", exact: true }).getByRole("complementary")).toHaveCount(0);
   await capture(page, info, "tasks-empty");
   const who = await get("/runtime/user-task-identity");
   const suffix = `${info.project.name}-${Date.now()}`;
   const title = `Review purchase ${suffix}`;
-  const form = { id: `purchase-${suffix}`, version: "1", name: "Purchase response", provider: "elsa.basic-forms/1", fields: [
+  const form = { id: `purchase-${suffix}`, version: "1", name: `Purchase response ${suffix}`, provider: "elsa.basic-forms/1", fields: [
     { key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false }
   ] };
   await post("/runtime/user-task-forms", form);
@@ -63,9 +60,8 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await expect(row).toBeVisible();
     // #4068: the assignee reads as a person, and no column is clipped or hidden off the side at 360 px.
     const taskRow = page.getByRole("row").filter({ has: row });
-    await expect(taskRow.getByRole("cell").last()).toHaveText("You");
-    const fitsWidth = (region: string) => page.getByRole("region", { name: region, exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth);
-    expect(await fitsWidth("Task inbox")).toBe(true);
+    await expect(taskRow.getByRole("cell").nth(1)).toHaveText("You");
+    expect(await page.getByRole("table", { name: "User tasks", exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await capture(page, info, "tasks-list");
     await page.getByRole("searchbox", { name: "Search tasks", exact: true }).fill("Review purchase");
     // #4068: the search shell draws the only focus ring; the inner input adds none.
@@ -75,23 +71,22 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await row.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/user-tasks/${id}(?:\\?|$)`));
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Task inbox", exact: true })).toHaveCount(0);
     const detail = page.getByRole("region", { name: title, exact: true });
     const taskHeading = detail.getByRole("heading", { name: title, exact: true });
     const note = detail.getByRole("textbox", { name: /^Note/ });
     await note.fill("Reviewed purchase request");
     expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
     const retainedNote = await note.elementHandle();
-    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await openNewTab(page);
     const accessRefresh = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/runtime/user-task-identity"));
-    await page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { name: new RegExp(title) }).click();
+    await switchToTab(page, new RegExp(title));
     await (await accessRefresh).finished();
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     expect(await retainedNote!.evaluate(element => element.isConnected)).toBe(true);
     await expect(note).toHaveValue("Reviewed purchase request");
     await capture(page, info, "task-tab-return");
     await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true }).click();
-    await page.getByRole("dialog", { name: "Discard task response?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
+    await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
     await expect(note).toHaveValue("Reviewed purchase request");
     await taskHeading.scrollIntoViewIfNeeded(); await capture(page, info, "task-detail");
     await detail.getByRole("button", { name: "Approve", exact: true }).scrollIntoViewIfNeeded(); await capture(page, info, "task-actions");
@@ -119,19 +114,19 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     const record = detail.getByRole("textbox", { name: "Note", exact: true });
     await expect(record).toBeDisabled(); await expect(record).toHaveCSS("resize", "none");
     expect(await record.evaluate(element => { const frame = element.closest(".studio-form-control"); const style = frame ? getComputedStyle(frame) : null; return { border: style?.borderTopWidth, opacity: style?.opacity }; })).toEqual({ border: "0px", opacity: "1" });
-    await expect(detail.locator(".user-task-actions")).toHaveCount(0);
+    await expect(detail.locator(".user-task-response-actions")).toHaveCount(0);
     await taskHeading.scrollIntoViewIfNeeded(); await capture(page, info, "completed");
     await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true })).toBeEnabled();
     await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true }).click();
     await expect(page.getByRole("region", { name: title, exact: true })).toHaveCount(0);
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveValue("Review purchase");
     await expect(row).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "No matching tasks", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No tasks match your search", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Clear search", exact: true })).toHaveCount(1);
     expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
     await capture(page, info, "tasks-return");
     await page.goto(studioBackendLink(page, `/user-tasks/absent-${suffix}`));
-    await expect(page.getByRole("heading", { name: "Task not found", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "The task could not be loaded", exact: true })).toBeVisible();
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveCount(0);
     // The missing task preserves the collection return path in the active shell.
     await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true })).toHaveCount(1);
@@ -140,25 +135,16 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toBeVisible();
     await page.goto(studioBackendLink(page, "/user-tasks/forms"));
     const formTable = page.getByRole("table", { name: "Task forms", exact: true });
-    const publishedForm = formTable.getByRole("row", { name: `Open reusable task form ${form.name}`, exact: true });
+    const publishedForm = formTable.getByRole("row").filter({ has: page.getByRole("link", { name: form.name, exact: true }) });
     await expect(publishedForm.getByText(form.id, { exact: true })).toBeVisible();
-    await expect(publishedForm.getByText("Published · v1", { exact: true })).toBeVisible();
+    await expect(publishedForm.getByText("Published", { exact: true })).toBeVisible();
     await capture(page, info, "task-forms");
-    await publishedForm.press("Enter");
+    await publishedForm.getByRole("link").press("Enter");
     await page.getByRole("tab", { name: "Versions", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Published version 1", exact: true })).toBeVisible();
     const fields = page.getByLabel("Published form versions preview", { exact: true });
     await expect(fields.getByRole("term").filter({ hasText: /^Note$/ })).toBeVisible();
     await capture(page, info, "task-form-versions");
-    await page.goto(studioBackendLink(page, "/user-tasks/forms"));
-    await page.getByRole("button", { name: "New form", exact: true }).first().press("Enter");
-    await confirmNewResource(page, "form", "New form");
-    const properties = page.getByRole("button", { name: "Expand properties panel", exact: true });
-    if (await properties.isVisible()) await properties.click();
-    await expect(page.getByLabel("Form ID", { exact: true })).toBeVisible();
-    await capture(page, info, "task-form-editor");
-    await page.getByRole("button", { name: "Publish", exact: true }).scrollIntoViewIfNeeded();
-    await capture(page, info, "task-form-actions");
   } finally {
     // This definition belongs to this test's disposable host; keep the reference
     // collection empty for the next project without affecting any developer store.

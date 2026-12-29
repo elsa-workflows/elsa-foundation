@@ -40,8 +40,8 @@ This bucket exists so feature-development flows remain explicit and portable whi
 
 - [AGENTS.md](../../AGENTS.md)
 - [Skills catalog](../skills/catalog.md)
-- [Knowledge inventory](../reports/knowledge-inventory.md)
-- [Unfinished work](../reports/unfinished-work.md)
+- [Knowledge inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/knowledge-inventory.md)
+- [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)
 - [Speckit specs](../../specs)
 - [Maps index](../maps/README.md)
 

@@ -38,7 +38,7 @@ authorizes bounded diagnosis and concrete-fix verification after #3438 reached t
 three-failure startup stop. It preserves the full delivery scope and normal acceptance, review and
 merge gates. The issue records the fresh claim, diagnostic limits and observed results.
 
-The [M0 baseline](../reports/weaver-baseline.md) records authenticated `missing-auth` diagnostics,
+The [M0 baseline](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md) records authenticated `missing-auth` diagnostics,
 the actual loaded-module inventory, source wiring findings and the initial finite coverage matrix.
 It does not establish a successful provider turn or applied effect.
 
@@ -76,19 +76,19 @@ Studio and separate-package witnesses are recorded on the owning issue; existing
 quarantined failures retain their original status. [Real effects #3440](https://github.com/elsa-workflows/elsa-foundation/issues/3440)
 is verified Done through [PR #3612](https://github.com/elsa-workflows/elsa-foundation/pull/3612),
 merged by the review App at its exact reviewed head as `95e4e9610`, under
-[spec1186](../../specs/1186-weaver-effects/spec.md), whose session-policy contract is frozen as
+[spec1186](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1186-weaver-effects/spec.md), whose session-policy contract is frozen as
 preview API. Resulting main was requalified on `fbcb4a7f2`: quickstart suites, a fresh complete
 independent package witness (the original 38 cases, the 4 current-authority cases and all 13
 lifecycle cases on each actual adapter) and the normal composed Studio suite. The full tier then
 passed on main `bd0749d86`. This is deterministic provider-protocol evidence, not live-provider
 evidence; [the closeout](https://github.com/elsa-workflows/elsa-foundation/issues/3440#issuecomment-6570028483)
 records every run. [Supported recovery #3441](https://github.com/elsa-workflows/elsa-foundation/issues/3441)
-is verified Done under [spec1189](../../specs/1189-weaver-recovery/spec.md). It merged as `364e636c9`
+is verified Done under [spec1189](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1189-weaver-recovery/spec.md). It merged as `364e636c9`
 (PR #3640) on Sipke's instruction, while Code Review was unavailable, after a self-review that converged
 in four rounds. Main's own CI requalified it, including a fresh complete package witness with 20 restart
 cases on both actual adapters against the packaged EF store. M2 #3431 is verified complete.
 [Workflow journeys #3442](https://github.com/elsa-workflows/elsa-foundation/issues/3442) is complete under
-[spec1193](../../specs/1193-weaver-workflow-journeys/spec.md), which is now Implemented, and
+[spec1193](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1193-weaver-workflow-journeys/spec.md), which is now Implemented, and
 [M3 #3432 is verified complete](https://github.com/elsa-workflows/elsa-foundation/issues/3432#issuecomment-6616867867);
 the closeout links its slices and its resulting-main evidence. The slices merged after converged self-review
 loops under the owner's [standing delivery and merge authorization of 3 November](https://github.com/elsa-workflows/elsa-foundation/issues/3428#issuecomment-6615643669),
@@ -128,8 +128,8 @@ Backend operations use authorized owning-domain services. Unsaved browser-state 
 module-owned adapters with correlated completion, exact target/revision checks and explicit behavior
 when the originating context disappears. Distinguish proposed, approved, applied locally and persisted
 outcomes. A missing executor fails explicitly; status alone never proves an effect. Preserve the
-[workflow working-state apply](../adr/0002-direct-weaver-workflow-edits-target-designer-working-state.md)
-and [Elsa-owned risk](../adr/0003-weaver-direct-apply-risk-classification-is-elsa-owned.md) decisions:
+[workflow working-state apply](../adr/0081-mediate-agent-harness-capabilities.md)
+and [Elsa-owned risk](../adr/0081-mediate-agent-harness-capabilities.md) decisions:
 atomic visible edits, normal validation, dirty state, whole-batch undo and explicit save/publish.
 
 Context is bounded, authorized and attributed to its resource/revision. Preserve caller attachments,
@@ -161,9 +161,9 @@ External effects retain their declared idempotency limits.
 
 Run alongside active programs, displace none and reactivate no parked backlog. Coordinate shared
 Studio paths with [Expressions #2310](studio-expression-developer-experience.md),
-[Compensation #3035](native-compensation.md) and [Unified Execution #2892](unified-execution.md).
-Consume delivered [Hosting #3340](studio-hosting-package-reuse.md) and
-[Unified Workspace #3392](unified-workflow-workspace.md) seams. Runtime agent composition and its
+[Compensation #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) and [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md).
+Consume delivered [Hosting #3340](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/studio-hosting-package-reuse.md) and
+[Unified Workspace #3392](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-workflow-workspace.md) seams. Runtime agent composition and its
 recovery semantics remain owned by #2892; this Program owns the Studio-wide assistant integration.
 Releases, deployments, provider purchases and publisher activation are outside scope.
 

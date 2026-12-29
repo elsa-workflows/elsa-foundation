@@ -1,0 +1,799 @@
+#nullable enable
+Elsa.AI.Api.AssistantAcceptedMessageResponse
+Elsa.AI.Api.AssistantAcceptedMessageResponse.<Clone>$() -> Elsa.AI.Api.AssistantAcceptedMessageResponse!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.AcceptedPolicy.get -> Elsa.AI.Api.AssistantSessionPolicyResponse?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.AcceptedPolicy.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.AssistantAcceptedMessageResponse(string! Id, string! SessionId, Elsa.AI.Core.Sessions.AssistantMessageRole Role, string! Content, Elsa.AI.Core.Sessions.AssistantMessageStatus Status, string? CapabilityId, System.DateTimeOffset CreatedAt, System.DateTimeOffset? CompletedAt, Elsa.AI.Core.AssistantError? Error, System.Collections.Generic.IReadOnlyCollection<string!>! ContextAttachmentIds, System.Collections.Generic.IReadOnlyCollection<string!>! ProposalIds, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>! Context) -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.CapabilityId.get -> string?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.CapabilityId.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Client.get -> Elsa.AI.Core.Tools.AssistantClientBinding?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Client.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.CompletedAt.get -> System.DateTimeOffset?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.CompletedAt.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Content.get -> string!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Content.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Context.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Context.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.ContextAttachmentIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.ContextAttachmentIds.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.CreatedAt.get -> System.DateTimeOffset
+Elsa.AI.Api.AssistantAcceptedMessageResponse.CreatedAt.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Deconstruct(out string! Id, out string! SessionId, out Elsa.AI.Core.Sessions.AssistantMessageRole Role, out string! Content, out Elsa.AI.Core.Sessions.AssistantMessageStatus Status, out string? CapabilityId, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset? CompletedAt, out Elsa.AI.Core.AssistantError? Error, out System.Collections.Generic.IReadOnlyCollection<string!>! ContextAttachmentIds, out System.Collections.Generic.IReadOnlyCollection<string!>! ProposalIds, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment!>! Context) -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.DeliveryFingerprint.get -> string?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.DeliveryFingerprint.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.DisclosureHistory.get -> System.Collections.Generic.IReadOnlyList<Elsa.AI.Core.Context.AssistantDisclosureSnapshot!>?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.DisclosureHistory.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Equals(Elsa.AI.Api.AssistantAcceptedMessageResponse? other) -> bool
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Error.get -> Elsa.AI.Core.AssistantError?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Error.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.HasDisclosureProvenance.get -> bool
+Elsa.AI.Api.AssistantAcceptedMessageResponse.HasDisclosureProvenance.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Id.get -> string!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Id.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.PromptMode.get -> string?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.PromptMode.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.ProposalIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.ProposalIds.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.RequestId.get -> string?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.RequestId.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Role.get -> Elsa.AI.Core.Sessions.AssistantMessageRole
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Role.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.SessionId.get -> string!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.SessionId.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Source.get -> Elsa.AI.Core.Context.AssistantPromptSource?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Source.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Status.get -> Elsa.AI.Core.Sessions.AssistantMessageStatus
+Elsa.AI.Api.AssistantAcceptedMessageResponse.Status.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.StatusReason.get -> string?
+Elsa.AI.Api.AssistantAcceptedMessageResponse.StatusReason.init -> void
+Elsa.AI.Api.AssistantAcceptedMessageResponse.ToolResults.get -> System.Collections.Generic.IReadOnlyList<Elsa.AI.Core.Tools.AssistantToolResult!>!
+Elsa.AI.Api.AssistantAcceptedMessageResponse.ToolResults.init -> void
+Elsa.AI.Api.AssistantApi
+Elsa.AI.Api.AssistantApiFeature
+Elsa.AI.Api.AssistantApiFeature.AssistantApiFeature() -> void
+Elsa.AI.Api.AssistantApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.AI.Api.AssistantApiMapping
+Elsa.AI.Api.AssistantApiResponse<T>
+Elsa.AI.Api.AssistantApiResponse<T>.<Clone>$() -> Elsa.AI.Api.AssistantApiResponse<T>!
+Elsa.AI.Api.AssistantApiResponse<T>.AssistantApiResponse(T? Data, Elsa.AI.Core.AssistantError? Error) -> void
+Elsa.AI.Api.AssistantApiResponse<T>.Data.get -> T?
+Elsa.AI.Api.AssistantApiResponse<T>.Data.init -> void
+Elsa.AI.Api.AssistantApiResponse<T>.Deconstruct(out T? Data, out Elsa.AI.Core.AssistantError? Error) -> void
+Elsa.AI.Api.AssistantApiResponse<T>.Equals(Elsa.AI.Api.AssistantApiResponse<T>? other) -> bool
+Elsa.AI.Api.AssistantApiResponse<T>.Error.get -> Elsa.AI.Core.AssistantError?
+Elsa.AI.Api.AssistantApiResponse<T>.Error.init -> void
+Elsa.AI.Api.AssistantApiServiceCollectionExtensions
+Elsa.AI.Api.AssistantAuditQueryRequest
+Elsa.AI.Api.AssistantAuditQueryRequest.AssistantAuditQueryRequest() -> void
+Elsa.AI.Api.AssistantAuditQueryRequest.SessionId.get -> string?
+Elsa.AI.Api.AssistantAuditQueryRequest.SessionId.init -> void
+Elsa.AI.Api.AssistantAuditQueryRequest.Take.get -> int?
+Elsa.AI.Api.AssistantAuditQueryRequest.Take.init -> void
+Elsa.AI.Api.AssistantBindingErrorResponse
+Elsa.AI.Api.AssistantBindingErrorResponse.<Clone>$() -> Elsa.AI.Api.AssistantBindingErrorResponse!
+Elsa.AI.Api.AssistantBindingErrorResponse.AssistantBindingErrorResponse(int StatusCode, string! Message, System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>! Errors) -> void
+Elsa.AI.Api.AssistantBindingErrorResponse.Deconstruct(out int StatusCode, out string! Message, out System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>! Errors) -> void
+Elsa.AI.Api.AssistantBindingErrorResponse.Equals(Elsa.AI.Api.AssistantBindingErrorResponse? other) -> bool
+Elsa.AI.Api.AssistantBindingErrorResponse.Errors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>!
+Elsa.AI.Api.AssistantBindingErrorResponse.Errors.init -> void
+Elsa.AI.Api.AssistantBindingErrorResponse.Message.get -> string!
+Elsa.AI.Api.AssistantBindingErrorResponse.Message.init -> void
+Elsa.AI.Api.AssistantBindingErrorResponse.StatusCode.get -> int
+Elsa.AI.Api.AssistantBindingErrorResponse.StatusCode.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse
+Elsa.AI.Api.AssistantBootstrapResponse.<Clone>$() -> Elsa.AI.Api.AssistantBootstrapResponse!
+Elsa.AI.Api.AssistantBootstrapResponse.AssistantBootstrapResponse(bool Enabled, string! ProviderStatus, System.Collections.Generic.IReadOnlyCollection<string!>! Modes, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantCapabilityResponse!>! Capabilities, Elsa.AI.Api.AssistantProviderDiagnosticsResponse? Provider, Elsa.AI.Api.AssistantPolicySummaryResponse! Policy) -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Capabilities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantCapabilityResponse!>!
+Elsa.AI.Api.AssistantBootstrapResponse.Capabilities.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Deconstruct(out bool Enabled, out string! ProviderStatus, out System.Collections.Generic.IReadOnlyCollection<string!>! Modes, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantCapabilityResponse!>! Capabilities, out Elsa.AI.Api.AssistantProviderDiagnosticsResponse? Provider, out Elsa.AI.Api.AssistantPolicySummaryResponse! Policy) -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Enabled.get -> bool
+Elsa.AI.Api.AssistantBootstrapResponse.Enabled.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Equals(Elsa.AI.Api.AssistantBootstrapResponse? other) -> bool
+Elsa.AI.Api.AssistantBootstrapResponse.Modes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantBootstrapResponse.Modes.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Policy.get -> Elsa.AI.Api.AssistantPolicySummaryResponse!
+Elsa.AI.Api.AssistantBootstrapResponse.Policy.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Provider.get -> Elsa.AI.Api.AssistantProviderDiagnosticsResponse?
+Elsa.AI.Api.AssistantBootstrapResponse.Provider.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse.ProviderStatus.get -> string!
+Elsa.AI.Api.AssistantBootstrapResponse.ProviderStatus.init -> void
+Elsa.AI.Api.AssistantBootstrapResponse.Recovery.get -> string!
+Elsa.AI.Api.AssistantBootstrapResponse.Recovery.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse
+Elsa.AI.Api.AssistantCapabilityResponse.<Clone>$() -> Elsa.AI.Api.AssistantCapabilityResponse!
+Elsa.AI.Api.AssistantCapabilityResponse.AssistantCapabilityResponse(string! Id, string? ModuleId, string! DisplayName, string! Description, string! Kind, string! Risk, System.Collections.Generic.IReadOnlyCollection<string!>! Surfaces, System.Collections.Generic.IReadOnlyCollection<string!>! RequiredPermissions, bool RequiresApproval) -> void
+Elsa.AI.Api.AssistantCapabilityResponse.Deconstruct(out string! Id, out string? ModuleId, out string! DisplayName, out string! Description, out string! Kind, out string! Risk, out System.Collections.Generic.IReadOnlyCollection<string!>! Surfaces, out System.Collections.Generic.IReadOnlyCollection<string!>! RequiredPermissions, out bool RequiresApproval) -> void
+Elsa.AI.Api.AssistantCapabilityResponse.Description.get -> string!
+Elsa.AI.Api.AssistantCapabilityResponse.Description.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.DisplayName.get -> string!
+Elsa.AI.Api.AssistantCapabilityResponse.DisplayName.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.Equals(Elsa.AI.Api.AssistantCapabilityResponse? other) -> bool
+Elsa.AI.Api.AssistantCapabilityResponse.Id.get -> string!
+Elsa.AI.Api.AssistantCapabilityResponse.Id.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.Kind.get -> string!
+Elsa.AI.Api.AssistantCapabilityResponse.Kind.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.ModuleId.get -> string?
+Elsa.AI.Api.AssistantCapabilityResponse.ModuleId.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.RequiredPermissions.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantCapabilityResponse.RequiredPermissions.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.RequiresApproval.get -> bool
+Elsa.AI.Api.AssistantCapabilityResponse.RequiresApproval.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.Risk.get -> string!
+Elsa.AI.Api.AssistantCapabilityResponse.Risk.init -> void
+Elsa.AI.Api.AssistantCapabilityResponse.Surfaces.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantCapabilityResponse.Surfaces.init -> void
+Elsa.AI.Api.AssistantClientContextRequest
+Elsa.AI.Api.AssistantClientContextRequest.AssistantClientContextRequest() -> void
+Elsa.AI.Api.AssistantClientContextRequest.ModuleIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantClientContextRequest.ModuleIds.init -> void
+Elsa.AI.Api.AssistantClientContextRequest.SdkVersion.get -> string!
+Elsa.AI.Api.AssistantClientContextRequest.SdkVersion.init -> void
+Elsa.AI.Api.AssistantClientContextRequest.StudioVersion.get -> string!
+Elsa.AI.Api.AssistantClientContextRequest.StudioVersion.init -> void
+Elsa.AI.Api.AssistantClientInvocationResolutionRequest
+Elsa.AI.Api.AssistantClientInvocationResolutionRequest.AssistantClientInvocationResolutionRequest() -> void
+Elsa.AI.Api.AssistantClientInvocationResolutionRequest.Claim.get -> string?
+Elsa.AI.Api.AssistantClientInvocationResolutionRequest.Claim.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest
+Elsa.AI.Api.AssistantContextAttachmentRequest.AssistantContextAttachmentRequest() -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Client.get -> Elsa.AI.Core.Tools.AssistantClientBinding?
+Elsa.AI.Api.AssistantContextAttachmentRequest.Client.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Content.get -> System.Text.Json.JsonElement?
+Elsa.AI.Api.AssistantContextAttachmentRequest.Content.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.ContentType.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.ContentType.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.DisplayName.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.DisplayName.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Id.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Id.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Kind.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Kind.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Label.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Label.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.ModuleId.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.ModuleId.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.References.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.AI.Api.AssistantContextAttachmentRequest.References.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.SchemaVersion.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.SchemaVersion.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Scope.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Scope.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Sensitivity.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Sensitivity.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Source.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Source.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.SourceId.get -> string?
+Elsa.AI.Api.AssistantContextAttachmentRequest.SourceId.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Summary.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentRequest.Summary.init -> void
+Elsa.AI.Api.AssistantContextAttachmentRequest.Target.get -> Elsa.AI.Core.Context.AssistantResourceTarget?
+Elsa.AI.Api.AssistantContextAttachmentRequest.Target.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse
+Elsa.AI.Api.AssistantContextAttachmentResponse.<Clone>$() -> Elsa.AI.Api.AssistantContextAttachmentResponse!
+Elsa.AI.Api.AssistantContextAttachmentResponse.AssistantContextAttachmentResponse(string! Id, string! Source, string? SourceId, string! Label, string! ContentType, string! Sensitivity, string! Scope, System.Text.Json.JsonElement? Content) -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.AssistantScopes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantContextAttachmentResponse.AssistantScopes.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Client.get -> Elsa.AI.Core.Tools.AssistantClientBinding?
+Elsa.AI.Api.AssistantContextAttachmentResponse.Client.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Content.get -> System.Text.Json.JsonElement?
+Elsa.AI.Api.AssistantContextAttachmentResponse.Content.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.ContentType.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.ContentType.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Deconstruct(out string! Id, out string! Source, out string? SourceId, out string! Label, out string! ContentType, out string! Sensitivity, out string! Scope, out System.Text.Json.JsonElement? Content) -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Equals(Elsa.AI.Api.AssistantContextAttachmentResponse? other) -> bool
+Elsa.AI.Api.AssistantContextAttachmentResponse.Id.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.Id.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Label.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.Label.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.ModuleId.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.ModuleId.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Origin.get -> Elsa.AI.Core.Context.AssistantContextOrigin
+Elsa.AI.Api.AssistantContextAttachmentResponse.Origin.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.References.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.AI.Api.AssistantContextAttachmentResponse.References.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.SchemaVersion.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.SchemaVersion.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Scope.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.Scope.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Sensitivity.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.Sensitivity.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Source.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.Source.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.SourceId.get -> string?
+Elsa.AI.Api.AssistantContextAttachmentResponse.SourceId.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Summary.get -> string!
+Elsa.AI.Api.AssistantContextAttachmentResponse.Summary.init -> void
+Elsa.AI.Api.AssistantContextAttachmentResponse.Target.get -> Elsa.AI.Core.Context.AssistantResourceTarget?
+Elsa.AI.Api.AssistantContextAttachmentResponse.Target.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest
+Elsa.AI.Api.AssistantCreateSessionRequest.ActiveSurface.get -> Elsa.AI.Api.AssistantSurfaceRequest!
+Elsa.AI.Api.AssistantCreateSessionRequest.ActiveSurface.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.AssistantCreateSessionRequest() -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.AutonomyMode.get -> string?
+Elsa.AI.Api.AssistantCreateSessionRequest.AutonomyMode.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.ClientContext.get -> Elsa.AI.Api.AssistantClientContextRequest!
+Elsa.AI.Api.AssistantCreateSessionRequest.ClientContext.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.ContinuedFrom.get -> string?
+Elsa.AI.Api.AssistantCreateSessionRequest.ContinuedFrom.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.ConversationId.get -> string!
+Elsa.AI.Api.AssistantCreateSessionRequest.ConversationId.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.AI.Api.AssistantCreateSessionRequest.Metadata.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.Mode.get -> string!
+Elsa.AI.Api.AssistantCreateSessionRequest.Mode.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.TenantId.get -> string!
+Elsa.AI.Api.AssistantCreateSessionRequest.TenantId.init -> void
+Elsa.AI.Api.AssistantCreateSessionRequest.Workspace.get -> string?
+Elsa.AI.Api.AssistantCreateSessionRequest.Workspace.init -> void
+Elsa.AI.Api.AssistantCreateSessionResponse
+Elsa.AI.Api.AssistantCreateSessionResponse.<Clone>$() -> Elsa.AI.Api.AssistantCreateSessionResponse!
+Elsa.AI.Api.AssistantCreateSessionResponse.AssistantCreateSessionResponse(string! SessionId, string! Status, string? Title, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse!>! ContextAttachments) -> void
+Elsa.AI.Api.AssistantCreateSessionResponse.ContextAttachments.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse!>!
+Elsa.AI.Api.AssistantCreateSessionResponse.ContextAttachments.init -> void
+Elsa.AI.Api.AssistantCreateSessionResponse.Deconstruct(out string! SessionId, out string! Status, out string? Title, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse!>! ContextAttachments) -> void
+Elsa.AI.Api.AssistantCreateSessionResponse.Equals(Elsa.AI.Api.AssistantCreateSessionResponse? other) -> bool
+Elsa.AI.Api.AssistantCreateSessionResponse.Policy.get -> Elsa.AI.Api.AssistantSessionPolicyResponse?
+Elsa.AI.Api.AssistantCreateSessionResponse.Policy.init -> void
+Elsa.AI.Api.AssistantCreateSessionResponse.SessionId.get -> string!
+Elsa.AI.Api.AssistantCreateSessionResponse.SessionId.init -> void
+Elsa.AI.Api.AssistantCreateSessionResponse.Status.get -> string!
+Elsa.AI.Api.AssistantCreateSessionResponse.Status.init -> void
+Elsa.AI.Api.AssistantCreateSessionResponse.Title.get -> string?
+Elsa.AI.Api.AssistantCreateSessionResponse.Title.init -> void
+Elsa.AI.Api.AssistantFeedbackApiRequest
+Elsa.AI.Api.AssistantFeedbackApiRequest.ActorId.get -> string?
+Elsa.AI.Api.AssistantFeedbackApiRequest.ActorId.init -> void
+Elsa.AI.Api.AssistantFeedbackApiRequest.AssistantFeedbackApiRequest() -> void
+Elsa.AI.Api.AssistantFeedbackApiRequest.Comment.get -> string?
+Elsa.AI.Api.AssistantFeedbackApiRequest.Comment.init -> void
+Elsa.AI.Api.AssistantFeedbackApiRequest.MessageId.get -> string?
+Elsa.AI.Api.AssistantFeedbackApiRequest.MessageId.init -> void
+Elsa.AI.Api.AssistantFeedbackApiRequest.Rating.get -> int
+Elsa.AI.Api.AssistantFeedbackApiRequest.Rating.init -> void
+Elsa.AI.Api.AssistantFeedbackApiRequest.SessionId.get -> string!
+Elsa.AI.Api.AssistantFeedbackApiRequest.SessionId.init -> void
+Elsa.AI.Api.AssistantJsonContext
+Elsa.AI.Api.AssistantJsonContext.AssistantJsonContext() -> void
+Elsa.AI.Api.AssistantJsonContext.AssistantJsonContext(System.Text.Json.JsonSerializerOptions! options) -> void
+Elsa.AI.Api.AssistantMessageAcceptedResponse
+Elsa.AI.Api.AssistantMessageAcceptedResponse.<Clone>$() -> Elsa.AI.Api.AssistantMessageAcceptedResponse!
+Elsa.AI.Api.AssistantMessageAcceptedResponse.AssistantMessageAcceptedResponse(Elsa.AI.Api.AssistantAcceptedMessageResponse! Message, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>! Warnings) -> void
+Elsa.AI.Api.AssistantMessageAcceptedResponse.Deconstruct(out Elsa.AI.Api.AssistantAcceptedMessageResponse! Message, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>! Warnings) -> void
+Elsa.AI.Api.AssistantMessageAcceptedResponse.Equals(Elsa.AI.Api.AssistantMessageAcceptedResponse? other) -> bool
+Elsa.AI.Api.AssistantMessageAcceptedResponse.Message.get -> Elsa.AI.Api.AssistantAcceptedMessageResponse!
+Elsa.AI.Api.AssistantMessageAcceptedResponse.Message.init -> void
+Elsa.AI.Api.AssistantMessageAcceptedResponse.Warnings.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>!
+Elsa.AI.Api.AssistantMessageAcceptedResponse.Warnings.init -> void
+Elsa.AI.Api.AssistantMessageFeedbackRequest
+Elsa.AI.Api.AssistantMessageFeedbackRequest.AssistantMessageFeedbackRequest() -> void
+Elsa.AI.Api.AssistantMessageFeedbackRequest.Comment.get -> string?
+Elsa.AI.Api.AssistantMessageFeedbackRequest.Comment.init -> void
+Elsa.AI.Api.AssistantMessageFeedbackRequest.MessageId.get -> string!
+Elsa.AI.Api.AssistantMessageFeedbackRequest.MessageId.init -> void
+Elsa.AI.Api.AssistantMessageFeedbackRequest.Rating.get -> string!
+Elsa.AI.Api.AssistantMessageFeedbackRequest.Rating.init -> void
+Elsa.AI.Api.AssistantMessageRequest
+Elsa.AI.Api.AssistantMessageRequest.ActiveSurface.get -> Elsa.AI.Api.AssistantSurfaceRequest?
+Elsa.AI.Api.AssistantMessageRequest.ActiveSurface.init -> void
+Elsa.AI.Api.AssistantMessageRequest.AssistantMessageRequest() -> void
+Elsa.AI.Api.AssistantMessageRequest.CapabilityId.get -> string?
+Elsa.AI.Api.AssistantMessageRequest.CapabilityId.init -> void
+Elsa.AI.Api.AssistantMessageRequest.Content.get -> string!
+Elsa.AI.Api.AssistantMessageRequest.Content.init -> void
+Elsa.AI.Api.AssistantMessageRequest.ContextAttachmentIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantMessageRequest.ContextAttachmentIds.init -> void
+Elsa.AI.Api.AssistantMessageRequest.ContextAttachments.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentRequest!>!
+Elsa.AI.Api.AssistantMessageRequest.ContextAttachments.init -> void
+Elsa.AI.Api.AssistantMessageRequest.Message.get -> string!
+Elsa.AI.Api.AssistantMessageRequest.Message.init -> void
+Elsa.AI.Api.AssistantMessageRequest.Mode.get -> string!
+Elsa.AI.Api.AssistantMessageRequest.Mode.init -> void
+Elsa.AI.Api.AssistantMessageRequest.PromptMode.get -> string?
+Elsa.AI.Api.AssistantMessageRequest.PromptMode.init -> void
+Elsa.AI.Api.AssistantMessageRequest.RequestId.get -> string?
+Elsa.AI.Api.AssistantMessageRequest.RequestId.init -> void
+Elsa.AI.Api.AssistantMessageRequest.RequestedCapabilities.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantMessageRequest.RequestedCapabilities.init -> void
+Elsa.AI.Api.AssistantMessageRequest.Role.get -> string!
+Elsa.AI.Api.AssistantMessageRequest.Role.init -> void
+Elsa.AI.Api.AssistantMessageRequest.SessionId.get -> string!
+Elsa.AI.Api.AssistantMessageRequest.SessionId.init -> void
+Elsa.AI.Api.AssistantMessageRequest.Source.get -> Elsa.AI.Core.Context.AssistantPromptSource?
+Elsa.AI.Api.AssistantMessageRequest.Source.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse
+Elsa.AI.Api.AssistantMessageViewModelResponse.<Clone>$() -> Elsa.AI.Api.AssistantMessageViewModelResponse!
+Elsa.AI.Api.AssistantMessageViewModelResponse.AcceptedPolicy.get -> Elsa.AI.Api.AssistantSessionPolicyResponse?
+Elsa.AI.Api.AssistantMessageViewModelResponse.AcceptedPolicy.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.AcceptedPolicyRevision.get -> long?
+Elsa.AI.Api.AssistantMessageViewModelResponse.AcceptedPolicyRevision.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.AssistantMessageViewModelResponse(string! Id, string! Role, string! Content, string! Status) -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.Content.get -> string!
+Elsa.AI.Api.AssistantMessageViewModelResponse.Content.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.Deconstruct(out string! Id, out string! Role, out string! Content, out string! Status) -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.Equals(Elsa.AI.Api.AssistantMessageViewModelResponse? other) -> bool
+Elsa.AI.Api.AssistantMessageViewModelResponse.Id.get -> string!
+Elsa.AI.Api.AssistantMessageViewModelResponse.Id.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.Role.get -> string!
+Elsa.AI.Api.AssistantMessageViewModelResponse.Role.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.Status.get -> string!
+Elsa.AI.Api.AssistantMessageViewModelResponse.Status.init -> void
+Elsa.AI.Api.AssistantMessageViewModelResponse.StatusReason.get -> string?
+Elsa.AI.Api.AssistantMessageViewModelResponse.StatusReason.init -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse
+Elsa.AI.Api.AssistantPolicySummaryResponse.<Clone>$() -> Elsa.AI.Api.AssistantPolicySummaryResponse!
+Elsa.AI.Api.AssistantPolicySummaryResponse.AllowedAutonomyModes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantPolicySummaryResponse.AllowedAutonomyModes.init -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse.AssistantPolicySummaryResponse(bool ContextVisibility, string! DefaultAutonomyMode, string! MaxAutonomyMode, System.Collections.Generic.IReadOnlyCollection<string!>! AllowedAutonomyModes, string? RetentionLabel) -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse.ContextVisibility.get -> bool
+Elsa.AI.Api.AssistantPolicySummaryResponse.ContextVisibility.init -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse.Deconstruct(out bool ContextVisibility, out string! DefaultAutonomyMode, out string! MaxAutonomyMode, out System.Collections.Generic.IReadOnlyCollection<string!>! AllowedAutonomyModes, out string? RetentionLabel) -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse.DefaultAutonomyMode.get -> string!
+Elsa.AI.Api.AssistantPolicySummaryResponse.DefaultAutonomyMode.init -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse.Equals(Elsa.AI.Api.AssistantPolicySummaryResponse? other) -> bool
+Elsa.AI.Api.AssistantPolicySummaryResponse.MaxAutonomyMode.get -> string!
+Elsa.AI.Api.AssistantPolicySummaryResponse.MaxAutonomyMode.init -> void
+Elsa.AI.Api.AssistantPolicySummaryResponse.RetentionLabel.get -> string?
+Elsa.AI.Api.AssistantPolicySummaryResponse.RetentionLabel.init -> void
+Elsa.AI.Api.AssistantProblemDetails
+Elsa.AI.Api.AssistantProblemDetails.<Clone>$() -> Elsa.AI.Api.AssistantProblemDetails!
+Elsa.AI.Api.AssistantProblemDetails.AssistantProblemDetails(string! Title, string! Detail, int Status, string! Code) -> void
+Elsa.AI.Api.AssistantProblemDetails.Code.get -> string!
+Elsa.AI.Api.AssistantProblemDetails.Code.init -> void
+Elsa.AI.Api.AssistantProblemDetails.Deconstruct(out string! Title, out string! Detail, out int Status, out string! Code) -> void
+Elsa.AI.Api.AssistantProblemDetails.Detail.get -> string!
+Elsa.AI.Api.AssistantProblemDetails.Detail.init -> void
+Elsa.AI.Api.AssistantProblemDetails.Equals(Elsa.AI.Api.AssistantProblemDetails? other) -> bool
+Elsa.AI.Api.AssistantProblemDetails.Status.get -> int
+Elsa.AI.Api.AssistantProblemDetails.Status.init -> void
+Elsa.AI.Api.AssistantProblemDetails.Title.get -> string!
+Elsa.AI.Api.AssistantProblemDetails.Title.init -> void
+Elsa.AI.Api.AssistantProposalDecisionRequest
+Elsa.AI.Api.AssistantProposalDecisionRequest.ActorId.get -> string!
+Elsa.AI.Api.AssistantProposalDecisionRequest.ActorId.init -> void
+Elsa.AI.Api.AssistantProposalDecisionRequest.AssistantProposalDecisionRequest() -> void
+Elsa.AI.Api.AssistantProposalDecisionRequest.Comment.get -> string?
+Elsa.AI.Api.AssistantProposalDecisionRequest.Comment.init -> void
+Elsa.AI.Api.AssistantProposalDecisionRequest.ProposalId.get -> string!
+Elsa.AI.Api.AssistantProposalDecisionRequest.ProposalId.init -> void
+Elsa.AI.Api.AssistantProposalDecisionRequest.Reason.get -> string?
+Elsa.AI.Api.AssistantProposalDecisionRequest.Reason.init -> void
+Elsa.AI.Api.AssistantProposalDecisionRequest.Revision.get -> string?
+Elsa.AI.Api.AssistantProposalDecisionRequest.Revision.init -> void
+Elsa.AI.Api.AssistantProposalDecisionResponse
+Elsa.AI.Api.AssistantProposalDecisionResponse.<Clone>$() -> Elsa.AI.Api.AssistantProposalDecisionResponse!
+Elsa.AI.Api.AssistantProposalDecisionResponse.ApprovalStatus.get -> string!
+Elsa.AI.Api.AssistantProposalDecisionResponse.ApprovalStatus.init -> void
+Elsa.AI.Api.AssistantProposalDecisionResponse.ApprovedAt.get -> System.DateTimeOffset?
+Elsa.AI.Api.AssistantProposalDecisionResponse.ApprovedAt.init -> void
+Elsa.AI.Api.AssistantProposalDecisionResponse.AssistantProposalDecisionResponse(string! ProposalId, string! ApprovalStatus, System.DateTimeOffset? ApprovedAt, Elsa.AI.Api.AssistantProposalExecutionResultResponse? Result) -> void
+Elsa.AI.Api.AssistantProposalDecisionResponse.Deconstruct(out string! ProposalId, out string! ApprovalStatus, out System.DateTimeOffset? ApprovedAt, out Elsa.AI.Api.AssistantProposalExecutionResultResponse? Result) -> void
+Elsa.AI.Api.AssistantProposalDecisionResponse.Equals(Elsa.AI.Api.AssistantProposalDecisionResponse? other) -> bool
+Elsa.AI.Api.AssistantProposalDecisionResponse.ProposalId.get -> string!
+Elsa.AI.Api.AssistantProposalDecisionResponse.ProposalId.init -> void
+Elsa.AI.Api.AssistantProposalDecisionResponse.Result.get -> Elsa.AI.Api.AssistantProposalExecutionResultResponse?
+Elsa.AI.Api.AssistantProposalDecisionResponse.Result.init -> void
+Elsa.AI.Api.AssistantProposalExecutionResultResponse
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.<Clone>$() -> Elsa.AI.Api.AssistantProposalExecutionResultResponse!
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.AssistantProposalExecutionResultResponse(string! ResourceType, string! ResourceId, string! Summary) -> void
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.Deconstruct(out string! ResourceType, out string! ResourceId, out string! Summary) -> void
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.Equals(Elsa.AI.Api.AssistantProposalExecutionResultResponse? other) -> bool
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.ResourceId.get -> string!
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.ResourceId.init -> void
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.ResourceType.get -> string!
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.ResourceType.init -> void
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.Summary.get -> string!
+Elsa.AI.Api.AssistantProposalExecutionResultResponse.Summary.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.<Clone>$() -> Elsa.AI.Api.AssistantProviderDiagnosticsResponse!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.AssistantProviderDiagnosticsResponse(string! ProviderId, bool IsAvailable, string! Status, string! ProviderKind, System.Collections.Generic.IReadOnlyCollection<string!>! SupportedOperations, string! RiskProfile, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Deconstruct(out string! ProviderId, out bool IsAvailable, out string! Status, out string! ProviderKind, out System.Collections.Generic.IReadOnlyCollection<string!>! SupportedOperations, out string! RiskProfile, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Equals(Elsa.AI.Api.AssistantProviderDiagnosticsResponse? other) -> bool
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.IsAvailable.get -> bool
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.IsAvailable.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Metadata.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.ProviderId.get -> string!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.ProviderId.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.ProviderKind.get -> string!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.ProviderKind.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.RiskProfile.get -> string!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.RiskProfile.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Status.get -> string!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Status.init -> void
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.SupportedOperations.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantProviderDiagnosticsResponse.SupportedOperations.init -> void
+Elsa.AI.Api.AssistantSessionAutonomyRequest
+Elsa.AI.Api.AssistantSessionAutonomyRequest.AssistantSessionAutonomyRequest() -> void
+Elsa.AI.Api.AssistantSessionAutonomyRequest.AutonomyMode.get -> string?
+Elsa.AI.Api.AssistantSessionAutonomyRequest.AutonomyMode.init -> void
+Elsa.AI.Api.AssistantSessionAutonomyRequest.ExpectedRevision.get -> long?
+Elsa.AI.Api.AssistantSessionAutonomyRequest.ExpectedRevision.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse
+Elsa.AI.Api.AssistantSessionDetailsResponse.<Clone>$() -> Elsa.AI.Api.AssistantSessionDetailsResponse!
+Elsa.AI.Api.AssistantSessionDetailsResponse.AssistantSessionDetailsResponse(string! SessionId, string! Status, string? Title, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse!>! ContextAttachments, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantMessageViewModelResponse!>! Messages) -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.ContextAttachments.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse!>!
+Elsa.AI.Api.AssistantSessionDetailsResponse.ContextAttachments.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.Deconstruct(out string! SessionId, out string! Status, out string? Title, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse!>! ContextAttachments, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantMessageViewModelResponse!>! Messages) -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.Equals(Elsa.AI.Api.AssistantSessionDetailsResponse? other) -> bool
+Elsa.AI.Api.AssistantSessionDetailsResponse.LimitReached.get -> string?
+Elsa.AI.Api.AssistantSessionDetailsResponse.LimitReached.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.Messages.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantMessageViewModelResponse!>!
+Elsa.AI.Api.AssistantSessionDetailsResponse.Messages.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.Policy.get -> Elsa.AI.Api.AssistantSessionPolicyResponse?
+Elsa.AI.Api.AssistantSessionDetailsResponse.Policy.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.SessionId.get -> string!
+Elsa.AI.Api.AssistantSessionDetailsResponse.SessionId.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.Status.get -> string!
+Elsa.AI.Api.AssistantSessionDetailsResponse.Status.init -> void
+Elsa.AI.Api.AssistantSessionDetailsResponse.Title.get -> string?
+Elsa.AI.Api.AssistantSessionDetailsResponse.Title.init -> void
+Elsa.AI.Api.AssistantSessionListQueryRequest
+Elsa.AI.Api.AssistantSessionListQueryRequest.AssistantSessionListQueryRequest() -> void
+Elsa.AI.Api.AssistantSessionListQueryRequest.Before.get -> string?
+Elsa.AI.Api.AssistantSessionListQueryRequest.Before.init -> void
+Elsa.AI.Api.AssistantSessionListQueryRequest.Take.get -> int?
+Elsa.AI.Api.AssistantSessionListQueryRequest.Take.init -> void
+Elsa.AI.Api.AssistantSessionListQueryRequest.Workspace.get -> string?
+Elsa.AI.Api.AssistantSessionListQueryRequest.Workspace.init -> void
+Elsa.AI.Api.AssistantSessionListResponse
+Elsa.AI.Api.AssistantSessionListResponse.<Clone>$() -> Elsa.AI.Api.AssistantSessionListResponse!
+Elsa.AI.Api.AssistantSessionListResponse.AssistantSessionListResponse(System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantSessionSummaryResponse!>! Items, string? Next) -> void
+Elsa.AI.Api.AssistantSessionListResponse.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantSessionSummaryResponse!>! Items, out string? Next) -> void
+Elsa.AI.Api.AssistantSessionListResponse.Equals(Elsa.AI.Api.AssistantSessionListResponse? other) -> bool
+Elsa.AI.Api.AssistantSessionListResponse.Items.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantSessionSummaryResponse!>!
+Elsa.AI.Api.AssistantSessionListResponse.Items.init -> void
+Elsa.AI.Api.AssistantSessionListResponse.Next.get -> string?
+Elsa.AI.Api.AssistantSessionListResponse.Next.init -> void
+Elsa.AI.Api.AssistantSessionPolicyResponse
+Elsa.AI.Api.AssistantSessionPolicyResponse.<Clone>$() -> Elsa.AI.Api.AssistantSessionPolicyResponse!
+Elsa.AI.Api.AssistantSessionPolicyResponse.AllowedAutonomyModes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.Api.AssistantSessionPolicyResponse.AllowedAutonomyModes.init -> void
+Elsa.AI.Api.AssistantSessionPolicyResponse.AssistantSessionPolicyResponse(string! AutonomyMode, string! MaxAutonomyMode, System.Collections.Generic.IReadOnlyCollection<string!>! AllowedAutonomyModes, long Revision) -> void
+Elsa.AI.Api.AssistantSessionPolicyResponse.AutonomyMode.get -> string!
+Elsa.AI.Api.AssistantSessionPolicyResponse.AutonomyMode.init -> void
+Elsa.AI.Api.AssistantSessionPolicyResponse.Deconstruct(out string! AutonomyMode, out string! MaxAutonomyMode, out System.Collections.Generic.IReadOnlyCollection<string!>! AllowedAutonomyModes, out long Revision) -> void
+Elsa.AI.Api.AssistantSessionPolicyResponse.Equals(Elsa.AI.Api.AssistantSessionPolicyResponse? other) -> bool
+Elsa.AI.Api.AssistantSessionPolicyResponse.MaxAutonomyMode.get -> string!
+Elsa.AI.Api.AssistantSessionPolicyResponse.MaxAutonomyMode.init -> void
+Elsa.AI.Api.AssistantSessionPolicyResponse.Revision.get -> long
+Elsa.AI.Api.AssistantSessionPolicyResponse.Revision.init -> void
+Elsa.AI.Api.AssistantSessionRouteRequest
+Elsa.AI.Api.AssistantSessionRouteRequest.AssistantSessionRouteRequest() -> void
+Elsa.AI.Api.AssistantSessionRouteRequest.SessionId.get -> string!
+Elsa.AI.Api.AssistantSessionRouteRequest.SessionId.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse
+Elsa.AI.Api.AssistantSessionSummaryResponse.<Clone>$() -> Elsa.AI.Api.AssistantSessionSummaryResponse!
+Elsa.AI.Api.AssistantSessionSummaryResponse.AssistantSessionSummaryResponse(string! Id, string? Title, string! Status, System.DateTimeOffset UpdatedAt, System.DateTimeOffset? ExpiresAt, int PendingReviewCount, string? RecoveryState) -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.Deconstruct(out string! Id, out string? Title, out string! Status, out System.DateTimeOffset UpdatedAt, out System.DateTimeOffset? ExpiresAt, out int PendingReviewCount, out string? RecoveryState) -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.Equals(Elsa.AI.Api.AssistantSessionSummaryResponse? other) -> bool
+Elsa.AI.Api.AssistantSessionSummaryResponse.ExpiresAt.get -> System.DateTimeOffset?
+Elsa.AI.Api.AssistantSessionSummaryResponse.ExpiresAt.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.Id.get -> string!
+Elsa.AI.Api.AssistantSessionSummaryResponse.Id.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.PendingReviewCount.get -> int
+Elsa.AI.Api.AssistantSessionSummaryResponse.PendingReviewCount.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.RecoveryState.get -> string?
+Elsa.AI.Api.AssistantSessionSummaryResponse.RecoveryState.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.Status.get -> string!
+Elsa.AI.Api.AssistantSessionSummaryResponse.Status.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.Title.get -> string?
+Elsa.AI.Api.AssistantSessionSummaryResponse.Title.init -> void
+Elsa.AI.Api.AssistantSessionSummaryResponse.UpdatedAt.get -> System.DateTimeOffset
+Elsa.AI.Api.AssistantSessionSummaryResponse.UpdatedAt.init -> void
+Elsa.AI.Api.AssistantSseJsonContext
+Elsa.AI.Api.AssistantSseJsonContext.AssistantSseJsonContext() -> void
+Elsa.AI.Api.AssistantSseJsonContext.AssistantSseJsonContext(System.Text.Json.JsonSerializerOptions! options) -> void
+Elsa.AI.Api.AssistantSurfaceRequest
+Elsa.AI.Api.AssistantSurfaceRequest.AssistantSurfaceRequest() -> void
+Elsa.AI.Api.AssistantSurfaceRequest.ResourceId.get -> string?
+Elsa.AI.Api.AssistantSurfaceRequest.ResourceId.init -> void
+Elsa.AI.Api.AssistantSurfaceRequest.ResourceType.get -> string?
+Elsa.AI.Api.AssistantSurfaceRequest.ResourceType.init -> void
+Elsa.AI.Api.AssistantSurfaceRequest.Route.get -> string!
+Elsa.AI.Api.AssistantSurfaceRequest.Route.init -> void
+Elsa.AI.Api.AssistantSurfaceRequest.Selection.get -> System.Text.Json.JsonElement?
+Elsa.AI.Api.AssistantSurfaceRequest.Selection.init -> void
+Elsa.AI.Api.AssistantTurnCancelRequest
+Elsa.AI.Api.AssistantTurnCancelRequest.AssistantTurnCancelRequest() -> void
+Elsa.AI.Api.AssistantTurnCancelRequest.SessionId.get -> string!
+Elsa.AI.Api.AssistantTurnCancelRequest.SessionId.init -> void
+Elsa.AI.Api.AssistantTurnCancelRequest.TurnId.get -> string!
+Elsa.AI.Api.AssistantTurnCancelRequest.TurnId.init -> void
+Elsa.AI.Api.AssistantTurnCancelResponse
+Elsa.AI.Api.AssistantTurnCancelResponse.<Clone>$() -> Elsa.AI.Api.AssistantTurnCancelResponse!
+Elsa.AI.Api.AssistantTurnCancelResponse.AssistantTurnCancelResponse(string! TurnId, bool Cancelled) -> void
+Elsa.AI.Api.AssistantTurnCancelResponse.Cancelled.get -> bool
+Elsa.AI.Api.AssistantTurnCancelResponse.Cancelled.init -> void
+Elsa.AI.Api.AssistantTurnCancelResponse.Deconstruct(out string! TurnId, out bool Cancelled) -> void
+Elsa.AI.Api.AssistantTurnCancelResponse.Equals(Elsa.AI.Api.AssistantTurnCancelResponse? other) -> bool
+Elsa.AI.Api.AssistantTurnCancelResponse.TurnId.get -> string!
+Elsa.AI.Api.AssistantTurnCancelResponse.TurnId.init -> void
+Elsa.AI.Api.Authorization.AssistantEndpointActor
+Elsa.AI.Api.Authorization.AssistantPermissionContributor
+Elsa.AI.Api.Authorization.AssistantPermissionContributor.AssistantPermissionContributor() -> void
+Elsa.AI.Api.Authorization.AssistantPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.AI.Api.Authorization.AssistantPermissionContributor.ContributorType.get -> string!
+Elsa.AI.Api.Authorization.AssistantPermissionContributor.OwnerId.get -> string!
+Elsa.AI.Api.Authorization.AssistantPermissionKeys
+const Elsa.AI.Api.Authorization.AssistantPermissionContributor.Owner = "Elsa.AI.Api" -> string!
+const Elsa.AI.Api.Authorization.AssistantPermissionKeys.Audit = "assistant/audit:read" -> string!
+const Elsa.AI.Api.Authorization.AssistantPermissionKeys.Proposals = "assistant/proposals:manage" -> string!
+const Elsa.AI.Api.Authorization.AssistantPermissionKeys.Use = "assistant:use" -> string!
+override Elsa.AI.Api.AssistantAcceptedMessageResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantAcceptedMessageResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantAcceptedMessageResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+override Elsa.AI.Api.AssistantApiResponse<T>.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantApiResponse<T>.GetHashCode() -> int
+override Elsa.AI.Api.AssistantApiResponse<T>.ToString() -> string!
+override Elsa.AI.Api.AssistantBindingErrorResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantBindingErrorResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantBindingErrorResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantBootstrapResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantBootstrapResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantBootstrapResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantCapabilityResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantCapabilityResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantCapabilityResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantContextAttachmentResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantContextAttachmentResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantContextAttachmentResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantCreateSessionResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantCreateSessionResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantCreateSessionResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantJsonContext.GeneratedSerializerOptions.get -> System.Text.Json.JsonSerializerOptions?
+override Elsa.AI.Api.AssistantJsonContext.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+override Elsa.AI.Api.AssistantMessageAcceptedResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantMessageAcceptedResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantMessageAcceptedResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantMessageViewModelResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantMessageViewModelResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantMessageViewModelResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantPolicySummaryResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantPolicySummaryResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantPolicySummaryResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantProblemDetails.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantProblemDetails.GetHashCode() -> int
+override Elsa.AI.Api.AssistantProblemDetails.ToString() -> string!
+override Elsa.AI.Api.AssistantProposalDecisionResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantProposalDecisionResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantProposalDecisionResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantProposalExecutionResultResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantProposalExecutionResultResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantProposalExecutionResultResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantProviderDiagnosticsResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantProviderDiagnosticsResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantProviderDiagnosticsResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantSessionDetailsResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantSessionDetailsResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantSessionDetailsResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantSessionListResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantSessionListResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantSessionListResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantSessionPolicyResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantSessionPolicyResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantSessionPolicyResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantSessionSummaryResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantSessionSummaryResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantSessionSummaryResponse.ToString() -> string!
+override Elsa.AI.Api.AssistantSseJsonContext.GeneratedSerializerOptions.get -> System.Text.Json.JsonSerializerOptions?
+override Elsa.AI.Api.AssistantSseJsonContext.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+override Elsa.AI.Api.AssistantTurnCancelResponse.Equals(object? obj) -> bool
+override Elsa.AI.Api.AssistantTurnCancelResponse.GetHashCode() -> int
+override Elsa.AI.Api.AssistantTurnCancelResponse.ToString() -> string!
+static Elsa.AI.Api.AssistantAcceptedMessageResponse.operator !=(Elsa.AI.Api.AssistantAcceptedMessageResponse? left, Elsa.AI.Api.AssistantAcceptedMessageResponse? right) -> bool
+static Elsa.AI.Api.AssistantAcceptedMessageResponse.operator ==(Elsa.AI.Api.AssistantAcceptedMessageResponse? left, Elsa.AI.Api.AssistantAcceptedMessageResponse? right) -> bool
+static Elsa.AI.Api.AssistantApi.MapAssistantApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.AI.Api.AssistantApiMapping.ParseAutonomyMode(string? mode) -> Elsa.AI.Core.Policy.AssistantAutonomyMode?
+static Elsa.AI.Api.AssistantApiMapping.ParseResolutionClaim(string? claim) -> Elsa.AI.Core.Proposals.AssistantOwnerResolutionClaim?
+static Elsa.AI.Api.AssistantApiMapping.ToAcceptedResponse(this Elsa.AI.Core.Sessions.AssistantMessage! message, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation!>! warnings) -> Elsa.AI.Api.AssistantMessageAcceptedResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.AssistantRisk risk) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Capabilities.AssistantCapabilityKind kind) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Context.AssistantContextSensitivity sensitivity) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Policy.AssistantAutonomyMode mode) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Proposals.AssistantActionProposalStatus status) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Providers.AssistantProviderKind kind) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Providers.AssistantProviderOperation operation) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Providers.AssistantProviderRiskProfile riskProfile) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Sessions.AssistantMessageRole role) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Sessions.AssistantMessageStatus status) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToContractString(this Elsa.AI.Core.Sessions.AssistantSessionStatus status) -> string!
+static Elsa.AI.Api.AssistantApiMapping.ToDecisionResponse(this Elsa.AI.Core.Proposals.AssistantActionProposal! proposal, Elsa.AI.Core.Proposals.AssistantProposalExecutionResult? result = null) -> Elsa.AI.Api.AssistantProposalDecisionResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToDomain(this Elsa.AI.Api.AssistantContextAttachmentRequest! attachment) -> Elsa.AI.Core.Context.AssistantContextAttachment!
+static Elsa.AI.Api.AssistantApiMapping.ToProblem(this Elsa.AI.Core.AssistantError! error, string? title = null) -> Elsa.AI.Api.AssistantProblemDetails!
+static Elsa.AI.Api.AssistantApiMapping.ToResponse(this Elsa.AI.Core.Capabilities.AssistantCapability! capability) -> Elsa.AI.Api.AssistantCapabilityResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToResponse(this Elsa.AI.Core.Context.AssistantContextAttachment! attachment) -> Elsa.AI.Api.AssistantContextAttachmentResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToResponse(this Elsa.AI.Core.Policy.AssistantSessionPolicyState! state) -> Elsa.AI.Api.AssistantSessionPolicyResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToResponse(this Elsa.AI.Core.Providers.AssistantProviderDiagnostics! diagnostics) -> Elsa.AI.Api.AssistantProviderDiagnosticsResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToResponse(this Elsa.AI.Core.Sessions.AssistantSessionSummary! summary) -> Elsa.AI.Api.AssistantSessionSummaryResponse!
+static Elsa.AI.Api.AssistantApiMapping.ToViewModel(this Elsa.AI.Core.Sessions.AssistantMessage! message) -> Elsa.AI.Api.AssistantMessageViewModelResponse!
+static Elsa.AI.Api.AssistantApiResponse<T>.Failure(Elsa.AI.Core.AssistantError! error) -> Elsa.AI.Api.AssistantApiResponse<T>!
+static Elsa.AI.Api.AssistantApiResponse<T>.Success(T data) -> Elsa.AI.Api.AssistantApiResponse<T>!
+static Elsa.AI.Api.AssistantApiResponse<T>.operator !=(Elsa.AI.Api.AssistantApiResponse<T>? left, Elsa.AI.Api.AssistantApiResponse<T>? right) -> bool
+static Elsa.AI.Api.AssistantApiResponse<T>.operator ==(Elsa.AI.Api.AssistantApiResponse<T>? left, Elsa.AI.Api.AssistantApiResponse<T>? right) -> bool
+static Elsa.AI.Api.AssistantApiServiceCollectionExtensions.AddAssistantApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.Api.AssistantBindingErrorResponse.operator !=(Elsa.AI.Api.AssistantBindingErrorResponse? left, Elsa.AI.Api.AssistantBindingErrorResponse? right) -> bool
+static Elsa.AI.Api.AssistantBindingErrorResponse.operator ==(Elsa.AI.Api.AssistantBindingErrorResponse? left, Elsa.AI.Api.AssistantBindingErrorResponse? right) -> bool
+static Elsa.AI.Api.AssistantBootstrapResponse.operator !=(Elsa.AI.Api.AssistantBootstrapResponse? left, Elsa.AI.Api.AssistantBootstrapResponse? right) -> bool
+static Elsa.AI.Api.AssistantBootstrapResponse.operator ==(Elsa.AI.Api.AssistantBootstrapResponse? left, Elsa.AI.Api.AssistantBootstrapResponse? right) -> bool
+static Elsa.AI.Api.AssistantCapabilityResponse.operator !=(Elsa.AI.Api.AssistantCapabilityResponse? left, Elsa.AI.Api.AssistantCapabilityResponse? right) -> bool
+static Elsa.AI.Api.AssistantCapabilityResponse.operator ==(Elsa.AI.Api.AssistantCapabilityResponse? left, Elsa.AI.Api.AssistantCapabilityResponse? right) -> bool
+static Elsa.AI.Api.AssistantContextAttachmentResponse.operator !=(Elsa.AI.Api.AssistantContextAttachmentResponse? left, Elsa.AI.Api.AssistantContextAttachmentResponse? right) -> bool
+static Elsa.AI.Api.AssistantContextAttachmentResponse.operator ==(Elsa.AI.Api.AssistantContextAttachmentResponse? left, Elsa.AI.Api.AssistantContextAttachmentResponse? right) -> bool
+static Elsa.AI.Api.AssistantCreateSessionResponse.operator !=(Elsa.AI.Api.AssistantCreateSessionResponse? left, Elsa.AI.Api.AssistantCreateSessionResponse? right) -> bool
+static Elsa.AI.Api.AssistantCreateSessionResponse.operator ==(Elsa.AI.Api.AssistantCreateSessionResponse? left, Elsa.AI.Api.AssistantCreateSessionResponse? right) -> bool
+static Elsa.AI.Api.AssistantJsonContext.Default.get -> Elsa.AI.Api.AssistantJsonContext!
+static Elsa.AI.Api.AssistantMessageAcceptedResponse.operator !=(Elsa.AI.Api.AssistantMessageAcceptedResponse? left, Elsa.AI.Api.AssistantMessageAcceptedResponse? right) -> bool
+static Elsa.AI.Api.AssistantMessageAcceptedResponse.operator ==(Elsa.AI.Api.AssistantMessageAcceptedResponse? left, Elsa.AI.Api.AssistantMessageAcceptedResponse? right) -> bool
+static Elsa.AI.Api.AssistantMessageViewModelResponse.operator !=(Elsa.AI.Api.AssistantMessageViewModelResponse? left, Elsa.AI.Api.AssistantMessageViewModelResponse? right) -> bool
+static Elsa.AI.Api.AssistantMessageViewModelResponse.operator ==(Elsa.AI.Api.AssistantMessageViewModelResponse? left, Elsa.AI.Api.AssistantMessageViewModelResponse? right) -> bool
+static Elsa.AI.Api.AssistantPolicySummaryResponse.operator !=(Elsa.AI.Api.AssistantPolicySummaryResponse? left, Elsa.AI.Api.AssistantPolicySummaryResponse? right) -> bool
+static Elsa.AI.Api.AssistantPolicySummaryResponse.operator ==(Elsa.AI.Api.AssistantPolicySummaryResponse? left, Elsa.AI.Api.AssistantPolicySummaryResponse? right) -> bool
+static Elsa.AI.Api.AssistantProblemDetails.operator !=(Elsa.AI.Api.AssistantProblemDetails? left, Elsa.AI.Api.AssistantProblemDetails? right) -> bool
+static Elsa.AI.Api.AssistantProblemDetails.operator ==(Elsa.AI.Api.AssistantProblemDetails? left, Elsa.AI.Api.AssistantProblemDetails? right) -> bool
+static Elsa.AI.Api.AssistantProposalDecisionResponse.operator !=(Elsa.AI.Api.AssistantProposalDecisionResponse? left, Elsa.AI.Api.AssistantProposalDecisionResponse? right) -> bool
+static Elsa.AI.Api.AssistantProposalDecisionResponse.operator ==(Elsa.AI.Api.AssistantProposalDecisionResponse? left, Elsa.AI.Api.AssistantProposalDecisionResponse? right) -> bool
+static Elsa.AI.Api.AssistantProposalExecutionResultResponse.operator !=(Elsa.AI.Api.AssistantProposalExecutionResultResponse? left, Elsa.AI.Api.AssistantProposalExecutionResultResponse? right) -> bool
+static Elsa.AI.Api.AssistantProposalExecutionResultResponse.operator ==(Elsa.AI.Api.AssistantProposalExecutionResultResponse? left, Elsa.AI.Api.AssistantProposalExecutionResultResponse? right) -> bool
+static Elsa.AI.Api.AssistantProviderDiagnosticsResponse.operator !=(Elsa.AI.Api.AssistantProviderDiagnosticsResponse? left, Elsa.AI.Api.AssistantProviderDiagnosticsResponse? right) -> bool
+static Elsa.AI.Api.AssistantProviderDiagnosticsResponse.operator ==(Elsa.AI.Api.AssistantProviderDiagnosticsResponse? left, Elsa.AI.Api.AssistantProviderDiagnosticsResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionDetailsResponse.operator !=(Elsa.AI.Api.AssistantSessionDetailsResponse? left, Elsa.AI.Api.AssistantSessionDetailsResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionDetailsResponse.operator ==(Elsa.AI.Api.AssistantSessionDetailsResponse? left, Elsa.AI.Api.AssistantSessionDetailsResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionListResponse.operator !=(Elsa.AI.Api.AssistantSessionListResponse? left, Elsa.AI.Api.AssistantSessionListResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionListResponse.operator ==(Elsa.AI.Api.AssistantSessionListResponse? left, Elsa.AI.Api.AssistantSessionListResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionPolicyResponse.operator !=(Elsa.AI.Api.AssistantSessionPolicyResponse? left, Elsa.AI.Api.AssistantSessionPolicyResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionPolicyResponse.operator ==(Elsa.AI.Api.AssistantSessionPolicyResponse? left, Elsa.AI.Api.AssistantSessionPolicyResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionSummaryResponse.operator !=(Elsa.AI.Api.AssistantSessionSummaryResponse? left, Elsa.AI.Api.AssistantSessionSummaryResponse? right) -> bool
+static Elsa.AI.Api.AssistantSessionSummaryResponse.operator ==(Elsa.AI.Api.AssistantSessionSummaryResponse? left, Elsa.AI.Api.AssistantSessionSummaryResponse? right) -> bool
+static Elsa.AI.Api.AssistantSseJsonContext.Default.get -> Elsa.AI.Api.AssistantSseJsonContext!
+static Elsa.AI.Api.AssistantTurnCancelResponse.operator !=(Elsa.AI.Api.AssistantTurnCancelResponse? left, Elsa.AI.Api.AssistantTurnCancelResponse? right) -> bool
+static Elsa.AI.Api.AssistantTurnCancelResponse.operator ==(Elsa.AI.Api.AssistantTurnCancelResponse? left, Elsa.AI.Api.AssistantTurnCancelResponse? right) -> bool
+static Elsa.AI.Api.Authorization.AssistantEndpointActor.CanAccess(string! actorId, string! tenantId, System.Security.Claims.ClaimsPrincipal! principal) -> bool
+static Elsa.AI.Api.Authorization.AssistantEndpointActor.Resolve(System.Security.Claims.ClaimsPrincipal! principal) -> string?
+static Elsa.AI.Api.Authorization.AssistantEndpointActor.ResolveTenant(System.Security.Claims.ClaimsPrincipal! principal) -> string?
+~Elsa.AI.Api.AssistantJsonContext.AssistantAcceptedMessageResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantAcceptedMessageResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantActionChange.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantActionChange>
+~Elsa.AI.Api.AssistantJsonContext.AssistantActionProposal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantActionProposal>
+~Elsa.AI.Api.AssistantJsonContext.AssistantActionProposalStatus.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantActionProposalStatus>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantActionProposal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Core.Proposals.AssistantActionProposal>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantBootstrapResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantBootstrapResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantCreateSessionResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantCreateSessionResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantFeedback.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Core.Feedback.AssistantFeedback>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantMessageAcceptedResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantMessageAcceptedResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantMessageViewModelResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantMessageViewModelResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantProposalExecutionResult.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Core.Proposals.AssistantProposalExecutionResult>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantSessionDetailsResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantSessionDetailsResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantSessionListResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantSessionListResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantSessionPolicyResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantSessionPolicyResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseAssistantTurnCancelResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<Elsa.AI.Api.AssistantTurnCancelResponse>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseIReadOnlyCollectionAssistantActionProposal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Proposals.AssistantActionProposal>>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantApiResponseIReadOnlyCollectionAssistantAuditEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantApiResponse<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Audit.AssistantAuditEvent>>>
+~Elsa.AI.Api.AssistantJsonContext.AssistantAuditEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Audit.AssistantAuditEvent>
+~Elsa.AI.Api.AssistantJsonContext.AssistantAuditEventKind.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Audit.AssistantAuditEventKind>
+~Elsa.AI.Api.AssistantJsonContext.AssistantAuditQueryRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantAuditQueryRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantBindingErrorResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantBindingErrorResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantBootstrapResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantBootstrapResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantCapabilityResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantCapabilityResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantClientAcknowledgement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantClientAcknowledgement>
+~Elsa.AI.Api.AssistantJsonContext.AssistantClientBinding.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantClientBinding>
+~Elsa.AI.Api.AssistantJsonContext.AssistantClientContextRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantClientContextRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantClientInvocationResolutionRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantClientInvocationResolutionRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantClientOutcome.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantClientOutcome>
+~Elsa.AI.Api.AssistantJsonContext.AssistantContextAttachment.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextAttachment>
+~Elsa.AI.Api.AssistantJsonContext.AssistantContextAttachmentRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantContextAttachmentRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantContextAttachmentResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantContextAttachmentResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantContextOrigin.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextOrigin>
+~Elsa.AI.Api.AssistantJsonContext.AssistantContextSensitivity.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextSensitivity>
+~Elsa.AI.Api.AssistantJsonContext.AssistantCreateSessionRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantCreateSessionRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantCreateSessionResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantCreateSessionResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantDisclosureSnapshot.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantDisclosureSnapshot>
+~Elsa.AI.Api.AssistantJsonContext.AssistantEffectReceipt.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantEffectReceipt>
+~Elsa.AI.Api.AssistantJsonContext.AssistantEffectScope.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantEffectScope>
+~Elsa.AI.Api.AssistantJsonContext.AssistantError.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.AssistantError>
+~Elsa.AI.Api.AssistantJsonContext.AssistantExecutionLocation.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantExecutionLocation>
+~Elsa.AI.Api.AssistantJsonContext.AssistantFeedback.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Feedback.AssistantFeedback>
+~Elsa.AI.Api.AssistantJsonContext.AssistantFeedbackApiRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantFeedbackApiRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantMessageAcceptedResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantMessageAcceptedResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantMessageRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantMessageRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantMessageRole.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Sessions.AssistantMessageRole>
+~Elsa.AI.Api.AssistantJsonContext.AssistantMessageStatus.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Sessions.AssistantMessageStatus>
+~Elsa.AI.Api.AssistantJsonContext.AssistantMessageViewModelResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantMessageViewModelResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantOwnerResolution.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantOwnerResolution>
+~Elsa.AI.Api.AssistantJsonContext.AssistantOwnerResolutionClaim.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantOwnerResolutionClaim>
+~Elsa.AI.Api.AssistantJsonContext.AssistantPayload.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.AssistantPayload>
+~Elsa.AI.Api.AssistantJsonContext.AssistantPolicySummaryResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantPolicySummaryResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantPreparedToolInvocation.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantPreparedToolInvocation>
+~Elsa.AI.Api.AssistantJsonContext.AssistantPromptSource.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantPromptSource>
+~Elsa.AI.Api.AssistantJsonContext.AssistantProposalDecisionRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantProposalDecisionRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantProposalExecutionResult.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantProposalExecutionResult>
+~Elsa.AI.Api.AssistantJsonContext.AssistantProviderDiagnosticsResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantProviderDiagnosticsResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantResourceTarget.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantResourceTarget>
+~Elsa.AI.Api.AssistantJsonContext.AssistantRisk.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.AssistantRisk>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSessionAutonomyRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSessionAutonomyRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSessionDetailsResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSessionDetailsResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSessionListQueryRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSessionListQueryRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSessionListResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSessionListResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSessionPolicyResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSessionPolicyResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSessionSummaryResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSessionSummaryResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantSurfaceRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantSurfaceRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantToolResult.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantToolResult>
+~Elsa.AI.Api.AssistantJsonContext.AssistantToolResultAccess.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantToolResultAccess>
+~Elsa.AI.Api.AssistantJsonContext.AssistantTurnCancelRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantTurnCancelRequest>
+~Elsa.AI.Api.AssistantJsonContext.AssistantTurnCancelResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Api.AssistantTurnCancelResponse>
+~Elsa.AI.Api.AssistantJsonContext.AssistantViolation.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Policy.AssistantViolation>
+~Elsa.AI.Api.AssistantJsonContext.Boolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool>
+~Elsa.AI.Api.AssistantJsonContext.DateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantActionChange.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Proposals.AssistantActionChange>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantActionProposal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Proposals.AssistantActionProposal>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantAuditEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Audit.AssistantAuditEvent>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantCapabilityResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantCapabilityResponse>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantContextAttachment.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantContextAttachmentRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentRequest>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantContextAttachmentResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantContextAttachmentResponse>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantMessageViewModelResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantMessageViewModelResponse>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantSessionSummaryResponse.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Api.AssistantSessionSummaryResponse>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionAssistantViolation.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Policy.AssistantViolation>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionJsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<System.Text.Json.JsonElement>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyCollectionString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<string>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyDictionaryStringString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyDictionary<string, string>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyDictionaryStringStringArray.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyDictionary<string, string[]>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyListAssistantDisclosureSnapshot.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Elsa.AI.Core.Context.AssistantDisclosureSnapshot>>
+~Elsa.AI.Api.AssistantJsonContext.IReadOnlyListAssistantToolResult.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyList<Elsa.AI.Core.Tools.AssistantToolResult>>
+~Elsa.AI.Api.AssistantJsonContext.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Elsa.AI.Api.AssistantJsonContext.Int64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long>
+~Elsa.AI.Api.AssistantJsonContext.JsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement>
+~Elsa.AI.Api.AssistantJsonContext.NullableDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset?>
+~Elsa.AI.Api.AssistantJsonContext.NullableInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int?>
+~Elsa.AI.Api.AssistantJsonContext.NullableInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long?>
+~Elsa.AI.Api.AssistantJsonContext.NullableJsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement?>
+~Elsa.AI.Api.AssistantJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+~Elsa.AI.Api.AssistantJsonContext.StringArray.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string[]>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantActionChange.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantActionChange>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantActionProposal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantActionProposal>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantActionProposalStatus.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantActionProposalStatus>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantClientBinding.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantClientBinding>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantContextAttachment.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextAttachment>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantContextContribution.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextContribution>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantContextOrigin.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextOrigin>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantContextSensitivity.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantContextSensitivity>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantContributionDiagnostic.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Contributions.AssistantContributionDiagnostic>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantEffectReceipt.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantEffectReceipt>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantEffectScope.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantEffectScope>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantError.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.AssistantError>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantExecutionLocation.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantExecutionLocation>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantOwnerResolution.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantOwnerResolution>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantOwnerResolutionClaim.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Proposals.AssistantOwnerResolutionClaim>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantPayload.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.AssistantPayload>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantPlanStep.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantPlanStep>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantPlanUpdate.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantPlanUpdate>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantPreparedToolInvocation.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantPreparedToolInvocation>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantProviderNotice.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Providers.AssistantProviderNotice>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantResourceTarget.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Context.AssistantResourceTarget>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantResultKind.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantResultKind>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantRisk.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.AssistantRisk>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantStepDescriptor.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantStepDescriptor>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantStreamEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantStreamEvent>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantStreamEventKind.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantStreamEventKind>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantToolCallOutcome.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantToolCallOutcome>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantToolCallRequest.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantToolCallRequest>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantToolResult.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantToolResult>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantToolResultAccess.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Tools.AssistantToolResultAccess>
+~Elsa.AI.Api.AssistantSseJsonContext.AssistantTurnStarted.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantTurnStarted>
+~Elsa.AI.Api.AssistantSseJsonContext.Boolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool>
+~Elsa.AI.Api.AssistantSseJsonContext.DateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyCollectionAssistantActionChange.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Proposals.AssistantActionChange>>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyCollectionAssistantContextAttachment.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Context.AssistantContextAttachment>>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyCollectionAssistantContributionDiagnostic.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Contributions.AssistantContributionDiagnostic>>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyCollectionAssistantPlanStep.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Turns.AssistantPlanStep>>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyCollectionJsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<System.Text.Json.JsonElement>>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyCollectionString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyCollection<string>>
+~Elsa.AI.Api.AssistantSseJsonContext.IReadOnlyDictionaryStringString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IReadOnlyDictionary<string, string>>
+~Elsa.AI.Api.AssistantSseJsonContext.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Elsa.AI.Api.AssistantSseJsonContext.Int64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long>
+~Elsa.AI.Api.AssistantSseJsonContext.JsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement>
+~Elsa.AI.Api.AssistantSseJsonContext.NullableAssistantResultKind.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Elsa.AI.Core.Turns.AssistantResultKind?>
+~Elsa.AI.Api.AssistantSseJsonContext.NullableDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset?>
+~Elsa.AI.Api.AssistantSseJsonContext.NullableInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long?>
+~Elsa.AI.Api.AssistantSseJsonContext.NullableJsonElement.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Text.Json.JsonElement?>
+~Elsa.AI.Api.AssistantSseJsonContext.Object.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<object>
+~Elsa.AI.Api.AssistantSseJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>

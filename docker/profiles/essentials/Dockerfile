@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 
-ARG ELSA_VERSION=specify-release
-ARG PROFILE_BUILDER_IMAGE=elsaworkflows/elsa-foundation-host:builder-${ELSA_VERSION}
-ARG FOUNDATION_IMAGE=elsaworkflows/elsa-foundation-host:${ELSA_VERSION}
+ARG PROFILE_BUILDER_IMAGE
+ARG FOUNDATION_IMAGE
 
 FROM ${PROFILE_BUILDER_IMAGE} AS profile-builder
 WORKDIR /profile
@@ -27,5 +26,5 @@ RUN --mount=type=bind,from=prepare,source=/out/foundation-base.sha256,target=/tm
 COPY --from=prepare /out/app/ /app/
 COPY --chown=$APP_UID:$APP_UID --from=prepare /out/app/appsettings.json /app/appsettings.json
 COPY --chown=$APP_UID:$APP_UID shells.json /app/shells.json
-COPY shells.Production.json /app/
+COPY shells.Production.json shells.PostgreSql.json /app/
 COPY settings/appsettings.Development.json /app/

@@ -1,0 +1,139 @@
+using System.Data.Common;
+using System.Text.Json;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Xunit;
+
+namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
+
+internal static class EngineEventPublicationScanContract
+{
+    private const string SlotName = "default";
+    private const string Node = "event";
+    private static readonly DateTimeOffset Now = new(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+
+    internal static async Task RunAsync(Func<RuntimeDbContext> open, Func<IInterceptor, RuntimeDbContext> intercepted)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = deadline.Token;
+        var scope = new TriggerScope(new("event-scan"), "event-scan");
+        var access = new Accessor(scope.Persistence);
+        await using (var install = open()) await install.Database.MigrateAsync(token);
+
+        await using var readerContext = open();
+        var reader = new EfRuntimeEventPublicationStore(readerContext, access);
+        Assert.Equal(0L, await reader.ReadScanTailAsync(scope with { TenantId = "another-tenant" }, token));
+        Assert.Equal(0L, await reader.ReadScanTailAsync(scope, token));
+
+        var held = new HeldCommit();
+        await using var writer = intercepted(held);
+        var transition = await PrepareAsync(writer, "new", 1);
+        held.Armed = true;
+        var pending = Task.Run(() => transition(token).AsTask(), token);
+        long through;
+        try
+        {
+            await held.Arrived.Task.WaitAsync(token);
+            through = await reader.ReadScanTailAsync(scope, token);
+            Assert.Equal(0L, through);
+        }
+        finally { held.Release.TrySetResult(); }
+        Assert.True((await pending).Succeeded);
+
+        var firstTail = await reader.ReadScanTailAsync(scope, token);
+        Assert.Equal(1L, firstTail);
+        for (var index = 1; index <= 4; index++)
+        {
+            var publish = await PrepareAsync(writer, $"later-{index}", 1);
+            Assert.True((await publish(token)).Succeeded);
+            Assert.Empty(await reader.ListScanAsync(scope, false, 0, through, 1, token));
+            Assert.Equal(firstTail, Assert.Single(await reader.ListScanAsync(scope, false, 0, firstTail, 8, token)).Ordinal);
+            Assert.Empty(await reader.ListScanAsync(scope, false, firstTail, firstTail, 1, token));
+        }
+
+        await using var restarted = open();
+        var reloaded = new EfRuntimeEventPublicationStore(restarted, access);
+        var newTail = await reloaded.ReadScanTailAsync(scope, token);
+        Assert.Equal(5L, newTail);
+        var newlyVisible = await reloaded.ListScanAsync(scope, false, through, newTail, 4, token);
+        Assert.Equal([1L, 2L, 3L, 4L], newlyVisible.Select(item => item.Ordinal));
+        Assert.Equal("new", newlyVisible[0].Publication.DefinitionId);
+        Assert.True(await reloaded.AcknowledgeAsync(newlyVisible[0].Publication, token));
+        Assert.Empty(await reloaded.ListScanAsync(scope, true, 0, newTail, 4, token));
+        Assert.Equal(newTail, await reloaded.ReadScanTailAsync(scope, token));
+
+        var supersede = await PrepareAsync(writer, "later-4", 2);
+        Assert.True((await supersede(token)).Succeeded);
+        var removable = Assert.Single(await reloaded.ListScanAsync(scope, true, 0, newTail, 4, token));
+        Assert.Equal(newTail, removable.Ordinal);
+        Assert.True(await reloaded.ReleaseDrainedAsync(removable.Publication, token));
+        Assert.Equal(6L, await reloaded.ReadScanTailAsync(scope, token));
+
+        async Task<Func<CancellationToken, ValueTask<WorkflowActivationTransition>>> PrepareAsync(RuntimeDbContext db, string definition, long revision)
+        {
+            var identity = Identity(definition, revision);
+            var activation = $"{definition}-{revision}-activation";
+            var slot = WorkflowActivationSlotIdentity.Create(definition, SlotName);
+            var claim = RuntimeEventPublication.ReservationKey(slot, Node);
+            var bindings = new EfWorkflowTriggerBindingStore(db, access);
+            var references = new EfWorkflowExecutableSourceReferenceStore(db, access, new Codec(), TimeProvider.System);
+            await new EfWorkflowExecutableStore(db, access).SaveAsync(new(identity,
+                new ExecutableNode(Node, "authored", "test/event", "1.0.0",
+                    new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
+                    new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
+                Now, new Dictionary<string, string>(),
+                incidentStrategy: IncidentStrategyBuiltIns.FaultReference), token);
+            await references.SaveAsync(new(WorkflowActivationReferenceIdentity.Create(activation), identity.ArtifactId,
+                "definition", definition, "1", definition, identity.DefinitionVersionId, identity.ArtifactVersion, Now, Now,
+                WorkflowExecutableReferenceScope.Published, ActivationId: activation, SlotId: slot, TenantId: scope.TenantId), token);
+            await bindings.PrepareActivationAsync(activation,
+                [new(WorkflowTriggerBinding.BuildId(activation, identity.ArtifactId, Node, claim), identity.ArtifactId,
+                    definition, identity.ArtifactVersion, identity.ArtifactHash, Node, RuntimeEventPublication.ReservationType,
+                    claim, null, new Dictionary<string, string> { [RuntimeEventPublication.PublishKeyMetadata] = "Upgrade" },
+                    Now, activation, slot, TriggerCardinality.ReservationOnly, IsActive: false)], token);
+            var activationSwitch = new EfWorkflowActivationSwitch(new EfWorkflowActivationAuthority(db, access), bindings,
+                references, access, TimeProvider.System);
+            return ct => activationSwitch.TryActivateAsync(new(definition, SlotName, activation,
+                WorkflowActivationSource.Publishing, revision - 1, Now), ct);
+        }
+    }
+
+    private static WorkflowExecutableIdentity Identity(string definition, long revision) =>
+        new($"{definition}-{revision}", definition, $"v{revision}", $"{revision}", $"{definition}-{revision}-hash");
+
+    private sealed class Accessor(PersistenceScope scope) : IPersistenceAccessContextAccessor
+    {
+        public PersistenceAccessContext Current => PersistenceAccessContext.Scoped(scope);
+    }
+
+    private sealed class Codec : IRuntimeRecoveryContinuationCodec
+    {
+        public string Encode(string purpose, ReadOnlySpan<byte> payload) => Convert.ToBase64String(payload);
+        public byte[] Decode(string purpose, string token) => Convert.FromBase64String(token);
+        public string EncodeJson(string purpose, ReadOnlySpan<byte> payload) => Encode(purpose, payload);
+        public byte[] DecodeJson(string purpose, string token) => Decode(purpose, token);
+    }
+
+    private sealed class HeldCommit : DbTransactionInterceptor
+    {
+        internal bool Armed { get; set; }
+        internal TaskCompletionSource Arrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
+            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!Armed) return result;
+            Armed = false;
+            Arrived.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return result;
+        }
+    }
+}

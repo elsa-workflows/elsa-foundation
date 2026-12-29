@@ -121,7 +121,7 @@
 - [x] T004b Make the converter carry component names as data (FR-016a). Add a `ComponentName` metadata key to every
   component diagnostic: unmapped activity types, undeclared-function references, unregistered variable
   types and custom storage drivers. That includes giving `Elsa3ExpressionRewriteIssue` metadata. Where
-  `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` already carries `ComponentName`, leave it; test that both storage-driver
+  `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` already carries `ComponentName`, leave it; test that both storage-driver
   diagnostics carry `ComponentName` (the inventory test that lists both drivers as storage-driver components belongs
   to T019). Give every call, and every read of an undeclared global used as a value, that the
   converter reports as matchable (`CanBeMatched`: an undeclared custom global or a refused built-in a host function may

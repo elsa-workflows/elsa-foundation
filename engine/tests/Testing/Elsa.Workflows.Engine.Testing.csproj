@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj" />
+    <ProjectReference Include="../../src/Core/Elsa.Workflows.Engine.Core.csproj" />
+    <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+  </ItemGroup>
+</Project>

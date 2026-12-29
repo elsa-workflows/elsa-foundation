@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, type Capture } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
+import { activityEditorViews } from "../workflowEditor";
 
 export async function scopedExpressionReferencesJourney(page: Page, info: TestInfo, capture: Capture,
   registerCleanup: (cleanup: () => Promise<void>) => void) {
@@ -34,7 +35,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     return typeof value === "string" ? value : value.source;
   };
   const route = studioBackendLink(page, `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`);
-  const outputs = page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Outputs/ });
+  const outputs = activityEditorViews(page).getByRole("tab", { name: /^Outputs/ });
   const source = page.getByRole("region", { name: "Value source for Sum" });
   const expression = source.getByRole("textbox", { name: "JavaScript expression" });
   await page.goto(route);
@@ -63,7 +64,14 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await switchKeys.press("Enter");
   await expect(replacement).toHaveValue("");
   await replacement.fill(stable);
-  await source.getByRole("button", { name: "Apply replacement", exact: true }).press("Enter");
+  const [replacementWrite] = await Promise.all([
+    page.waitForResponse(response => {
+      const request = response.request();
+      return request.method() === "PUT" && new URL(response.url()).pathname === draft;
+    }),
+    source.getByRole("button", { name: "Apply replacement", exact: true }).press("Enter")
+  ]);
+  expect(replacementWrite.ok(), "The stable-key replacement draft write succeeds").toBe(true);
   await expect(source.locator("[data-output-source]")).toBeFocused();
   await expect.poll(savedValue).toEqual({ source: stable, inputBinding: "referenceKey" });
   await source.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
@@ -100,15 +108,13 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await expression.fill(stable);
   await expect.poll(savedSource).toBe(stable);
 
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
-  // An input is renamed in its editor, opened from the inputs table.
-  await page.getByRole("button", { name: "Edit input Numbers", exact: true }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   const inputName = page.getByRole("textbox", { name: "Name", exact: true });
   await inputName.fill("Values");
   await inputName.press("Enter");
   await expect.poll(async () => (await read()).contract.inputs[0]).toMatchObject({ name: "Values", referenceKey: "numbers" });
 
-  await page.reload();
+  await s.settleContext(); await page.reload();
   await outputs.click();
   if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await expect(source.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true })).toContainText(stable);
@@ -120,7 +126,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     version: preflight.minimumVersion, reviewToken: preflight.reviewToken, idempotencyKey: crypto.randomUUID()
   });
 
-  // The kernel host keeps no activity input values (#5647): the consumer is Observe Text, and a Set Output after it hands
+  // The engine host keeps no activity input values (#5647): the consumer is Observe Text, and a Set Output after it hands
   // what it received to the workflow output Observed, which the run reads back.
   const line = await s.observer();
   const wrongText = "`Sum: ${args.Variable1}`";
@@ -144,26 +150,35 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await s.publishRun(caller, "Sum: 10", {}, true, "expression");
   await capture(page, info, "calculator-direct-repair");
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
+  await expect(page.locator('[data-profile="compact"] .cm-content').and(text)).toBeFocused();
   await text.fill("0");
   await text.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Insert data", exact: true }).press("Enter");
+  const insertTextData = page.getByRole("button", { name: "Insert data", exact: true });
+  await expect(text).toBeFocused();
+  // After Escape, Tab leaves the editor for two seconds only. A slow machine can miss that.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    await expect(insertTextData).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press("Enter");
+  await expect(insertTextData).toHaveAttribute("aria-expanded", "true");
   const data = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const boundOutput = data.getByRole("group", { name: "Activity outputs", exact: true }).getByRole("option").filter({
     has: page.locator(".wf-data-chooser-option-label", { hasText: /› Sum$/ })
   });
   await expect(boundOutput).toBeVisible();
   await capture(page, info, "write-line-picker");
+  await expect(boundOutput).toBeEnabled();
   await boundOutput.press("Enter");
-  const useWhole = data.getByRole("button", { name: "Use whole value", exact: true });
-  // Scalar sources can commit immediately. Other shapes ask the author to use the whole value.
-  await expect.poll(async () => !await data.isVisible() || (await useWhole.isVisible() && await useWhole.isEnabled())).toBe(true);
-  if (await data.isVisible()) await useWhole.press("Enter");
+  // A number has no members to choose from, so Studio uses it at once.
+  await expect(data).toBeHidden();
   await expect.poll(() => s.stored(caller)).toMatchObject({
     expressionType: "JavaScript",
     value: { source: "args.data", parameters: { data: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "sum" } } }
   });
   const beforeFix = (await s.stored(caller))!.value as Record<string, unknown>;
-  await page.reload();
+  await s.settleContext(); await page.reload();
   await s.open(caller);
   const warning = page.getByText("This expression returns Double. This field expects String.", { exact: true });
   const fix = page.getByRole("button", { name: "Wrap in String(…)", exact: true });
@@ -180,7 +195,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   const mac = await page.evaluate(() => /Mac/.test(navigator.platform));
   await text.press(mac ? "Meta+Shift+z" : "Control+y");
   await expect.poll(() => s.stored(caller)).toEqual(fixed);
-  await page.reload();
+  await s.settleContext(); await page.reload();
   await s.open(caller);
   await expect(page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true })).toContainText("String(args.data)");
   await expect(fix).toHaveCount(0);

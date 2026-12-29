@@ -1,0 +1,381 @@
+#nullable enable
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.BehaviourWarnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.BehaviourWarnings.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Deconstruct(out string! Elsa3TypeName, out Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget! Target, out System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3MemberRule!>! Members, out System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule!>! Outcomes, out Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind? Rewrite, out System.Collections.Generic.IReadOnlyList<string!>? BehaviourWarnings) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Elsa3ActivityMapEntry(string! Elsa3TypeName, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget! Target, System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3MemberRule!>! Members, System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule!>! Outcomes, Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind? Rewrite = null, System.Collections.Generic.IReadOnlyList<string!>? BehaviourWarnings = null) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Elsa3Outcomes.get -> System.Collections.Generic.IEnumerable<string!>!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Elsa3TypeName.get -> string!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Elsa3TypeName.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.FindMember(string! elsa3Name) -> Elsa3.Mapping.ActivityMap.Elsa3MemberRule?
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Members.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3MemberRule!>!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Members.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Outcomes.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule!>!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Outcomes.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Rewrite.get -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind?
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Rewrite.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Target.get -> Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Target.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.ActivityTypeKey.get -> string!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.ActivityTypeKey.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.CatalogActivity(string! ActivityTypeKey) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.Deconstruct(out string! ActivityTypeKey) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Elsa3ActivityTarget(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget! original) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.Deconstruct(out Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind Kind) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.GraphConstruct(Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind Kind) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.Kind.get -> Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.Kind.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.ActivityVersionId.get -> string!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.ActivityVersionId.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.Deconstruct(out string! ActivityVersionId) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.Intrinsic(string! ActivityVersionId) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.Deconstruct(out string! Reason) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.NoCounterpart(string! Reason) -> void
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.Reason.get -> string!
+Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.Reason.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind
+Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind.Fork = 0 -> Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind
+Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind.Join = 1 -> Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind
+Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind.Start = 2 -> Elsa3.Mapping.ActivityMap.Elsa3GraphConstructKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind.CustomProperty = 4 -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind.Input = 0 -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind.Output = 1 -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind.Port = 2 -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind.Property = 3 -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberKind.Synthetic = 5 -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3MemberRule!
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.BehaviourWarning.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.BehaviourWarning.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Contract.get -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Contract.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Deconstruct(out string! Elsa3Name, out Elsa3.Mapping.ActivityMap.Elsa3MemberKind Kind, out Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind Rule, out string? Elsa4Key, out System.Text.Json.JsonElement? Elsa3Default, out Elsa3.Mapping.ActivityMap.Elsa3ValueContract? Contract, out string? Projection, out string? BehaviourWarning, out string? WhenBound, out Elsa3.Mapping.ActivityMap.Elsa3NullConversion? OnNull) -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.DropWhenUnread.get -> bool
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.DropWhenUnread.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa3Default.get -> System.Text.Json.JsonElement?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa3Default.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa3MemberRule(string! Elsa3Name, Elsa3.Mapping.ActivityMap.Elsa3MemberKind Kind, Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind Rule, string? Elsa4Key = null, System.Text.Json.JsonElement? Elsa3Default = null, Elsa3.Mapping.ActivityMap.Elsa3ValueContract? Contract = null, string? Projection = null, string? BehaviourWarning = null, string? WhenBound = null, Elsa3.Mapping.ActivityMap.Elsa3NullConversion? OnNull = null) -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa3Name.get -> string!
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa3Name.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa4Key.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Elsa4Key.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Equals(Elsa3.Mapping.ActivityMap.Elsa3MemberRule? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Kind.get -> Elsa3.Mapping.ActivityMap.Elsa3MemberKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Kind.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.LostGuidance.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.LostGuidance.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.LostMessage.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.LostMessage.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnAbsent.get -> Elsa3.Mapping.ActivityMap.Elsa3NullConversion?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnAbsent.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnBlank.get -> Elsa3.Mapping.ActivityMap.Elsa3NullConversion?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnBlank.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnLiteralNull.get -> Elsa3.Mapping.ActivityMap.Elsa3NullConversion?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnLiteralNull.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnNull.get -> Elsa3.Mapping.ActivityMap.Elsa3NullConversion?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.OnNull.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Projection.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Projection.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Rule.get -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Rule.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.WhenBound.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.WhenBound.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.WrapsResult.get -> bool
+Elsa3.Mapping.ActivityMap.Elsa3MemberRule.WrapsResult.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.Carry = 0 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.ChildSlot = 1 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.DefaultFlip = 2 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.DisplayOnly = 8 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.GraphLevel = 7 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.LostOutput = 4 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.NarrowedContract = 5 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.RemovedInput = 3 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.SemanticsChanged = 10 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.Structure = 6 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind.UseRestriction = 9 -> Elsa3.Mapping.ActivityMap.Elsa3MemberRuleKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.BulkDispatchChild = 8 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.EventCorrelation = 10 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.ExecuteWorkflowAsDispatch = 4 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.HttpRequest = 9 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.HttpTriggerResponseMode = 7 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.LoopVariableReferences = 6 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.ParallelBranchNames = 5 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.ReusableOutputWrite = 2 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.SwitchValueSynthesis = 0 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.TerminalPlacement = 3 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind.VariableReference = 1 -> Elsa3.Mapping.ActivityMap.Elsa3NodeRewriteKind
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3NullConversion!
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Deconstruct(out Elsa3.Mapping.ActivityMap.Elsa3NullRule Rule, out string? Value, out string? Reason, out string? WhenBound) -> void
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Elsa3NullConversion(Elsa3.Mapping.ActivityMap.Elsa3NullRule Rule, string? Value = null, string? Reason = null, string? WhenBound = null) -> void
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Equals(Elsa3.Mapping.ActivityMap.Elsa3NullConversion? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Reason.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Reason.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Rule.get -> Elsa3.Mapping.ActivityMap.Elsa3NullRule
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Rule.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Value.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Value.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.WhenBound.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3NullConversion.WhenBound.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3NullRule
+Elsa3.Mapping.ActivityMap.Elsa3NullRule.Emit = 2 -> Elsa3.Mapping.ActivityMap.Elsa3NullRule
+Elsa3.Mapping.ActivityMap.Elsa3NullRule.NoBinding = 0 -> Elsa3.Mapping.ActivityMap.Elsa3NullRule
+Elsa3.Mapping.ActivityMap.Elsa3NullRule.Refuse = 3 -> Elsa3.Mapping.ActivityMap.Elsa3NullRule
+Elsa3.Mapping.ActivityMap.Elsa3NullRule.TypedNull = 1 -> Elsa3.Mapping.ActivityMap.Elsa3NullRule
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule!
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Deconstruct(out string! Elsa3Outcome, out System.Collections.Generic.IReadOnlyList<string!>! Elsa4Outcomes, out string? UnsupportedReason) -> void
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Elsa3Outcome.get -> string!
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Elsa3Outcome.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Elsa3OutcomeRule(string! Elsa3Outcome, System.Collections.Generic.IReadOnlyList<string!>! Elsa4Outcomes, string? UnsupportedReason = null) -> void
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Elsa4Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Elsa4Outcomes.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Equals(Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule? other) -> bool
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.UnsupportedReason.get -> string?
+Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.UnsupportedReason.init -> void
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.DispatchInputs = 16 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.DispatchTarget = 7 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.EnumNameToInt = 3 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.ForEachCollection = 17 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.HttpEndpointMethods = 8 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.HttpHeaderMap = 10 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.HttpMethodSupported = 6 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.HttpRequestContent = 15 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.HttpResponseBody = 9 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.JsonOnly = 2 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.LiteralOnly = 0 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.LiteralTimeSpanToString = 5 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.NonemptyHttpStatusCodes = 12 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.ParallelForEachCollection = 18 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.PositiveHttpResponseStatus = 14 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.PositiveLiteralTimeSpan = 13 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.ScriptBody = 11 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.SecretReferenceOnly = 4 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.Elsa3ValueContract.StringOnly = 1 -> Elsa3.Mapping.ActivityMap.Elsa3ValueContract
+Elsa3.Mapping.ActivityMap.IElsa3ActivityMap
+Elsa3.Mapping.ActivityMap.IElsa3ActivityMap.Entries.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry!>!
+Elsa3.Mapping.ActivityMap.IElsa3ActivityMap.Find(string! elsa3TypeName) -> Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry?
+Elsa3.Mapping.Contracts.IElsa3WorkflowDefinitionImporter
+Elsa3.Mapping.Contracts.IElsa3WorkflowDefinitionImporter.AnalyzeReusableCollectionAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan!>
+Elsa3.Mapping.Contracts.IElsa3WorkflowDefinitionImporter.ApplyReusableCollectionAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult!>
+Elsa3.Mapping.Contracts.IElsa3WorkflowDefinitionImporter.ImportAsync(Elsa3.Models.Elsa3WorkflowDefinitionImportInput! input, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Models.Elsa3MigrationResult<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!>!>
+Elsa3.Mapping.Contracts.IElsa3WorkflowDefinitionImporter.RejectUnsupportedInputKind(Elsa3.Models.Elsa3MigrationInputKind inputKind, string? sourceName = null) -> Elsa3.Models.Elsa3MigrationResult<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!>!
+Elsa3.Mapping.Contracts.IElsa3WorkflowDefinitionImporter.RejectWorkflowInstanceState(string? sourceName = null) -> Elsa3.Models.Elsa3MigrationResult<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!>!
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.DateInterpretation.get -> Elsa3.Mapping.Conversion.Elsa3DateInterpretation
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.DateInterpretation.set -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.Elsa3ConversionOptions() -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.SourceHttpTimeout.get -> System.TimeSpan?
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.SourceHttpTimeout.set -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.SourceTimeZone.get -> string?
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.SourceTimeZone.set -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionOptions.Validate() -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.<Clone>$() -> Elsa3.Mapping.Conversion.Elsa3ConversionRequest!
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.AlsoAsWorkflow.get -> bool
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.AlsoAsWorkflow.init -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.BulkDispatchTargetInputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.Definition.get -> Elsa3.Models.Elsa3WorkflowDefinition!
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.DiagnosticMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.DispatchTargetInputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.Elsa3ConversionRequest(Elsa3.Models.Elsa3WorkflowDefinition! definition, bool isReusable = false, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement!>? replacements = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? diagnosticMetadata = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? dispatchTargetInputs = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? bulkDispatchTargetInputs = null) -> void
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.Equals(Elsa3.Mapping.Conversion.Elsa3ConversionRequest? other) -> bool
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.IsReusable.get -> bool
+Elsa3.Mapping.Conversion.Elsa3ConversionRequest.Replacements.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement!>!
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.<Clone>$() -> Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition!
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.BoundaryOutcomes.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityOutcomeContract!>!
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.BoundaryOutcomes.init -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.Deconstruct(out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityOutcomeContract!>! BoundaryOutcomes, out System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping!>! OutcomeMappings) -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.Elsa3ConvertedDefinition(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityOutcomeContract!>! BoundaryOutcomes, System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping!>! OutcomeMappings) -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.Equals(Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition? other) -> bool
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.Layout.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3ConvertedNodePosition!>!
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.Layout.init -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.OutcomeMappings.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping!>!
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.OutcomeMappings.init -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.StartedActivationStrategy.get -> string?
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.StartedActivationStrategy.init -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.StartedIncidentStrategy.get -> Elsa.Primitives.Models.IncidentStrategyReference?
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.StartedIncidentStrategy.init -> void
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.State.init -> void
+Elsa3.Mapping.Conversion.Elsa3DateInterpretation
+Elsa3.Mapping.Conversion.Elsa3DateInterpretation.AssumeUtc = 1 -> Elsa3.Mapping.Conversion.Elsa3DateInterpretation
+Elsa3.Mapping.Conversion.Elsa3DateInterpretation.Refuse = 0 -> Elsa3.Mapping.Conversion.Elsa3DateInterpretation
+Elsa3.Mapping.Conversion.Elsa3DateInterpretation.SourceTimeZone = 2 -> Elsa3.Mapping.Conversion.Elsa3DateInterpretation
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.<Clone>$() -> Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping!
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.BoundaryOutcomeReferenceKey.get -> string!
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.BoundaryOutcomeReferenceKey.init -> void
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.Deconstruct(out string! SourceOutcomeReferenceKey, out string! BoundaryOutcomeReferenceKey) -> void
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.Elsa3GraphOutcomeMapping(string! SourceOutcomeReferenceKey, string! BoundaryOutcomeReferenceKey) -> void
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.Equals(Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping? other) -> bool
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.SourceOutcomeReferenceKey.get -> string!
+Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.SourceOutcomeReferenceKey.init -> void
+Elsa3.Mapping.Conversion.Elsa3NodeConversionContext
+Elsa3.Mapping.Conversion.Elsa3NodeConversionContext.Elsa3NodeConversionContext(Elsa3.Mapping.Conversion.Elsa3ConversionRequest! request) -> void
+Elsa3.Mapping.Conversion.Elsa3NodeConversionContext.Request.get -> Elsa3.Mapping.Conversion.Elsa3ConversionRequest!
+Elsa3.Mapping.Conversion.IElsa3DefinitionConverter
+Elsa3.Mapping.Conversion.IElsa3DefinitionConverter.ConvertAsync(Elsa3.Mapping.Conversion.Elsa3ConversionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Models.Elsa3MigrationResult<Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition!>!>
+Elsa3.Mapping.Conversion.IElsa3NodeConverter
+Elsa3.Mapping.Conversion.IElsa3NodeConverter.ConvertNodeAsync(Elsa3.Mapping.Conversion.Elsa3NodeConversionContext! context, Elsa3.Models.Elsa3Activity! node, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Models.Elsa3MigrationResult<Elsa.Workflows.Design.Core.Models.ActivityNode!>!>
+Elsa3.Mapping.Conversion.IElsa3NodeConverter.PrepareAsync(Elsa3.Mapping.Conversion.Elsa3ConversionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Models.Elsa3MigrationResult<Elsa3.Mapping.Conversion.Elsa3NodeConversionContext!>!>
+Elsa3.Mapping.Elsa3MappingFeature
+Elsa3.Mapping.Elsa3MappingFeature.ApplyElsa3NullPolicies.get -> bool
+Elsa3.Mapping.Elsa3MappingFeature.ApplyElsa3NullPolicies.set -> void
+Elsa3.Mapping.Elsa3MappingFeature.DateInterpretation.get -> Elsa3.Mapping.Conversion.Elsa3DateInterpretation
+Elsa3.Mapping.Elsa3MappingFeature.DateInterpretation.set -> void
+Elsa3.Mapping.Elsa3MappingFeature.Elsa3MappingFeature() -> void
+Elsa3.Mapping.Elsa3MappingFeature.SourceHttpTimeout.get -> System.TimeSpan?
+Elsa3.Mapping.Elsa3MappingFeature.SourceHttpTimeout.set -> void
+Elsa3.Mapping.Elsa3MappingFeature.SourceTimeZone.get -> string?
+Elsa3.Mapping.Elsa3MappingFeature.SourceTimeZone.set -> void
+Elsa3.Mapping.Elsa3MappingOptions
+Elsa3.Mapping.Elsa3MappingOptions.ApplyElsa3NullPolicies.get -> bool
+Elsa3.Mapping.Elsa3MappingOptions.ApplyElsa3NullPolicies.set -> void
+Elsa3.Mapping.Elsa3MappingOptions.Elsa3MappingOptions() -> void
+Elsa3.Mapping.Exceptions.MultipleElsa3MappingRegistrationsException
+Elsa3.Mapping.Exceptions.MultipleElsa3MappingRegistrationsException.Contract.get -> System.Type!
+Elsa3.Mapping.Exceptions.MultipleElsa3MappingRegistrationsException.Implementations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Mapping.Exceptions.MultipleElsa3MappingRegistrationsException.MultipleElsa3MappingRegistrationsException(System.Type! contract, System.Collections.Generic.IReadOnlyList<string!>! implementations) -> void
+Elsa3.Mapping.Exceptions.PartialElsa3ConverterReplacementException
+Elsa3.Mapping.Exceptions.PartialElsa3ConverterReplacementException.Implementation.get -> string!
+Elsa3.Mapping.Exceptions.PartialElsa3ConverterReplacementException.Missing.get -> System.Type!
+Elsa3.Mapping.Exceptions.PartialElsa3ConverterReplacementException.PartialElsa3ConverterReplacementException(System.Type! replaced, string! implementation, System.Type! missing) -> void
+Elsa3.Mapping.Exceptions.PartialElsa3ConverterReplacementException.Replaced.get -> System.Type!
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.<Clone>$() -> Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement!
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.ActivityVersionId.get -> string!
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.ActivityVersionId.init -> void
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.Deconstruct(out string! ActivityVersionId, out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.InputDefinition!>! Inputs, out System.Collections.Generic.IReadOnlySet<string!>! OutputNames, out System.Collections.Generic.IReadOnlySet<string!>? OutcomeNames) -> void
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.Elsa3ActivityExactReplacement(string! ActivityVersionId, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.InputDefinition!>! Inputs, System.Collections.Generic.IReadOnlySet<string!>! OutputNames, System.Collections.Generic.IReadOnlySet<string!>? OutcomeNames = null) -> void
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.Equals(Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement? other) -> bool
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.Inputs.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.InputDefinition!>!
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.Inputs.init -> void
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.OutcomeNames.get -> System.Collections.Generic.IReadOnlySet<string!>?
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.OutcomeNames.init -> void
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.OutputNames.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.OutputNames.init -> void
+Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes
+abstract Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.AmbiguousReference = "VF-IMP-002" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.CaptureIntoAnotherType = "ELS3-CAPTURE-INTO-ANOTHER-TYPE" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.CrossFrameReference = "VF-IMP-003" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.DanglingReference = "VF-IMP-001" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.DateAssumedUtc = "ELS3-BEHAVIOUR-DATE-ASSUMED-UTC" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.DateInterpretationApplied = "ELS3-DATE-INTERPRETATION" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.DotNetMemberUsage = "VF-IMP-012" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.DynamicAccessor = "VF-IMP-006" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ForbiddenCapability = "VF-IMP-005" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.HostFunctionMissing = "ELS3-JS-HOST-FUNCTION-MISSING" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.IdentityNormalization = "ELS3-STATE-IDENTITY-NORMALIZATION" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.IncompatibleValue = "VF-IMP-008" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.InputChangesVariable = "ELS3-INPUT-CHANGES-VARIABLE" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.LiquidFileMember = "ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.LiveInstanceState = "VF-IMP-009" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ObjectAsText = "ELS3-BEHAVIOUR-OBJECT-AS-TEXT" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ReplacedFunctionReference = "ELS3-REPLACED-FUNCTION-REFERENCE" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ResolutionDiffers = "VF-IMP-010" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ScriptOutcomeCatchAll = "ELS3-SCRIPT-OUTCOME-CATCHALL" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression = "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.SetterOfUndeclaredVariable = "ELS3-SETTER-UNDECLARED-VARIABLE" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ShadowedCandidate = "VF-IMP-011" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.StorageDriverRequired = "ELS3-STORAGE-DRIVER-REQUIRED" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.ToJsonRewritten = "ELS3-BEHAVIOUR-TOJSON-STRINGIFY" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape = "VF-IMP-004" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.UnsupportedShape = "VF-IMP-007" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput = "ELS3-UNTYPED-RESULT" -> string!
+const Elsa3.Mapping.Services.Elsa3ImportDiagnosticCodes.VariableTypeUnregistered = "ELS3-VARIABLE-TYPE-UNREGISTERED" -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.<Clone>$() -> Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3MemberRule.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3MemberRule.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3MemberRule.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3NullConversion.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3NullConversion.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3NullConversion.ToString() -> string!
+override Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.Equals(object? obj) -> bool
+override Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.GetHashCode() -> int
+override Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.ToString() -> string!
+override Elsa3.Mapping.Conversion.Elsa3ConversionRequest.Equals(object? obj) -> bool
+override Elsa3.Mapping.Conversion.Elsa3ConversionRequest.GetHashCode() -> int
+override Elsa3.Mapping.Conversion.Elsa3ConversionRequest.ToString() -> string!
+override Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.Equals(object? obj) -> bool
+override Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.GetHashCode() -> int
+override Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.ToString() -> string!
+override Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.Equals(object? obj) -> bool
+override Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.GetHashCode() -> int
+override Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.ToString() -> string!
+override Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.Equals(object? obj) -> bool
+override Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.GetHashCode() -> int
+override Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.ToString() -> string!
+override sealed Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? other) -> bool
+override sealed Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? other) -> bool
+override sealed Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? other) -> bool
+override sealed Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? other) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.operator !=(Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry.operator ==(Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityMapEntry? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.operator !=(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity.operator ==(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.operator !=(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct.operator ==(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.GraphConstruct? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.operator !=(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic.operator ==(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Intrinsic? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.operator !=(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart.operator ==(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.NoCounterpart? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.operator !=(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.operator ==(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? left, Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3MemberRule.operator !=(Elsa3.Mapping.ActivityMap.Elsa3MemberRule? left, Elsa3.Mapping.ActivityMap.Elsa3MemberRule? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3MemberRule.operator ==(Elsa3.Mapping.ActivityMap.Elsa3MemberRule? left, Elsa3.Mapping.ActivityMap.Elsa3MemberRule? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3NullConversion.operator !=(Elsa3.Mapping.ActivityMap.Elsa3NullConversion? left, Elsa3.Mapping.ActivityMap.Elsa3NullConversion? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3NullConversion.operator ==(Elsa3.Mapping.ActivityMap.Elsa3NullConversion? left, Elsa3.Mapping.ActivityMap.Elsa3NullConversion? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.operator !=(Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule? left, Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule? right) -> bool
+static Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule.operator ==(Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule? left, Elsa3.Mapping.ActivityMap.Elsa3OutcomeRule? right) -> bool
+static Elsa3.Mapping.Conversion.Elsa3ConversionOptions.IsSupportedHttpTimeout(System.TimeSpan timeout) -> bool
+static Elsa3.Mapping.Conversion.Elsa3ConversionRequest.operator !=(Elsa3.Mapping.Conversion.Elsa3ConversionRequest? left, Elsa3.Mapping.Conversion.Elsa3ConversionRequest? right) -> bool
+static Elsa3.Mapping.Conversion.Elsa3ConversionRequest.operator ==(Elsa3.Mapping.Conversion.Elsa3ConversionRequest? left, Elsa3.Mapping.Conversion.Elsa3ConversionRequest? right) -> bool
+static Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.operator !=(Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition? left, Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition? right) -> bool
+static Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition.operator ==(Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition? left, Elsa3.Mapping.Conversion.Elsa3ConvertedDefinition? right) -> bool
+static Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.operator !=(Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping? left, Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping? right) -> bool
+static Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping.operator ==(Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping? left, Elsa3.Mapping.Conversion.Elsa3GraphOutcomeMapping? right) -> bool
+static Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.operator !=(Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement? left, Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement? right) -> bool
+static Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement.operator ==(Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement? left, Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement? right) -> bool
+virtual Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.EqualityContract.get -> System.Type!
+virtual Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.Equals(Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget? other) -> bool
+virtual Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa3.Mapping.Elsa3MappingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

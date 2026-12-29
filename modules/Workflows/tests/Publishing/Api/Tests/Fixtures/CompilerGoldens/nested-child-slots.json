@@ -1,0 +1,278 @@
+{
+  "compatibilityMetadata": [],
+  "createdAt": "2026-06-24T12:00:00\u002B00:00",
+  "dependencies": [],
+  "identity": {
+    "artifactHash": "sha256:e0bcb904cd40118bb5c2524b67c45b099b8bb90c615f29976907a10539f6ff1b",
+    "artifactId": "artifact-e0bcb904cd40",
+    "artifactVersion": "1.0.0",
+    "definitionId": "definition-1",
+    "definitionVersionId": "version-1"
+  },
+  "inputContract": {
+    "inputs": [],
+    "version": 1
+  },
+  "rootActivity": {
+    "activityType": "Sample.Sequence",
+    "activityTypeVersion": "1.0.0",
+    "authoredActivityId": "sequence",
+    "childSlots": [
+      {
+        "activities": [
+          {
+            "activityType": "Test.WriteLine",
+            "activityTypeVersion": "1.0.0",
+            "authoredActivityId": "write-one",
+            "childSlots": [],
+            "descriptor": {
+              "consumerKey": "elsa.activity-registry",
+              "payload": {
+                "background": null,
+                "effectFree": false,
+                "inputs": [
+                  {
+                    "category": null,
+                    "collectionKind": "Single",
+                    "connectionType": null,
+                    "defaultSyntax": null,
+                    "defaultValue": null,
+                    "description": null,
+                    "displayName": "Text",
+                    "isCredential": false,
+                    "isNullable": true,
+                    "isSensitive": false,
+                    "key": "Text",
+                    "options": [],
+                    "optionsProvider": null,
+                    "optionsProviderDependencies": [],
+                    "order": 0,
+                    "required": false,
+                    "secretBindingRefusal": null,
+                    "tier": null,
+                    "type": "String",
+                    "uiHint": null,
+                    "workflowReference": false
+                  }
+                ],
+                "isTrigger": false,
+                "kind": "Leaf",
+                "outcomes": [],
+                "outputs": [],
+                "presentation": {
+                  "category": "Tests",
+                  "description": null,
+                  "icon": null,
+                  "isDiscoverable": true,
+                  "name": "Test Write Line Activity",
+                  "palette": null
+                },
+                "result": {
+                  "collectionKind": "Single",
+                  "type": "Elsa.Activities.ActivityUnit"
+                },
+                "sideEffects": "External",
+                "slots": [],
+                "structure": null,
+                "type": "Test.WriteLine",
+                "valueOutcomes": null,
+                "version": "1.0.0",
+                "waitsOnTimerOnly": false
+              },
+              "schemaVersion": "1"
+            },
+            "executableNodeId": "write-one",
+            "inputBindings": [
+              {
+                "expression": null,
+                "inputName": "Text",
+                "key": "Text",
+                "literalValue": "one",
+                "metadata": [
+                  {
+                    "Key": "referenceKey",
+                    "Value": "Text"
+                  }
+                ],
+                "source": "Literal"
+              }
+            ],
+            "metadata": [
+              {
+                "Key": "authoredNodeId",
+                "Value": "write-one"
+              },
+              {
+                "Key": "executionType",
+                "Value": "Action"
+              }
+            ],
+            "structure": null
+          },
+          {
+            "activityType": "Test.WriteLine",
+            "activityTypeVersion": "1.0.0",
+            "authoredActivityId": "write-two",
+            "childSlots": [],
+            "descriptor": {
+              "consumerKey": "elsa.activity-registry",
+              "payload": {
+                "background": null,
+                "effectFree": false,
+                "inputs": [
+                  {
+                    "category": null,
+                    "collectionKind": "Single",
+                    "connectionType": null,
+                    "defaultSyntax": null,
+                    "defaultValue": null,
+                    "description": null,
+                    "displayName": "Text",
+                    "isCredential": false,
+                    "isNullable": true,
+                    "isSensitive": false,
+                    "key": "Text",
+                    "options": [],
+                    "optionsProvider": null,
+                    "optionsProviderDependencies": [],
+                    "order": 0,
+                    "required": false,
+                    "secretBindingRefusal": null,
+                    "tier": null,
+                    "type": "String",
+                    "uiHint": null,
+                    "workflowReference": false
+                  }
+                ],
+                "isTrigger": false,
+                "kind": "Leaf",
+                "outcomes": [],
+                "outputs": [],
+                "presentation": {
+                  "category": "Tests",
+                  "description": null,
+                  "icon": null,
+                  "isDiscoverable": true,
+                  "name": "Test Write Line Activity",
+                  "palette": null
+                },
+                "result": {
+                  "collectionKind": "Single",
+                  "type": "Elsa.Activities.ActivityUnit"
+                },
+                "sideEffects": "External",
+                "slots": [],
+                "structure": null,
+                "type": "Test.WriteLine",
+                "valueOutcomes": null,
+                "version": "1.0.0",
+                "waitsOnTimerOnly": false
+              },
+              "schemaVersion": "1"
+            },
+            "executableNodeId": "write-two",
+            "inputBindings": [
+              {
+                "expression": null,
+                "inputName": "Text",
+                "key": "Text",
+                "literalValue": "two",
+                "metadata": [
+                  {
+                    "Key": "referenceKey",
+                    "Value": "Text"
+                  }
+                ],
+                "source": "Literal"
+              }
+            ],
+            "metadata": [
+              {
+                "Key": "authoredNodeId",
+                "Value": "write-two"
+              },
+              {
+                "Key": "executionType",
+                "Value": "Action"
+              }
+            ],
+            "structure": null
+          }
+        ],
+        "name": "Sequence.Activities"
+      }
+    ],
+    "descriptor": {
+      "consumerKey": "elsa.activity-registry",
+      "payload": {
+        "background": null,
+        "effectFree": false,
+        "inputs": [],
+        "isTrigger": false,
+        "kind": "Composite",
+        "outcomes": [],
+        "outputs": [],
+        "presentation": {
+          "category": "Tests",
+          "description": null,
+          "icon": null,
+          "isDiscoverable": true,
+          "name": "Pinned Sequence",
+          "palette": null
+        },
+        "result": {
+          "collectionKind": "Single",
+          "type": "Elsa.Activities.ActivityUnit"
+        },
+        "sideEffects": "External",
+        "slots": [
+          {
+            "cardinality": "many",
+            "childProperty": null,
+            "collectionProperty": null,
+            "conditionProperty": null,
+            "displayName": "Activities",
+            "itemIdProperty": null,
+            "key": "Sequence.Activities",
+            "labelProperty": null,
+            "property": "activities",
+            "slotNameTemplate": null
+          }
+        ],
+        "structure": {
+          "kind": "elsa.sequence.structure",
+          "mode": "sequence",
+          "schemaVersion": "1.0.0",
+          "supportsScopedVariables": true
+        },
+        "type": "Sample.Sequence",
+        "valueOutcomes": null,
+        "version": "1.0.0",
+        "waitsOnTimerOnly": false
+      },
+      "schemaVersion": "1"
+    },
+    "executableNodeId": "sequence",
+    "inputBindings": [],
+    "metadata": [
+      {
+        "Key": "authoredNodeId",
+        "Value": "sequence"
+      },
+      {
+        "Key": "executionType",
+        "Value": "Action"
+      }
+    ],
+    "structure": {
+      "kind": "elsa.sequence.structure",
+      "payload": {
+        "activities": [
+          "write-one",
+          "write-two"
+        ]
+      },
+      "schemaVersion": "1.0.0"
+    }
+  }
+}

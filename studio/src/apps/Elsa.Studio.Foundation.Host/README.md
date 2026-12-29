@@ -1,6 +1,6 @@
 # Elsa.Studio.Foundation.Host
 
-The bare Studio shell pairs with the bare server host, [`server/apps/Elsa.Foundation.Host`](../../../../server/apps/Elsa.Foundation.Host).
+The bare Studio shell pairs with the bare server host, [`hosts/src/Elsa.Foundation.Host`](../../../../hosts/src/Elsa.Foundation.Host).
 Use it as a base for custom Studio builds that load add-on modules from a Nuplane feed.
 
 | Studio host or profile | Pairs with | Studio modules |
@@ -20,7 +20,6 @@ the capabilities the configured backend advertises.
 | --- | --- |
 | `StudioApi` | The Studio module protocol and settings API. |
 | `BackendsStudio` | Backend profiles, selection and Settings → Backends. |
-| `ThemeStoreCore`, `ThemePicker`, `ThemeManagement` | The Theme Store, the theme picker and theme management. |
 | `FeatureManagement` | The Features page at `/features`, where you enable and configure the features of installed add-ons. |
 
 Nuplane administration is part of the shared wiring, so the Modules page at `/modules` lists installed packages and uploads new
@@ -34,7 +33,7 @@ The shared wiring lives in [`Elsa.Studio.Hosting.Distribution`](../../essentials
 
 ## How add-ons arrive
 
-Every other Studio module, such as Workflows, Secrets or ETL, is a Nuplane add-on. `nuplane-management.json` registers the
+Every other Studio module, such as Workflows, Secrets or Decisions, is a Nuplane add-on. `nuplane-management.json` registers the
 `studio-local-packages` directory feed over the `packages` folder beside the app, with a watcher and a one-minute poll. Add a
 module in one of two ways:
 
@@ -73,7 +72,7 @@ docker run --rm -p 8080:8080 -e Studio__BackendBaseUrl=http://localhost:13000 el
 ```
 
 The Dockerfile copies only this app's project closure: the shared Studio projects and FeatureManagement.
-`.github/workflows/studio-docker.yml` publishes it with the other two flavors; [Studio Docker](../../../docs/docker.md) covers
+Each [release and preview](../../../../docs/contributing/releasing.md) publishes it; [Studio Docker](../../../docs/docker.md) covers
 the runtime settings.
 
 The image serves installed add-on browser files from verified package archives.

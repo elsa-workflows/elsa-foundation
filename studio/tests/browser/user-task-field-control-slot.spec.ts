@@ -1,17 +1,15 @@
-import { confirmNewResource } from "../newResourceDialog";
+import { createForm, showFormProperties, turnOffFormAutosave } from "../taskFormEditor";
 import { expect, test } from "@playwright/test";
 
 test("a module-owned field control is authored, previewed, saved, reopened, and published through the shared Slot", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/form-designer.html?custom-control");
-  await page.getByRole("button", { name: "New form", exact: true }).click();
-  await confirmNewResource(page, "form", "New form");
-  await page.getByRole("textbox", { name: "Form ID" }).fill("ratings");
-  await page.getByRole("textbox", { name: "Name" }).fill("Rating form");
+  await createForm(page, "Rating form", "ratings");
+  await turnOffFormAutosave(page);
   await page.getByRole("button", { name: "Rating", exact: true }).click();
   await page.getByRole("spinbutton", { name: "Maximum rating" }).fill("7");
 
-  const tabs = page.getByRole("tablist", { name: "Form workspace" });
+  const tabs = page.getByRole("tablist", { name: / views$/ });
   const source = page.locator("[data-studio-code-editor] .cm-content");
   await tabs.getByRole("tab", { name: "Source" }).click();
   await expect(source).toContainText('"controlId": "example.rating/1"');
@@ -22,8 +20,8 @@ test("a module-owned field control is authored, previewed, saved, reopened, and 
   await page.screenshot({ path: testInfo.outputPath("field-control-preview-desktop.png"), animations: "disabled" });
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved/ })).toBeVisible();
+  await page.getByRole("button", { name: "Task forms", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "ratings" });
   await row.press("Enter");
   await page.getByRole("tab", { name: "Source", exact: true }).click();
@@ -31,8 +29,9 @@ test("a module-owned field control is authored, previewed, saved, reopened, and 
   await expect(source).toContainText('"max": 7');
 
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByTestId("published-form")).toContainText('"controlId":"example.rating/1"');
-  await expect(page.getByTestId("published-form")).toContainText('"max":7');
+  await expect(page.getByText("Version 1 is live", { exact: true })).toBeVisible();
+  const publication = await page.evaluate(() => (window as unknown as { formRequests: { path: string; body: { form: { fields: unknown[] } } }[] }).formRequests.at(-1)!);
+  expect(publication).toMatchObject({ path: "/user-tasks/forms/ratings/publish", body: { form: { fields: [{ controlId: "example.rating/1", configuration: { max: 7 } }] } } });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
@@ -48,11 +47,11 @@ test("missing control modules preserve JSON and block publication", async ({ pag
   await row.press("Enter");
   await page.getByRole("button", { name: "Select Rating", exact: true }).click();
 
-  await expect(page.locator(".user-task-designer__properties")).toContainText("Field control “example.rating/1” is unavailable");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.locator(".user-task-designer__properties")).toContainText("Field control “example.rating/1” is unavailable");
-  const requests = await page.evaluate(() => (window as unknown as { formRequests: { path: string }[] }).formRequests);
-  expect(requests.some(request => request.path === "/user-tasks/forms")).toBe(false);
+  await page.getByRole("button", { name: /^Rating: Field control “example.rating\/1” is unavailable/ }).click();
+  await showFormProperties(page);
+  await expect(page.getByRole("complementary", { name: "Field properties" }).getByRole("alert")).toContainText("Field control “example.rating/1” is unavailable");
+  expect(await page.evaluate(() => (window as unknown as { formRequests: unknown[] }).formRequests)).toEqual([]);
   await page.getByRole("tab", { name: "Source", exact: true }).click();
   const source = page.locator("[data-studio-code-editor] .cm-content");
   await expect(source).toContainText('"controlId": "example.rating/1"');

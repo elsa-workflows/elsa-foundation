@@ -1,0 +1,178 @@
+#nullable enable
+Elsa.Actors.Addressing.CreationAddress
+Elsa.Actors.Addressing.CreationAddress.<Clone>$() -> Elsa.Actors.Addressing.CreationAddress!
+Elsa.Actors.Addressing.CreationAddress.Creation.get -> long
+Elsa.Actors.Addressing.CreationAddress.Creation.init -> void
+Elsa.Actors.Addressing.CreationAddress.CreationAddress(string! Id, long Creation) -> void
+Elsa.Actors.Addressing.CreationAddress.Deconstruct(out string! Id, out long Creation) -> void
+Elsa.Actors.Addressing.CreationAddress.Equals(Elsa.Actors.Addressing.CreationAddress? other) -> bool
+Elsa.Actors.Addressing.CreationAddress.Id.get -> string!
+Elsa.Actors.Addressing.CreationAddress.Id.init -> void
+Elsa.Actors.Addressing.InstanceRef
+Elsa.Actors.Addressing.InstanceRef.ChildAddress.get -> bool
+Elsa.Actors.Addressing.InstanceRef.Deconstruct(out string! Id) -> void
+Elsa.Actors.Addressing.InstanceRef.Equals(Elsa.Actors.Addressing.InstanceRef other) -> bool
+Elsa.Actors.Addressing.InstanceRef.EventStartAddress.get -> bool
+Elsa.Actors.Addressing.InstanceRef.GeneratedAddress.get -> bool
+Elsa.Actors.Addressing.InstanceRef.Id.get -> string!
+Elsa.Actors.Addressing.InstanceRef.Id.init -> void
+Elsa.Actors.Addressing.InstanceRef.InstanceRef() -> void
+Elsa.Actors.Addressing.InstanceRef.InstanceRef(string! Id) -> void
+Elsa.Actors.Addressing.InstanceRef.Partition.get -> int
+Elsa.Actors.Ownership.ClusterView
+Elsa.Actors.Ownership.ClusterView.<Clone>$() -> Elsa.Actors.Ownership.ClusterView!
+Elsa.Actors.Ownership.ClusterView.ClusterView(int Nodes, System.Collections.Generic.IReadOnlyList<int>! Free, long Now, int Rank = 0) -> void
+Elsa.Actors.Ownership.ClusterView.Deconstruct(out int Nodes, out System.Collections.Generic.IReadOnlyList<int>! Free, out long Now, out int Rank) -> void
+Elsa.Actors.Ownership.ClusterView.Equals(Elsa.Actors.Ownership.ClusterView? other) -> bool
+Elsa.Actors.Ownership.ClusterView.Free.get -> System.Collections.Generic.IReadOnlyList<int>!
+Elsa.Actors.Ownership.ClusterView.Free.init -> void
+Elsa.Actors.Ownership.ClusterView.Nodes.get -> int
+Elsa.Actors.Ownership.ClusterView.Nodes.init -> void
+Elsa.Actors.Ownership.ClusterView.Now.get -> long
+Elsa.Actors.Ownership.ClusterView.Now.init -> void
+Elsa.Actors.Ownership.ClusterView.Rank.get -> int
+Elsa.Actors.Ownership.ClusterView.Rank.init -> void
+Elsa.Actors.Ownership.IMembership
+Elsa.Actors.Ownership.IMembership.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.ClusterView!>
+Elsa.Actors.Ownership.Lease
+Elsa.Actors.Ownership.Lease.<Clone>$() -> Elsa.Actors.Ownership.Lease!
+Elsa.Actors.Ownership.Lease.Deconstruct(out long Epoch, out long Position, out long Now) -> void
+Elsa.Actors.Ownership.Lease.Epoch.get -> long
+Elsa.Actors.Ownership.Lease.Epoch.init -> void
+Elsa.Actors.Ownership.Lease.Equals(Elsa.Actors.Ownership.Lease? other) -> bool
+Elsa.Actors.Ownership.Lease.For(int partition) -> Elsa.Actors.Ownership.PartitionFence!
+Elsa.Actors.Ownership.Lease.Lease(long Epoch, long Position, long Now) -> void
+Elsa.Actors.Ownership.Lease.Now.get -> long
+Elsa.Actors.Ownership.Lease.Now.init -> void
+Elsa.Actors.Ownership.Lease.Position.get -> long
+Elsa.Actors.Ownership.Lease.Position.init -> void
+Elsa.Actors.Ownership.NodeBeat
+Elsa.Actors.Ownership.NodeBeat.<Clone>$() -> Elsa.Actors.Ownership.NodeBeat!
+Elsa.Actors.Ownership.NodeBeat.Cluster.get -> Elsa.Actors.Ownership.ClusterView!
+Elsa.Actors.Ownership.NodeBeat.Cluster.init -> void
+Elsa.Actors.Ownership.NodeBeat.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>! Owned, out long Now, out Elsa.Actors.Ownership.ClusterView! Cluster) -> void
+Elsa.Actors.Ownership.NodeBeat.Equals(Elsa.Actors.Ownership.NodeBeat? other) -> bool
+Elsa.Actors.Ownership.NodeBeat.NodeBeat(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>! Owned, long Now, Elsa.Actors.Ownership.ClusterView! Cluster) -> void
+Elsa.Actors.Ownership.NodeBeat.Now.get -> long
+Elsa.Actors.Ownership.NodeBeat.Now.init -> void
+Elsa.Actors.Ownership.NodeBeat.Owned.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>!
+Elsa.Actors.Ownership.NodeBeat.Owned.init -> void
+Elsa.Actors.Ownership.OwnedEpoch
+Elsa.Actors.Ownership.OwnedEpoch.<Clone>$() -> Elsa.Actors.Ownership.OwnedEpoch!
+Elsa.Actors.Ownership.OwnedEpoch.Deconstruct(out int Partition, out long Epoch) -> void
+Elsa.Actors.Ownership.OwnedEpoch.Epoch.get -> long
+Elsa.Actors.Ownership.OwnedEpoch.Epoch.init -> void
+Elsa.Actors.Ownership.OwnedEpoch.Equals(Elsa.Actors.Ownership.OwnedEpoch? other) -> bool
+Elsa.Actors.Ownership.OwnedEpoch.OwnedEpoch(int Partition, long Epoch) -> void
+Elsa.Actors.Ownership.OwnedEpoch.Partition.get -> int
+Elsa.Actors.Ownership.OwnedEpoch.Partition.init -> void
+Elsa.Actors.Ownership.OwnedLease
+Elsa.Actors.Ownership.OwnedLease.<Clone>$() -> Elsa.Actors.Ownership.OwnedLease!
+Elsa.Actors.Ownership.OwnedLease.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! Taken, out long Now) -> void
+Elsa.Actors.Ownership.OwnedLease.Equals(Elsa.Actors.Ownership.OwnedLease? other) -> bool
+Elsa.Actors.Ownership.OwnedLease.Now.get -> long
+Elsa.Actors.Ownership.OwnedLease.Now.init -> void
+Elsa.Actors.Ownership.OwnedLease.OwnedLease(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! Taken, long Now) -> void
+Elsa.Actors.Ownership.OwnedLease.Taken.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>!
+Elsa.Actors.Ownership.OwnedLease.Taken.init -> void
+Elsa.Actors.Ownership.PartitionFence
+Elsa.Actors.Ownership.PartitionFence.<Clone>$() -> Elsa.Actors.Ownership.PartitionFence!
+Elsa.Actors.Ownership.PartitionFence.Deconstruct(out int Partition, out long Epoch, out long Position) -> void
+Elsa.Actors.Ownership.PartitionFence.Epoch.get -> long
+Elsa.Actors.Ownership.PartitionFence.Epoch.init -> void
+Elsa.Actors.Ownership.PartitionFence.Equals(Elsa.Actors.Ownership.PartitionFence? other) -> bool
+Elsa.Actors.Ownership.PartitionFence.Partition.get -> int
+Elsa.Actors.Ownership.PartitionFence.Partition.init -> void
+Elsa.Actors.Ownership.PartitionFence.PartitionFence(int Partition, long Epoch, long Position) -> void
+Elsa.Actors.Ownership.PartitionFence.Position.get -> long
+Elsa.Actors.Ownership.PartitionFence.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.NodeHeartbeatAsync(string! node, System.TimeSpan lease, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.NodeBeat!>
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.PartitionCountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int?>
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.ReleaseAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! owned, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.ReleaseAsync(int partition, long epoch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.RetakeAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! held, string! node, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
+[ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.Lease?>
+Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.Definite = 2 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.Transient = 1 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.Unknown = 0 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.WindowExpired = 3 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.InboxKey
+Elsa.Actors.Storage.InboxKey.Deconstruct(out string! Id, out long Scope, out string? Match) -> void
+Elsa.Actors.Storage.InboxKey.Equals(Elsa.Actors.Storage.InboxKey other) -> bool
+Elsa.Actors.Storage.InboxKey.HasIssuedOrigin.get -> bool
+Elsa.Actors.Storage.InboxKey.Id.get -> string!
+Elsa.Actors.Storage.InboxKey.Id.init -> void
+Elsa.Actors.Storage.InboxKey.InboxKey() -> void
+Elsa.Actors.Storage.InboxKey.InboxKey(string! Id, long Scope = 0, string? Match = null) -> void
+Elsa.Actors.Storage.InboxKey.Match.get -> string?
+Elsa.Actors.Storage.InboxKey.Match.init -> void
+Elsa.Actors.Storage.InboxKey.Scope.get -> long
+Elsa.Actors.Storage.InboxKey.Scope.init -> void
+Elsa.Actors.Storage.StoreException
+Elsa.Actors.Storage.StoreException.Failure.get -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.StoreException.StoreException(Elsa.Actors.Storage.Failure failure, string! message, System.Exception? inner = null) -> void
+Elsa.Actors.Storage.StoreFormatException
+Elsa.Actors.Storage.StoreFormatException.StoreFormatException(string! message, System.Exception? inner = null) -> void
+const Elsa.Actors.Storage.InboxKey.ChildCreatorScope = 9223372036854775807 -> long
+const Elsa.Actors.Storage.InboxKey.EventCreatorScope = -3 -> long
+const Elsa.Actors.Storage.InboxKey.EventDeliveryScope = -2 -> long
+const Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope = -4 -> long
+override Elsa.Actors.Addressing.CreationAddress.Equals(object? obj) -> bool
+override Elsa.Actors.Addressing.CreationAddress.GetHashCode() -> int
+override Elsa.Actors.Addressing.CreationAddress.ToString() -> string!
+override Elsa.Actors.Addressing.InstanceRef.GetHashCode() -> int
+override Elsa.Actors.Addressing.InstanceRef.ToString() -> string!
+override Elsa.Actors.Ownership.ClusterView.Equals(object? obj) -> bool
+override Elsa.Actors.Ownership.ClusterView.GetHashCode() -> int
+override Elsa.Actors.Ownership.ClusterView.ToString() -> string!
+override Elsa.Actors.Ownership.Lease.Equals(object? obj) -> bool
+override Elsa.Actors.Ownership.Lease.GetHashCode() -> int
+override Elsa.Actors.Ownership.Lease.ToString() -> string!
+override Elsa.Actors.Ownership.NodeBeat.Equals(object? obj) -> bool
+override Elsa.Actors.Ownership.NodeBeat.GetHashCode() -> int
+override Elsa.Actors.Ownership.NodeBeat.ToString() -> string!
+override Elsa.Actors.Ownership.OwnedEpoch.Equals(object? obj) -> bool
+override Elsa.Actors.Ownership.OwnedEpoch.GetHashCode() -> int
+override Elsa.Actors.Ownership.OwnedEpoch.ToString() -> string!
+override Elsa.Actors.Ownership.OwnedLease.Equals(object? obj) -> bool
+override Elsa.Actors.Ownership.OwnedLease.GetHashCode() -> int
+override Elsa.Actors.Ownership.OwnedLease.ToString() -> string!
+override Elsa.Actors.Ownership.PartitionFence.Equals(object? obj) -> bool
+override Elsa.Actors.Ownership.PartitionFence.GetHashCode() -> int
+override Elsa.Actors.Ownership.PartitionFence.ToString() -> string!
+override Elsa.Actors.Storage.InboxKey.GetHashCode() -> int
+override Elsa.Actors.Storage.InboxKey.ToString() -> string!
+static Elsa.Actors.Addressing.CreationAddress.Origin(string! actor, long creation) -> string!
+static Elsa.Actors.Addressing.CreationAddress.operator !=(Elsa.Actors.Addressing.CreationAddress? left, Elsa.Actors.Addressing.CreationAddress? right) -> bool
+static Elsa.Actors.Addressing.CreationAddress.operator ==(Elsa.Actors.Addressing.CreationAddress? left, Elsa.Actors.Addressing.CreationAddress? right) -> bool
+static Elsa.Actors.Addressing.InstanceRef.ForChild(int destination, int issuer, long epoch, long ordinal) -> Elsa.Actors.Addressing.InstanceRef
+static Elsa.Actors.Addressing.InstanceRef.ForEvent(int partition, string! unique) -> Elsa.Actors.Addressing.InstanceRef
+static Elsa.Actors.Addressing.InstanceRef.In(int partition, string! name) -> Elsa.Actors.Addressing.InstanceRef
+static Elsa.Actors.Addressing.InstanceRef.Spread(string! name, int partitions) -> int
+static Elsa.Actors.Addressing.InstanceRef.operator !=(Elsa.Actors.Addressing.InstanceRef left, Elsa.Actors.Addressing.InstanceRef right) -> bool
+static Elsa.Actors.Addressing.InstanceRef.operator ==(Elsa.Actors.Addressing.InstanceRef left, Elsa.Actors.Addressing.InstanceRef right) -> bool
+static Elsa.Actors.Ownership.ClusterView.operator !=(Elsa.Actors.Ownership.ClusterView? left, Elsa.Actors.Ownership.ClusterView? right) -> bool
+static Elsa.Actors.Ownership.ClusterView.operator ==(Elsa.Actors.Ownership.ClusterView? left, Elsa.Actors.Ownership.ClusterView? right) -> bool
+static Elsa.Actors.Ownership.Lease.operator !=(Elsa.Actors.Ownership.Lease? left, Elsa.Actors.Ownership.Lease? right) -> bool
+static Elsa.Actors.Ownership.Lease.operator ==(Elsa.Actors.Ownership.Lease? left, Elsa.Actors.Ownership.Lease? right) -> bool
+static Elsa.Actors.Ownership.NodeBeat.operator !=(Elsa.Actors.Ownership.NodeBeat? left, Elsa.Actors.Ownership.NodeBeat? right) -> bool
+static Elsa.Actors.Ownership.NodeBeat.operator ==(Elsa.Actors.Ownership.NodeBeat? left, Elsa.Actors.Ownership.NodeBeat? right) -> bool
+static Elsa.Actors.Ownership.OwnedEpoch.operator !=(Elsa.Actors.Ownership.OwnedEpoch? left, Elsa.Actors.Ownership.OwnedEpoch? right) -> bool
+static Elsa.Actors.Ownership.OwnedEpoch.operator ==(Elsa.Actors.Ownership.OwnedEpoch? left, Elsa.Actors.Ownership.OwnedEpoch? right) -> bool
+static Elsa.Actors.Ownership.OwnedLease.operator !=(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
+static Elsa.Actors.Ownership.OwnedLease.operator ==(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
+static Elsa.Actors.Ownership.PartitionFence.operator !=(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
+static Elsa.Actors.Ownership.PartitionFence.operator ==(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
+static Elsa.Actors.Storage.InboxKey.Custom(string! actor, string! id) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.Issued(string! id) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.JobResult(string! actor, string! key, long creation, long generation = 0) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation = 0) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation, long generation) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.implicit operator Elsa.Actors.Storage.InboxKey(string! ordinaryId) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.operator !=(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
+static Elsa.Actors.Storage.InboxKey.operator ==(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
+~override Elsa.Actors.Addressing.InstanceRef.Equals(object obj) -> bool
+~override Elsa.Actors.Storage.InboxKey.Equals(object obj) -> bool

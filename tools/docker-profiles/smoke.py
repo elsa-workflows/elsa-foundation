@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise one immutable profile image through its authenticated workflow API."""
+"""Exercise one immutable server image through its authenticated workflow API."""
 
 import argparse
 import base64
@@ -10,14 +10,15 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from profile_acceptance import (
-    MIGRATED_FIXTURE, MIGRATED_PROFILE, ProfileRequestError, actor_activity_completions,
-    verify_migrated_files, verify_secret_store, verify_variant,
+    ProfileRequestError, activity_completions,
+    verify_converted_workflows, verify_secret_store, verify_variant,
 )
 
 
@@ -25,10 +26,14 @@ ESSENTIALS = "essentials"
 ESSENTIALS_PRESETS = Path(__file__).resolve().parents[2] / "docker/profiles/essentials/presets"
 POSTGRES_IMAGE = "postgres:17-alpine"
 SHELL_FEATURES = "CShells__Shells__default__Features__"
-POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__PostgresConnectionString"
+POSTGRES_ENGINE_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeHosting__ConnectionString"
+RECOVERY_KEY = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
+PACKAGES_DIRECTORY = "/run/elsa-smoke-packages"
 CORE = "core"
-ACTOR_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
+# The image below the profiles. It downloads its packages.
+FOUNDATION = "foundation"
+ENGINE_PROFILES = {ESSENTIALS, "elsa3-import", CORE, FOUNDATION}
 WRITE_LINE = "Elsa.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
@@ -77,7 +82,7 @@ if [ -n "${ELSA_PROFILE_SMOKE_HTTPS:-}" ]; then
 fi
 exec curl "$@" "http://127.0.0.1:8080$path"'''
     args = ["exec", "-i", container, "sh", "-ec", script, "sh", path, "-sS", "--max-time", "5",
-            "-w", "\n%{http_code}\n%{redirect_url}"]
+            "-w", "\n%{http_code}"]
     if method:
         args.extend(["-X", method])
     if authenticated:
@@ -87,12 +92,12 @@ exec curl "$@" "http://127.0.0.1:8080$path"'''
     if data is not None:
         args.extend(["-H", "Content-Type: application/json", "--data-binary", "@-"])
     response = docker(*args, input_text=json.dumps(data) if data is not None else None, strip=False)
-    body, status, redirect = response.rsplit("\n", 2)
-    return int(status), body, redirect
+    body, status = response.rsplit("\n", 1)
+    return int(status), body
 
 
 def read_json(container, path, data=None, *, authenticated=True):
-    status, body, _ = request(container, path, data, authenticated=authenticated)
+    status, body = request(container, path, data, authenticated=authenticated)
     if not 200 <= status < 300:
         raise ProfileRequestError(path, status, body)
     return json.loads(body)
@@ -102,7 +107,7 @@ def wait_ready(container, started, timeout):
     last_response = "no HTTP response"
     while time.monotonic() - started < timeout:
         try:
-            status, body, _ = request(container, "/health/ready", authenticated=False)
+            status, body = request(container, "/health/ready", authenticated=False)
             if status == 200:
                 return round(time.monotonic() - started, 3), json.loads(body)
             last_response = f"HTTP {status}: {body}"
@@ -137,9 +142,8 @@ awk -v now="$3" -v https="${ELSA_PROFILE_SMOKE_HTTPS:-}" -F '\t' '
 
 def authenticate(container, args):
     path = "/design/activities/definitions"
-    unauthenticated_status, _, redirect = request(container, path, authenticated=False)
-    cookie_challenge = unauthenticated_status == 302 and urlsplit(redirect).path == LOGIN_PATH
-    if unauthenticated_status not in (401, 403) and not cookie_challenge:
+    unauthenticated_status, _ = request(container, path, authenticated=False)
+    if unauthenticated_status != 401:
         raise RuntimeError(f"Unauthenticated {path} returned HTTP {unauthenticated_status}")
     docker("exec", container, "mkdir", "-p", "-m", "700", COOKIE_DIRECTORY)
     login = read_json(container, LOGIN_PATH, {"username": args.username, "password": args.password}, authenticated=False)
@@ -155,7 +159,7 @@ def write_header(container, file_name, value):
     return path
 
 
-def verify_curated_profile(container, args):
+def verify_token_exchange(container):
     token_path = "/_elsa/identity/token"
     if request(container, token_path, authenticated=False)[0] != 401:
         raise RuntimeError("Token exchange must require a signed-in session")
@@ -163,12 +167,16 @@ def verify_curated_profile(container, args):
     bearer = write_header(container, "bearer-header", f"Authorization: Bearer {access_token}")
     if request(container, "/design/activities/definitions", header_file=bearer)[0] != 200:
         raise RuntimeError("The token issued by this host was refused by its protected workflow API")
+    return {"tokenExchange": "verified", "bearerAuthorization": "verified"}
 
+
+def verify_curated_profile(container, args):
+    identity = verify_token_exchange(container)
     registry = "/_elsa/module-management/registry"
     if request(container, registry, authenticated=False)[0] != 401:
         raise RuntimeError("The module registry must challenge requests missing the configured management key")
     management = write_header(container, "management-header", f"X-Elsa-Module-Management-Key: {args.management_key}")
-    status, body, _ = request(container, registry, header_file=management)
+    status, body = request(container, registry, header_file=management)
     if status != 200:
         raise RuntimeError(f"The module registry returned HTTP {status}")
     feeds = [feed["name"] for feed in json.loads(body)["feeds"]]
@@ -191,21 +199,21 @@ def verify_curated_profile(container, args):
     if not matching_activities(container, CREATE_USER_TASK):
         raise RuntimeError("Curated Essentials omitted Create User Task from the activity catalog")
 
-    return {"tokenExchange": "verified", "bearerAuthorization": "verified", "corsOrigin": origin, "registryFeeds": feeds,
+    return {**identity, "corsOrigin": origin, "registryFeeds": feeds,
             "userTaskLinks": sorted(required_links),
             "secrets": verify_secret_store(lambda path, data=None: read_json(container, path, data))}
 
 
-def verify_actor_workflow_history(container, instance, execution, version, publication, *, scheduled=False):
+def verify_workflow_history(container, instance, execution, version, publication, *, scheduled=False):
     def request_json(path):
         return read_json(container, path)
 
     source_reference_id = None if scheduled else publication["sourceReferenceId"]
-    completed = actor_activity_completions(
+    completed = activity_completions(
         request_json, instance, execution, publication["artifactId"], source_reference_id, version)
     write_line = [item for item in completed if item["executableNodeId"] == WRITE_LINE_NODE]
     if len(write_line) != 1:
-        raise RuntimeError(f"The Actor History did not contain the committed WriteLine activity: {completed}")
+        raise RuntimeError(f"The engine History did not contain the committed WriteLine activity: {completed}")
     return write_line[0]["historyEventId"]
 
 
@@ -228,7 +236,7 @@ def run_workflow(container, args):
     trigger_types = None
     if args.expect_trigger or args.omit_trigger:
         path = "/runtime/standalone-trigger-types"
-        status, body, _ = request(container, path)
+        status, body = request(container, path)
         if (status == 404 and not args.expect_trigger and all(
                 item["id"] != STANDALONE_TRIGGER_CAPABILITY
                 for item in read_json(container, "/capabilities")["capabilities"])):
@@ -265,7 +273,7 @@ def run_workflow(container, args):
     execution = run["workflowExecutionId"]
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
-        status, body, _ = request(container, f"/runtime/workflows/instances/{execution}")
+        status, body = request(container, f"/runtime/workflows/instances/{execution}")
         if status == 200:
             details = json.loads(body)
             instance = details["instance"]
@@ -273,8 +281,8 @@ def run_workflow(container, args):
                 if incident_count(instance) != 0:
                     raise RuntimeError(f"Unexpected workflow incidents: {instance}")
                 history_event = None
-                if args.variant in ACTOR_PROFILES:
-                    history_event = verify_actor_workflow_history(container, instance, execution, version, publication)
+                if args.variant in ENGINE_PROFILES:
+                    history_event = verify_workflow_history(container, instance, execution, version, publication)
                 elif instance["activityCount"] < 1:
                     raise RuntimeError(f"Unexpected workflow activity count: {instance}")
                 if output not in docker("logs", container).splitlines():
@@ -295,7 +303,7 @@ def run_workflow(container, args):
 
 
 def incident_count(instance):
-    """Return a run's counted incidents. A host that counts none, such as the kernel host, reports null (#6211)."""
+    """Return a run's counted incidents. A host that counts none, such as the engine host, reports null (#6211)."""
     count = instance.get("incidentCount")
     return 0 if count is None else count
 
@@ -308,8 +316,8 @@ def profile_activity(container, type_key, node_id, inputs=None, structure=None):
             "outputs": [], "structure": structure}
 
 
-def submit_lean_sequence(container, name, activities, *, sequence_type="Elsa.Sequence"):
-    root = profile_activity(container, sequence_type, "root",
+def submit_lean_sequence(container, name, activities):
+    root = profile_activity(container, "Elsa.Sequence", "root",
                             structure={"kind": "elsa.sequence.structure", "schemaVersion": "1.0.0",
                                        "payload": {"activities": activities}})
     draft = read_json(container, "/design/workflows/definitions/submit", {
@@ -372,12 +380,12 @@ def verify_core_profile(container):
     catalogs = {availability: {value["activityTypeKey"]: value["available"] for value in read_json(
         container, f"/design/activities/catalog?availability={availability}")["activities"]}
         for availability in ("Addable", "All")}
-    status, _, _ = request(container, "/runtime/standalone-trigger-types")
+    status, _ = request(container, "/runtime/standalone-trigger-types")
     return check_core_profile(capabilities, expression_types, set(catalogs["Addable"]), catalogs["All"], status)
 
 
 def check_core_sign_in(bootstrap, anonymous_session, signed_in_session):
-    """Hold what the matching Core Studio needs from the Server to sign in (#6619).
+    """Hold what the Studio needs from the Server to sign in (#6619).
 
     Studio reads /_elsa/identity/bootstrap, signs in with its default enabled provider (else the first enabled one)
     through that provider's challenge, then reads /_elsa/identity/session. Core serves the local password provider,
@@ -425,7 +433,6 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
     if preset:
         create.extend([
             "-e", "ELSA_PROFILE_SMOKE_HTTPS=1",
-            "-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate",
             "-e", f"{SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey={args.signing_key}",
             "-e", "ASPNETCORE_URLS=http://+:8080;https://+:8443",
             "-e", f"ASPNETCORE_Kestrel__Certificates__Default__Path={SMOKE_TLS_DIRECTORY}/cert.pem",
@@ -433,10 +440,15 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
             "-e", f"{SHELL_FEATURES}FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo=false",
             "--mount", f"type=bind,source={args.tls_directory},target={SMOKE_TLS_DIRECTORY},readonly",
         ])
+        if preset != "postgresql" or not args.migration_tool:
+            create.extend(["-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate"])
     if args.shells:
         create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
+    if args.packages:
+        create.extend(["--mount", f"type=bind,source={args.packages.resolve()},target={PACKAGES_DIRECTORY},readonly"])
     if migrated_directory:
-        create.extend(["--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
+        create.extend(["--env-file", str(ESSENTIALS_PRESETS.parent / "converted-workflows.env"),
+                       "--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
     container = docker(*create, args.image_id)
     completed = False
     try:
@@ -450,15 +462,13 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
         docker("start", container)
         ready_seconds, readiness = wait_ready(container, started, args.timeout)
         results = {"image": args.image, "imageId": args.image_id, "mountedShells": args.shells is not None,
-                   "network": "none" if network == "none" else "internal", "initialNuplaneCacheEmpty": True,
+                   "network": network if network in ("none", "bridge") else "internal", "initialNuplaneCacheEmpty": True,
                    "readySeconds": ready_seconds, "readiness": readiness}
         if preset:
             results["databasePreset"] = preset
-        if args.variant:
+        if args.pinned_package_count:
             results["pinnedPackageCount"] = args.pinned_package_count
-        if migrated_directory:
-            results["mountedMigratedFiles"] = True
-        else:
+        if not migrated_directory:
             results.update({"expectedActivities": args.expect_activity, "omittedActivities": args.omit_activity,
                             "expectedTriggerTypes": args.expect_trigger, "omittedTriggerTypes": args.omit_trigger})
         if not args.ready_only:
@@ -469,9 +479,9 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                 if migrated_directory:
                     unauthenticated_status, login_status = authenticate(container, args)
                     results.update({"unauthenticatedStatus": unauthenticated_status, "loginStatus": login_status})
-                    results["migratedFiles"] = verify_migrated_files(
-                        request_json, lambda key: matching_activities(container, key)
-                    )
+                    results["convertedWorkflows"] = verify_converted_workflows(request_json, migrated_directory)
+                    if args.converted_output not in docker("logs", container):
+                        raise RuntimeError(f"The converted workflows did not write '{args.converted_output}'")
                 else:
                     results.update(run_workflow(container, args))
                     results.update(verify_variant(args.variant, request_json))
@@ -481,12 +491,10 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                         results.update(verify_core_profile(container))
                         results.update(verify_core_sign_in(container))
                 lines = docker("logs", container).splitlines()
-                if migrated_directory and results["migratedFiles"]["output"] not in lines:
-                    raise RuntimeError("Output from the mounted catalog activity was absent from container logs")
                 for line in lines:
                     if "not available in the runtime feature catalog" in line:
                         raise RuntimeError(line.strip())
-                if preset:
+                if preset and not migrated_directory:
                     verify_run_after_restart(container, args, results, preset)
                 if verify_resume:
                     results["suspendedRunAfterRestart"] = verify_delayed_run_after_restart(container, args)
@@ -504,6 +512,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                     subprocess.run(["docker", "cp", f"{container}:/app/.nuplane/store-state.json",
                                     str(args.log.with_suffix(".nuplane-state.json"))],
                                    capture_output=True, text=True, check=False)
+            elif not completed:
+                print(logs.stdout + logs.stderr, file=sys.stderr)
         finally:
             docker("rm", "-f", container)
 
@@ -516,13 +526,13 @@ def verify_run_after_restart(container, args, results, preset):
     instance = read_json(container, f"/runtime/workflows/instances/{results['executionId']}")["instance"]
     if instance["status"] != results["workflowStatus"] or incident_count(instance) != 0:
         raise RuntimeError(f"The {preset} preset lost the completed workflow after restart: {instance}")
-    event = verify_actor_workflow_history(
+    event = verify_workflow_history(
         container, instance, results["executionId"], instance["definitionVersionId"], instance)
     if event != results["activityHistoryEventId"]:
-        raise RuntimeError(f"The {preset} preset lost the committed Actor history event after restart")
+        raise RuntimeError(f"The {preset} preset lost the committed engine history event after restart")
     if preset == "sqlite":
         docker("exec", container, "sh", "-ec",
-               "test -s /app/data/elsa-essentials.db && test -s /app/data/elsa-kernel.db && test -s /app/data/elsa-identity.db")
+               "test -s /app/data/elsa-essentials.db && test -s /app/data/elsa-engine.db && test -s /app/data/elsa-identity.db")
     else:
         database_files = docker("exec", container, "find", "/app", "-maxdepth", "2", "-name", "*.db", "-print")
         if database_files:
@@ -544,7 +554,7 @@ def verify_delayed_run_after_restart(container, args):
     path = f"/runtime/workflows/instances/{execution}"
     observed = None
     while time.monotonic() - started < 16:
-        status, body, _ = request(container, path)
+        status, body = request(container, path)
         if status == 200:
             instance = json.loads(body)["instance"]
             observed = (instance["status"], instance.get("subStatus"), instance["incidentCount"])
@@ -554,7 +564,7 @@ def verify_delayed_run_after_restart(container, args):
             # Delay start and no Delay completion before the server stops.
             history = read_json(container, f"{path}/history")
             events = {event["name"] for event in history["items"]
-                      if event["executableNodeId"] == "delay" and event["authority"] == "CommittedTransition"}
+                      if event["executableNodeId"] == "delay"}
             if "ActivityStarted" in events and "ActivityCompleted" not in events:
                 break
         elif status != 404:
@@ -576,7 +586,7 @@ def verify_delayed_run_after_restart(container, args):
         if instance["status"] == "Completed" and incident_count(instance) == 0:
             if marker not in docker("logs", container).splitlines():
                 raise RuntimeError("WriteLine output after the delay was absent from container logs")
-            return verify_actor_workflow_history(container, instance, execution, version, publication)
+            return verify_workflow_history(container, instance, execution, version, publication)
         if instance["status"] in ("Faulted", "Cancelled") or incident_count(instance) != 0:
             raise RuntimeError(f"The delayed workflow failed after restart: {instance}")
         time.sleep(0.25)
@@ -623,19 +633,24 @@ def verify_postgres_preset(args, directory):
         def connection(database_name):
             return f"Host=postgres;Database={database_name};Username=postgres;Password={password}"
 
-        module_database, actor_database = "elsa_modules", "elsa_actor"
-        for name in (module_database, actor_database):
+        module_database, engine_database = "elsa_modules", "elsa_engine"
+        for name in (module_database, engine_database):
             docker("exec", database, "createdb", "-U", "postgres", name)
         postgres = copy.copy(args)
         postgres.env_file = directory / "postgresql.env"
         postgres.env_file.write_text(args.env_file.read_text() + (
             f"ConnectionStrings__Elsa={connection(module_database)}\n"
-            f"{POSTGRES_KERNEL_CONNECTION}={connection(actor_database)}\n"
+            f"{POSTGRES_ENGINE_CONNECTION}={connection(engine_database)}\n"
         ))
+        if args.migration_tool:
+            migrate_postgres(args, network, connection(module_database), connection(engine_database))
         if args.log:
             postgres.log = args.log.with_suffix(".postgresql.log")
         smoke(postgres, preset="postgresql", network=network, verify_resume=True)
-        for name in (module_database, actor_database):
+        if args.log:
+            postgres.log = args.log.with_suffix(".converted-workflows.log")
+        smoke(postgres, args.converted.resolve(), preset="postgresql", network=network)
+        for name in (module_database, engine_database):
             count = docker("exec", database, "psql", "-U", "postgres", "-d", name,
                            "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
             if int(count) == 0:
@@ -652,15 +667,23 @@ def verify_postgres_preset(args, directory):
             docker("network", "rm", network)
 
 
+def migrate_postgres(args, network, module_connection, engine_connection):
+    """Apply the migrations as docker/profiles/essentials/README.md tells a Production deployment to."""
+    docker("run", "--rm", "--pull", "never", "--network", network,
+           "--mount", f"type=bind,source={args.migration_tool.resolve()},target=/cli,readonly",
+           "-e", f"ELSA_EF_CONNECTION={module_connection}", "-e", f"ELSA_ENGINE_CONNECTION={engine_connection}",
+           "--entrypoint", "sh", args.image_id, "-ec", '''
+apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+$apply --restore --all
+$apply --modules Engine --connection-env ELSA_ENGINE_CONNECTION''')
+
+
 def read_image_file(image_id, path):
     return docker("run", "--rm", "--pull", "never", "--network", "none",
                   "--entrypoint", "cat", image_id, path)
 
 
-def verify_pinned_packages(image_id, allow_add_ons, image_builder=False, required_packages=()):
-    if image_builder:
-        return verify_manifest(image_id, "/app/profile/profile-desired.json", "/app/profile/nuplane.lock.json", required_packages)
-
+def verify_pinned_packages(image_id, allow_add_ons, required_packages=()):
     settings = json.loads(read_image_file(image_id, "/app/appsettings.json"))["Nuplane"]
     feed_name = "profile-packages"
     manifest_path = "/app/profile-desired.json"
@@ -702,19 +725,6 @@ def verify_manifest(image_id, manifest_path, lock_path, required_packages=()):
     return len(pins)
 
 
-def smoke_migrated_files(args, directory):
-    mounted = copy.copy(args)
-    mounted.shells = directory / "migrated-files.json"
-    if args.log:
-        mounted.log = args.log.with_suffix(".migrated-files.log")
-    composition = json.loads(read_image_file(args.image_id, "/app/shells.json"))
-    features = composition["CShells"]["Shells"]["default"]["Features"]
-    readers = json.loads((MIGRATED_PROFILE / "migrated-files.features.json").read_text(encoding="utf-8"))
-    features.update(readers)
-    mounted.shells.write_text(json.dumps(composition))
-    smoke(mounted, MIGRATED_FIXTURE)
-
-
 def verify_foundation_host_without_attention(image_id):
     libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
     if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
@@ -730,12 +740,30 @@ def disposable_signing_key():
     return base64.b64encode(encoded.stdout).decode("ascii")
 
 
+def verify_foundation(args):
+    """Start the image with its default configuration in Development, plus the key that every deployment must supply.
+
+    With --packages the host takes the Elsa packages from that folder, so only a run without it proves the Elsa feed.
+    """
+    feeds = json.loads(read_image_file(args.image_id, "/app/appsettings.json"))["Nuplane"]["Setup"]["Feeds"]
+    args.pinned_package_count = sum(len(feed["IncludePatterns"]) for feed in feeds)
+    settings = {f"{SHELL_FEATURES}{RECOVERY_KEY}": secrets.token_hex(32)}
+    if args.packages:
+        feed = f"Nuplane__Setup__Feeds__{len(feeds)}__"
+        settings |= {f"{feed}Name": "smoke-packages", f"{feed}DirectoryPath": PACKAGES_DIRECTORY,
+                     f"{feed}Directory__Role": "Cache", f"{feed}Directory__Watch": "false"}
+    with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
+        args.env_file = Path(temporary) / "smoke.env"
+        args.env_file.write_text("".join(f"{name}={value}\n" for name, value in settings.items()))
+        smoke(args, network="bridge")
+
+
 def verify_profile(args):
     providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == ESSENTIALS else ()
     if args.variant == CORE:
         providers = CORE_REQUIRED_PACKAGES
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == ESSENTIALS,
-                                                       image_builder=args.image_builder, required_packages=providers)
+                                                       required_packages=providers)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
         args.env_file = directory / "smoke.env"
@@ -744,7 +772,7 @@ def verify_profile(args):
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword": args.password,
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo": "true",
         }
-        settings["WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"] = secrets.token_hex(32)
+        settings[RECOVERY_KEY] = secrets.token_hex(32)
         if args.variant == CORE:
             settings["FoundationIdentityOpenIddict__SigningKey"] = disposable_signing_key()
             settings["FoundationIdentityOpenIddict__EncryptionKey"] = secrets.token_hex(32)
@@ -769,9 +797,7 @@ def verify_profile(args):
 
         args.expect_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
         smoke(args)
-        if args.variant == "elsa3-import":
-            smoke_migrated_files(args, directory)
-        elif args.variant == ESSENTIALS:
+        if args.variant == ESSENTIALS:
             verify_essentials_presets(args, directory)
 
 
@@ -780,26 +806,37 @@ def main():
     parser.add_argument("image", help="locally available image reference")
     parser.add_argument("--env-file", type=Path, help="Docker env file with local test configuration")
     parser.add_argument("--username", default="admin", help="local seeded username")
-    parser.add_argument("--variant", choices=(ESSENTIALS, "elsa3-import", CORE),
-                        help="verify a built profile with generated local test configuration")
+    parser.add_argument("--variant", choices=(ESSENTIALS, "elsa3-import", CORE, FOUNDATION),
+                        help="verify a built image with generated local test configuration")
+    parser.add_argument("--packages", type=Path, help="folder with packages that the foundation variant cannot download yet")
     parser.add_argument("--shells", type=Path, help="read-only shells.json override")
     parser.add_argument("--expect-activity", action="append", default=[], help="CLR type key required in the catalog")
     parser.add_argument("--omit-activity", action="append", default=[], help="CLR type key required absent from the catalog")
     parser.add_argument("--expect-trigger", action="append", default=[], help="standalone trigger type required in the catalog")
     parser.add_argument("--omit-trigger", action="append", default=[], help="standalone trigger type required absent from the catalog")
     parser.add_argument("--log", type=Path, help="save the container log, including on failure")
+    parser.add_argument("--migration-tool", type=Path, help="installed dotnet-elsa directory: migrate the PostgreSQL preset "
+                        "with it and start under the default Validate policy")
+    parser.add_argument("--converted", type=Path, default=ESSENTIALS_PRESETS.parent / "example-migrated",
+                        help="migrated/ folder of the Elsa 3 conversion tool to run on the PostgreSQL preset")
+    parser.add_argument("--converted-output", default="Hello from the mounted Elsa 4 catalog",
+                        help="text the --converted workflows write")
     parser.add_argument("--ready-only", action="store_true", help="measure readiness without running the workflow")
     parser.add_argument("--timeout", type=int, default=120, help="maximum startup wait in seconds")
     args = parser.parse_args()
     if args.variant and (args.env_file or args.shells or args.ready_only):
         parser.error("--variant generates its own test configuration and always runs a workflow")
+    if args.packages and args.variant != FOUNDATION:
+        parser.error("--packages needs --variant foundation: a profile image carries its packages")
+    args.pinned_package_count = 0
     args.password = os.environ.get("ELSA_SMOKE_PASSWORD", "Password123!")
     try:
         image = json.loads(docker("image", "inspect", "--format", "{{json .}}", args.image))
         args.image_id = image["Id"]
-        args.image_builder = "io.valenceworks.image-profile.base-id" in (image["Config"]["Labels"] or {})
-        args.shell_settings = "/app/profile/shells.json" if args.image_builder else "/app/shells.json"
-        if args.variant:
+        args.shell_settings = "/app/shells.json"
+        if args.variant == FOUNDATION:
+            verify_foundation(args)
+        elif args.variant:
             verify_profile(args)
         else:
             smoke(args)

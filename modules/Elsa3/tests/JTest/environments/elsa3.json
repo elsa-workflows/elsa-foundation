@@ -1,0 +1,42 @@
+{
+    "elsaApi:baseUrl": "${ELSA_API_BASE_URL}",
+    "elsaApi:username": "${ADMIN_USERNAME}",
+    "elsaApi:password": "${ADMIN_PASSWORD}",
+    "elsaExecutorApi:baseUrl": "${ELSA_EXECUTOR_BASE_URL}",
+    "correlationId": "${CORRELATION_ID}",
+    "dateNowIsoString": "${DATE_NOW_ISO_STRING}",
+    "dispatch": {
+        "channels": {
+            "channel_1": "",
+            "channel_2": "",
+            "channel_3": "",
+            "channel_Default": ""
+        }
+    },
+    "dispatchWaitTimeMilliseconds": 60000,
+    "undeclaredOutcomeStatusCode": 200,
+    "awaitedDispatch": {
+        "httpStatusCode": 200,
+        "rootStatus": "Running",
+        "rootSubStatus": "Suspended",
+        "writeHttpResponseStatus": "Running"
+    },
+    "recordedSetVariable": {
+        "input": "Variable.id",
+        "expected": "variableIds.httpResponseBody"
+    },
+    "unreachedJoin": {
+        "httpStatusCode": 200,
+        "status": "Running"
+    },
+    "xmlRequestBodyStatusCode": 500,
+    "recordedWhileCondition": false,
+    "acceptedStatusCode": "Accepted",
+    "dispatchOutputName": "Result",
+    "workflowOutputValue": "",
+    "bigDataFilePath": "test-files/big-mock-data.json",
+    "recordedRequestHeader": "",
+    "storedCorrelationHeader": "['Correlation-ID'][0]",
+    "aliasChangedArrayLength": 3,
+    "aliasChangeWarningCount": 0
+}

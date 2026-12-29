@@ -50,7 +50,7 @@ durable root sets:
 > Once the child execution exists, its own execution record is a root as well (set 2). A dispatch that reaches a
 > terminal status, `DispatchFailed` included, releases this root. The distinct pinned-artifact query requirement
 > below covers this set too. The runtime already applies this root; a `DispatchWorkflow` whose target is resolved
-> when the step runs ([spec 1255](../../specs/1255-dispatch-computed-target/spec.md) FR-007) depends on it, because
+> when the step runs ([spec 1255](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1255-dispatch-computed-target/spec.md) FR-007) depends on it, because
 > such a child is in no parent's dependency closure. Example: a step chooses `acme-handle-order` version 3 and
 > commits; version 4 replaces it before the child starts; the dispatch record keeps version 3 until the child
 > exists. Open point: the dispatch record is written by the parent's checkpoint, whose root-write leases cover the
@@ -89,6 +89,14 @@ count as artifact-retention roots.
 Closure traversal validates every edge using the full child artifact ID/hash identity and fails closed
 for missing artifacts, hash mismatches, conflicting identities, or exact-identity cycles. A traversal or
 root-query failure retains artifacts for a later sweep rather than risking deletion of reachable code.
+
+> **Status note (2026-12-25, #7306).** The cleanup is built. Every host runs it once an hour. It does not walk the
+> closure: a table holds which executable runs which, a child is needed while any parent names it, and it goes in a pass
+> after its parent. The grace period is five minutes after the last save and is not configurable. Besides published
+> versions and runs, these keep their executable: an accepted trigger delivery, a failed one that an operator can still
+> retry, a scheduled start, an event registration, and the last version unpublished from a slot, which Restore needs.
+> The same pass deletes delivered trigger deliveries and event receipts a week after they were accepted, and failed
+> deliveries after 30 days.
 
 ## Considered Options
 

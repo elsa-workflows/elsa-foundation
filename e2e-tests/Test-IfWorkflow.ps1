@@ -38,9 +38,5 @@ foreach ($cond in $conditions) {
     $run = Invoke-Step "execute" { Invoke-Artifact -Ctx $ctx -ArtifactId $pub.artifactId -SourceReferenceId $pub.sourceReferenceId }
     $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId
     Show-WorkflowInstance -Instance $inst
-
-    $ran = ($inst.activities | Where-Object { $_.executableNodeId -in @('then-branch','else-branch') }).executableNodeId
-    $expected = if ($cond) { 'then-branch' } else { 'else-branch' }
-    if ($ran -eq $expected) { Write-Host ("  OK - took '{0}' as expected" -f $ran) -ForegroundColor Green }
-    else { Write-Host ("  MISMATCH - took '{0}', expected '{1}'" -f $ran, $expected) -ForegroundColor Red }
+    Assert-RunCompleted -Instance $inst -Nodes @('if-root', $(if ($cond) { 'then-branch' } else { 'else-branch' }))
 }

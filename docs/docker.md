@@ -10,11 +10,11 @@ For a server composed from NuGet packages, see [Foundation server image profiles
 
 | File | What it is |
 |---|---|
-| `server/apps/Elsa.Workbench.Host/Dockerfile` | The image: multi-stage, `net10.0`, non-root, port 8080 |
+| `hosts/src/Elsa.Workbench.Host/Dockerfile` | The image: multi-stage, `net10.0`, non-root, port 8080 |
 | `docker/compose/docker-compose.yml` | The reference stack |
 | `docker/compose/elsa-workbench.shells.json` | The curated demo composition the stack mounts |
 
-The repo default `server/apps/Elsa.Workbench.Host/shells.json` (SQLite) is intentionally left untouched; the compose stack mounts its own `shells.json` instead.
+The repo default `hosts/src/Elsa.Workbench.Host/shells.json` (SQLite) is intentionally left untouched; the compose stack mounts its own `shells.json` instead.
 
 ## Run the reference stack
 
@@ -74,8 +74,9 @@ Studio wiring (see `docker-compose.yml`):
   `CShells__Shells__default__Features__FoundationIdentityOpenIddict__SigningKey` to a valid key (see
   [Environment variables](#environment-variables)).
 - **`/` returns 500 with `FeatureNotFoundException: WorkflowsRuntimeResumption`** — a mounted shell
-  requests a classic workflow feature. Open that deployment with its [matching classic image and settings](#workbench-mixed-preview-compatibility).
-  The stock Actor shell uses `WorkflowsRuntimeKernelHosting` and `WorkflowsRuntimeKernelRetainedApi`.
+  requests a feature that no longer exists. Remove it from the shell.
+  The stock engine shell uses `WorkflowsRuntimeHosting` and `WorkflowsRuntimeApi`; the older published image
+  calls them `WorkflowsRuntimeKernelHosting` and `WorkflowsRuntimeKernelRetainedApi`.
 - **`Npgsql … Failed to connect to 127.0.0.1:5432`** — the feature fell back to its default
   connection string, meaning `ConnectionString` did not bind. Ensure it is a **top-level** property
   on the feature section (not nested under `Options`).
@@ -90,11 +91,11 @@ The build context **must be the repository root** — the project references spa
 tree and the build needs repo-root `Directory.Packages.props`, the `.slnx`, and a NuGet config.
 
 ```bash
-docker build -f server/apps/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local .
+docker build -f hosts/src/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local .
 docker run --rm -p 13000:8080 \
   -v elsa-workbench-data:/app/data \
   -e Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate \
-  -e CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
+  -e CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath=/app/data/elsa-workbench-engine.db \
   -e "ConnectionStrings__Elsa=Data Source=/app/data/elsa.db" \
   -e Elsa__DataProtection__EntityFrameworkCore__Enabled=true \
   -e "Elsa__DataProtection__EntityFrameworkCore__ConnectionString=Data Source=/app/data/data-protection.db" \
@@ -106,7 +107,7 @@ docker run --rm -p 13000:8080 \
 ```
 
 With no `ASPNETCORE_ENVIRONMENT` the container runs as `Production`. The example supplies the retained
-Runtime recovery signing key and the two identity secrets. It puts the Actor and platform SQLite databases
+Runtime recovery signing key and the two identity secrets. It puts the engine and platform SQLite databases
 and Data Protection key ring on a named volume and enables demo migrations on startup. See [Environment variables](#environment-variables).
 
 
@@ -127,19 +128,15 @@ The Foundation host image has the same entry point, so the same check applies to
 
 That is a source build, as `docker compose up --build` is: the image records its Elsa packages at their
 line's dev version, and Nuplane does not check a feed package's Elsa dependencies against the ones it shares.
-The images CI publishes from main are built with the exact package versions the Packages workflow computed for
-that commit - `.github/workflows/docker.yml`'s `versions` job downloads that run's `elsa-foundation-nuget-packages`
-artifact rather than planning again, so a queued image build never races Packages' own plan and write-back to
-`publish-state` (spec 150 FR-020, #2084). It refuses to build if main has moved past that commit, since the
-builder can only build the branch's current tip. The images refuse a feed package that needs a newer shared Elsa
-package than they carry ([Foundation host feeds](host-feeds/pinning-and-closures.md#why-a-declared-dependency-can-go-missing)).
-To build one locally, compute the versions and pass them as the `ELSA_PACKAGE_VERSIONS` build arg, gzipped and
-base64-encoded as `.github/workflows/docker.yml`'s `versions` job encodes the file it downloads:
+An image built with computed package versions refuses a feed package that needs a newer shared Elsa
+package than it carries ([Foundation host feeds](host-feeds/pinning-and-closures.md#why-a-declared-dependency-can-go-missing)).
+To build one, compute the versions and pass them as the `ELSA_PACKAGE_VERSIONS` build arg, gzipped and
+base64-encoded:
 
 ```bash
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- \
   plan --ref refs/heads/main --commit HEAD --output /tmp/elsa-versions
-docker build -f server/apps/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local \
+docker build -f hosts/src/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local \
   --build-arg ELSA_PACKAGE_VERSIONS="$(gzip -9n < /tmp/elsa-versions/package-versions.props | base64 | tr -d '\n')" .
 ```
 
@@ -170,7 +167,7 @@ maps to nuget.org. All feeds are public (no auth).
 
 Configuration layers, lowest to highest precedence: `appsettings.json` → `shells.json` (baked in, or
 mounted) → `shells.{Environment}.json` → the selected Production profile overlay → environment variables.
-In Production the stock Actor shell loads `shells.Actor.Production.json`, which clears the development
+In Production the stock engine shell loads `shells.Engine.Production.json`, which clears the development
 recovery signing key. Standard .NET double-underscore (`__`) environment keys override config paths.
 
 #### Environment variables
@@ -183,14 +180,15 @@ recovery signing key. Standard .NET double-underscore (`__`) environment keys ov
 | `Cors__AllowedOrigins__0`, `__1`, … | Browser origins allowed by the `ElsaStudio` CORS policy. The Studio container's **published host origin** must be listed. | `http://localhost:14000` |
 | `CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__0`, `__1`, … | Origins the development login provider may redirect back to after sign-in. Add the Studio origin when Studio is hosted separately from the backend. | `http://localhost:14000` |
 | `CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey` | HMAC key for retained Runtime recovery continuations. It must have at least 32 UTF-8 bytes and be identical on every node. The stock default shell requires it in Production. | `elsa-docker-demo-recovery-continuation-key` |
-| `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath` | Dedicated Actor SQLite database file. Put it on a persistent volume in containers running the SQLite composition. | `/app/data/elsa-workbench-actors.db` in the image stack |
-| `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated Actor Foundation database connection in the PostgreSQL composition. | `Host=postgres;Port=5432;Database=elsa_actors;Username=elsa;Password=elsa` in the source stack |
+| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath` | Dedicated engine SQLite database file. Put it on a persistent volume in containers running the SQLite composition. | `/app/data/elsa-workbench-actors.db` in the image stack, whose older image calls the feature `WorkflowsRuntimeKernelHosting` |
+| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString` | Dedicated workflow engine database connection in the PostgreSQL composition. | `Host=postgres;Port=5432;Database=elsa_engine;Username=elsa;Password=elsa` in the source stack |
 | `CShells__Shells__default__Features__Secrets__EncryptionKey` | Key the Secrets module encrypts stored secret values with. `shells.Production.json` blanks the development value committed in `shells.json`, so a Production container must supply it. Without it the shell still activates, but an encrypted secret cannot be stored. Use the same value on every node, and read [Secrets master-key rotation](secrets-key-rotation.md) before changing it. | `elsa-docker-demo-secrets-encryption-key` |
 | `CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword` | Password for the `admin` account that `shells.Production.json` seeds. The overlay blanks it, and a seed username without a password fails default shell activation (`/health/ready` returns `503 shell_activation_failed`). | `Password123!` |
 | `CShells__Shells__default__Features__FoundationIdentityOpenIddict__SigningKey` | Base64 PKCS#8 RSA private key that signs access tokens; whitespace in the value is ignored. The overlay turns off OpenIddict development mode, so without a usable key the default shell fails activation (`/health/ready` returns `503 shell_activation_failed`). See [identity configuration](reference/identity-configuration.md#foundationidentityopeniddict). | a demo key committed in the compose files |
-| `ConnectionStrings__Elsa` | The relational connection every EF module falls back to **except** OpenTelemetry and the Elsa 3 import lane, which look for `ConnectionStrings__ElsaOpenTelemetry` and `ConnectionStrings__ElsaElsa3Import` unless the feature names a connection — see [Demo persistence composition](#demo-persistence-composition). A feature that names its own `ConnectionString` takes precedence. | `Data Source=/app/data/elsa.db` in the image stack, `Host=postgres;Port=5432;Database=elsa;Username=elsa;Password=elsa` in the source stack |
+| `Elsa__Persistence__EntityFramework__Provider` | The database engine of every module that stores data, a module added later included: `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. A feature that names its own `Provider` takes precedence, and one with a `ConnectionString` for another engine must name it. A module Workbench loads from a package feed always needs its own `Provider`. Two features keep a setting of their own: `WorkflowsRuntimeHosting`, the workflow engine, and `FoundationIdentityOpenIddict`, the token store. | *(unset, `Sqlite`)* in the image stack, `PostgreSql` in the source stack's shell file |
+| `ConnectionStrings__Elsa` | The relational connection every EF module falls back to. On SQLite, OpenTelemetry and the Elsa 3 import lane keep files of their own; they first look for `ConnectionStrings__ElsaOpenTelemetry` and `ConnectionStrings__ElsaElsa3Import` on every engine. A feature that names its own `ConnectionString` takes precedence. | `Data Source=/app/data/elsa.db` in the image stack, `Host=postgres;Port=5432;Database=elsa;Username=elsa;Password=elsa` in the source stack |
 | `Elsa__Persistence__EntityFramework__Schema` | Optional database schema for every EF module's tables and history tables, for a deployment that shares a database with an application owning the default schema. Applied on SQL Server and PostgreSQL, ignored on SQLite, **refused on MySQL** — see below. | *(unset: the provider's own default)* |
-| `Elsa__DataProtection__EntityFrameworkCore__Enabled`, `…__Provider` | Keep the Data Protection key ring — what the sign-in cookie and the antiforgery tokens are protected with — in the platform database, so it survives the container and is shared by every container on that database. Connects through `ConnectionStrings__Elsa` unless `…__ConnectionString` or `…__ConnectionName` names another. See [Data Protection keys](#data-protection-keys). | `true`, `PostgreSql` |
+| `Elsa__DataProtection__EntityFrameworkCore__Enabled` | Keep the Data Protection key ring — what the sign-in cookie and the antiforgery tokens are protected with — in the platform database, so it survives the container and is shared by every container on that database. Uses the host's provider and `ConnectionStrings__Elsa` unless `…__Provider`, `…__ConnectionString` or `…__ConnectionName` names another. See [Data Protection keys](#data-protection-keys). | `true` |
 | `Elsa__DataProtection__Certificate__Path`, `…__Password` | A PKCS#12 certificate, the same on every container, that encrypts the keys at rest. Mount the file as a secret; the password is a secret too. | *(unset: the keys are stored unencrypted, which the container warns about as it starts)* |
 | `Elsa__DataProtection__ApplicationName` | The name every protected payload is bound to: the same on every container of one deployment, distinct for a deployment that must not read another's payloads. See [Data Protection keys](#data-protection-keys). | *(unset: `Elsa`)* |
 
@@ -204,7 +202,7 @@ server outside Docker; the compose file adds the Studio container origin.
 | `/app/shells.json` (ro) | Shell composition. The compose stack mounts `elsa-workbench.shells.json`. |
 | `/app/packages` | Nuplane directory feed — drop `.nupkg` activity/extension packages here to load them at runtime (watched). Backed by a named volume in compose. |
 | `/app/workflow-definitions` (ro) | Workflow definition JSON files deployed at startup by the `JsonWorkflowReconciliation` feature (`FolderPath` + optional `PublishOnReconcile`). Path is conventional — it is whatever the feature's `FolderPath` points at. See [Deploying workflow definitions from files](docker-hub-quickstart.md#deploying-workflow-definitions-from-files). |
-| `/app/data` | SQLite files meant to outlive the container; the image creates it writable by its runtime user. The published-images stack puts the Actor database, shared platform database, and Data Protection key ring on the `elsa-data` volume there. See [Data Protection keys](#data-protection-keys). |
+| `/app/data` | SQLite files meant to outlive the container; the image creates it writable by its runtime user. The published-images stack puts the engine database, shared platform database, and Data Protection key ring on the `elsa-data` volume there. See [Data Protection keys](#data-protection-keys). |
 
 ### Data Protection keys
 
@@ -224,7 +222,6 @@ says otherwise, whatever directory it runs from:
 
 ```yaml
 Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"
-Elsa__DataProtection__EntityFrameworkCore__Provider: PostgreSql      # the engine ConnectionStrings__Elsa reaches
 Elsa__DataProtection__Certificate__Path: /run/secrets/data-protection.pfx
 Elsa__DataProtection__Certificate__Password: "…"                     # a secret, like the certificate
 ```
@@ -250,8 +247,8 @@ Elsa__DataProtection__Certificate__Password: "…"                     # a secre
   Changing the application name later does the same.
 
 The published-images stack (`docker-compose.images.yml` and the `docker run` examples) keeps
-the Actor database, shared platform database, and key ring as three SQLite files on the
-`elsa-data` volume. The shared database holds the executable material, pins, and scopes the Actor
+the engine database, shared platform database, and key ring as three SQLite files on the
+`elsa-data` volume. The shared database holds the executable material, pins, and scopes the engine
 database relies on after restart. It also keeps the identity store. Files with their own connection
 strings outside `/app/data`, such as diagnostics and Studio dashboards, are container-local.
 
@@ -284,29 +281,19 @@ DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` again
 
 `docker/compose/elsa-workbench.shells.json` swaps the repo default (SQLite) for PostgreSQL:
 
-- Almost every EF module sets `"Provider": "PostgreSql"` and falls back to the one `ConnectionStrings:Elsa`
-  connection, which `docker-compose.yml` supplies as `ConnectionStrings__Elsa`. A module can override
-  its own connection with a top-level `ConnectionString` property on its feature section — but two
-  features share one context and must be changed together: `IdentityIamEntityFrameworkCore` and
-  `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore` both bind `IdentityIamDbContext`, and
-  registering them with different provider, connection, schema or pooling settings fails activation with
-  *"Identity IAM EF persistence is already registered with different options"*.
+- `Elsa:Persistence:EntityFramework:Provider` selects PostgreSQL for every EF module, the ones the image's
+  `shells.Production.json` adds included, and each falls back to the one `ConnectionStrings:Elsa` connection, which
+  `docker-compose.yml` supplies as `ConnectionStrings__Elsa`. A module can override either with a `Provider` or
+  `ConnectionString` property on its feature section — but two features share one context and must be changed
+  together: `IdentityIamEntityFrameworkCore` and `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore` both
+  bind `IdentityIamDbContext`, and registering them with different provider, connection, schema or pooling
+  settings fails activation with *"Identity IAM EF persistence is already registered with different options"*.
 
-  Two modules do **not** fall back to `ConnectionStrings:Elsa`: OpenTelemetry looks for
-  `ConnectionStrings:ElsaOpenTelemetry` and the Elsa 3 import lane for `ConnectionStrings:ElsaElsa3Import`.
-  A composition that supplies only the shared connection therefore has to say which connection those
-  modules use — the demo composition gives `DiagnosticsOpenTelemetryEntityFrameworkCore` a
-  `"ConnectionName": "Elsa"` — or the shell fails activation with *"EF requires ConnectionString or
-  ConnectionName, or ConnectionStrings:ElsaOpenTelemetry, for a non-Sqlite provider"*.
-
-- A feature the image's `shells.Production.json` composes, rather than the mounted `shells.json`, gets no
-  provider from that overlay and so keeps the `Sqlite` default every EF feature class declares — while
-  still resolving `ConnectionStrings:Elsa`, which here holds a PostgreSQL connection string that SQLite
-  cannot open. The three EF identity stores the overlay adds are therefore also listed in the demo
-  composition, purely to set `"Provider": "PostgreSql"` on them.
+  A host that sets the connection and not the provider fails activation with *"… EF uses Sqlite, but its
+  connection string is for a database server"*, and the message names the setting to add.
 
   `CommittedCompositionConnectionTests` resolves the EF features of every committed composition through
-  the real resolver, so both of these fail in CI rather than at `docker compose up`. A feature it cannot
+  the real resolver, so such a composition fails in CI rather than at `docker compose up`. A feature it cannot
   see would be skipped rather than checked, so it also fails when a composed `*EntityFrameworkCore*` entry
   is missing from the catalog it scans out of source.
 
@@ -326,10 +313,12 @@ DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` again
   to start against a database that is behind rather than changing it.
 
 - Workflows design, activities design, publishing and retained Runtime metadata use EF modules in
-  the platform database. The Actor Foundation owns the separate `elsa_actors` database, which the
-  source Compose stack creates before Workbench starts.
+  the platform database. The workflow engine owns the separate `elsa_engine` database, which the
+  source Compose stack creates before Workbench starts. Its EF module, `Engine`, creates the tables under the
+  same migration policy and in the same configured schema as every other module. Apply its migrations with
+  `--modules Engine`, its own connection and the same `--schema`, if any; `--all` and `--from-host` leave it out and say so.
 
-- The stock Actor Production overlay clears the development recovery continuation signing key.
+- The stock engine Production overlay clears the development recovery continuation signing key.
   Supply `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence.RecoveryContinuationSigningKey`
   through the environment variable listed above. Without it, `/health/ready` reports
   `shell_activation_failed`. Use the same key on every node serving recovery pages.
@@ -338,38 +327,3 @@ DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` again
   persist OpenTelemetry and structured logs on the same database, and `SecretsEntityFrameworkCore`
   holds the secrets lane. The dashboard projection feature
   is enabled explicitly so run-health and portfolio queries do not fall back to unavailable/in-memory sources.
-
-### Workbench mixed-preview compatibility
-
-Current Workbench runs workflows through the stock Actor shell. Restart the process to change the
-Actor shell configuration. A refused live replacement leaves the active owner serving. It refuses an enabled
-`Elsa:CorePreview:Enabled` setting before opening a store. Deployments with that setting must
-drain their previous mixed Workbench on its matching immutable image, shell file and config.
-The verified mixed Workbench image is
-`elsaworkflows/elsa-workbench@sha256:f636daf45f0be85b7caa0c0b87792ba9b4c582518f0433e1b13afebcd36070aa`
-for Linux AMD64 and ARM64. Use an earlier deployment's own digest if it was already pinned.
-Pause new workflow ingress and recurring producers, and let the previous host settle runs already
-committed to it. Keep its Actor and Runtime databases, executable artifacts, volumes and signing
-keys together for history and replay. Only the earlier owner should open its Actor store.
-
-Remove the mixed-preview setting when ready to start stock Workbench. Use a fresh dedicated Actor
-database. Keep Runtime control separate from Actor storage. If earlier work still needs its own
-delivery service, give stock Workbench a new Runtime control database as well. The
-[Essentials workflow execution guidance](../docker/profiles/essentials/README.md#workflow-execution)
-describes the storage boundary and cutover sequence.
-
-Open an explicitly mounted classic shell with its matching immutable Workbench image and configuration.
-Keep its `WorkflowsRuntimeEntityFrameworkCore` recovery and hierarchy signing keys with that deployment.
-Current Workbench refuses the classic Runtime API and persistence selectors before opening a store.
-Keep the matching classic deployment for prior opt-ins such as workflow Decisions, Agent human review,
-ETL and Rules workflow waits, classic dispatch, JSON artifact import, reference cleanup and engine tracing.
-The stock Workbench keeps the independent Decision, Agent authoring, ETL, Rules and OpenTelemetry modules.
-
-For the historical apphost witnesses, build both Workbench and the Native runner from the same
-checkout. Pass the checkout as the second argument after the configuration to the scripts in
-`tools/ci/actor-foundation`:
-
-- `check-workbench-core-preview.sh` uses `9e10496bb837b4ce66b0e9d7b1aca6340a0d06b3` for the final mixed apphost.
-- `check-workbench-core-preview-reads.sh` uses `23a7c4a718363bc4f60886426551f189ecc95505` for the earlier diagnostic API.
-
-Use both executables from the selected checkout when calling a historical Native runner mode directly.

@@ -1,7 +1,6 @@
 import React from "react";
-import { WorkflowIncidentList } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import type { IncidentNextStepGuidance } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useOperatorActions";
+import { WorkflowIncidentList } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const incident: IncidentStateSummary = {
   incidentId: `incident-${"0123456789abcdef".repeat(12)}`,
@@ -38,16 +37,8 @@ const summary: WorkflowInstanceSummary = {
   incidentCount: 1
 };
 
-const guidance: IncidentNextStepGuidance = {
-  actionAvailability: "unknown",
-  canAct: false,
-  pendingIncidentId: null,
-  requesterCancelled: false,
-  retryReviewEligibility: { status: "unknown", reason: "source-not-loaded" }
-};
-
 export function IncidentDiagnosticsFixture() {
-  return <main className="wf-tokens" style={{ width: "min(100%, 720px)", minHeight: "100vh", padding: 16, background: "var(--background)", color: "var(--foreground)" }}>
-    <WorkflowIncidentList incidents={[incident]} summary={summary} guidanceForIncident={() => guidance} />
+  return <main className="wf-tokens" style={{ width: "min(100%, 720px)", minHeight: "100vh", padding: 16, background: "var(--studio-bg)", color: "var(--studio-text)" }}>
+    <WorkflowIncidentList incidents={[incident]} summary={summary} />
   </main>;
 }

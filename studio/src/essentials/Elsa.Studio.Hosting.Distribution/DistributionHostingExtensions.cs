@@ -2,7 +2,6 @@ using System.Reflection;
 using CShells.DependencyInjection;
 using Elsa.Studio.Backends;
 using Elsa.Studio.Hosting.Nuplane;
-using Elsa.Studio.Hosting.Themes;
 using Microsoft.AspNetCore.Builder;
 
 namespace Elsa.Studio.Hosting.Distribution;
@@ -15,12 +14,12 @@ public static class DistributionHostingExtensions
     private const string DirectoryFeedName = "studio-local-packages";
 
     /// <summary>
-    /// Registers Studio hosting, the Backends authority, Nuplane add-on administration and the Theme Store, and declares
+    /// Registers Studio hosting, the Backends authority and Nuplane add-on administration, and declares
     /// <paramref name="startupAssemblies"/> as the app's in-box feature assemblies. Call once before Build.
     /// </summary>
     /// <remarks>
-    /// The Studio API and Backends feature assemblies are always startup assemblies, and the Theme Store assemblies are always
-    /// registered for discovery, so a bare app passes only the modules it adds. Every other module arrives from the Nuplane feed. <paramref name="configure"/> runs after
+    /// The Studio API and Backends feature assemblies are always startup assemblies, so a bare app
+    /// passes only the modules it adds. Every other module arrives from the Nuplane feed. <paramref name="configure"/> runs after
     /// <c>Studio:Hosting</c> is bound, as in <see cref="StudioHostingExtensions.AddElsaStudio"/>.
     /// </remarks>
     /// <exception cref="StudioHostingException">The shell or management configuration cannot be loaded.</exception>
@@ -33,7 +32,6 @@ public static class DistributionHostingExtensions
         var studio = builder.AddElsaStudio(configure);
         builder.Services.AddStudioBackendsHostConfiguration(builder.Configuration);
         studio.AddElsaStudioNuplane(options => options.DirectoryFeedName ??= DirectoryFeedName);
-        studio.AddElsaStudioThemes();
         studio.ConfigureShells(shells => shells.WithStudioStartupAssemblies(assemblies));
         return studio;
     }

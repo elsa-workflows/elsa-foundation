@@ -8,7 +8,7 @@ accepted, it settles the representation taxonomy that this ADR leaves proposed. 
 V9 and the *Adapter rules* table were clarified on 2026-11-20, decision unchanged: accepting a precision loss at a write is
 host-wide, through the precision policy the host installs. No workflow or published executable records an acceptance.
 
-Product requirements are captured in [Typed Output Binding Coercion PRD](../plans/output-binding-coercion-prd.md).
+Product requirements are captured in [Typed Output Binding Coercion PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/output-binding-coercion-prd.md).
 
 ## Decision status
 
@@ -16,7 +16,7 @@ The broader coercion model remains **proposed**. The **output-capture slice** �
 output → workflow-variable captures are compiled, engine-owned binding edges resolved through the shared
 coercion seam (this ADR's paragraphs 3-4) rather than activity-code writes — is **accepted** for
 implementation. This scoped acceptance unblocks extending the existing capture pipeline from reusable-activity
-boundaries to ordinary activities; see [Author-time activity output → variable capture](../plans/activity-output-capture-authoring.md).
+boundaries to ordinary activities; see [Author-time activity output → variable capture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-output-capture-authoring.md).
 Acceptance of this slice does not ratify the wider `ValueRepresentation` taxonomy, `Auto` conversion policy,
 or profile-registration decisions, which stay proposed pending the specs 060/061 reconciliation called out in
 [ADR 0045](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md).
@@ -24,7 +24,7 @@ or profile-registration decisions, which stay proposed pending the specs 060/061
 extends the accepted slice with declaration-relative, producer-visible container-frame targets; it
 does not broaden the proposed coercion taxonomy.
 
-**Automatic numeric text on a binding** ([spec 1227](../../specs/1227-double-string-binding/spec.md)).
+**Automatic numeric text on a binding** ([spec 1227](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/1227-double-string-binding/spec.md)).
 Publication may pin the built-in `NumericToString` operation under `Auto` for a scalar,
 unschematized `TypedValue` Double consumed as a plain String. Runtime formats finite values
 as invariant round-trip text and preserves envelope presence and policy. Each binding chooses its
@@ -165,7 +165,7 @@ replacement and precision handling:
   behaves identically.
 
 This changes the frozen-value contract of spec 095
-(`specs/095-value-flow-redesign/contracts/expression-and-import-contract.md`, lines 105-107) and the note in ADR 0090
+([expression and import contract](../reference/expression-and-import-contract.md)) and the note in ADR 0090
 that a loop item is frozen. Approving this amendment approves that change; `ScriptValueIsolationTests` changes with it.
 
 **V10. Live .NET objects in scripts are opt-in.** By default a script sees JSON and registered .NET functions that
@@ -360,7 +360,7 @@ today. Its date-heavy scripts are already refused.
   too. JSON names exactly what it holds, and anyone with the smallest technical background knows it. The `Object` alias
   and its mapping to `object` go, and a definition that names `Object` reads it as `Any`. This
   **supersedes part of spec 264**
-  ([Elsa 3 workflow variables](../../specs/264-elsa3-workflow-variable-publish/spec.md)). Spec 264 converts an Elsa 3
+  ([Elsa 3 workflow variables](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/264-elsa3-workflow-variable-publish/spec.md)). Spec 264 converts an Elsa 3
   type that Elsa 4 does not know, and `ObjectDictionary` and `HttpHeaders`, to `Object`, and keeps an `Object`
   variable's text starting value as text. Under this amendment those become `Any`: a JSON starting value stays that
   JSON, and text becomes a JSON string with the same text, so converted workflows keep the behaviour spec 264 chose.

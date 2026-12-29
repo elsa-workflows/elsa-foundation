@@ -27,6 +27,7 @@ declare const Buffer: {
 };
 
 interface AxeViolationNode {
+  html: string;
   target: unknown[];
   failureSummary?: string;
 }

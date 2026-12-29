@@ -1,3 +1,0 @@
-<Project>
-  <Import Project="../../../essentials/tests/Directory.Build.props" />
-</Project>

@@ -1,34 +1,17 @@
-"""Core Server and Studio smoke logic that needs no Docker: positive and negative product checks (#6619)."""
+"""Core Server smoke logic that needs no Docker: positive and negative product checks (#6619)."""
 
 import contextlib
-import importlib.util
 import io
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
-import zipfile
 
 import smoke
-from core_pair import signs_in as core_pair_signs_in
 
 ROOT = Path(__file__).resolve().parents[2]
-STUDIO = ROOT / "studio/docker/profiles"
-VERSION = "1.0.0-test.1"
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-studio_smoke = load("studio_profile_smoke", STUDIO / "essentials/smoke.py")
-studio_prepare = load("studio_profile_prepare", STUDIO / "essentials/prepare.py")
 
 
 def capability(capability_id, *rels):
@@ -169,18 +152,20 @@ class CoreServerSmokeTests(unittest.TestCase):
 
     def test_core_variant_omits_trigger_definitions(self):
         """The Core variant runs one smoke whose run_workflow also searches the full definition catalog."""
+        image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(sys, "argv", ["smoke.py", "image", "--variant", "core"]), \
+                mock.patch.object(smoke, "docker", return_value=image), \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
                 mock.patch.object(smoke, "disposable_signing_key", return_value="private-test-key") as signing, \
                 mock.patch.object(smoke, "smoke") as run, \
                 mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
-            args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
-                             omit_activity=[], expect_trigger=[], omit_trigger=[])
-            smoke.verify_profile(args)
+            smoke.main()
+            args = run.call_args.args[0]
             environment = Path(temporary, "smoke.env").read_text()
             self.assertEqual(Path(temporary, "smoke.env").stat().st_mode & 0o777, 0o600)
-        pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
+        pinned.assert_called_once_with("sha256:image", allow_add_ons=False,
                                        required_packages=("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
         signing.assert_called_once_with()
         self.assertIn(f"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey=private-test-key", environment)
@@ -189,7 +174,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         foundation.assert_called_once_with("sha256:image")
         run.assert_called_once_with(args)
         self.assertEqual(args.pinned_package_count, 7)
-        self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
+        self.assertIn(smoke.CORE, smoke.ENGINE_PROFILES)
         self.assertEqual(args.expect_activity, [smoke.RUN_JAVASCRIPT])
         self.assertEqual(args.omit_activity, list(smoke.OPTIONAL_TRIGGER_ACTIVITIES.values()))
         self.assertEqual(args.omit_trigger, ["http", "cron", "timer"])
@@ -197,13 +182,23 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertNotIn("Secrets__EncryptionKey", environment)
         self.assertNotIn("ModuleManagement", environment)
 
+    def test_postgresql_shell_settings_match_the_preset(self):
+        """The migration tool reads the providers from the JSON file, the host from the environment preset."""
+        preset = {name: value for name, _, value in (line.partition("=") for line in
+                                                     (smoke.ESSENTIALS_PRESETS / "postgresql.env").read_text().splitlines())
+                  if name.endswith("__Provider")}
+        settings = json.loads((ROOT / "docker/profiles/essentials/shells.PostgreSql.json").read_text())
+        features = settings["CShells"]["Shells"]["default"]["Features"]
+        self.assertEqual({"Elsa__Persistence__EntityFramework__Provider": settings["Elsa"]["Persistence"]["EntityFramework"]["Provider"],
+                          **{f"{smoke.SHELL_FEATURES}{name}__Provider": feature["Provider"] for name, feature in features.items()}}, preset)
+
     def test_variants_are_the_canonical_profile_names(self):
         """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""
         self.assertEqual(smoke.ESSENTIALS, "essentials")
         self.assertFalse(hasattr(smoke, "LEAN"))
         self.assertEqual(smoke.ESSENTIALS_PRESETS, ROOT / "docker/profiles/essentials/presets")
         self.assertEqual(sorted(path.name for path in smoke.ESSENTIALS_PRESETS.iterdir()), ["postgresql.env", "sqlite.env"])
-        self.assertEqual(smoke.ACTOR_PROFILES, {"essentials", "elsa3-import", "core"})
+        self.assertEqual(smoke.ENGINE_PROFILES, {"essentials", "elsa3-import", "core", "foundation"})
         image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         for variant in ("essentials", "elsa3-import", "core"):
             with self.subTest(variant=variant), \
@@ -224,7 +219,7 @@ class CoreServerSmokeTests(unittest.TestCase):
 
 
 class CoreSignInTests(unittest.TestCase):
-    """What Core Studio reads from the matching Server to sign in: bootstrap discovery, then the session (#6619)."""
+    """What Studio reads from the matching Server to sign in: bootstrap discovery, then the session (#6619)."""
 
     def setUp(self):
         self.provider = {"id": smoke.LOCAL_IDENTITY_PROVIDER, "kind": smoke.LOCAL_IDENTITY_KIND,
@@ -248,8 +243,6 @@ class CoreSignInTests(unittest.TestCase):
             "bootstrapPath": "/_elsa/identity/bootstrap", "provider": "aspnetcore-identity", "kind": "password",
             "default": True, "challengeUrl": "/_elsa/identity/login", "sessionPath": "/_elsa/identity/session",
             "anonymousSession": "anonymous", "signedInSession": "authenticated"}})
-        self.assertTrue(core_pair_signs_in(self.check()))
-        self.assertFalse(core_pair_signs_in({}))
 
     def test_studio_signs_in_with_the_default_enabled_provider_else_the_first_enabled_one(self):
         other = dict(self.provider, id="company", kind="oidc", isDefault=False)
@@ -312,81 +305,6 @@ class CoreSignInTests(unittest.TestCase):
         source = Path(smoke.__file__).read_text()
         self.assertLess(source.index("results.update(verify_core_profile(container))"),
                         source.index("results.update(verify_core_sign_in(container))"))
-
-
-class CoreStudioSmokeTests(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.lab = Path(temp.name)
-        archives = self.lab / "archives"
-        archives.mkdir()
-        packages = set()
-        for profile in ("core", "essentials"):
-            packages.update((STUDIO / profile / "packages.txt").read_text().split())
-        for package in packages:
-            with zipfile.ZipFile(archives / f"{package}.{VERSION}.nupkg", "w") as archive:
-                archive.writestr(f"{package}.nuspec", f"<package><metadata><id>{package}</id>"
-                                 f"<version>{VERSION}</version></metadata></package>")
-        self.contexts = {}
-        for profile in ("core", "essentials"):
-            self.contexts[profile] = self.lab / profile
-            subprocess.run([sys.executable, STUDIO / "essentials/prepare.py", archives, "--profile-source",
-                            STUDIO / profile, "--version", VERSION, "--output", self.contexts[profile]], check=True)
-
-    def test_feed_names_match_the_profile_assembler(self):
-        self.assertEqual(studio_smoke.PROFILE_FEEDS, studio_prepare.PROFILE_FEEDS)
-
-    def test_core_expectations_come_from_the_core_context(self):
-        expected = studio_smoke.profile_expectations("core", self.contexts["core"])
-        self.assertEqual(expected["feed"], "studio-core-packages")
-        self.assertEqual(expected["curated"], {
-            "Elsa.Studio.ExpressionEditors.JavaScript": (VERSION, "studio-core-packages"),
-            "Elsa.Studio.Workflows": (VERSION, "studio-core-packages")})
-        self.assertEqual(expected["modules"], {"Elsa.Studio.ExpressionEditors.JavaScript", "Elsa.Studio.Workflows",
-                                               "Elsa.Studio.Backends", "Elsa.Studio.FeatureManagement"})
-        shells = json.loads((STUDIO / "core/settings/shells.json").read_bytes())
-        self.assertEqual(expected["features"], set(shells["CShells"]["Shells"]["Default"]["Features"]) | {"Events"})
-        for path in expected["archives"].values():
-            self.assertTrue(path.is_file(), path)
-        essentials = studio_smoke.profile_expectations("essentials", self.contexts["essentials"])
-        self.assertEqual(essentials["feed"], "studio-essentials-packages")
-        self.assertLessEqual(set(studio_smoke.CORE_EXCLUDED) - {studio_smoke.ETL_MODULE}, essentials["modules"])
-
-    def test_a_context_serves_only_its_own_profile(self):
-        for profile, context in (("core", "essentials"), ("essentials", "core")):
-            with self.subTest(profile=profile):
-                with self.assertRaisesRegex(RuntimeError, f"belongs to Studio host 'studio-{context}', not the {profile}"):
-                    studio_smoke.profile_expectations(profile, self.contexts[context])
-        lock = self.contexts["core"] / "profile/nuplane.lock.json"
-        data = json.loads(lock.read_bytes())
-        data["packages"][0]["feed"] = "studio-essentials-packages"
-        lock.write_text(json.dumps(data))
-        with self.assertRaisesRegex(RuntimeError, "must pin every package to studio-core-packages"):
-            studio_smoke.profile_expectations("core", self.contexts["core"])
-
-    def test_core_modules(self):
-        expected = studio_smoke.profile_expectations("core", self.contexts["core"])
-        result = studio_smoke.check_core_modules(expected["modules"], expected["features"])
-        self.assertEqual(result["javaScriptEditor"], "Elsa.Studio.ExpressionEditors.JavaScript")
-        with self.assertRaisesRegex(RuntimeError, "did not load Elsa.Studio.ExpressionEditors.JavaScript"):
-            studio_smoke.check_core_modules(expected["modules"] - {studio_smoke.CORE_MODULE}, expected["features"])
-        for module, feature in studio_smoke.CORE_EXCLUDED.items():
-            with self.subTest(module=module):
-                with self.assertRaisesRegex(RuntimeError, rf"modules \['{module}'\] or features \[\]"):
-                    studio_smoke.check_core_modules(expected["modules"] | {module}, expected["features"])
-                with self.assertRaisesRegex(RuntimeError, rf"modules \[\] or features \['{feature}'\]"):
-                    studio_smoke.check_core_modules(expected["modules"], expected["features"] | {feature})
-
-    def test_etl_belongs_to_essentials_only(self):
-        script = STUDIO / "essentials/smoke.py"
-        for arguments in (["--profile", "core", "--etl", "etl.nupkg"], [], ["--profile", "essentials"]):
-            with self.subTest(arguments=arguments):
-                result = subprocess.run([sys.executable, script, "image", "--context", "context", "--output",
-                                         self.lab / "out", *arguments], capture_output=True, text=True)
-                self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("--etl is required for the essentials profile and not accepted for core", result.stderr)
-        self.assertFalse((self.lab / "out").exists())
 
 
 if __name__ == "__main__":

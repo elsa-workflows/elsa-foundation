@@ -1,0 +1,13 @@
+#nullable enable
+Elsa.Foundation.Identity.Api.Extensions.FoundationIdentityApiServiceCollectionExtensions
+Elsa.Foundation.Identity.Api.FoundationIdentityApi
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature.FoundationIdentityApiFeature() -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions.FoundationIdentityApiOptions() -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions.InteractiveAuthSchemes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions.InteractiveAuthSchemes.set -> void
+static Elsa.Foundation.Identity.Api.Extensions.FoundationIdentityApiServiceCollectionExtensions.AddFoundationIdentityApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Api.FoundationIdentityApi.MapFoundationIdentityApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { reviewPublication } from "../workflowEditor";
 import { signIn } from "./support/journey";
 
 test.skip(!process.env.ELSA_STUDIO_URL || !process.env.ELSA_FOLDER_DELETION_API_URL,
@@ -44,8 +45,7 @@ for (const deleteWorkflows of [false, true]) {
     const creation = await creationResponse;
     const initialState = creation.request().postDataJSON().initialState;
     const primary = (await creation.json()).definition;
-    await page.getByRole("button", { name: "Publish options", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();
@@ -63,7 +63,8 @@ for (const deleteWorkflows of [false, true]) {
     await page.getByRole("button", { name: `Expand ${name}`, exact: true }).click();
     await page.getByRole("button", { name: `Expand ${name} child`, exact: true }).click();
     await expect(page.locator(`[data-folder-id="${grandchild.id}"]`)).toBeVisible();
-    await page.getByRole("group", { name: `Actions for ${name}`, exact: true }).getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: `Actions for folder ${name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: `Delete folder “${name}”?`, exact: true });
     await expect(dialog).toContainText("2 active workflows");
     await expect(dialog).toContainText("1 already deleted workflow");

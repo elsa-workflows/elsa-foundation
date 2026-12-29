@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Elsa.Actors.Core.csproj" />
+  </ItemGroup>
+</Project>

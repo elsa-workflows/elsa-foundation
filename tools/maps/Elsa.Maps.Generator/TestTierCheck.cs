@@ -36,7 +36,7 @@ public static partial class TestTierCheck
     /// <summary>Reads the facts the check needs from the working tree.</summary>
     public static TestTierFacts Gather(RepoContext repo, TestTierManifest manifest)
     {
-        var projectFiles = repo.ListFiles(RepoLayout.ProjectPathspecs).Where(RepoLayout.IsTestProjectPath).ToArray();
+        var projectFiles = repo.ProjectFiles().Where(RepoLayout.IsTestProjectPath).ToArray();
         var testProjects = projectFiles
             .Where(path => TestSdkReference().IsMatch(File.ReadAllText(repo.Absolute(path))))
             .ToArray();
@@ -132,9 +132,7 @@ public static partial class TestTierCheck
 
         // Shards: every unit of a tier exactly once.
         var shardUnits = UnitsOf(manifest, entries, containers);
-        CheckShards(problems, "pr", manifest.Shards.Pr, manifest.IntegrationLeavesPrTier
-            ? shardUnits.Pr
-            : shardUnits.Pr.Concat(shardUnits.Integration).ToArray());
+        CheckShards(problems, "pr", manifest.Shards.Pr, shardUnits.Pr);
         CheckShards(problems, "integration", manifest.Shards.Integration, shardUnits.Integration);
 
         var suites = manifest.ContainerSuites.Select(suite => suite.Suite)
@@ -198,7 +196,7 @@ public static partial class TestTierCheck
     {
         var byFolder = projectFiles.ToDictionary(path => Folder(path), StringComparer.OrdinalIgnoreCase);
         var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in repo.ListFiles("essentials/tests/*.cs", "extensions/*/tests/*.cs").Where(RepoLayout.IsTestPath))
+        foreach (var file in repo.ListFiles("*.cs").Where(RepoLayout.IsTestPath))
         {
             for (var folder = Folder(file); folder.Length > 0; folder = Folder(folder))
             {

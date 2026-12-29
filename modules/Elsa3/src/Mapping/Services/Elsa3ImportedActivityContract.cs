@@ -1,0 +1,24 @@
+using Elsa.Activities.Design.Core.Models;
+using Elsa3.Mapping.Conversion;
+
+namespace Elsa3.Mapping.Services;
+
+/// <summary>
+/// The activity contract an imported reusable workflow is published with (spec 246 FR-002): the workflow's inputs and
+/// outputs, all optional as Elsa 3 declared none required and all accepting null whatever their type (ADR 0045 §2),
+/// and the outcomes the conversion derived.
+/// </summary>
+internal static class Elsa3ImportedActivityContract
+{
+    private const string DefaultStorageDriver = "elsa.json";
+
+    public static ActivityContract Build(Elsa3ConvertedDefinition converted) => new(
+        "1",
+        converted.State.Inputs
+            .Select(input => new ActivityInputContract(input.ReferenceKey, input.Name, input.Type, false, true, null, input.StorageDriverType ?? DefaultStorageDriver))
+            .ToArray(),
+        converted.State.Outputs
+            .Select(output => new ActivityOutputContract(output.ReferenceKey, output.Name, output.Type, false, true, output.StorageDriverType ?? DefaultStorageDriver))
+            .ToArray(),
+        converted.BoundaryOutcomes.ToArray());
+}

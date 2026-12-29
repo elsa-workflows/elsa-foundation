@@ -109,10 +109,9 @@ run-level import refusal that carries no code of its own) and `ELS3-MIGRATION-RU
 own message, Q14) and `ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED` (Error, fixed text: a workflow refused because a
 workflow it dispatches is not published; `blockedBy` names that one when it is in the run, and the finding then does
 not make this definition a root; a self-dispatch, a dispatch cycle or a target that did publish is reported as a
-compilation refusal instead). The table lists `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` as a `storage-driver` component code
-(a Reconsider warning; its remedy, `build-component`, applies only if it is ever emitted at Error). The new JavaScript
+compilation refusal instead). The table lists `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` (Error) as a `storage-driver` component code. The new JavaScript
 component code of FR-016a (T004b) has kind `javascript-function` and remedy `build-component`.
-`ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` is a `storage-driver` component code too. `fixedText` is the
+`ELS3-MEMORY-STORAGE-UNSUPPORTED` (Error) is a `storage-driver` component code too. `fixedText` is the
 report text for a code the converter does not own. Every Elsa 3 code needs an entry, whatever its severity. An Elsa 4
 code with no entry gets `patch-definition` and a default fixed text. Every skip is reported as an `error` finding. Codes with an `ELS3-BEHAVIOUR-` prefix are
 `reconsider` by severity rule; their entries still carry a remedy, used only if one is ever emitted at Error. Every component code needs a kind. The completeness test enforces both rules. `ELS3-RECONCILE-BLOCKED-BY-DEPENDENCY` has remedy

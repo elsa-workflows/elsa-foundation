@@ -1,33 +1,25 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type State } from "./activityDataJourneySupport";
+import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
+import { chooseFieldAction } from "../fieldMenu";
+import { expectSaved } from "../workflowEditor";
 
 type Parameter = { kind: string; [key: string]: unknown };
 type Definition = { language: string; source: string; resultType: { alias: string; collectionKind?: string }; parameters: Record<string, Parameter>;
   options: unknown; capabilityProfile: string; metadata?: unknown; [field: string]: unknown };
-type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string; expectedSnapshotHash?: string; snapshot: State;
-  query?: { expressionType?: string; parameterSource?: Parameter; memberPath?: string[] } };
-  response: { state: string; documentRevision: string; snapshotHash: string; analysis?: { expressionParametersEnabled?: boolean; expressionType?: string; memberReadsEnabled?: boolean;
-    sources: { parameterSource?: Parameter; parameterPath?: string[] }[] } } };
 
 /** Actual installed adapters → portable carrier → save/Code Apply → publish → committed consumer input. */
 export async function activityExpressionInsertionJourney(page: Page, info: TestInfo, capture: Capture,
   registerCleanup: (cleanup: () => Promise<void>) => void, syntax: "JavaScript" | "Liquid") {
   const s = await activityDataSupport(page, info, registerCleanup);
   const composition = process.env.UX_ACTIVITY_DATA_COMPOSITION ?? "normal";
-  expect(["normal", "default-off"]).toContain(composition);
-  if (composition === "default-off") expect(syntax).toBe("JavaScript");
-  // Owner decision (17 Nov): with member reads off (default-off), expression insertion offers whole values only, as the
+  expect(["normal", "member-reads-off"]).toContain(composition);
+  if (composition === "member-reads-off") expect(syntax).toBe("JavaScript");
+  // Owner decision (17 Nov): with member reads off, expression insertion offers whole values only, as the
   // native chooser does. The author writes the same member access by hand, so the expression and its result match normal.
-  const wholeOnly = composition === "default-off";
-  const contexts: Context[] = [], pending: Promise<void>[] = [], insertions: unknown[] = [];
-  page.on("response", response => {
-    if (response.ok() && response.url().includes("/design/workflows/activity-data/context"))
-      pending.push((async () => { contexts.push({ request: response.request().postDataJSON(), response: await response.json() }); })());
-  });
-  registerCleanup(async () => {
-    await Promise.all(pending);
-    await attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions });
-  });
+  const wholeOnly = composition === "member-reads-off";
+  const { contexts, settleContext } = s;
+  const insertions: unknown[] = [];
+  registerCleanup(() => attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions }));
   const producerVersion = await s.version("Fixture.GetCustomer");
   const declared = { referenceKey: "suffix-key", name: "suffix", displayName: "Suffix", category: null,
     type: { alias: "String", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: true };
@@ -38,7 +30,10 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     [declared], [variable], [s.observedOutput]);
   expect(await s.stored(created), "The expression starts as an unfinished draft").toEqual({ expressionType: syntax, value: "" });
   const button = () => page.getByRole("button", { name: "Insert data", exact: true });
-  const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
+  // The large editor keeps the data beside the code; the compact one opens it from a button.
+  const expanded = page.getByRole("dialog", { name: "Text", exact: true });
+  let large = false;
+  const chooser = () => large ? expanded.getByRole("region", { name: "Data", exact: true }) : page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const content = () => page.locator(".cm-content");
   // Where the end of an editor's last line sits in its scroller: whether the line overflows it, and whether the end shows.
   const lineEnd = (editor: Locator) => editor.evaluate(element => {
@@ -60,12 +55,12 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as Definition).source; };
   async function settled(expected: string) {
     await expect.poll(source).toBe(expected);
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   async function openChooser() {
     await button().press("Enter");
     await expect(chooser().getByRole("option").first()).toBeFocused();
-    if (await button().evaluate(element => !!element.closest(".studio-code-editor-compact"))) await chooserClearOfSourceLine();
+    await chooserClearOfSourceLine();
   }
   async function noMemberNavigation() {
     await expect(chooser().getByRole("option").first()).toBeVisible();
@@ -75,21 +70,25 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await expect(chooser().getByRole("textbox", { name: "Member name", exact: true })).toHaveCount(0);
   }
   async function insert(alias: string, path: string[], action: () => Promise<void>, expectedSource: string) {
-    const before = await s.stored(created), start = contexts.length;
-    await openChooser(); await action();
-    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused(); await settled(expectedSource); await Promise.all(pending);
+    const before = await s.stored(created);
+    await settleContext();
+    const start = contexts.length;
+    if (!large) await openChooser();
+    await action();
+    if (!large) await expect(chooser()).toHaveCount(0);
+    await expect(content()).toBeFocused(); await settled(expectedSource); await settleContext();
     const after = await s.stored(created), definition = after!.value as Definition, bound = definition.parameters[alias];
     const admission = contexts.slice(start).find(item => item.request.definitionId === created.definition.id && item.request.nodeId === "consumer" && item.request.inputKey === "text" &&
       item.request.query?.expressionType === syntax && wireIdentity(item.request.query.memberPath ?? []) === wireIdentity(path) &&
       wireIdentity(item.request.query.parameterSource) === wireIdentity(bound) && ["supported", "empty"].includes(item.response.state) &&
-      item.request.documentRevision === item.response.documentRevision && item.request.expectedSnapshotHash === item.response.snapshotHash &&
+      item.request.documentRevision === item.response.documentRevision && !!item.request.expectedSnapshotHash && item.request.expectedSnapshotHash === item.response.snapshotHash &&
       item.response.analysis?.expressionParametersEnabled === true && item.response.analysis.expressionType === syntax &&
       item.response.analysis.sources.some(offer => wireIdentity(offer.parameterSource) === wireIdentity(bound) && wireIdentity(offer.parameterPath) === wireIdentity(path)));
     expect(admission, "Fresh exact canonical parameter/path offer for the pre-insertion snapshot").toBeTruthy();
     const beforeInput = admission!.request.snapshot.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")!.value;
     expect(beforeInput).toEqual(before);
     expect(definition).toMatchObject({ language: syntax, resultType: { alias: "String" }, capabilityProfile: "binding-readonly-v1" });
-    expect(admission!.response.analysis!.memberReadsEnabled).toBe(composition !== "default-off");
+    expect(admission!.response.analysis!.memberReadsEnabled).toBe(composition !== "member-reads-off");
     insertions.push({ definitionId: created.definition.id, alias, path, parameter: bound, before, after, admission });
   }
   await s.open(created); await expect(button()).toBeEnabled();
@@ -113,8 +112,15 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await s.history(created, before, selected); await capture(page, info, "expression-history");
   // Expanding really unmounts the compact editor. Its parked session owns the cursor/history continuity.
   await page.getByRole("button", { name: "Open expanded Text editor", exact: true }).click();
-  const expanded = page.getByRole("dialog", { name: "Text", exact: true });
+  large = true;
   await expect(expanded.locator(".cm-content")).toBeFocused();
+  // The syntax picker opens above the editor dialog, and Escape closes it before the dialog.
+  const syntaxPicker = expanded.getByRole("button", { name: "Text expression syntax", exact: true }), otherSyntax = page.getByRole("option", { name: "Literal", exact: true });
+  await syntaxPicker.click(); await otherSyntax.click({ trial: true }); await capture(page, info, "expression-expanded-syntax");
+  await page.keyboard.press("Escape"); await expect(otherSyntax).toHaveCount(0); await expect(syntaxPicker).toBeFocused();
+  await expect(button()).toHaveCount(0); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
+  // The caret is still where the insertion left it: in Liquid that is before the closing " }}", where a filter goes.
+  await expect(expanded).toBeVisible(); await content().focus();
   if (syntax === "JavaScript") {
     const typed = `${wholeOnly ? '["customerId"]' : ""}.toUpperCase() + "-" + `;
     await page.keyboard.insertText(typed); text += typed;
@@ -125,10 +131,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   text += syntax === "JavaScript" ? "args.data2" : "{{ data2 }}";
   await insert("data2", [], async () => {
     if (wholeOnly) await noMemberNavigation();
+    // Text has no parts, so one choice inserts it.
     await chooser().getByRole("group", { name: "Workflow inputs", exact: true }).getByRole("option", { name: /Suffix/ }).press("Enter");
-    if (wholeOnly) return;
-    const whole = chooser().getByRole("button", { name: "Use whole value", exact: true });
-    await expect(whole).toBeEnabled(); await whole.press("Enter");
   }, text);
   expect((await value()).parameters.data2).toEqual({ kind: "WorkflowRequest", memberKey: "suffix", path: null });
   const suffixAfter = await s.stored(created);
@@ -145,6 +149,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     .toMatchObject(page.viewportSize()!.width < 768 ? { overflows: true, endVisible: true } : { endVisible: true });
   await capture(page, info, "expression-expanded");
   await expanded.getByRole("button", { name: "Close Text editor", exact: true }).click();
+  large = false;
   await expect(expanded).toHaveCount(0); await expect(page.getByRole("button", { name: "Open expanded Text editor", exact: true })).toBeFocused();
   const preview = page.locator(".studio-code-editor-preview"); if (await preview.isVisible()) await preview.click();
   await expect(content()).toBeFocused(); await content().press("ControlOrMeta+End");
@@ -153,7 +158,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await insert("escapedPayload", wholeOnly ? [] : ["a.b", ""], async () => {
     const payload = chooser().getByRole("group", { name: "Variables", exact: true }).getByRole("option", { name: /Escaped payload/ });
     if (wholeOnly) {
-      // Default-off has no member view to capture: this state is the whole variable offered with no way into "a.b".
+      // Member-reads-off has no member view to capture: this state is the whole variable offered with no way into "a.b".
       await noMemberNavigation(); await expect(payload).toBeVisible();
       await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
       await payload.press("Enter"); return;
@@ -222,12 +227,12 @@ export async function expressionModulePreservationJourney(page: Page, info: Test
   }
   // Measure the same real source capability/menu/descriptors/graph as the existing basic native mapping control.
   const producer = { nodeId: "producer", activityVersionId: await s.version("Fixture.GetCustomer"), inputs: [], outputs: [] };
-  const native = await s.seed("missing modules native control", s.root([producer, s.line()])); await s.open(native); await s.trigger().click();
+  const native = await s.seed("missing modules native control", s.root([producer, s.line()])); await s.open(native); await chooseFieldAction(page, "Text", "Choose data…");
   await expect(s.chooser().getByRole("option").first()).toBeFocused(); await capture(page, info, "missing-native-control");
   // The open chooser covers the syntax menu that assertComposition opens in minimal composition. Close it first.
-  await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0); await expect(s.trigger()).toBeFocused();
+  await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0); await expect(s.menu()).toBeFocused();
   await s.assertComposition("Activity output…");
-  const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.open(native); await s.trigger().click();
+  const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.open(native); await chooseFieldAction(page, "Text", "Choose data…");
   await expect(s.chooser().getByRole("option").first()).toBeFocused(); await capture(page, info, "missing-320");
-  await page.keyboard.press("Escape"); await expect(s.trigger()).toBeFocused(); await page.setViewportSize(viewport);
+  await page.keyboard.press("Escape"); await expect(s.menu()).toBeFocused(); await page.setViewportSize(viewport);
 }

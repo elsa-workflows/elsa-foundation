@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { ActivityPropertiesPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityPropertiesPanel";
+import { ActivityPropertiesPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { createEndpointContext, type StudioActivityDescriptor, type StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
-import { ConnectionPickerEditor } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
-import type { ActivityNode } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { ConnectionPickerEditor } from "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
+import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const endpointContext = createEndpointContext(window.location.origin);
 
@@ -87,7 +87,7 @@ export function HttpProgressiveDisclosureFixture() {
   });
 
   return (
-    <main style={{ minHeight: "100vh", padding: 16, background: "var(--studio-app-bg)", color: "var(--studio-text)" }}>
+    <main style={{ minHeight: "100vh", padding: 16, background: "var(--studio-bg)", color: "var(--studio-text)" }}>
       <aside
         className="wf-inspector"
         aria-label="Activity inspector"

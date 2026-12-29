@@ -39,9 +39,4 @@ $pub = Invoke-Step "publish" { Publish-WorkflowVersion -Ctx $ctx -VersionId $def
 $run = Invoke-Step "execute" { Invoke-Artifact -Ctx $ctx -ArtifactId $pub.artifactId -SourceReferenceId $pub.sourceReferenceId }
 $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId
 Show-WorkflowInstance -Instance $inst
-
-$ran = ($inst.activities | Where-Object { $_.executableNodeId -like 'case-*' }).executableNodeId
-$expected = if ($Value -in @('a','b','c')) { "case-$Value" } else { 'case-default' }
-Write-Host ""
-if ($ran -eq $expected) { Write-Host ("SUCCESS - took '{0}' as expected" -f $ran) -ForegroundColor Green }
-else { Write-Host ("MISMATCH - took '{0}', expected '{1}'" -f ($ran -join ','), $expected) -ForegroundColor Red }
+Assert-RunCompleted -Instance $inst -Nodes @('switch-root', $(if ($Value -in @('a', 'b', 'c')) { "case-$Value" } else { 'case-default' }))

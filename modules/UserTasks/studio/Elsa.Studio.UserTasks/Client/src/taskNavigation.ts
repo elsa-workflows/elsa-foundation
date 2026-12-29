@@ -1,0 +1,28 @@
+import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+
+export const formsPath = (id?: string) => qualifyStudioBackendPath("/user-tasks/forms" + (id ? `/${encodeURIComponent(id)}` : ""));
+
+export interface TaskBrowseLocation { view: string; search: string }
+export function readTaskBrowseLocation(search: string): TaskBrowseLocation {
+  const query = new URLSearchParams(search);
+  const view = query.get("view") ?? "mine";
+  return { view: ["mine", "queue", "history", "all"].includes(view) ? view : "mine", search: query.get("search") ?? "" };
+}
+function browseQuery(browse: TaskBrowseLocation) {
+  const query = new URLSearchParams();
+  if (browse.view !== "mine") query.set("view", browse.view);
+  if (browse.search) query.set("search", browse.search);
+  return query;
+}
+export function taskCollectionPath(browse: TaskBrowseLocation) {
+  const query = browseQuery(browse);
+  return qualifyStudioBackendPath("/user-tasks" + (query.size ? `?${query}` : ""));
+}
+export function taskDetailPath(id: string, browse: TaskBrowseLocation) {
+  const query = browseQuery(browse);
+  return qualifyStudioBackendPath(`/user-tasks/${encodeURIComponent(id)}` + (query.size ? `?${query}` : ""));
+}
+/** Keep filters in their history entry so browser Back and an explicit return restore the same collection. */
+export function replaceTaskBrowseLocation(browse: TaskBrowseLocation) {
+  window.history.replaceState(window.history.state, "", taskCollectionPath(browse));
+}

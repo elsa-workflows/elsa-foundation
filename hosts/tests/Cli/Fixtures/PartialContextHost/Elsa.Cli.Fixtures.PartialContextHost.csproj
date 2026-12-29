@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>A packaged host exposing only part of the persistence context API.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PartialContextPersistence\Elsa.Cli.Fixtures.PartialContextPersistence.csproj" />
+  </ItemGroup>
+
+</Project>

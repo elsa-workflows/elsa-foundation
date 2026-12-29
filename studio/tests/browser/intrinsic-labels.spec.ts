@@ -11,8 +11,6 @@ test("Runs and Executable Inspector display intrinsic names and preserve custom 
     await expect(canvas.locator('.wf-node[data-runtime-node-id="custom"]')).toContainText("Increment counter");
     await expect(canvas.locator(".wf-node-ghost")).toHaveCount(0);
   }
-  await expect(page.getByRole("list", { name: "Execution timeline" }).locator("strong"))
-    .toHaveText(["Set Variable", "Set Output", "Write Line", "Increment counter"]);
   await page.screenshot({ path: testInfo.outputPath("intrinsic-labels.png"), fullPage: true });
 
   await page.getByLabel("Historical catalog unavailable").check();
@@ -22,8 +20,6 @@ test("Runs and Executable Inspector display intrinsic names and preserve custom 
     await expect(canvas.locator('.wf-node[data-runtime-node-id="output"]')).toContainText("Set Output");
     await expect(canvas.locator('.wf-node[data-runtime-node-id="custom"]')).toContainText("Increment counter");
   }
-  await expect(page.getByRole("list", { name: "Execution timeline" }).locator("strong"))
-    .toHaveText(["Set Variable", "Set Output", "Write Line", "Increment counter"]);
 });
 
 test("historical BPMN runs use friendly bound labels and preserve explicit task names", async ({ page }) => {

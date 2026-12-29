@@ -1,0 +1,18 @@
+#nullable enable
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.HttpEndpointRouteTableConvergenceOptions() -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.Interval.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.Interval.set -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.MaxBackoffInterval.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.MaxBackoffInterval.set -> void
+Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRoutesResolver
+Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRoutesResolver.ResolveAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Http.Core.Routing.HttpRoute!>!>
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.FaultHandlerType.get -> string!
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.FaultHandlerType.set -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceIntervalSeconds.get -> double
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceIntervalSeconds.set -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceMaxBackoffSeconds.get -> double
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceMaxBackoffSeconds.set -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.WorkflowsRuntimeStandaloneHttpFeature() -> void

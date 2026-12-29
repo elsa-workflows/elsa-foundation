@@ -1,0 +1,53 @@
+.studio-detail-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--studio-page-gap);
+  max-width: 52rem;
+}
+.studio-detail-sections:focus { outline: none; }
+
+.studio-page-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--studio-space-4);
+  min-width: 0;
+  padding: var(--studio-space-4);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface);
+}
+
+.studio-page-section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--studio-space-2) var(--studio-space-4);
+}
+/* A long description wraps before a button does. */
+.studio-page-section > header > div:first-child { flex: 1 1 16rem; min-width: 0; }
+.studio-page-section > header button { white-space: nowrap; }
+.studio-page-section > header :is(h3, p) { margin: 0; }
+.studio-page-section > header h3 { font-size: var(--studio-section-title-size); font-weight: 600; }
+.studio-page-section > header p { margin-block-start: var(--studio-space-1); color: var(--studio-text-muted); }
+
+.studio-detail-page > form > fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* A field that gets the focus scrolls into view above the save bar, not behind it. */
+.studio-detail-page > form > fieldset * { scroll-margin-block-end: var(--studio-save-bar-height, 0px); }
+
+/* Stays in view, so a change far up a long page can be saved from anywhere. */
+.studio-save-bar.studio-sticky-action-bar {
+  position: sticky;
+  /* Down to the edge of Studio's content area, whose padding would let the page show below the bar. */
+  bottom: auto;
+  inset-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
+  margin-block-start: var(--studio-space-4);
+  margin-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
+  z-index: 1;
+  max-width: 52rem;
+}

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
+import { createPairCompose, isolatePairCompose } from "./pair-compose.mjs";
 import { classifyLocation, limits, observeEditor } from "./diagnostics.mjs";
 import { creationLimits, observeWorkflowCreation, projectCreationState, selectFlowchartRoot } from "./creation.mjs";
 
@@ -16,6 +17,25 @@ const clickStage = "activity-picker-trigger-click";
 const png = Buffer.from("89504e470d0a1a0a", "hex");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const runSource = await fs.readFile(new URL("./run.mjs", import.meta.url), "utf8");
+
+test("the historical pair uses its matching EF feature and isolates both images and ports", async () => {
+  const images = {
+    workbench: { ref: `elsaworkflows/elsa-workbench@sha256:${"a".repeat(64)}` },
+    studio: { ref: `elsaworkflows/elsa-studio@sha256:${"b".repeat(64)}` }
+  };
+  const compose = await createPairCompose("elsa-pair-test", images);
+  assert.match(compose, /^name: elsa-pair-test$/m);
+  for (const { ref } of Object.values(images)) assert.ok(compose.includes(`image: ${ref}\n`));
+  for (const port of [13000, 14000]) assert.ok(compose.includes(`- "127.0.0.1:${port}:8080"`));
+  for (const key of ["RecoveryContinuationSigningKey", "HierarchyCursorSigningKey"]) {
+    assert.ok(compose.includes(`WorkflowsRuntimeEntityFrameworkCore__${key}:`));
+  }
+});
+
+test("a modified pair fixture is refused before isolation", async () => {
+  const fixture = await fs.readFile(new URL("./fixtures/48bfcea5.compose.yml.fixture", import.meta.url));
+  assert.throws(() => isolatePairCompose(Buffer.concat([fixture, Buffer.from("\n")])), /fixture changed/);
+});
 
 function deferred() {
   let resolve;

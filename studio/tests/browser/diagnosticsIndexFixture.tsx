@@ -1,22 +1,22 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Diagnostics, getStudioNavigation, ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
+import { DiagnosticsPage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/diagnostics/DiagnosticsPage";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { filterAccessibleNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/placement";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import type { ElsaStudioModuleApi, StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const theme = new URLSearchParams(window.location.search).get("theme") === "dark" ? "dark" : "light";
-writeAppearancePreferences({ themeId: "classic", mode: theme, navigation: "left" });
+setAppearanceMode(theme);
 
 const contributedNavigation: StudioNavigationContribution[] = [
   { id: "open-telemetry", label: "OpenTelemetry", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 880 },
   { id: "structured-logs", label: "Structured logs", path: "/diagnostics/structured-logs", parentId: "diagnostics", order: 860 },
-  { id: "console", label: "Console", path: "/diagnostics/console", parentId: "diagnostics", order: 840 },
-  { id: "custom-audit", label: "Database audit", path: "/diagnostics/audit", parentId: "diagnostics", order: 900 },
-  { id: "workflows-runtime-diagnostics", label: "Runtime diagnostics", path: "/workflows/runtime-diagnostics", order: 940 }
+  { id: "console", label: "Console", description: "Follow what the server and Studio write to their consoles.", path: "/diagnostics/console", parentId: "diagnostics", order: 840 },
+  { id: "custom-audit", label: "Database audit", path: "/diagnostics/audit", parentId: "diagnostics", order: 900 }
 ];
 
 const hostNavigation = getStudioNavigation(contributedNavigation);
@@ -47,19 +47,16 @@ export function DiagnosticsIndexFixture() {
   };
 
   return (
-    <ThemeProvider>
-      <ShellFrame
-        navigation={hostNavigation}
-        panels={[]}
-        path={path}
-        title="Diagnostics"
-        backendBaseUrl="https://backend.example/"
-        onNavigate={navigate}
-      >
-        <output data-testid="diagnostics-route" aria-live="polite">{path}</output>
-        <Diagnostics api={api} navigation={filteredNavigation} onNavigate={navigate} />
-      </ShellFrame>
-    </ThemeProvider>
+    <ShellFrame
+      navigation={hostNavigation}
+      panels={[]}
+      path={path}
+      title="Diagnostics"
+      onNavigate={navigate}
+    >
+      <output data-testid="diagnostics-route" aria-live="polite">{path}</output>
+      <DiagnosticsPage api={api} navigation={filteredNavigation} navigate={navigate} />
+    </ShellFrame>
   );
 }
 

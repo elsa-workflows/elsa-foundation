@@ -1,31 +1,24 @@
 import { useEffect, useState } from "react";
-import { WorkflowTagsRoute } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTagsPage";
-import { WorkflowViewsRoute } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowViewsPage";
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import { WorkflowTagsRoute } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/tags/WorkflowTagsPage";
+import { WorkflowViewsPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
+import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowOrganizationButton } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowOrganizationButton";
-import { WorkflowDefinitions } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowDefinitions";
-import { useWorkflowDefinitionBrowseSession } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowDefinitionBrowseSession";
-import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowOrganization";
-import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { StudioAssistantRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { WorkflowOrganizationButton } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationButton";
+import { WorkflowDefinitions } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
+import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowOrganizationApi";
+import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 setDialogs(dialogs);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const parameters = new URLSearchParams(window.location.search);
-if (parameters.get("palette") === "classic") {
-  const dark = parameters.get("theme") === "dark";
-  document.documentElement.dataset.theme = "classic";
-  document.documentElement.dataset.themeMode = dark ? "dark" : "light";
-  const palette = getTheme("classic")![dark ? "dark" : "light"];
-  for (const token of themeTokenNames) document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
-}
+if (parameters.get("theme") === "dark") setAppearanceMode("dark");
 const readonly = parameters.get("permissions") === "read";
 const permissions = { canAssignTags: !readonly, canManageFolders: !readonly, canManageTags: !readonly && parameters.get("permissions") !== "assign", canShareViews: !readonly };
 const date = "2026-10-31T12:00:00Z";
@@ -47,7 +40,7 @@ if (parameters.get("tags") === "empty") tags.splice(0);
 if (parameters.get("tags") === "many") tags.push(...Array.from({ length: 40 }, (_, index): WorkflowTag => ({ id: `extra-${index}`, name: `Additional classification ${index + 1}`, mode: "marker", cardinality: "single", deprecated: false, revision: "1", values: [] })));
 if (parameters.has("long-folder")) folder.name = "Customer operations / European customer onboarding and retention / Payment collection and exception handling";
 const definitions: WorkflowDefinitionSummary[] = [
-  { id: "collect-payment", name: "Collect overdue payment", createdAt: date, lastModifiedAt: date, draftId: "draft-payment", latestVersionId: "version-payment", latestVersion: "1.0.0", publishedVersion: "1.0.0", versionCount: 1, publicationState: "published", folderId: folder.id, folderBreadcrumb: [{ id: folder.id, name: folder.name }], tags: [{ tagId: "team", valueId: "value-billing" }], favorite: false },
+  { id: "collect-payment", name: "Collect overdue payment", description: "Reminds a customer of an open invoice, and hands it to a person after the third reminder", createdAt: date, lastModifiedAt: date, draftId: "draft-payment", latestVersionId: "version-payment", latestVersion: "1.0.0", publishedVersionId: "version-payment", publishedVersion: "1.0.0", versionCount: 1, publicationState: "published", folderId: folder.id, folderBreadcrumb: [{ id: folder.id, name: folder.name }], tags: [{ tagId: "team", valueId: "value-billing" }], favorite: false },
   { id: "welcome", name: "Welcome new customer", createdAt: date, lastModifiedAt: date, draftId: "draft-welcome", versionCount: 0, folderId: null, folderBreadcrumb: [], tags: [], favorite: false }
 ];
 const organizations = new Map(definitions.map(definition => [definition.id, {
@@ -105,7 +98,13 @@ const context = { baseUrl: `${window.location.origin}/`, http: {
       return structuredClone(tag);
     }
     if (target.pathname === "/fixture/library/folders") return { items: target.searchParams.has("parentId") ? layoutFolders.filter(item => item.parentId === target.searchParams.get("parentId")) : [folder, ...layoutFolders.filter(item => item.parentId === null)], nextContinuationToken: null };
-    if (target.pathname === "/fixture/library/folders/finance") return { folder, ancestors: [] };
+    if (target.pathname.startsWith("/fixture/library/folders/")) {
+      const find = (id: string | null | undefined) => [folder, ...layoutFolders].find(item => item.id === id);
+      const selected = find(target.pathname.split("/").at(-1))!;
+      const ancestors: WorkflowFolder[] = [];
+      for (let parent = find(selected.parentId); parent; parent = find(parent.parentId)) ancestors.unshift(parent);
+      return { folder: selected, ancestors };
+    }
     if (target.pathname.startsWith("/fixture/library/organization/")) {
       const organization = organizations.get(target.pathname.split("/").at(-1)!);
       if (!organization) throw new Error("Workflow unavailable");
@@ -113,26 +112,6 @@ const context = { baseUrl: `${window.location.origin}/`, http: {
     }
     if (target.pathname === "/fixture/library/pages") {
       const query = target.searchParams;
-      const paging = parameters.get("paging");
-      if (paging === "delete") {
-        const secondPage = query.has("continuationToken");
-        const selected = definitions[secondPage ? 1 : 0];
-        return { items: selected.deletedAt ? [] : [structuredClone(selected)], nextContinuationToken: secondPage ? null : "delete-page-two", totalCount: definitions.filter(item => !item.deletedAt).length, permissions };
-      }
-      if (["history", "count-shrinks", "count-grows"].includes(paging ?? "")) {
-        const cursor = query.get("continuationToken");
-        const page = cursor === "tag-page-three" || cursor === "A100" ? 3 : cursor === "tag-page-two" || cursor === "A50" ? 2 : 1;
-        const scope = query.get("favoritesOnly") === "true" ? "Favorite" : "Tagged";
-        const items = Array.from({ length: Number(query.get("pageSize") ?? 10) }, (_, index) => ({
-          ...definitions[0], id: `${scope.toLowerCase()}-${page}-${index}`,
-          name: index === 0 ? `${scope} workflow page ${page}` : `${scope} workflow ${page}-${index}`,
-          favorite: scope === "Favorite", tags: [{ tagId: "critical" }]
-        }));
-        const totalCount = paging === "history" ? 75 : page === 1 ? 150 : paging === "count-shrinks" ? 100 : 200;
-        const nextContinuationToken = paging === "history" ? page < 3 ? `tag-page-${page === 1 ? "two" : "three"}` : null
-          : page === 1 ? `A${query.get("pageSize") ?? 10}` : page === 2 && paging === "count-shrinks" ? "A100" : null;
-        return { items, nextContinuationToken, totalCount, permissions };
-      }
       let matches = definitions.filter(definition => !definition.deletedAt);
       if (query.get("folderId")) matches = matches.filter(definition => definition.folderId === query.get("folderId"));
       if (query.get("unfiled") === "true") matches = matches.filter(definition => !definition.folderId);
@@ -211,10 +190,9 @@ const context = { baseUrl: `${window.location.origin}/`, http: {
     throw new Error(`Unexpected DELETE ${url}`);
   }
 } } as unknown as StudioEndpointContext;
-const ai = { promptActions: { list: () => [] }, dispatchPrompt: () => undefined } as unknown as StudioWeaverRegistry;
+const ai = { promptActions: { list: () => [] }, dispatchPrompt: () => undefined } as unknown as StudioAssistantRegistry;
 
 function Library() {
-  const session = useWorkflowDefinitionBrowseSession(context);
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => {
     const sync = () => setPath(window.location.pathname);
@@ -223,18 +201,18 @@ function Library() {
   }, []);
   if (path.includes("/workflows/tags")) {
     const view = path.endsWith("/new") ? "create" : path.endsWith("/tags") ? "list" : "edit";
-    return <main style={{ height: "100vh", overflow: "auto", padding: 24 }}><WorkflowTagsRoute key={view} context={context} view={view} navigate={next => {
+    return <main className="content" style={{ height: "100vh" }}><WorkflowTagsRoute key={view} context={context} view={view} navigate={next => {
       window.history.pushState({}, "", `${next}${window.location.search}`);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }} /></main>;
   }
-  if (path === "/workflows/views") return <main className="wf-page wf-page--definitions" style={{ height: "100vh", padding: 24 }}>
-    <WorkflowViewsRoute context={context} view="list" navigate={next => {
+  if (path === "/workflows/views") return <main style={{ height: "100vh", overflow: "auto", padding: 24 }}>
+    <WorkflowViewsPage context={context} navigate={next => {
       window.history.pushState({}, "", `${next}${window.location.search}`);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }} />
   </main>;
   if (parameters.get("organization-surface") === "properties") return <main className="wf-canvas-shell wf-tokens" style={{ height: "100vh" }}><WorkflowOrganizationButton context={context} definitionId="welcome" name="Welcome new customer" onSaved={() => undefined} /><div className="wf-properties-view"><section className="wf-properties-section"><h3>Information</h3><p>Welcome new customer</p></section></div></main>;
-  return <main className="wf-page wf-page--definitions"><WorkflowDefinitions context={context} ai={ai} session={session} onOpen={() => undefined} /></main>;
+  return <main style={{ height: "100vh", overflow: "auto", padding: 24 }}><WorkflowDefinitions context={context} ai={ai} onOpen={id => { document.documentElement.dataset.rowDestination = id; }} /></main>;
 }
 export function WorkflowLibraryFixture() { return <QueryClientProvider client={queryClient}><Library /><DialogHost /></QueryClientProvider>; }

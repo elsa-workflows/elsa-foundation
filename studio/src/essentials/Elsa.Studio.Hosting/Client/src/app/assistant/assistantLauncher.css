@@ -1,0 +1,68 @@
+.assistant-launcher svg {
+  flex: 0 0 auto;
+}
+
+.assistant-session-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  margin-left: 0.15rem;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  font-weight: 600;
+}
+
+.assistant-session-indicator > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.1rem;
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
+  background: var(--studio-surface-muted);
+  padding: 0 0.35rem;
+  white-space: nowrap;
+}
+
+.assistant-session-indicator > span:first-child {
+  border-color: var(--studio-accent);
+  color: var(--studio-accent);
+}
+
+.assistant-session-indicator > span[data-state="blocked"],
+.assistant-session-indicator > span[data-state="failed"] {
+  border-color: var(--studio-danger);
+  color: var(--studio-danger-fg);
+}
+
+.assistant-session-indicator > span[data-state="waiting"] {
+  border-color: var(--studio-warning);
+  color: var(--studio-warning-fg);
+}
+
+/* A narrow top bar has room for the icon only, with a dot when a session needs the user. The text stays
+   available to assistive technology. */
+@media (max-width: 768px) {
+  .assistant-launcher {
+    position: relative;
+  }
+
+  .assistant-launcher:has([data-state])::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--studio-danger);
+  }
+
+  .assistant-launcher > :not(svg) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

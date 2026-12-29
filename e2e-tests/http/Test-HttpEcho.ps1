@@ -20,7 +20,7 @@
       body   : POST a JSON body -> capture ParsedContent -> echo it back as JSON.
       route  : GET /<base>/{name} -> capture RouteData -> echo "hello <name>".
       query  : GET /<base>?msg=... -> read Request.query.msg[0] -> echo it.
-      header : GET /<base> with X-Custom: ... -> read Request.headers['X-Custom'][0] -> echo it.
+      header : GET /<base> with X-Custom: ... -> read Request.headers['x-custom'][0] -> echo it.
 
     The captured Request serializes (camelCase) as
     `{ path, method, headers:{ Name:["v"] }, query:{ key:["v"] }, body, routeData:{ key:"v" } }` — header/query
@@ -104,7 +104,7 @@ else { Write-Host ("  FAIL query -> got [{0}]" -f $rQuery.Content) -ForegroundCo
 
 # ---- Case 4: header echo ----
 $headerBase = "echo-header-$(Get-Random -Max 999999)"
-$rootHeader = New-EchoWorkflow -Path $headerBase -Methods @("GET") -BodyJs "getVariable('req').headers['X-Custom'][0]" -ContentType "text/plain"
+$rootHeader = New-EchoWorkflow -Path $headerBase -Methods @("GET") -BodyJs "getVariable('req').headers['x-custom'][0]" -ContentType "text/plain"
 $defH = Invoke-Step "submit header"  { Submit-Workflow -Ctx $ctx -Name "EchoHeader-$(Get-Random -Max 9999)" -RootActivity $rootHeader -Variables $wfVars }
 Invoke-Step "publish header" { Publish-WorkflowVersion -Ctx $ctx -VersionId $defH.version.id } | Out-Null
 Start-Sleep -Milliseconds 500

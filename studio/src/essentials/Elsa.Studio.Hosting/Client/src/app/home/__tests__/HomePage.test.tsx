@@ -6,7 +6,7 @@ import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
 import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
 import { HomePage } from "../HomePage";
 import { homeLayoutLocalStoragePrefix } from "../homeLayout";
-import { HomeTaskGroup } from "../../../../../../../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
+import { HomeTaskGroup } from "../../../../../../../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
 import { flush, seedHomeLayout, stubApi, waitUntil, widget } from "./testSupport";
 
 describe("HomePage", () => {
@@ -119,6 +119,26 @@ describe("HomePage", () => {
 
     expect([...container.querySelectorAll("article h3")].map(value => value.textContent?.replace("⠿", ""))).toEqual(["Third", "First"]);
     expect(container.querySelector("[aria-live='polite']")?.textContent).toBe("First moved to position 2 of 2");
+    flushSync(() => root.unmount());
+  });
+
+  it("shows that a refresh runs until the last widget has loaded", async () => {
+    const api = stubApi();
+    let release: (() => void) | undefined;
+    const load = vi.fn(async () => ({}));
+    api.dashboardWidgets.add(widget({ id: "quick", title: "Quick", load: async () => ({}) }));
+    api.dashboardWidgets.add(widget({ id: "slow", title: "Slow", load }));
+    seedHomeLayout(api, ["quick", "slow"]);
+    const { container, root } = render(api);
+    const refresh = () => container.querySelector<HTMLButtonElement>('button[aria-label="Refresh Home"]');
+    await waitUntil(() => load.mock.calls.length === 1 && refresh()?.getAttribute("aria-busy") === "false");
+
+    load.mockImplementation(() => new Promise(resolve => { release = () => resolve({}); }));
+    flushSync(() => refresh()!.click());
+    await waitUntil(() => container.querySelector('[data-widget-id="quick"]')!.getAttribute("aria-busy") === "false" && release !== undefined);
+    expect(refresh()!.getAttribute("aria-busy")).toBe("true");
+    release!();
+    await waitUntil(() => refresh()!.getAttribute("aria-busy") === "false");
     flushSync(() => root.unmount());
   });
 
@@ -477,6 +497,38 @@ describe("HomePage", () => {
     await waitUntil(() => shown.container.textContent?.includes("Task inbox") === true);
     expect(shown.container.textContent).toContain("Create a workflow");
     flushSync(() => shown.root.unmount());
+  });
+
+  it("drives widget auto-refresh polling through StudioRefreshControl", async () => {
+    const api = stubApi();
+    let calls = 0;
+    const load = vi.fn(async () => ({ count: ++calls }));
+    api.dashboardWidgets.add(widget({
+      id: "polling-widget",
+      title: "Polling widget",
+      load,
+      component: ({ snapshot }) => <span>Load {(snapshot as { count?: number } | undefined)?.count ?? 0}</span>
+    }));
+    seedHomeLayout(api, ["polling-widget"]);
+    const { container, root } = render(api);
+    await waitUntil(() => container.textContent?.includes("Load 1") === true);
+
+    const intervalTrigger = container.querySelector<HTMLButtonElement>(".studio-refresh-trigger")!;
+    expect(intervalTrigger).not.toBeNull();
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("5 minutes");
+    flushSync(() => intervalTrigger.click());
+    const oneMinute = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+      .find(item => item.textContent?.includes("1 minute"))!;
+    expect(oneMinute).toBeDefined();
+    flushSync(() => oneMinute.click());
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("1 minute");
+    await waitUntil(() => container.textContent?.includes("Load 2") === true);
+
+    const mainRefresh = container.querySelector<HTMLButtonElement>(".studio-refresh-main")!;
+    flushSync(() => mainRefresh.click());
+    await waitUntil(() => container.textContent?.includes("Load 3") === true);
+    expect(load).toHaveBeenCalledTimes(3);
+    flushSync(() => root.unmount());
   });
 });
 

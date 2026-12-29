@@ -1,0 +1,67 @@
+.wf-execution-warning-badge .studio-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.wf-execution-warnings .wf-runtime-evidence-heading h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-execution-warning-list {
+  display: grid;
+  gap: 8px;
+}
+
+.wf-execution-warning {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-sm);
+}
+
+.wf-execution-warning header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wf-execution-warning-code {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wf-execution-warning p {
+  margin: 0;
+}
+
+.wf-execution-warning-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+}
+
+.wf-execution-warning-facts > div {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.wf-execution-warning-facts dt {
+  color: var(--studio-text-muted);
+  font-size: 12px;
+}
+
+.wf-execution-warning-facts dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

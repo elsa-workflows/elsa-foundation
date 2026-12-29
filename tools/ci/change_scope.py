@@ -14,7 +14,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import subprocess
 import sys
 from pathlib import PurePosixPath
@@ -40,7 +39,7 @@ INCLUDE = (
 # ...and none of these. Each is a file a build or test reads, so changing it needs the full run.
 EXCLUDE = (
     "EXTENSION_POINTS.md",  # CatalogLinkGuardTests and the extension-point map layer read the root catalog
-    "specs/*/contracts/**",  # ManagementApiOperationInventoryTests reads a spec's OpenAPI contract
+    "docs/serialization.md",  # JsonBaselineArchitectureTests reads its register
 )
 
 # Repository-wide sweeps (EfCoreDependencyGuardTests, RetiredTermEnforcementGuardTests, RetiredTermAnalyzerTests)
@@ -53,13 +52,7 @@ def _matches(path: str, pattern: str) -> bool:
     if pattern == "*.md":
         return "/" not in path and path.endswith(".md")
     if pattern.endswith("/**"):
-        prefix = pattern[:-3]
-        if "*" in prefix:
-            parts, pattern_parts = path.split("/"), prefix.split("/")
-            return len(parts) > len(pattern_parts) and all(
-                fnmatch.fnmatchcase(part, wanted) for part, wanted in zip(parts, pattern_parts)
-            )
-        return path.startswith(prefix + "/")
+        return path.startswith(pattern[:-2])
     return path == pattern
 
 
@@ -105,16 +98,17 @@ def self_test() -> int:
         (["studio/specs/004-x/tasks.md"], True),
         (["docs/maps/README.md"], True),
         (["EXTENSION_POINTS.md"], False),
-        (["extensions/Tasks/src/Elsa.Tasks/packages.lock.json"], False),
-        (["specs/220-domain-owned-apis/contracts/management-api.openapi.yaml"], False),
+        (["foundation/Tasks/src/Elsa.Tasks/packages.lock.json"], False),
+        (["specs/220-x/contracts/api.yaml", "specs/220-x/evidence/a.json"], True),
+        (["docs/serialization.md"], False),
         ([".claude/x/.editorconfig"], False),
         (["docs/Directory.Build.props"], False),
         (["docs/samples/Sample.cs"], False),
-        (["essentials/README.md"], False),
-        (["essentials/src/Api/EXTENSION_POINTS.md"], False),
+        (["modules/README.md"], False),
+        (["foundation/Api/src/EXTENSION_POINTS.md"], False),
         ([".github/workflows/ci.yml"], False),
         (["tools/maps/Elsa.Maps.Generator/Program.cs"], False),
-        (["docs/x.md", "essentials/src/X.cs"], False),
+        (["docs/x.md", "modules/A/src/X.cs"], False),
         (["tools/initiatives/check_decision_docs.py"], True),
         (["tools/initiatives/check_decision_docs.py", "docs/adr/0001-x.md"], True),
         (["tools/initiatives/Directory.Build.props"], False),

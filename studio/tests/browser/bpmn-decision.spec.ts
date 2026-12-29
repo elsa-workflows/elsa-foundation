@@ -13,9 +13,9 @@ for (const host of ["workflow", "activity"]) {
     await routing(page).getByLabel("Gateway type").selectOption("exclusiveGateway");
     await expect(element(page).locator(".wf-bpmn-gateway-marker")).toHaveText("×");
     await expect(element(page).locator(".wf-bpmn-caption")).toHaveText("BPMN Decision");
-    await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(element(page).locator(".wf-bpmn-task")).toBeVisible();
-    await page.getByRole("button", { name: /^Redo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
     await expect(element(page).locator(".wf-bpmn-gateway-marker")).toHaveText("×");
     await element(page).click();
     await outcome(page).fill("High");
@@ -41,8 +41,10 @@ for (const host of ["workflow", "activity"]) {
     await page.getByRole("button", { name: /^Outcome expression syntax:/ }).click();
     await page.getByRole("option", { name: "JavaScript", exact: true }).click();
     const expression = '2000 > 1000 ? "High" : "Low"';
-    await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
-    await page.locator(".cm-content[contenteditable='true']").fill(expression);
+    // Choosing a syntax opens its inline editor directly; the preview button appears after leaving it.
+    const editor = page.getByRole("textbox", { name: "JavaScript expression", exact: true }).and(page.locator(".cm-content"));
+    await expect(editor).toBeFocused();
+    await editor.fill(expression);
     await routing(page).getByLabel("Match outcome for flow to High", { exact: true }).fill("High");
     if (host === "workflow") await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.reload();
@@ -75,20 +77,20 @@ for (const host of ["workflow", "activity"]) {
     await expect(page.locator(".wf-bpmn-node[data-element-type='task']")).toHaveCount(0);
   });
 
-  test(`${host} edits a bound BPMN element name in Details and persists it`, async ({ page }) => {
+  test(`${host} edits a bound BPMN element name in Settings and persists it`, async ({ page }) => {
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=bpmn&palette-context&bpmn-decision=bound&theme=light`);
     await element(page).click();
     await expect(routing(page).getByLabel("Name", { exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
 
     const name = page.getByLabel("BPMN element name", { exact: true });
     await name.fill("Approval gate");
     if (host === "workflow") await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.reload();
     await element(page).click();
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
     await expect(page.getByLabel("BPMN element name", { exact: true })).toHaveValue("Approval gate");
-    await page.getByLabel("Activity inspector sections").getByRole("tab", { name: "Inputs", exact: true }).click();
+    await page.getByRole("tablist", { name: /^(Inspector|Activity inspector sections)$/ }).getByRole("tab", { name: "Inputs", exact: true }).click();
     await expect(routing(page).getByLabel("Match outcome for flow to High", { exact: true })).toBeVisible();
   });
 
@@ -97,7 +99,7 @@ for (const host of ["workflow", "activity"]) {
     await page.locator(".wf-bpmn-node[data-element-type='exclusiveGateway']").click();
 
     await expect(routing(page).getByLabel("Name", { exact: true })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("BPMN element name", { exact: true })).toHaveCount(0);
   });
 }
 
@@ -131,6 +133,6 @@ test("locked Activity Definition keeps Decision and routing controls read-only",
   await expect(routing(page).getByLabel("Name", { exact: true })).toHaveCount(0);
   await expect(routing(page).getByLabel("Match outcome for flow to High", { exact: true })).toBeDisabled();
   await expect(routing(page).getByLabel("Default flow to Low", { exact: true })).toBeDisabled();
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await expect(page.getByLabel("BPMN element name", { exact: true })).toBeDisabled();
 });

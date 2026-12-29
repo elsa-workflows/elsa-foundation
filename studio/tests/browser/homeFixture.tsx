@@ -1,24 +1,23 @@
 import React, { useEffect } from "react";
 import { AnonymousAuthProvider, AuthProvider, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioDashboardWidgetContribution, type StudioSettingEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StatusChip } from "@elsa-workflows/studio-ui";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
 import { homeLayoutLocalStoragePrefix } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
-import { HomeTaskGroup } from "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
+import { HomeTaskGroup } from "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/home.css";
+import "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/home.css";
+import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const searchParams = new URLSearchParams(window.location.search);
 const edit = searchParams.get("edit") === "1";
-const before = searchParams.get("mode") === "home-before";
 const requestedTheme = searchParams.get("theme");
 const dark = requestedTheme === "dark";
 const themeId = dark ? "classic" : requestedTheme ?? "classic";
 const requestedAppearance = searchParams.get("appearance");
-const appearance = dark ? "dark" : requestedAppearance === "dark" || requestedAppearance === "dim" || requestedAppearance === "high-contrast" ? requestedAppearance : "light";
+const appearance = dark ? "dark" : isAppearanceMode(requestedAppearance) ? requestedAppearance : "light";
 const runtimeAccess = searchParams.get("runtimeAccess");
 const fixtureSession: AuthSession = {
   status: "authenticated", subject: "home-access-fixture", tenantId: "fixture", roles: [],
@@ -26,6 +25,7 @@ const fixtureSession: AuthSession = {
 };
 const fixtureManager: AuthProviderManager = {
   getSession: () => fixtureSession,
+  subscribe: () => () => undefined,
   getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
   initialize: async () => fixtureSession,
   login: async () => undefined,
@@ -36,9 +36,9 @@ const fixtureManager: AuthProviderManager = {
 };
 
 const moduleNavigation: StudioNavigationContribution[] = [
-  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
-  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" }
+  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
+  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "operate" }
 ];
 
 function widget(overrides: Partial<StudioDashboardWidgetContribution>): StudioDashboardWidgetContribution {
@@ -107,32 +107,6 @@ function seedLayout(api: ElsaStudioModuleApi, widgetIds: string[]) {
   }));
 }
 
-/** Empty Home at main fbfc347: feature-gated widgets never rendered, so only Get started showed. */
-function createEmptyHomeApi(): ElsaStudioModuleApi {
-  const { api } = createWidgetHost();
-  api.dashboardWidgets.add(widget({
-    id: "home.get-started",
-    title: "Get started",
-    description: "Create a workflow, run it, and see what happened.",
-    defaultSize: "full",
-    supportedSizes: ["full"],
-    core: true,
-    component: () => (
-      <div className="home-get-started">
-        <p className="home-get-started-progress">2 of 3 done</p>
-        <ol className="home-get-started-steps">
-          <li data-done="true">Create a workflow</li>
-          <li data-done="true">Run it</li>
-          <li data-done="false">See what happened</li>
-        </ol>
-        <a className="home-get-started-cta" href="/workflows/instances">See what happened</a>
-      </div>
-    )
-  }));
-  seedLayout(api, ["home.get-started"]);
-  return api;
-}
-
 function createHomeApi(): ElsaStudioModuleApi {
   const { api } = createWidgetHost();
 
@@ -167,7 +141,7 @@ function createHomeApi(): ElsaStudioModuleApi {
   api.dashboardWidgets.add(widget({
     id: "home.quick-actions",
     title: "Quick actions",
-    description: "Create a workflow or open the designer.",
+    description: "Shortcuts for your workflows.",
     core: true,
     requiresFeature: "workflows",
     component: () => (
@@ -261,16 +235,13 @@ function installCurrentDraftFixture(api: ElsaStudioModuleApi, scenario: string) 
 }
 
 export function HomeFixture() {
-  writeAppearancePreferences({ themeId, mode: appearance, navigation: "left" });
+  setAppearanceMode(appearance);
   const navigation = getStudioNavigation(moduleNavigation);
-  const api = before ? createEmptyHomeApi() : createHomeApi();
+  const api = createHomeApi();
   const draftScenario = searchParams.get("drafts");
   if (draftScenario) installCurrentDraftFixture(api, draftScenario);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", themeId);
-    document.documentElement.setAttribute("data-theme-mode", appearance === "light" ? "light" : "dark");
-    document.documentElement.setAttribute("data-theme-appearance", appearance);
     if (edit) {
       const editButton = [...document.querySelectorAll("button")].find(item => item.textContent?.includes("Edit home"));
       editButton?.click();
@@ -278,15 +249,15 @@ export function HomeFixture() {
   }, []);
 
   const content = (
-    <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" backendBaseUrl="https://backend.example/" onNavigate={() => undefined}>
+    <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" onNavigate={() => undefined}>
       <HomePage api={api} />
     </ShellFrame>
   );
   return (
-    <ThemeProvider>
+    <>
       {runtimeAccess === "allowed" || runtimeAccess === "denied"
         ? <AuthProvider manager={fixtureManager}>{content}</AuthProvider>
         : <AnonymousAuthProvider>{content}</AnonymousAuthProvider>}
-    </ThemeProvider>
+    </>
   );
 }

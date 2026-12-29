@@ -1,0 +1,28 @@
+using Elsa.Activities.Design.Core.Contracts;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Expressions.Core.Contracts;
+
+namespace Elsa.Activities.Design.Api.Services;
+
+/// <summary>Projects the activated expression type catalog into the public Activity authoring contract.</summary>
+internal sealed class ExpressionActivityContractCapabilityCatalog : IActivityContractCapabilityCatalog
+{
+    public ExpressionActivityContractCapabilityCatalog(
+        IVariableTypeDescriptorCatalog types,
+        IEnumerable<IActivityContractStorageDriverProvider> storageDriverProviders)
+    {
+        Types = types.GetDescriptors()
+            .OrderBy(x => x.Alias, StringComparer.Ordinal)
+            .Select(x => new ActivityContractTypeCapability(
+                x.Alias,
+                x.DisplayName,
+                x.Category,
+                x.DefaultEditor,
+                new HashSet<Elsa.Primitives.Models.CollectionKind>(x.SupportedCollectionKinds),
+                x.SupportsDurability,
+                storageDriverProviders.SelectMany(provider => provider.GetDriverKeys(x.Alias)).ToHashSet(StringComparer.Ordinal)))
+            .ToArray();
+    }
+
+    public IReadOnlyCollection<ActivityContractTypeCapability> Types { get; }
+}

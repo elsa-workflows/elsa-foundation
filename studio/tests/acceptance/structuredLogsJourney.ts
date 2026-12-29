@@ -27,7 +27,7 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "logs-selected");
   await page.getByRole("button", { name: "Close structured log details", exact: true }).click();
 
-  await page.getByRole("textbox", { name: "Filter by category", exact: true }).fill("no-match-structured-log-acceptance");
+  await page.getByRole("searchbox", { name: "Filter by category", exact: true }).fill("no-match-structured-log-acceptance");
   const empty = table.getByRole("row").filter({ hasText: "No logs match these filters." });
   await expect(empty.getByRole("cell")).toHaveAttribute("aria-colspan", "6");
   await capture(page, info, "logs-empty");
@@ -47,5 +47,30 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   await expect(dockTable.getByRole("row", { name: /Select Information structured log/ }).first()).toBeVisible();
   await expect(dockTable.getByRole("columnheader")).toHaveCount(6);
   await expect(dockTable.getByRole("row", { name: /Select Information structured log/ }).first().getByRole("cell")).toHaveCount(6);
+  const header = dock.locator(".studio-page-header");
+  const heights = await dock.getByRole("search", { name: "Structured log filters", exact: true }).locator(".structured-logs-toolbar-group > *")
+    .evaluateAll(controls => controls.map(control => Math.round(control.getBoundingClientRect().height)));
+  expect(new Set(heights), "one height for buttons and fields").toEqual(new Set([34]));
+  expect(await header.evaluate(element => parseFloat(getComputedStyle(element).paddingInlineStart))).toBeGreaterThanOrEqual(12);
+  // A narrow dock shows cards, which have no columns to resize.
+  const handle = dockTable.getByRole("separator", { name: "Resize Category column", exact: true });
+  if (await handle.count() > 0) {
+    const cell = dockTable.getByRole("row", { name: /Select Information structured log/ }).first().getByRole("cell").nth(3);
+    const width = (await cell.boundingBox())!.width;
+    await handle.focus();
+    for (let step = 0; step < 5; step++) await handle.press("ArrowRight");
+    await expect.poll(async () => Math.round((await cell.boundingBox())!.width - width)).toBe(40);
+  } else expect(info.project.name, "a wide dock has columns to resize").toContain("narrow");
+  await dock.getByRole("button", { name: "More structured log actions", exact: true }).click();
+  const menu = page.locator(".studio-overflow-menu-popover");
+  await expect(menu.getByRole("menuitem", { name: "Clear", exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await menu.evaluate(element => element.scrollHeight - element.clientHeight), "the menu fits without scrolling").toBe(0);
+  await page.keyboard.press("Escape");
   await capture(page, info, "logs-dock");
+
+  const appearance = await page.locator("html").getAttribute("data-theme-appearance");
+  await page.locator(".user-menu-button").click();
+  await page.getByRole("menuitemradio", { name: appearance === "dark" ? "Light" : "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", appearance === "dark" ? "light" : "dark");
+  await capture(page, info, "logs-dock-switched");
 }

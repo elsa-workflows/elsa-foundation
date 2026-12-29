@@ -4,54 +4,57 @@ Studio's **Operate → User tasks** opens the authorized inbox. **Task forms** s
 publishing and reopening immutable reusable forms. Both are included in the default
 [Essentials server](../docker/profiles/essentials/README.md) and
 [Studio Essentials](../studio/docker/profiles/essentials/README.md) pair and are also available
-in the built-in Actor Workbench.
+in the Workbench.
 
-## Actor workflow tasks
+## Workflow tasks
 
 Add **Create User Task** to a Native or Flowchart workflow. Enter a title, one assignee or
 group, and a fixed list of action names. Optionally select a published form version and supply
-a prefill object. The Actor activity uses plain literal fields. Connect the Flowchart outcomes
+a prefill object. The activity uses plain literal fields. Connect the Flowchart outcomes
 by action name and use the `TaskId`, `Action` and `Data` outputs to carry the result forward.
 
 Publish and execute the workflow. The assigned person can respond from the inbox. Eligible
-group members can claim or release a group task. An accepted response may show **Response
-pending** while the workflow resumes. The inbox shows **Completed** after the Actor records
+group members can claim or release a group task. A manager can move an open or claimed task to
+another person or group, for example when someone is away. An accepted response may show **Response
+pending** while the workflow resumes. The inbox shows **Completed** after the engine records
 consumption of that response. Recovery can resume a parked workflow with its existing task.
-Historical classic task records remain readable in the Actor inbox. The earlier execution and
-reassignment journey is available on the host documented in the
-[classic Workbench compatibility guide](contributing/workbench-compatibility-tests.md#classic-composed-studio-and-decision-runtime).
+Historical classic task records remain readable in the inbox.
 
-### Upgrading an Actor store
+### Upgrading an engine store
 
-Actor hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
-source Workbench and its PostgreSQL Compose shell enable `ActorUserTaskWaits`, which requires the
-durable task journal and User Tasks API. Use the same task-capable configuration for every
-owner of a task-bearing store. Owners without task support leave newer Native checkpoints
-for a matching owner.
+Hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
+source Workbench and its PostgreSQL Compose shell enable `UserTasksRuntime` with the
+durable task journal and User Tasks API. The module uses the same durable wait and receipt
+contract as other registered waiting activities. Use the same module configuration for every
+owner of a task-bearing store. Read-only task archives and reusable forms can be served without
+enabling task execution.
 
-To keep workflows in an existing Actor store, stop its owners and let their leases expire.
-For the next startup, set
-`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__UpgradeActorStoreFormat=true`.
-Use the selected kernel hosting feature name for that shell. Remove the setting once the host
-is ready. The upgrade checks the installed roles, publisher scope and store definitions before
-advancing the protocol. Existing workflow checkpoints and reusable forms are retained.
+Before moving from engine-owned tasks, finish active task workflows on the earlier host.
+Keep the Runtime task and form journal to retain completed tasks and reusable forms. The archive
+can also display earlier tasks that are still open, with task actions disabled. Update existing
+workflows to the current module-owned `Elsa.CreateUserTask` version and republish them before starting new runs.
 
-For the SQLite store shipped in Essentials `4.0.0-preview.3078`, the upgrade also rebuilds four
-Actor tables in a single transaction and retains their referenced rows. Keep a complete stopped
-copy of the original store, including any SQLite companion files, before upgrading. To roll
-back, stop the upgraded owner and restore the stopped copy before starting the previous image.
+Once a task is opened by the module, a normal restart keeps its original task and wait. A response
+accepted while the workflow is opening the task or is parked stays in the journal until the
+workflow can resume. The workflow run stays protected from deletion until the journal records
+completion and the module acknowledges the matching wait receipt.
 
-The Actor profile accepts up to 64 outstanding tasks per workflow run. Each task's prefill
-and response data can use up to 64 KiB of JSON. Test Run remains available for workflows
-that do not open user tasks.
+Start the current host with an empty engine store. A store created by an earlier preview cannot be updated.
+See the [pre-GA store recreation policy](program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed).
+
+A workflow run can hold up to 64 live tracked waits and unacknowledged responses combined.
+A response keeps its slot until the module acknowledges the matching wait receipt.
+Each task's prefill and response data can use up to 64 KiB of JSON. Test Run remains available
+for workflows that do not open user tasks.
 
 ### Participant API
 
-In `elsa.api.user-tasks` version 1, the Actor task owner advertises `claim`, `release`, `complete`
-and `targets` alongside the inbox and form relations. Participants need `user-tasks:read` and
-`user-tasks:act`. Clients send the task revision and a stable request ID when completing a task.
-Keep the request ID and response together for retries. A `202` means the response is recorded
-and still awaiting confirmation that the Actor consumed it.
+In `elsa.api.user-tasks` version 1, the engine task owner advertises `claim`, `release`, `complete`,
+`reassign` and `targets` alongside the inbox and form relations. Participants need `user-tasks:read`
+and `user-tasks:act`. Reassigning a task needs `user-tasks:read` and `user-tasks:manage`. Clients send
+the task revision and a stable request ID with every change. Keep the request ID and response together
+for retries. A `202` means the response is recorded
+and still awaiting confirmation that the engine consumed it.
 
 ## Classic workflow tasks
 
@@ -94,11 +97,11 @@ Workflow design/publishing permissions remain required for authoring/publishing.
 
 Runtime does not depend on Design or HTTP. A non-HTTP host supplies `IUserTaskAccess` for current actor, task permission and assignment validation. The default unsupported adapter refuses. `WorkflowsRuntimeApi` supplies the Foundation Identity adapter while preserving an explicitly selected custom adapter. A host without a complete trusted directory remains usable for other Runtime work; task identity operations refuse safely.
 
-Use `AddRuntimeEntityFrameworkCore` to select the complete durable family. A durable custom `IUserTaskStore` also needs a qualified `IUserTaskPersistenceBoundary` that retains execution completion evidence until acknowledgement, alongside the provider's exact-bookmark checkpoint boundary. `IsDurable` alone is insufficient. The EF boundary accepts its owned journal/execution pair. Volatile tasks are available only with explicit `UserTaskOptions.AllowVolatileTasksForDevelopment = true` and an in-memory execution provider; they do not survive a process restart.
+Use `AddRuntimeEntityFrameworkCore` to select the complete durable family. A durable custom `IUserTaskStore` also has to retain execution completion evidence until acknowledgement, alongside the provider's exact-bookmark checkpoint boundary. `IsDurable` alone is insufficient. The EF boundary accepts its owned journal/execution pair. Volatile tasks are available only with explicit `UserTaskOptions.AllowVolatileTasksForDevelopment = true` and an in-memory execution provider; they do not survive a process restart.
 
 ### Custom applications and forms
 
-Discover `elsa.api.user-tasks` version 1 and its `tasks`, `task`, `claim`, `release`, `complete`, `reassign`, `forms`, `form-version`, `targets` and `identity` relations. The capability is operationally conditional on the selected task persistence boundary. The [API contract](../specs/1196-user-tasks/contracts/api.md) describes status/error and concurrency semantics.
+Discover `elsa.api.user-tasks` version 1 and its `tasks`, `task`, `claim`, `release`, `complete`, `reassign`, `forms`, `form-version`, `targets` and `identity` relations. The capability is operationally conditional on the selected task persistence boundary. A request never supplies the user or tenant: both come from the current identity. A missing identity is 401, a denied permission is 403, a resource the caller may not see looks like a missing one, a stale, finished or conflicting request is 409, and an invalid schema or response is 400 with safe field errors.
 
 Task responses from `tasks`, `task` and every mutation carry `assigneeName`, `groupName` and `claimantName` beside the stored IDs, and an `actorName` on each history entry. The server reads them from the tenant directory (`IUserStore` and `IRoleStore` in the default integration) for anyone who may read the task, so a participant never needs the manager-only `targets` relation to show who holds the work. A user's name is its display name, or its user name when it has none; a disabled user keeps its name in history. A name is `null` when the directory has no matching user or group in the task's tenant, such as the `workflow` actor; show the ID then.
 
@@ -114,7 +117,7 @@ The journal commits revision, history, accepted response and delivery responsibi
 
 The recovery worker checks up to 50 records per partition per sweep, advances a fair continuation and uses fresh partition/operation scopes. Its normal interval is two seconds and failure backoff is capped at 30 seconds. Temporary journal outages preserve owed responses, including after bookmark claim. Persisted input policies requiring encryption or withholding are refused before writing task content to this journal. Do not use task inputs as a secret store.
 
-Apply the Runtime module's incremental migrations on existing supported relational stores. The User Tasks migration adds its tables; it does not require deleting an existing development database. See [classic Runtime extension points](https://github.com/elsa-workflows/elsa-foundation/blob/aea76c0b38f18e8037050ea53cef20995ec69a03/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md#user-tasks) for ownership/lifetime seams and the [qualification guide](../specs/1196-user-tasks/quickstart.md) for acceptance evidence.
+The Runtime module's migration creates the User Tasks tables. See [classic Runtime extension points](https://github.com/elsa-workflows/elsa-foundation/blob/aea76c0b38f18e8037050ea53cef20995ec69a03/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md#user-tasks) for ownership/lifetime seams and the [qualification guide](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1196-user-tasks/quickstart.md) for acceptance evidence.
 
 
 To qualify a custom form integration, run the durable external-form journey and matching mounted renderer test, then use `e2e-tests/user-tasks/qualify_integration.py --help` to compile an external consumer against the public Runtime Core binary and actual Studio package. `Test-UserTasks.ps1` exercises the same authorized HTTP contract through publication and every action path. The live Studio journey covers activity configuration, visual connections, reusable form authoring, save/reload and participant completion on owned hosts.

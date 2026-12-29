@@ -5,8 +5,11 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Versioning.Calculator;
 
-/// <summary>One package id's entry in the last-published record: the version last pushed, and the commit it was built from.</summary>
-public sealed record PublishedPackage(string PackageId, PackageVersionNumber Version, string Commit);
+/// <summary>One package id's entry in the last-published record.</summary>
+/// <param name="Version">The version last pushed, a preview included.</param>
+/// <param name="Commit">The commit that version was built from.</param>
+/// <param name="ReleasedVersion">The last version released as stable, whose public API the next versions are held to; null before the first release.</param>
+public sealed record PublishedPackage(string PackageId, PackageVersionNumber Version, string Commit, PackageVersionNumber? ReleasedVersion = null);
 
 /// <summary>
 /// The last-published record, <c>published-versions.json</c> on the <c>publish-state</c> branch (spec 150 FR-014).
@@ -103,7 +106,8 @@ public sealed class PublishedVersions
                 new PublishedPackage(
                     entry.PackageId ?? string.Empty,
                     PackageVersionNumber.Parse(entry.Version ?? string.Empty, $"package '{entry.PackageId}'"),
-                    entry.Commit ?? string.Empty)));
+                    entry.Commit ?? string.Empty,
+                    entry.ReleasedVersion is { } released ? PackageVersionNumber.Parse(released, $"package '{entry.PackageId}'") : null)));
         }
         catch (InvalidOperationException exception)
         {
@@ -120,11 +124,15 @@ public sealed class PublishedVersions
         var dto = new RecordDto(
             SchemaVersion,
             LastPublishCommit,
-            Packages.Select(package => new EntryDto(package.PackageId, package.Version.ToString(), package.Commit)).ToArray());
+            Packages.Select(package => new EntryDto(package.PackageId, package.Version.ToString(), package.Commit, package.ReleasedVersion?.ToString())).ToArray());
         return new StringBuilder(JsonSerializer.Serialize(dto, JsonOptions)).Append('\n').ToString();
     }
 
     private sealed record RecordDto(int SchemaVersion, string? LastPublishCommit, IReadOnlyList<EntryDto>? Packages);
 
-    private sealed record EntryDto(string? PackageId, string? Version, string? Commit);
+    private sealed record EntryDto(
+        string? PackageId,
+        string? Version,
+        string? Commit,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReleasedVersion = null);
 }

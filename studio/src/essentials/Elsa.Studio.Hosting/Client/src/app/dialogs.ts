@@ -1,4 +1,4 @@
-import { createDialogController } from "../sdk";
+import { createDialogController } from "@elsa-workflows/studio-sdk";
 
 /**
  * Shared singleton dialog controller for the Studio host.

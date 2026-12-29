@@ -1,4 +1,4 @@
-import { StudioButton } from "../ui/forms/Button";
+import { StudioButton } from "@elsa-workflows/studio-ui";
 import React from "react";
 import {
   AuthProvider,
@@ -12,6 +12,7 @@ import {
   type StudioEndpointContext
 } from "@elsa-workflows/studio-sdk";
 import { getStudioBranding, isStudioAuthEnabled, type StudioRuntimeConfig } from "../runtime";
+import { SessionEndedNotice } from "./SessionEndedNotice";
 import elsaLogo from "../../assets/images/icon.png";
 
 /**
@@ -55,6 +56,7 @@ export function StudioAuthBoundary({
         fallback={<StudioSignInStatus />}
         errorFallback={({ retry }) => <StudioSignInStatus failed onRetry={retry} />}
       >
+        <SessionEndedNotice manager={manager} />
         {children}
       </RequireAuth>
     </AuthProvider>
@@ -95,7 +97,7 @@ export function createStudioEndpointContext(
 function StudioSignInStatus({ failed = false, onRetry }: { failed?: boolean; onRetry?: () => void }) {
   const branding = getStudioBranding();
   return (
-    <main className="studio-shell studio-auth-signing-in">
+    <main className="studio-auth-signing-in">
       <div
         className={`studio-auth-card${failed ? " studio-auth-card--error" : ""}`}
         role={failed ? "alert" : "status"}

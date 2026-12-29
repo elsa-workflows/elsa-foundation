@@ -1,0 +1,186 @@
+/* Action and overview cards with equal-height responsive grid. */
+.studio-action-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--studio-space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.studio-action-card-grid[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.studio-action-card-grid[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.studio-action-card-grid[data-columns="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.studio-action-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--studio-space-3);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--studio-space-4);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface);
+  color: var(--studio-text);
+  font-family: var(--studio-font-ui);
+  font-size: var(--studio-body-size);
+  line-height: 1.45;
+  text-align: left;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background var(--studio-transition), border-color var(--studio-transition), box-shadow var(--studio-transition), transform var(--studio-transition);
+}
+
+.studio-action-card[data-interactive="true"] {
+  cursor: pointer;
+}
+
+.studio-action-card[data-interactive="true"]:hover:not(:disabled) {
+  background: var(--studio-surface-raised);
+  border-color: color-mix(in srgb, var(--studio-accent) 45%, var(--studio-edge-control));
+  box-shadow: var(--studio-shadow-sm);
+}
+
+.studio-action-card[data-interactive="true"]:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.studio-action-card[data-interactive="true"]:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+  box-shadow: var(--studio-focus-ring);
+}
+
+.studio-action-card[data-disabled="true"],
+.studio-action-card:disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* The description says why the card is disabled, so it stays readable. */
+:is(.studio-action-card[data-disabled="true"], .studio-action-card:disabled) .studio-action-card-icon {
+  opacity: 0.55;
+}
+
+:is(.studio-action-card[data-disabled="true"], .studio-action-card:disabled) .studio-action-card-title {
+  color: var(--studio-text-muted);
+}
+
+.studio-action-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--studio-space-3);
+  min-width: 0;
+}
+
+.studio-action-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--studio-radius);
+  border: 1px solid var(--studio-border);
+  background: var(--studio-surface-sunken);
+  color: var(--studio-text-muted);
+}
+
+.studio-action-card-icon[data-tone="accent"] {
+  border-color: color-mix(in srgb, var(--studio-accent) 30%, transparent);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
+}
+
+.studio-action-card-icon[data-tone="success"] {
+  border-color: color-mix(in srgb, var(--studio-success) 30%, transparent);
+  background: color-mix(in srgb, var(--studio-success) 14%, var(--studio-surface));
+  color: var(--studio-success-fg);
+}
+
+.studio-action-card-icon[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--studio-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--studio-warning) 16%, var(--studio-surface));
+  color: var(--studio-warning-fg);
+}
+
+.studio-action-card-icon[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--studio-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--studio-danger) 14%, var(--studio-surface));
+  color: var(--studio-danger-fg);
+}
+
+.studio-action-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--studio-space-1);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.studio-action-card-title {
+  color: var(--studio-text);
+  font-size: var(--studio-body-size);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.studio-action-card-description {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  line-height: 1.45;
+}
+
+.studio-action-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-2);
+  padding-top: var(--studio-space-2);
+  border-top: 1px solid var(--studio-border);
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
+html[data-theme-appearance="high-contrast"] .studio-action-card[data-interactive="true"]:hover:not(:disabled) {
+  border-color: var(--studio-accent);
+  box-shadow: none;
+}
+
+@media (max-width: 900px) {
+  .studio-action-card-grid[data-columns="4"],
+  .studio-action-card-grid[data-columns="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .studio-action-card-grid[data-columns="4"],
+  .studio-action-card-grid[data-columns="3"],
+  .studio-action-card-grid[data-columns="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .studio-action-card {
+    border-color: ButtonBorder;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .studio-action-card[data-interactive="true"]:focus-visible {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
+}

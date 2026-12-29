@@ -1,0 +1,53 @@
+/* The run view's status line for operator actions: present and empty until there is something to announce. */
+.wf-operator-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 18px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius, .5rem);
+  color: var(--studio-text);
+  background: var(--studio-surface);
+  font-size: 13px;
+  /* Run ids are 64 characters with no break opportunity; let them wrap on narrow screens. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-park-recovery,
+.wf-park-recovery-actions {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.wf-park-recovery-actions {
+  display: flex;
+  min-width: 0;
+}
+
+.wf-park-recovery-actions summary {
+  cursor: pointer;
+}
+
+.wf-park-recovery-actions p {
+  margin: 6px 0;
+  max-width: 42ch;
+}
+
+.wf-operator-status:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wf-operator-status[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--studio-danger) 50%, var(--studio-border));
+  color: var(--studio-danger-fg);
+}
+
+.wf-operator-status svg {
+  flex: none;
+  margin-top: 2px;
+}

@@ -6,9 +6,6 @@ using Elsa.Studio.Hosting;
 #if STATIC_CUSTOM
 using Acme.Studio.Composition;
 #endif
-#if THEMES
-using Elsa.Studio.Hosting.Themes;
-#endif
 #if ADMINISTRATION
 using CShells.Nuplane;
 using Elsa.Studio.Hosting.Nuplane;
@@ -37,14 +34,6 @@ var studio = builder.AddElsaStudio(options =>
 });
 #if STATIC_CUSTOM
 studio.ConfigureShells(shells => shells.WithAssemblies(typeof(CustomStudioFeature).Assembly));
-#endif
-#if THEMES
-studio.AddElsaStudioThemes(options =>
-{
-    options.StoreFile = "state/themes.json";
-    options.AssetsDirectory = "state/materials";
-    options.ThemesDirectory = "sources/themes.json";
-});
 #endif
 #if ADMINISTRATION
 var stateFile = Path.Combine(builder.Environment.ContentRootPath, "native-store", "state.json");

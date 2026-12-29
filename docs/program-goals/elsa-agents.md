@@ -7,7 +7,7 @@
 - **Project:** [Elsa Agents #66 — Kanban](https://github.com/orgs/elsa-workflows/projects/66/views/1), [complete hierarchy](https://github.com/orgs/elsa-workflows/projects/66/views/3).
 - **Activation and sequencing:** [ADR 0080 D0](../adr/0080-elsa-4-simplification-decisions.md#d0--focus), 31 October Elsa Agents amendment.
 
-**Shared revision delivery**: Owner-agreed [ADR 0094](../adr/0094-agent-definitions-own-authored-content-and-providers-publish-activities.md) / merged [#3783](https://github.com/elsa-workflows/elsa-foundation/pull/3783) governs Agent-owned source and shared revision mechanics. The owner authorized [#3790](https://github.com/elsa-workflows/elsa-foundation/issues/3790) on 4 November 2026 as the one active source-storage implementation leaf (T065 and storage T069), alongside the existing independent review lane. [Spec 1179's plan](../../specs/1179-agents/plan.md#3790-source-slice-placement-and-transition) records package placement, the temporary publication boundary and the clean-store break. No live database reset is part of that leaf. T066–T071 and full W1–W8 acceptance remain open; historical M0–M5 receipts do not qualify the amendment. No new Program or competing runtime/ETL lane is introduced.
+**Shared revision delivery**: Owner-agreed [ADR 0094](../adr/0094-agent-definitions-own-authored-content-and-providers-publish-activities.md) / merged [#3783](https://github.com/elsa-workflows/elsa-foundation/pull/3783) governs Agent-owned source and shared revision mechanics. The owner authorized [#3790](https://github.com/elsa-workflows/elsa-foundation/issues/3790) on 4 November 2026 as the one active source-storage implementation leaf (T065 and storage T069), alongside the existing independent review lane. [Spec 1179's plan](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/plan.md#3790-source-slice-placement-and-transition) records package placement, the temporary publication boundary and the clean-store break. No live database reset is part of that leaf. T066–T071 and full W1–W8 acceptance remain open; historical M0–M5 receipts do not qualify the amendment. No new Program or competing runtime/ETL lane is introduced.
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Run beside the active programs, displace none, preserve consolidation's first pr
 parked objectives. Consume delivered hosting, publication, activity-provider, native and BPMN contracts.
 Coordinate shared changes through owning issues and valid claims.
 
-- [Unified Execution #2892](unified-execution.md) and [#2912](https://github.com/elsa-workflows/elsa-foundation/issues/2912)
+- [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md) and [#2912](https://github.com/elsa-workflows/elsa-foundation/issues/2912)
   retain production collaboration, durable decision/approval, budget and recovery obligations. Integrate
   that work without reparenting it, changing its current queue or treating completed research #2913 as
   production acceptance. Independent agent catalog/design work can proceed; shared runtime work
@@ -89,7 +89,7 @@ configuration is the initial designer; a bespoke free-form graph needs evidence 
    finite revision/approval lifecycle and normal runtime-only package consumers. M5–M7 remain open.
    The first [package separation increment #3615](https://github.com/elsa-workflows/elsa-foundation/pull/3615)
    has a bounded independent package receipt at candidate `6a39aba21` (50 packages/70 stages), including
-   authoring-only, runtime-only and combined hosts. The [source-bound follow-up](../reports/elsa-agents-publication-research.md#m4-package-boundary-follow-up)
+   authoring-only, runtime-only and combined hosts. The [source-bound follow-up](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-agents-publication-research.md#m4-package-boundary-follow-up)
    records its status and limits; review, final-head qualification and the remaining editorial tasks stay distinct.
 
 
@@ -109,7 +109,7 @@ M0 is complete after fresh SDK/package/lifecycle receipts and core/Studio CI on 
 normal MEAI 10.10.1 graph while the remaining agent runtime/package work stays open.
 
 [M1 design leaf #3538](https://github.com/elsa-workflows/elsa-foundation/issues/3538) delivers
-[spec 1179](../../specs/1179-agents/spec.md), its reviewed architecture/state/support/UX
+[spec 1179](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/spec.md), its reviewed architecture/state/support/UX
 packet and ordered M2–M7 tasks through [PR #3540](https://github.com/elsa-workflows/elsa-foundation/pull/3540).
 The design is approved to implement; neither the packet nor the illustrative wireframe establishes
 implemented product acceptance. Public signatures remain proposed until their first implementing slice.

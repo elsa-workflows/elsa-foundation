@@ -89,7 +89,7 @@ recognized old whole-value reference rather than quietly treating it as whole-va
 rules are not retroactive claims about how baseline servers behave.
 
 Code-view Apply and ordinary save preserve new reference objects as objects. In particular,
-[activityInputWire](../../../Studio/src/essentials/Elsa.Studio.Workflows/Client/src/activityInputWire.ts)
+[activityInputWire](https://github.com/elsa-workflows/elsa-foundation/blob/12e1eb07234ce45db6f75be9b5c869b045512868/studio/src/essentials/Elsa.Studio.Workflows/Client/src/activityInputWire.ts)
 must not serialize them as escaped JSON source text. Existing unknown/unsupported definitions remain
 losslessly inspectable; inability to edit or execute is reported explicitly.
 
@@ -170,13 +170,13 @@ adopt the broader proposed ADR 0046 taxonomy.
 
 The existing seams are distinct and require a bounded integration:
 
-- [RuntimeActivityInputMaterializer](../../../Essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Values/RuntimeActivityInputMaterializer.cs)
+- [RuntimeActivityInputMaterializer](https://github.com/elsa-workflows/elsa-foundation/blob/385008d6459580ecf0c4566f0e8412bf9b10cf8c/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Values/RuntimeActivityInputMaterializer.cs)
   materializes and validates presence before returning the input snapshot; it currently lacks a general
   pre-snapshot payload-fit check for these new deferred reads.
-- [WorkflowExecutableInputValidator](../../../Essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Executables/WorkflowExecutableInputValidator.cs)
+- [WorkflowExecutableInputValidator](https://github.com/elsa-workflows/elsa-foundation/blob/ad0459342c4f8eb3b7ffaae6fd76776984e21ba9/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Executables/WorkflowExecutableInputValidator.cs)
   resolves type aliases and validates JSON against declared types. Its current deserialization options
   are not automatically the activity-value profile.
-- [ActivityInputHydrator](../../../Essentials/src/Activities/Runtime/Elsa.Activities.Runtime/Services/ActivityInputHydrator.cs)
+- [ActivityInputHydrator](https://github.com/elsa-workflows/elsa-foundation/blob/385008d6459580ecf0c4566f0e8412bf9b10cf8c/essentials/src/Activities/Runtime/Elsa.Activities.Runtime/Services/ActivityInputHydrator.cs)
   applies the current activity profile and CLR nullable-property checks, but runs after constructing the
   activity. It cannot by itself establish the new pre-activation guarantee.
 - `WorkflowIntrinsicExecutor.ValidateAssignmentPayload` already uses executable-input validation for
@@ -226,7 +226,7 @@ reference as the selected type. Preserve existing storage-profile, retention, re
 constraints. Read/missing-payload failures occur before consumer activation and do not weaken protection.
 
 Both `RuntimeActivityInputMaterializer`'s external projection path and
-[WorkflowIntrinsicExecutor](../../../Essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Values/WorkflowIntrinsicExecutor.cs)
+[WorkflowIntrinsicExecutor](https://github.com/elsa-workflows/elsa-foundation/blob/385008d6459580ecf0c4566f0e8412bf9b10cf8c/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Values/WorkflowIntrinsicExecutor.cs)
 must consume the new plan; changing only the synchronous binding resolver is incomplete. Runtime remains
 artifact-only: it resolves no Design store or live schema/provider while traversing a pinned selection.
 

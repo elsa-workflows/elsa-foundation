@@ -2,11 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
   authSessionEndedEvent,
   isHomeRunDetailPath,
+  notifyStudioNavigationGuardReleased,
   recordHomeRunDetailOpened,
   requestStudioNavigation,
   reviewStudioNavigation,
   settleStudioNavigationReview,
+  studioNavigationRequestedEvent,
   studioWorkspaceTabRequestedEvent,
+  type StudioNavigationRequest,
   type StudioWorkspaceTabRequest,
   type StudioWorkspaceTabTitle
 } from "@elsa-workflows/studio-sdk";
@@ -60,8 +63,8 @@ export interface WorkspaceTabsController {
   setTitle(id: string, title: StudioWorkspaceTabTitle | null): void;
   /** Whether the tab is active now; read inside async callbacks, unlike `state.activeId` from a render. */
   isActive(id: string): boolean;
-  /** Marks a background tab as holding pending work, so it is kept mounted and closes only with notice. */
-  markPendingWork(id: string): void;
+  /** Reports unsaved or pending work of a tab until the returned function is called. */
+  holdWork(id: string): () => void;
   screenKeyOf(location: string): string;
 }
 
@@ -83,6 +86,9 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
   const locationBeforePushRef = useRef<string | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
   const forgetTitlesRef = useRef(false);
+  const heldWork = useRef(new Map<string, Set<symbol>>());
+  // Tabs whose screen answered the probe itself. Such a screen can't tell when its work ends in the background.
+  const probedWork = useRef(new Set<string>());
   const optionsRef = useRef({ qualifyPath, resourceKeyOf, titleOf });
   optionsRef.current = { qualifyPath, resourceKeyOf, titleOf };
 
@@ -114,10 +120,12 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     activeLocationRef.current = unqualifyLocation(acceptedLocationRef.current);
   }, []);
 
+  const hasWork = useCallback((id: string) => probedWork.current.has(id) || heldWork.current.has(id), []);
+
   /**
    * Moves the workspace to another tab. Switching is not navigation, so it never asks the outgoing
    * screen's guards to block; it only probes them so the strip can mark background tabs that hold
-   * unsaved or pending work.
+   * unsaved or pending work that their screen didn't report through `holdWork`.
    */
   const switchTo = useCallback((id: string, mode: "push" | "replace" = "push") => {
     const current = stateRef.current;
@@ -126,11 +134,12 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     const outgoing = getActiveTab(current);
     const outgoingLocation = locationBeforePushRef.current ?? activeLocationRef.current;
     locationBeforePushRef.current = null;
-    const guarded = !requestStudioNavigation(outgoingLocation, outgoingLocation, "probe");
+    if (requestStudioNavigation(outgoingLocation, outgoingLocation, "probe")) probedWork.current.delete(outgoing.id);
+    else probedWork.current.add(outgoing.id);
     let next = updateTab(current, outgoing.id, {
       location: outgoingLocation,
       scrollTop: contentRef.current?.scrollTop ?? outgoing.scrollTop,
-      guarded,
+      guarded: hasWork(outgoing.id),
       historyState: mode === "push" ? window.history.state : outgoing.historyState
     });
     next = activateTab(next, id);
@@ -140,7 +149,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     commit(next);
     setNotice(null);
     if (isHomeRunDetailPath(locationPathname(incoming.location))) recordHomeRunDetailOpened();
-  }, [commit, contentRef, writeAddress]);
+  }, [commit, contentRef, hasWork, writeAddress]);
 
   const open = useCallback((path: string, options: { activate?: boolean; newTab?: boolean } = {}) => {
     const location = unqualifyLocation(path);
@@ -160,12 +169,17 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
   }, [commit, findShowing, switchTo]);
 
   const accept = useCallback((location: string) => {
+    const traversed = unqualifyLocation(location) !== activeLocationRef.current;
+    const pushedFrom = locationBeforePushRef.current;
     locationBeforePushRef.current = null;
     acceptedLocationRef.current = currentRelativeLocation();
     activeLocationRef.current = unqualifyLocation(location);
     const current = stateRef.current;
     const active = getActiveTab(current);
-    if (active.location !== activeLocationRef.current) commit(updateTab(current, active.id, { location: activeLocationRef.current }));
+    // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
+    if (locationPathname(active.location) !== locationPathname(activeLocationRef.current)) pendingScrollRef.current = 0;
+    const previousLocation = pushedFrom ?? (traversed ? undefined : active.previousLocation);
+    if (active.location !== activeLocationRef.current || active.previousLocation !== previousLocation) commit(updateTab(current, active.id, { location: activeLocationRef.current, previousLocation }));
   }, [commit]);
 
   /** Ordinary navigation replaces the active tab's screen, unless another tab already shows that resource. */
@@ -317,12 +331,34 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       const owner = findShowing(location, { excludeId: current.activeId, matchLists: false });
       if (owner) {
         event.stopImmediatePropagation();
+        // A screen that replaced its own address, such as an overview that forwards to its only draft, would forward
+        // again on every visit. Its tab goes back to the page before that screen, or to the screen without its query when
+        // that page is unknown or another tab shows it by now.
+        const forwarded = locationBeforePushRef.current === null && activeLocationRef.current === location;
+        const forwardingState = window.history.state;
+        if (forwarded) activeLocationRef.current = getActiveTab(current).location;
         switchTo(owner.id, "replace");
+        const left = stateRef.current.tabs.find(tab => tab.id === current.activeId);
+        if (forwarded && left && !left.guarded) {
+          const previous = left.previousLocation;
+          commit(updateTab(stateRef.current, left.id, {
+            location: previous && !findShowing(previous, { excludeId: left.id, matchLists: false }) ? previous : locationPathname(left.location),
+            previousLocation: undefined,
+            retained: false,
+            scrollTop: 0,
+            historyState: forwardingState
+          }));
+        }
         return;
       }
       const nextPath = locationPathname(location);
       const origin = acceptedLocationRef.current;
-      if (nextPath !== locationPathname(unqualifyLocation(origin))) {
+      // Back can change only the query, such as whose settings a page shows. A screen that pushes such an address itself
+      // has already decided that its changes may go.
+      const leaves = locationBeforePushRef.current === null
+        ? defaultLocationKey(location) !== defaultLocationKey(activeLocationRef.current)
+        : nextPath !== locationPathname(unqualifyLocation(origin));
+      if (leaves) {
         const destination = currentRelativeLocation();
         const decision = reviewStudioNavigation(origin, destination);
         if (decision !== true) {
@@ -360,7 +396,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
     window.addEventListener("popstate", onPopState, { capture: true });
     return () => window.removeEventListener("popstate", onPopState, { capture: true });
-  }, [accept, findShowing, switchTo, writeAddress]);
+  }, [accept, commit, findShowing, switchTo, writeAddress]);
 
   // Tabs are restored before routes are registered, so a deep link or the restored set can hold two tabs
   // for one resource. Fold them as soon as routes can name resources, before the duplicate mounts. This
@@ -381,13 +417,20 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     return () => window.removeEventListener(studioWorkspaceTabRequestedEvent, onRequest);
   }, [open]);
 
-  // Background tabs have no live guards, so the shell warns before the document unloads for them.
+  // Background tabs have no live guards, so the shell speaks for them before the document goes away.
   useEffect(() => {
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    const protect = (event: Event) => {
       if (stateRef.current.tabs.some(tab => tab.id !== stateRef.current.activeId && tab.guarded)) event.preventDefault();
     };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    const onNavigationRequested = (event: Event) => {
+      if ((event as CustomEvent<StudioNavigationRequest>).detail.intent === "reload") protect(event);
+    };
+    window.addEventListener("beforeunload", protect);
+    window.addEventListener(studioNavigationRequestedEvent, onNavigationRequested);
+    return () => {
+      window.removeEventListener("beforeunload", protect);
+      window.removeEventListener(studioNavigationRequestedEvent, onNavigationRequested);
+    };
   }, []);
 
   const persist = useCallback(() => {
@@ -416,8 +459,9 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
   }, [persist, scopeKey]);
 
-  // Restore the shared content area's scroll offset for the tab that just became active. A remounting
+  // Put the shared content area at the scroll offset of the tab or page that just opened. A remounting
   // screen may still be loading, so retry for a few frames until its content is tall enough.
+  const activePath = locationPathname(getActiveTab(state).location);
   useLayoutEffect(() => {
     const target = pendingScrollRef.current;
     const content = contentRef.current;
@@ -433,16 +477,29 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
     handle = window.requestAnimationFrame(retry);
     return () => window.cancelAnimationFrame(handle);
-  }, [contentRef, state.activeId]);
+  }, [contentRef, state.activeId, activePath]);
 
   const isActive = useCallback((id: string) => stateRef.current.activeId === id, []);
-  // A background screen holding navigation until it returns keeps its tab mounted, like unsaved work.
-  const markPendingWork = useCallback((id: string) => {
-    const current = stateRef.current;
-    const tab = current.tabs.find(candidate => candidate.id === id);
-    if (!tab || tab.guarded || id === current.activeId) return;
-    commit(updateTab(current, id, { guarded: true }));
-  }, [commit]);
+  const holdWork = useCallback((id: string) => {
+    const work = Symbol();
+    // Screens report from insertion effects, where React allows no state updates.
+    const mark = () => queueMicrotask(() => {
+      const current = stateRef.current;
+      const tab = current.tabs.find(candidate => candidate.id === id);
+      const guarded = hasWork(id);
+      if (!tab || id === current.activeId || Boolean(tab.guarded) === guarded) return;
+      commit(updateTab(current, id, { guarded }));
+      if (!guarded) notifyStudioNavigationGuardReleased();
+    });
+    heldWork.current.set(id, (heldWork.current.get(id) ?? new Set()).add(work));
+    mark();
+    return () => {
+      const held = heldWork.current.get(id);
+      if (!held?.delete(work)) return;
+      if (held.size === 0) heldWork.current.delete(id);
+      mark();
+    };
+  }, [commit, hasWork]);
 
   const activeTab = getActiveTab(state);
   return useMemo(() => ({
@@ -461,7 +518,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     move: (id: string, toIndex: number) => commit(moveTab(stateRef.current, id, toIndex)),
     setTitle,
     isActive,
-    markPendingWork,
+    holdWork,
     screenKeyOf
-  }), [activeTab, close, closeAll, closeOthers, commit, isActive, markPendingWork, navigate, notice, open, screenKeyOf, setTitle, state, switchTo]);
+  }), [activeTab, close, closeAll, closeOthers, commit, holdWork, isActive, navigate, notice, open, screenKeyOf, setTitle, state, switchTo]);
 }

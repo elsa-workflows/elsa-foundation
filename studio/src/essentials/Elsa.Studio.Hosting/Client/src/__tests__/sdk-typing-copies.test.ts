@@ -9,9 +9,9 @@ import { describe, expect, it } from "vitest";
 // Secrets consumes the canonical SDK directly and runs its own package typecheck.
 const typingSources = [
   { label: "canonical SDK", path: "../sdk/index.ts", hasPropertyEditors: true },
-  { label: "JavaScript copy", path: "../../../../../../../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/studio-sdk.d.ts", hasPropertyEditors: false },
-  { label: "Liquid copy", path: "../../../../../../../extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client/src/studio-sdk.d.ts", hasPropertyEditors: false },
-  { label: "Connections copy", path: "../../../../../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/studio-sdk.d.ts", hasPropertyEditors: true }
+  { label: "JavaScript copy", path: "../../../../../../../modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/studio-sdk.d.ts", hasPropertyEditors: false },
+  { label: "Liquid copy", path: "../../../../../../../modules/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client/src/studio-sdk.d.ts", hasPropertyEditors: false },
+  { label: "Connections copy", path: "../../../../../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/studio-sdk.d.ts", hasPropertyEditors: true }
 ];
 
 const inputContract = `
@@ -39,17 +39,12 @@ type EditorContract = [
   Assert<Equal<ActivityContext["activityId"], string | null | undefined>>
 ];`;
 
-const runRelatedContract = `
-const olderHost: Pick<ElsaStudioModuleApi, "workflowRunRelatedLinks" | "dashboardRecordLinks"> = {};
-const related: StudioWorkflowRunRelatedLinkContribution = {
-  id: "example", activityTypes: ["Example.Activity"], viewKind: "example.run-reference", viewVersion: 1,
-  getLinks: context => [{ id: "run", label: "Open related run", path: context.returnTo }]
-};
+const recordLinkContract = `
+const olderHost: Pick<ElsaStudioModuleApi, "dashboardRecordLinks"> = {};
 const recordLink: StudioDashboardRecordLinkContribution = {
   id: "example.records", datasetIds: ["example.dataset"], columnIds: ["id"],
   resolveLink: context => context.cell.value ? { path: \`/records/\${encodeURIComponent(context.cell.value)}\`, title: "Open record" } : null
 };
-type ProjectedData = Assert<Equal<StudioWorkflowRunRelatedLinkContext["stateView"]["data"], unknown>>;
 type RecordDataset = Assert<Equal<StudioDashboardRecordLinkContext["datasetId"], string | undefined>>;
 `;
 
@@ -60,8 +55,8 @@ function compileConsumer({ path, hasPropertyEditors }: typeof typingSources[numb
   const canonical = path === "../sdk/index.ts";
   const imports = ["StudioActivityInputDescriptor", ...(hasPropertyEditors
     ? ["StudioActivityPropertyEditorProps", "StudioActivityPropertyEditorContribution", "StudioActivityPropertyEditorContext"] : []),
-    ...(canonical ? ["ElsaStudioModuleApi", "StudioWorkflowRunRelatedLinkContribution", "StudioWorkflowRunRelatedLinkContext", "StudioDashboardRecordLinkContribution", "StudioDashboardRecordLinkContext"] : [])];
-  const consumer = `import type { ${imports.join(", ")} } from "${moduleName}";\n${inputContract}\n${hasPropertyEditors ? editorContract : ""}\n${canonical ? runRelatedContract : ""}`;
+    ...(canonical ? ["ElsaStudioModuleApi", "StudioDashboardRecordLinkContribution", "StudioDashboardRecordLinkContext"] : [])];
+  const consumer = `import type { ${imports.join(", ")} } from "${moduleName}";\n${inputContract}\n${hasPropertyEditors ? editorContract : ""}\n${canonical ? recordLinkContract : ""}`;
   const options: ts.CompilerOptions = {
     strict: true,
     noEmit: true,

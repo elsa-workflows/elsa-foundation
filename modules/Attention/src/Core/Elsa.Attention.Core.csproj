@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Attention.Api" />
+    <InternalsVisibleTo Include="Elsa.Attention.Core.Tests" />
+  </ItemGroup>
+
+</Project>

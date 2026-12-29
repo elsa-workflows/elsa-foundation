@@ -1,0 +1,6 @@
+#nullable enable
+Elsa.Workflows.Runtime.Api.StandaloneTriggers.StandaloneTriggersApiFeature
+Elsa.Workflows.Runtime.Api.StandaloneTriggers.StandaloneTriggersApiFeature.StandaloneTriggersApiFeature() -> void
+virtual Elsa.Workflows.Runtime.Api.StandaloneTriggers.StandaloneTriggersApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Workflows.Runtime.Api.StandaloneTriggers.StandaloneTriggersApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+virtual Elsa.Workflows.Runtime.Api.StandaloneTriggers.StandaloneTriggersApiFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

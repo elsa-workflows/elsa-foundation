@@ -37,7 +37,7 @@ Legend: ✅ = Elsa 4 already comparable/good · ⚠️ = noticeable gap · 🔴 
 
 ### Home — direct workflow tasks (`exists`)
 
-The #3063 Home slice adds a compact Workflow tasks group before the configurable widgets: one-use **Create workflow**, **Continue editing** by current draft identity, **Needs attention** into Runs' active-incident view, and **Browse workflows**. A single current-draft candidate opens its exact definition; multiple candidates use a chooser that shows stable IDs. Empty and failed discovery stay separate, and a stale or unavailable editor keeps the selected ID with explicit recovery. The group does not participate in widget preferences. Known permission checks only explain Home affordances; Workflows endpoints retain authorization authority, including the existing anonymous posture. No separate Home polish backlog item was present; the broader editor and shell work below remains open independently.
+The #3063 Home slice adds a compact Workflow tasks group before the configurable widgets: one-use **Create workflow**, **Continue editing** by current draft identity, **Needs attention** into Runs' Needs attention view, and **Browse workflows**. A single current-draft candidate opens its exact definition; multiple candidates use a chooser that shows stable IDs. Empty and failed discovery stay separate, and a stale or unavailable editor keeps the selected ID with explicit recovery. The group does not participate in widget preferences. Known permission checks only explain Home affordances; Workflows endpoints retain authorization authority, including the existing anonymous posture. No separate Home polish backlog item was present; the broader editor and shell work below remains open independently.
 
 ### Resource pages — consistency (#3071 accepted)
 
@@ -181,7 +181,7 @@ C1 (shared primitive layer) first — it absorbs and standardizes everything fro
 
 ### Token work summary
 
-- **Reuse existing host tokens:** `--radius-sm/--radius/--radius-md/--radius-xl` (A2), `--shadow-sm/md/lg/xl` (A3), `--studio-*-size` type tokens (A4), `--transition-fast/base/slow` (already used). The shell already defines these in `Elsa.Studio.Hosting/Client/src/app/ui/tokens.css` and `app/styles.css` — the workflow module just needs to consume them.
+- **Reuse existing host tokens:** `--radius-sm/--radius/--radius-md/--radius-xl` (A2), `--shadow-sm/md/lg/xl` (A3), `--studio-*-size` type tokens (A4), `--transition-fast/base/slow` (already used). The shell already defines these in `ui/src/tokens.css` and the host's `app/styles.css` — the workflow module just needs to consume them.
 - **Add new `--wf-*` tokens:** `--wf-text-2xs` (A4), `--wf-shadow-node/overlay/menu` (A3), `--wf-activity-terminal/composite/runtime/trigger` (A5), `--wf-label-weight`/`--wf-label-transform` (A1), `--wf-disabled-text` (A7), `--wf-radius-*` aliases if a local mapping is cleaner than referencing host tokens directly (A2).
 
 ---

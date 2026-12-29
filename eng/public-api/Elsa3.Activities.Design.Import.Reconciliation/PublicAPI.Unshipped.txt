@@ -1,0 +1,36 @@
+#nullable enable
+Elsa3.Activities.Design.Import.Reconciliation.Elsa3JsonReconciliationFeature
+Elsa3.Activities.Design.Import.Reconciliation.Elsa3JsonReconciliationFeature.Elsa3JsonReconciliationFeature() -> void
+Elsa3.Activities.Design.Import.Reconciliation.Elsa3JsonReconciliationFeature.Options.get -> Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions!
+Elsa3.Activities.Design.Import.Reconciliation.Elsa3JsonReconciliationFeature.Options.set -> void
+Elsa3.Activities.Design.Import.Reconciliation.Exceptions.Elsa3ReconciliationFailedException
+Elsa3.Activities.Design.Import.Reconciliation.Exceptions.Elsa3ReconciliationFailedException.Elsa3ReconciliationFailedException(string! message, System.Exception? innerException = null) -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.<Clone>$() -> Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption!
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.Deconstruct(out int Order, out string! FilePath) -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.Elsa3JsonFileOption(int Order, string! FilePath) -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.Equals(Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption? other) -> bool
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.FilePath.get -> string!
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.FilePath.init -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.Order.get -> int
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.Order.init -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.AlsoAsWorkflow.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.AlsoAsWorkflow.set -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.Elsa3JsonReconciliationOptions() -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.FailOnUnconvertible.get -> bool
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.FailOnUnconvertible.set -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.FilePath.get -> string?
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.FilePath.set -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.Files.get -> System.Collections.Generic.IEnumerable<Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption!>!
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.Files.set -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.FolderPath.get -> string?
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.FolderPath.set -> void
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.SourceId.get -> string!
+Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonReconciliationOptions.SourceId.set -> void
+override Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.ToString() -> string!
+static Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.operator !=(Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption? left, Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption? right) -> bool
+static Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption.operator ==(Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption? left, Elsa3.Activities.Design.Import.Reconciliation.Options.Elsa3JsonFileOption? right) -> bool
+virtual Elsa3.Activities.Design.Import.Reconciliation.Elsa3JsonReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

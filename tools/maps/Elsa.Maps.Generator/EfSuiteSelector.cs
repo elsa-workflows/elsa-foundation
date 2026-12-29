@@ -12,14 +12,14 @@ public static partial class EfSuiteSelector
 {
     private const string ManifestPath = "tools/ci/test-tiers.json";
     private const string IntegrationFilterPath = "Elsa.Server.Persistence.Integration.slnf";
-    private const string SeparateSecretsProject = "extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj";
+    private const string SeparateSecretsProject = "modules/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj";
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>Returns every manifest suite after validating coverage of the solution's Testcontainers roots.</summary>
     public static EfSuiteSelection Select(RepoContext repo)
     {
         var suites = ReadSuites(repo);
-        var allTestProjects = repo.ListFiles(RepoLayout.ProjectPathspecs)
+        var allTestProjects = repo.ProjectFiles()
             .Where(RepoLayout.IsTestProjectPath)
             .ToArray();
         ValidateCoverage(suites, SolutionFilterGenerator.GetRoots(repo, IntegrationFilterPath),
@@ -73,9 +73,6 @@ public static partial class EfSuiteSelector
             throw new InvalidOperationException(
                 $"EF suite manifest does not match Testcontainers roots. Unmapped: {string.Join(", ", actual.Except(expected))}; obsolete: {string.Join(", ", expected.Except(actual))}");
     }
-
-    /// <summary>Converts path separators to forward slashes for repository path comparisons.</summary>
-    private static string Normalize(string path) => path.Replace('\\', '/');
 
     /// <summary>Matches an empty provider requirement or an ELSA environment variable name.</summary>
     [GeneratedRegex("^$|^ELSA_[A-Z0-9_]+$", RegexOptions.CultureInvariant)]

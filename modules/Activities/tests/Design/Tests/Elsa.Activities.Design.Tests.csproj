@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The version of the activities under test, so a lookalike in this assembly is a duplicate of one. -->
+    <Version>$(ElsaVersion).0-dev</Version>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="CShells.FastEndpoints" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Design\Api\Elsa.Activities.Design.Api.csproj" />
+    <!-- Retained only for the historical FastEndpoints oracle and coexistence canary. Production Activities Design no longer references it. -->
+    <ProjectReference Include="..\..\..\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Runtime\Hosting\Elsa.Activities.Runtime.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\src\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Design\Reconciliation\Elsa.Activities.Design.Reconciliation\Elsa.Activities.Design.Reconciliation.csproj" />
+    <ProjectReference Include="..\..\..\src\Design\Reconciliation\Clr\Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="..\..\..\src\Design\Reconciliation\Json\Elsa.Activities.Design.Reconciliation.Json.csproj" />
+    <!-- Every shipped activity module: the contract-surface snapshot guard (Contracts/) scans all of them. -->
+    <ProjectReference Include="../../../../Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
+    <ProjectReference Include="..\..\..\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="..\..\..\src\DispatchWorkflow\Design\Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="..\..\..\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\src\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="../../../../UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
+    <ProjectReference Include="..\..\..\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\src\Scheduling\Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="..\..\..\src\Scripting\Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\src\Sequence\Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Hosting\Elsa.Primitives.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="..\..\..\..\Workflows\src\Design\Persistence\Core\Elsa.Workflows.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\Workflows\src\Publishing\Api\Elsa.Workflows.Publishing.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\Workflows\src\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Api\tests\Compatibility\Testing\Elsa.Api.Compatibility.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\tests\Testing\Elsa.Serialization.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../../../../foundation/Serialization/tests/HashVectors/catalog-hash-vectors.json" LogicalName="catalog-hash-vectors.json" />
+  </ItemGroup>
+</Project>

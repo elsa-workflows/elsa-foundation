@@ -13,7 +13,7 @@ Delivery is authorized by the Program owner's [standing authorization](https://g
 - **The authorization record** itself excludes releases, deployments, provider purchases, credential extraction and publisher activation.
 
 The scope comprises:
-- the M0 inventory in [docs/reports/weaver-baseline.md](../../docs/reports/weaver-baseline.md);
+- the M0 inventory in [docs/reports/weaver-baseline.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md);
 - #3443's planning comments of 30 and 31 October;
 - the `/user-tasks` and `/agents` rows that the [claim](https://github.com/elsa-workflows/elsa-foundation/issues/3443#issuecomment-6605270638) adds;
 - the screens merged since: `/settings/backends` (PR #3600) and the BPMN pages (PR #3603).
@@ -29,7 +29,7 @@ This spec contains:
 
 Each later leaf gets its own spec (FR-025). The plan PR, which adds `plan.md`, also adds `contracts/privilege-policy.md` and `contracts/outcomes.md`.
 
-**Terms**: use [Studio/CONTEXT.md](../../Studio/CONTEXT.md), the [Elsa glossary](../../docs/glossary/elsa.md) and [spec 182](../182-dormant-features-until-finalization/spec.md). Leaf 0 adds the new terms and links in FR-021. *Performed* means an approved action ran without a persisted change (FR-016); privilege classes and module codes follow FR-015/016. A connection-owned secret is identified by the Connections convention (FR-006); secret consumers are distinct from workflow Secret References.
+**Terms**: use [Studio/CONTEXT.md](https://github.com/elsa-workflows/elsa-foundation/blob/a400aa581feb430df0136ee7e74a8efd515be5d4/studio/CONTEXT.md), the [Elsa glossary](../../docs/glossary/elsa.md) and [spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md). Leaf 0 adds the new terms and links in FR-021. *Performed* means an approved action ran without a persisted change (FR-016); privilege classes and module codes follow FR-015/016. A connection-owned secret is identified by the Connections convention (FR-006); secret consumers are distinct from workflow Secret References.
 
 New contributor interfaces use `I<X>Extension` under ADR 0080 D5. Existing domain names, including Attention, stay unchanged until their own rename batch.
 
@@ -54,9 +54,9 @@ The user also sees:
 **Why this priority**: Every later leaf depends on this one.
 
 **Independent Test**:
-1. In the normal host, run leaf 0's inventory refresh. ExtensionBuilder is disabled by default.
-2. Deselect structured logs: the backend feature, its EF store (its only dependant) and its Studio module. Ask Weaver about structured logs and about the extension builder, open `/diagnostics/structured-logs`, and ask again.
-3. Enable ExtensionBuilder in the backend configuration and in Studio's shells. Open it, and ask again.
+1. In the normal host, run leaf 0's inventory refresh.
+2. Deselect structured logs: the backend feature, its EF store (its only dependant) and its Studio module. Ask Weaver about structured logs, open `/diagnostics/structured-logs`, and ask again.
+3. Re-enable structured logs in the backend and Studio. Open its page, and ask again.
 4. In the probe host, extend the fixture module with:
    - an administrative effect;
    - an administrative and irrecoverable effect;
@@ -300,7 +300,6 @@ Negative cases:
   | Secrets (Secrets) | "Reference/metadata/availability inspection; domain-authorized effects, with no secret values in context" | Read; Reviewed metadata update and value test (story 2), revoke and delete (story 4). The connection form's Secret picker is a Connections surface (story 3). Value-bearing create and rotate (B); reveal (C); configuration-key create and rotate (L); rename, import and export (N); the workflow property's Secret editor (O: #3711) |
   | Connections (Connections) | "Metadata, bindings and diagnostics; supported changes/test actions without credentials in context" | Read, including the form's Secret picker and the workflow property form's connection picker; Local prefill; Reviewed update, rebind, test, revoke and delete (story 3). Settings values (X: no field declares its sensitivity); replacing an owned inline secret's value (B); create and OAuth authorize (C); redirect URI (N: a read-only public URL); named-credential binding (L) |
   | Optional sample: Weather (Samples, Studio-only) | "Qualify only when installed; no current composed-support claim" | Read of a client-asserted page context when installed (its leaf spec); None in M4 when absent (A) |
-  | Optional ExtensionBuilder (ExtensionBuilder) | "Optional inspection/guidance; no source-control push, package promotion or publisher activation" | Read: installed-module guidance when enabled (its leaf spec). Workspace source inspection (X); None in M4 while disabled (A) |
   | Structured logs (StructuredLogs) | "Current filters/time range/selected records; bounded redacted correlation" | Read (its leaf spec). Time range and retention (S) |
   | Traces (OpenTelemetry) | "Exact trace/span/resource/query with authorized detail and availability" | Read (its leaf spec). Metrics and OpenTelemetry logs (S) |
   | Diagnostics (Studio Hosting and diagnostic modules) | "Accepted/rejected/disabled module state and bounded visible diagnostic results" | Read (its leaf spec). Module administration (L) |
@@ -418,7 +417,7 @@ Negative cases:
 - **FR-013**: Every effect MUST declare its risk, privilege classes, stale check and receipt.
   - **Risk order**: ReadOnly < ReviewRequired < Destructive < Admin. *Destructive* removes or replaces existing state. *Admin* touches sensitive or administrative state.
   - **Effective risk**: the higher of the descriptor's risk and the risk the module reports at preparation.
-  - **Gating**: [ADR 0003](../../docs/adr/0003-weaver-direct-apply-risk-classification-is-elsa-owned.md) keeps classification Elsa-owned. Gating comes from the classes.
+  - **Gating**: [ADR 0003](../../docs/adr/0081-mediate-agent-harness-capabilities.md) keeps classification Elsa-owned. Gating comes from the classes.
   - **Unaffected**: spec 1193's client working-state Destructive batches are unaffected.
 
   Stale checks run at execution (FR-006).
@@ -482,7 +481,7 @@ Negative cases:
     - 1.1.0 finalizes automatically: at activation on a cluster of one, and otherwise once every counted schema-fleet member can read it. An operator hold blocks finalization.
     - Once 1.1.0 is finalized, a host that cannot read it refuses activation.
   - **Dormancy**: leaf 0 supplies store-specific features for its privilege-class, *performed* and module-code behaviour, through framework §2.5 feature inheritance. Only the selected store's feature is enabled; existing Agent features gain no requirement and remain unaffected.
-    - The in-memory feature supplies the shared behaviour without an EF-family requirement. The EF-specific feature inherits that behaviour and statically declares Agent family 1.1.0 on its feature class, using [spec 182](../182-dormant-features-until-finalization/spec.md)'s shared mechanism. The EF-store composition selects that feature; it cannot expose an ungated sibling path to the same operations.
+    - The in-memory feature supplies the shared behaviour without an EF-family requirement. The EF-specific feature inherits that behaviour and statically declares Agent family 1.1.0 on its feature class, using [spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md)'s shared mechanism. The EF-store composition selects that feature; it cannot expose an ungated sibling path to the same operations.
     - The EF feature's operations check shared availability at preparation, before review. Missing observation or unfinalized 1.1.0 refuses with `schema-version-not-finalized`; the catalog, Attention and `/capabilities` expose its dormancy. Absence of a family is never interpreted as a satisfied requirement. There is no per-tool descriptor-based dormancy dispatch.
     - Composition tests cover in-memory availability, EF held/unobserved refusal and finalized availability, including the absence of an ungated path. The plan names the features, metadata declaration and check sites.
     - Completeness/backfill is not required: the feature writes new data and needs no projection over old rows.
@@ -528,7 +527,6 @@ Negative cases:
 
   Leaf 0 MUST file these `needs-triage` follow-ups:
   - field-level sensitivity for connection settings (X);
-  - ExtensionBuilder workspace source inspection (X);
   - console record reads (X);
   - a server-verifiable path for browser-only writes (V);
   - a durable, cluster-wide Workflow Runtime Diagnostics Setting (D);
@@ -604,7 +602,6 @@ Negative cases:
   | 17 | BPMN | reads |
   | 18 | Expressions | with #3711 |
   | 19 | Weather | a client-asserted page context, through a small package |
-  | 20 | ExtensionBuilder | installed-module guidance |
   | 21 | Workflow rows | supported run wait/stop/recovery controls, library deletes and Executables lifecycle including dispatch, handed back by spec 1193; retain exact occurrence, authority and owner-confirmed outcomes |
 
 ### Key Entities

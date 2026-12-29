@@ -1,0 +1,15 @@
+#nullable enable
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature.WorkflowsRuntimeApiFeature() -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature.WorkflowsRuntimeUserTasksApiFeature() -> void
+MinimalEndpoints.Generated.ElsaWorkflowsRuntimeApiEndpoints
+const Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature.FeatureName = "WorkflowsRuntimeApi" -> string!
+const Elsa.Workflows.Runtime.Api.WorkflowsRuntimeApiFeature.MemberPathsSplitOnDotRelation = "member-paths-split-on-dot" -> string!
+static MinimalEndpoints.Generated.ElsaWorkflowsRuntimeApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

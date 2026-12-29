@@ -1,0 +1,22 @@
+#nullable enable
+Elsa.Integrations.Connectors.OAuth2.IntegrationsOAuth2Feature
+Elsa.Integrations.Connectors.OAuth2.IntegrationsOAuth2Feature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Integrations.Connectors.OAuth2.IntegrationsOAuth2Feature.IntegrationsOAuth2Feature() -> void
+Elsa.Integrations.Connectors.OAuth2.OAuth2ConnectorExtensions
+Elsa.Integrations.Connectors.OAuth2.OAuth2GrantTypes
+Elsa.Integrations.Connectors.OAuth2.OAuth2HttpClientNames
+Elsa.Integrations.Connectors.OAuth2.OAuth2SecretFields
+Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys
+const Elsa.Integrations.Connectors.OAuth2.OAuth2GrantTypes.AuthorizationCode = "authorization_code" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2GrantTypes.ClientCredentials = "client_credentials" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2GrantTypes.RefreshToken = "refresh_token" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2HttpClientNames.HttpClientName = "Elsa.Connections.OAuth2" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SecretFields.ClientSecret = "clientSecret" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.AuthorizationUrl = "authorizationUrl" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.ClientId = "clientId" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.GrantType = "grantType" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.Scopes = "scopes" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.ScopesUrl = "scopesUrl" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.TokenHeaderScheme = "tokenHeaderScheme" -> string!
+const Elsa.Integrations.Connectors.OAuth2.OAuth2SettingKeys.TokenUrl = "tokenUrl" -> string!
+static Elsa.Integrations.Connectors.OAuth2.OAuth2ConnectorExtensions.AddOAuth2Connector(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

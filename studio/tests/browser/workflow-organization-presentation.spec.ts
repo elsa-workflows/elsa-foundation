@@ -1,18 +1,14 @@
 import axe from "axe-core";
 import { expect, test, type Page } from "@playwright/test";
 
-for (const minimal of [false, true]) for (const dark of [false, true]) for (const width of [1280, 320]) {
-  test(`separate organization actions and chip input: ${minimal ? "Minimal" : "Classic"} ${dark ? "dark" : "light"} ${width}`, async ({ page }, testInfo) => {
+for (const dark of [false, true]) for (const width of [1280, 320]) {
+  test(`separate organization actions and chip input: ${dark ? "dark" : "light"} ${width}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    if (minimal) {
-      await page.goto("/minimal-studio.html?view=appearance");
-      await page.getByRole("radiogroup", { name: "Studio preset", exact: true }).getByRole("radio", { name: dark ? "Graphite" : "Atelier", exact: true }).click();
-    }
-    const query = `organization-surface=properties&tags=empty&theme=${dark ? "dark" : "light"}${minimal ? "" : "&palette=classic"}`;
-    await page.goto(minimal ? `/minimal-studio.html?view=library&${query}` : `/?mode=workflow-library&${query}`);
+    const query = `organization-surface=properties&tags=empty&theme=${dark ? "dark" : "light"}`;
+    await page.goto(`/?mode=workflow-library&${query}`);
     const entry = page.getByRole("region", { name: "Workflow organization", exact: true });
     await expect(entry.getByRole("button", { name: "Move to folder", exact: true })).toBeVisible();
-    const edit = entry.getByRole("button", { name: "Edit tags", exact: true });
+    const edit = entry.getByRole("button", { name: "Tags", exact: true });
     await edit.click();
     const dialog = page.getByRole("dialog", { name: "Tags for Welcome new customer", exact: true });
     await expect(dialog.getByRole("button", { name: "Move to folder", exact: true })).toHaveCount(0);
@@ -45,12 +41,10 @@ for (const minimal of [false, true]) for (const dark of [false, true]) for (cons
 
 for (const width of [1280, 320]) test(`tag suggestions stay bounded with long content at ${width}`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 740 });
-  await page.goto("/?mode=workflow-library&tags=many&long-folder=1&theme=dark&palette=classic");
+  await page.goto("/?mode=workflow-library&tags=many&long-folder=1&theme=dark");
   await expect(page.getByRole("link", { name: "Collect overdue payment", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Manage tags", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("workflow-library.png") });
-  await page.getByRole("button", { name: "Actions for Collect overdue payment" }).click();
-  await page.getByRole("menuitem", { name: "Edit tags…", exact: true }).click();
+  await openMenu(page, "Collect overdue payment", "Edit tags");
   const dialog = page.getByRole("dialog", { name: "Tags for Collect overdue payment", exact: true });
   const input = dialog.getByRole("combobox", { name: "Tags", exact: true });
   await input.click();
@@ -70,8 +64,7 @@ for (const width of [1280, 320]) test(`tag suggestions stay bounded with long co
 
 test("tag chips support replacement, keyboard removal and cancellation without writes", async ({ page }) => {
   await page.goto("/?mode=workflow-library");
-  await page.getByRole("button", { name: "Actions for Collect overdue payment" }).click();
-  await page.getByRole("menuitem", { name: "Edit tags…", exact: true }).click();
+  await openMenu(page, "Collect overdue payment", "Edit tags");
   const dialog = page.getByRole("dialog", { name: "Tags for Collect overdue payment", exact: true });
   const input = dialog.getByRole("combobox", { name: "Tags", exact: true });
   await input.fill("Owning team");
@@ -94,20 +87,18 @@ test("tag chips support replacement, keyboard removal and cancellation without w
 
 test("inline tag creation refreshes the library labels after saving", async ({ page }) => {
   await page.goto("/?mode=workflow-library&columns=tags");
-  await page.getByRole("button", { name: "Actions for Welcome new customer" }).click();
-  await page.getByRole("menuitem", { name: "Edit tags…", exact: true }).click();
+  await openMenu(page, "Welcome new customer", "Edit tags");
   const dialog = page.getByRole("dialog", { name: "Tags for Welcome new customer", exact: true });
   await dialog.getByRole("combobox", { name: "Tags", exact: true }).fill("Customer-facing");
   await dialog.getByRole("option", { name: "Create “Customer-facing”", exact: true }).click();
   await dialog.getByRole("button", { name: "Save tags", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row", { name: "Open workflow definition Welcome new customer", exact: true }).getByRole("cell", { name: "Customer-facing", exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "Welcome new customer" }).getByRole("cell", { name: "Customer-facing", exact: true })).toBeVisible();
 });
 
 test("tag assignment permission does not grant catalog creation", async ({ page }) => {
   await page.goto("/?mode=workflow-library&permissions=assign");
-  await page.getByRole("button", { name: "Actions for Welcome new customer" }).click();
-  await page.getByRole("menuitem", { name: "Edit tags…", exact: true }).click();
+  await openMenu(page, "Welcome new customer", "Edit tags");
   const dialog = page.getByRole("dialog", { name: "Tags for Welcome new customer", exact: true });
   const input = dialog.getByRole("combobox", { name: "Tags", exact: true });
   await input.fill("New vocabulary");
@@ -123,8 +114,7 @@ test("tag assignment permission does not grant catalog creation", async ({ page 
 
 test("failed inline creation retains existing chips and allows recovery", async ({ page }) => {
   await page.goto("/?mode=workflow-library&tag-create=reject");
-  await page.getByRole("button", { name: "Actions for Collect overdue payment" }).click();
-  await page.getByRole("menuitem", { name: "Edit tags…", exact: true }).click();
+  await openMenu(page, "Collect overdue payment", "Edit tags");
   const dialog = page.getByRole("dialog", { name: "Tags for Collect overdue payment", exact: true });
   await dialog.getByRole("combobox", { name: "Tags", exact: true }).fill("Concurrent label");
   await dialog.getByRole("option", { name: "Create “Concurrent label”", exact: true }).click();
@@ -135,6 +125,11 @@ test("failed inline creation retains existing chips and allows recovery", async 
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeHidden();
 });
+
+async function openMenu(page: Page, name: string, item: string) {
+  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
 
 async function seriousViolations(page: Page) {
   await page.addScriptTag({ content: axe.source });

@@ -9,7 +9,7 @@ Decision: [ADR 0094 amendment](../adr/0094-agent-definitions-own-authored-conten
 | Kind | Was | Is |
 |---|---|---|
 | Packages | `Elsa.Agent`, `Elsa.Agent.Core`, `Elsa.Agent.Api`, `Elsa.Agent.Anthropic`, `Elsa.Agent.GitHubCopilot`, `Elsa.Agent.Persistence.EntityFrameworkCore`, `Elsa.Agent.Workflows`, `Elsa.Agent.Workflows.Runtime` | `Elsa.Weaver`, `Elsa.Weaver.Core`, `Elsa.Weaver.Api`, `Elsa.Weaver.Anthropic`, `Elsa.Weaver.GitHubCopilot`, `Elsa.Weaver.Persistence.EntityFrameworkCore`, `Elsa.Weaver.Workflows`, `Elsa.Weaver.Workflows.Runtime` (first published as 4.0.0-preview) |
-| Source folders | `Extensions/Agent/src/{Elsa.Agent,Core,Api,Anthropic,GitHubCopilot,Persistence,Workflows}`, `Extensions/Agent/tests/{Tests,Persistence,Workflows}` | `Extensions/Weaver/src/...`, `Extensions/Weaver/tests/...` |
+| Source folders | `extensions/Agent/src/{Elsa.Agent,Core,Api,Anthropic,GitHubCopilot,Persistence,Workflows}`, `extensions/Agent/tests/{Tests,Persistence,Workflows}` | `extensions/Weaver/src/...`, `extensions/Weaver/tests/...` |
 | Namespaces | `Elsa.Agent.*` (not `Elsa.Agent.Specialists.*`) | `Elsa.Weaver.*` |
 | Shell feature keys (`shells.json`) | `FoundationAgentAbstractions`, `FoundationAgentApi`, `AnthropicAgent`, `GitHubCopilotAgent`, `FoundationAgentEntityFrameworkCore`, `FoundationWorkflowsAgent`, `FoundationWorkflowsRuntimeAgent` | `Weaver`, `WeaverApi`, `WeaverAnthropic`, `WeaverGitHubCopilot`, `WeaverEntityFrameworkCore`, `WeaverWorkflows`, `WeaverWorkflowsRuntime` |
 | Configuration sections | `Elsa:Agent:Anthropic`, `Elsa:Agent:GitHubCopilot` | `Elsa:Weaver:Anthropic`, `Elsa:Weaver:GitHubCopilot` |
@@ -35,9 +35,9 @@ Decision: Sipke Schoorstra on 2026-11-10, recorded on [#4027](https://github.com
 | Studio module SDK surface | `api.agent` (`promptActions`, `resultRenderers`, ...) on `ElsaStudioModuleApi` | `api.weaver` |
 | Studio module SDK types (`@elsa-workflows/studio-sdk`) | `StudioAgent*` (`StudioAgentRegistry`, `StudioAgentPromptActionContribution`, `StudioAgentRisk`, ...) | `StudioWeaver*` |
 | Studio module SDK factory and slot keys | `createAgentRegistry`; `studioSlotIds.agent*` and `studioSlots.agent*` (`agentPromptStarters`, `agentToolSlots`, ...) | `createWeaverRegistry`; `studioSlotIds.weaver*` and `studioSlots.weaver*`. The slot id values (`studio.weaver.*`) are unchanged |
-| Source files | `Extensions/Weaver/**/*Agent*.cs` (143 files) | the same paths with `Weaver` in the file name |
+| Source files | `extensions/Weaver/**/*Agent*.cs` (143 files) | the same paths with `Weaver` in the file name |
 
-`WeaverFeature` and `WeaverDbContext` already had their names from stage 1. `AgentDbContext` and the other `Agent*` types under `Extensions/Agent` belong to the user-defined agent layer; stage 1b does not touch them.
+`WeaverFeature` and `WeaverDbContext` already had their names from stage 1. `AgentDbContext` and the other `Agent*` types under `extensions/Agent` belong to the user-defined agent layer; stage 1b does not touch them.
 
 What follows the type names: OpenAPI schema ids derived from the CLR type names, logger categories (`Elsa.Weaver...Weaver*`), source-generated JSON context member names, the contributor type name the permission catalog reports for the Weaver permissions (`WeaverPermissionContributor`, computed at startup), the CLR type names recorded in the EF migration designer and snapshot files, and exception text built from a type name (the record codecs' "A recorded `<type>` cannot be read" and the registration validator's contract names). None of these is read back from stored data.
 
@@ -52,7 +52,7 @@ Decision: [ADR 0094 amendment](../adr/0094-agent-definitions-own-authored-conten
 | Kind | Was | Is |
 |---|---|---|
 | Packages | `Elsa.Agent.Specialists`, `Elsa.Agent.Specialists.Core`, `.Api`, `.Anthropic`, `.AzureOpenAI`, `.OpenAI`, `.Connections`, `.Design`, `.JsonSchema`, `.Inspection.Api`, `.Persistence.EntityFrameworkCore`, `.Review`, `.Review.Api`; `Elsa.Studio.Agent.Specialists` | `Elsa.Agent`, `Elsa.Agent.Core`, `.Api`, `.Anthropic`, `.AzureOpenAI`, `.OpenAI`, `.Connections`, `.Design`, `.JsonSchema`, `.Inspection.Api`, `.Persistence.EntityFrameworkCore`, `.Review`, `.Review.Api`; `Elsa.Studio.Agent` (first published as 4.0.0-preview) |
-| Source folders | `Extensions/Agent/src/Specialists/...`, `Extensions/Agent/tests/Specialists/...`, `Extensions/Agent/studio/Elsa.Studio.Agent.Specialists` | `Extensions/Agent/src/...`, `Extensions/Agent/tests/...`, `Extensions/Agent/studio/Elsa.Studio.Agent` |
+| Source folders | `extensions/Agent/src/Specialists/...`, `extensions/Agent/tests/Specialists/...`, `extensions/Agent/studio/Elsa.Studio.Agent.Specialists` | `extensions/Agent/src/...`, `extensions/Agent/tests/...`, `extensions/Agent/studio/Elsa.Studio.Agent` |
 | Namespaces | `Elsa.Agent.Specialists.*`, `Elsa.Studio.Agent.Specialists` | `Elsa.Agent.*`, `Elsa.Studio.Agent` |
 | C# type names | `Specialist*`, `*Specialists*` (`SpecialistActivity`, `SpecialistTurnRecord`, `ISpecialistTurnStore`, `SpecialistsDbContext`, ...) | `Agent*` (`AgentActivity`, `AgentTurnRecord`, `IAgentTurnStore`, `AgentDbContext`, ...) |
 | Shell feature keys (`shells.json`) | `Specialists`, `SpecialistsRuntime`, `SpecialistsDesign`, `SpecialistsApi`, `SpecialistsInspectionApi`, `SpecialistsReview`, `SpecialistsReviewApi`, `SpecialistsEntityFrameworkCore`, `SpecialistsInMemoryJournal`, `AnthropicSpecialists`, `OpenAISpecialists`, `AzureOpenAISpecialists`, `AgentSpecialistsStudio` | `Agent`, `AgentRuntime`, `AgentDesign`, `AgentApi`, `AgentInspectionApi`, `AgentReview`, `AgentReviewApi`, `AgentEntityFrameworkCore`, `AgentInMemoryJournal`, `AnthropicAgents`, `OpenAIAgents`, `AzureOpenAIAgents`, `AgentStudio` |
@@ -73,7 +73,7 @@ Decision: [ADR 0094 amendment](../adr/0094-agent-definitions-own-authored-conten
 
 Reused identifiers: `Elsa.Agent`, `Elsa.Agent.Core`, `Elsa.Agent.Api`, `Elsa.Agent.Anthropic` and `Elsa.Agent.Persistence.EntityFrameworkCore` were Weaver package ids until stage 1, as were the capability `elsa.api.agent` (v1) and the EF history `ElsaAgent`. Stage 2 reuses them on purpose for user-defined agents. The publish-state record is keyed by package id and is never removed, so the reused ids continue their version sequence above the Weaver-era `4.0.x-preview` versions instead of restarting; a consumer that pinned a Weaver-era `Elsa.Agent*` package moves to `Elsa.Weaver.*`, and a Studio module that required `elsa.api.agent` for the Weaver client now requires `elsa.api.weaver`.
 
-Frozen records keep the old words: dated reports, evidence folders, ADR text and the consolidation ledgers describe what happened then.
+Frozen records keep the old words: dated reports, evidence folders and ADR text describe what happened then.
 
 ## 2026-11-10: the agent spec and the docs take the new words (stage 3 of the agent rename)
 
@@ -82,8 +82,8 @@ Decision: plan on [#4027](https://github.com/elsa-workflows/elsa-foundation/issu
 | Kind | Was | Is |
 |---|---|---|
 | Spec folder | `specs/1179-specialist-agents` | `specs/1179-agents`; every link to it follows, including the links in ADR 0094 and in specs 002, 003 and 221 (their text is otherwise unchanged) |
-| Spec text | Specialist, `Elsa.Agent.Specialists.*`, `elsa.specialist.*`, `specialist-openai`, `Extensions/Agent/src/Specialists/...` | Agent and the stage 2 names, so the spec describes the code as it is. The spec's Terminology note records the old name |
-| Retired terms (`.editorconfig`, enforced by `Elsa.Architecture.Analyzers`) | none for these folders | `Specialist`, `Specialists` in type and namespace names under `Extensions/Agent/src`; `Agent`, `Agents` in type and namespace names under `Extensions/Weaver/src` |
+| Spec text | Specialist, `Elsa.Agent.Specialists.*`, `elsa.specialist.*`, `specialist-openai`, `extensions/Agent/src/Specialists/...` | Agent and the stage 2 names, so the spec describes the code as it is. The spec's Terminology note records the old name |
+| Retired terms (`.editorconfig`, enforced by `Elsa.Architecture.Analyzers`) | none for these folders | `Specialist`, `Specialists` in type and namespace names under `extensions/Agent/src`; `Agent`, `Agents` in type and namespace names under `extensions/Weaver/src` |
 
 Not renamed: the branch name `agent/codex/3538-specialist-design` in the spec header (it is the branch the design was written on), other specs that mention specialists in their own history, and evidence files.
 
@@ -107,7 +107,7 @@ Decision: plan on [#4027](https://github.com/elsa-workflows/elsa-foundation/issu
 | Conformance probe (`tools/studio/Weaver.Conformance.Probe`) | `agent_transport.py`, `test_agent_transport.py`; evidence files `agent-streams.json`, `agent-requests.json`, `agent-records.db`, `agent.db`; evidence folder `durable-agent-store` | `weaver_transport.py`, `test_weaver_transport.py`; `weaver-streams.json`, `weaver-requests.json`, `weaver-records.db`, `weaver.db`; `durable-weaver-store` |
 | Test fixture | `workflowAgentRegistrations.json` | `workflowWeaverRegistrations.json` |
 | Test names | `..._agent_...`, `Agent...Tests` method names for Weaver behaviour | `..._weaver_...` |
-| Catalog and README text under `Extensions/Weaver/src` | "Agent foundation", "Workflow agent", "agent provider" headings and prose | Weaver |
+| Catalog and README text under `extensions/Weaver/src` | "Agent foundation", "Workflow agent", "agent provider" headings and prose | Weaver |
 
 Three README corrections ride along, each checked against the code: the provider configuration key is `"Weaver"` (sections `Elsa:Weaver:Anthropic` and `Elsa:Weaver:GitHubCopilot`), not `"Agent"`; the migration folders are `Migrations/Weaver/<Provider>/` with the context filter `'Weaver.*DbContext'`; and the reserved owner-code prefix is `weaver.`.
 
@@ -139,3 +139,37 @@ What a consumer has to do:
 - Stored Weaver sessions from before this stage are not migrated (pre-GA clean break, as in stage 1, which regenerated the Weaver migrations). Context attachments are stored as protected JSON under the old property name, so an attachment recorded earlier reads back with no scopes, and its canonical digest no longer matches. Start from an empty Weaver store.
 
 Kept: the `agent` property of the SDK prompt request (`StudioWeaverPromptRequest.agent`). It asks for a named agent other than Weaver, which is what "agent" means after this rename, so `weaver` would say the opposite. It never leaves the browser: the client refuses such a prompt because no other agent can be addressed yet.
+
+## 2026-12: the engine and the assistant get one name each
+
+Decision: [ADR 0103](../adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md). Changes everything that says kernel, actor foundation or Weaver. A database made by an earlier preview can't be opened: start with a new one.
+
+| Kind | Was | Is |
+|---|---|---|
+| Engine packages | `Elsa.Workflows.ActorFoundation.*`, `Elsa.Workflows.Runtime.Native*`, `Elsa.Workflows.Runtime.Kernel*` | `Elsa.Workflows.Engine.*`; the HTTP API is `Elsa.Workflows.Runtime.Api`, its web feature `Elsa.Workflows.Runtime.Hosting` |
+| Engine features | `WorkflowsRuntimeKernel`, `WorkflowsRuntimeKernelInProcessHosting`, `WorkflowsRuntimeKernelHosting`, `WorkflowsRuntimeKernelRetainedApi`, `WorkflowsRuntimeKernelUserTasksApi` | `WorkflowsEngine`, `WorkflowsEngineHosting`, `WorkflowsRuntimeHosting`, `WorkflowsRuntimeApi`, `WorkflowsRuntimeUserTasksApi` |
+| Other features | `KernelActivitiesHttp`, `KernelActivitiesScheduling`, `KernelWorkflowDashboardQueries` | `ActivitiesHttp`, `ActivitiesScheduling`, `WorkflowDashboardQueries` |
+| Engine setting | `Foundation: BuiltIn` | removed: it accepted one value |
+| Engine database | EF module `ActorFoundation`, tables `elsa_runtime_kernel_*` | EF module `Engine`, tables `elsa_runtime_*` |
+| Engine telemetry | meter `Elsa.Kernel.Durable`, instruments `elsa.kernel.*` | meter `Elsa.Workflows.Engine`, instruments `elsa.engine.*` |
+| Assistant packages | `Elsa.Weaver`, `Elsa.Weaver.*`, `Elsa.Studio.Weaver.Workflows` | `Elsa.AI`, `Elsa.AI.*`, `Elsa.Studio.AI.Workflows` |
+| Assistant features | `Weaver`, `Weaver*`, `StudioDashboardWeaver` | `Assistant`, `Assistant*`, `StudioDashboardAssistant` |
+| Assistant settings | sections `Weaver` and `Elsa:Weaver` | `Assistant` and `Elsa:Assistant` |
+| Assistant database | EF module `Weaver`, tables `elsa_weaver_*` | EF module `AI`, tables `elsa_ai_*` |
+| Assistant routes | `/_elsa/weaver/*` | `/_elsa/assistant/*` |
+| Permissions | `weaver:use`, `weaver/proposals:manage`, `weaver/audit:read` | `assistant:use`, `assistant/proposals:manage`, `assistant/audit:read` |
+| Codes, tool names and result renderers | `weaver.*`, `workflows.weaver.*` | `assistant.*`, `workflows.assistant.*` |
+| Studio SDK | `api.weaver`, types `StudioWeaver*`, CSS classes `weaver-*` | `api.assistant`, `StudioAssistant*`, `assistant-*` |
+
+### The engine is no longer called Actor
+
+The first pass left "Actor" as a third name for the engine in features, a package and settings. "Actor" now means only the engine's internal unit: it runs one for each workflow run.
+
+| Kind | Was | Is |
+|---|---|---|
+| Package | `Elsa.Decisions.Workflows.Actor` | `Elsa.Decisions.Workflows` |
+| Namespaces | `Elsa.Decisions.Workflows.Actor`, `.Api`, `.Design`, `.Runtime`, `.Runtime.Activities` | `Elsa.Decisions.Workflows` |
+| Features | `ActorDecisionsWorkflows`, `ActorHttpConnections`, `ActorSecretsWorkflows` | `DecisionsWorkflows`, `HttpConnections`, `SecretsWorkflows` |
+| Diagnostic codes | `actor-user-task.literal-required`, `actor-http-wait-authority-conflict` | `user-task.literal-required`, `http-wait-authority-conflict` |
+| Compose service | `actor-database` | `engine-database` |
+| Workbench files | `shells.Actor.Production.json`, `elsa-workbench-actors.db` | `shells.Engine.Production.json`, `elsa-workbench-engine.db` |

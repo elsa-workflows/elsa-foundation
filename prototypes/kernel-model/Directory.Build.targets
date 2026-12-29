@@ -1,3 +1,0 @@
-<Project>
-  <Import Project="../../tools/architecture/check-kernel-model-references.targets" />
-</Project>

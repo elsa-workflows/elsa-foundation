@@ -1,10 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
-import type { ExpressionDescriptorsResponse } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { ExpressionDescriptorsResponse } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { createActivityDataResponseCollector } from "./activityDataResponseCollector.mjs";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runRow } from "./runRow";
+import { fieldMenu } from "../fieldMenu";
+import { closeSidePanels, expectSaved, inspectorTitle, openInspector, reviewPublication } from "../workflowEditor";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
@@ -14,9 +17,11 @@ export type Node = { nodeId: string; activityVersionId: string; inputs: { refere
 export type State = { rootActivity: Node; variables: unknown[]; inputs: unknown[]; outputs: unknown[] };
 export type Created = { definition: { id: string }; draftId: string };
 type Draft = { state: State; layout: unknown; activityPresentation: unknown };
-export type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string;
+export type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string; expectedSnapshotHash?: string;
   query?: { source?: Binding; parameterSource?: unknown; expressionType?: string; memberPath?: string[] }; snapshot: State };
-  response: { state: string; documentRevision: string; analysis?: { memberReadsEnabled?: boolean; sources: { binding: Binding | null; shape?: { state: string; kind: string } }[] } } };
+  response: { state: string; documentRevision: string; snapshotHash?: string;
+    analysis?: { memberReadsEnabled?: boolean; expressionParametersEnabled?: boolean; expressionType?: string;
+      sources: { binding: Binding | null; shape?: { state: string; kind: string }; parameterSource?: unknown; parameterPath?: string[] }[] } } };
 type Execution = { activityExecutionId: string; authoredActivityId: string; status: string };
 
 export function wireIdentity(value: unknown): string {
@@ -36,7 +41,7 @@ export function findActivityDataAdmission(contexts: Context[], before: Context["
 }
 
 export type FeatureFact = { id: string; enabled: boolean; runtimeAvailable: boolean; dependencies: { id: string; optional: boolean }[] };
-export const optionalBackendFeatures = ["HttpJavaScript", "JavaScriptActivities", "JavaScriptEndpoints", "JavaScriptExpressions",
+export const optionalBackendFeatures = ["JavaScriptActivities", "JavaScriptEndpoints", "JavaScriptExpressions",
   "JavaScriptJintEngine", "JavaScriptWorkflowsDesign", "Liquid"];
 
 /** The live catalog's enabled bit is requested state. Dependencies come from resolved runtime descriptors. */
@@ -75,7 +80,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const selections: { definitionId: string; binding: Binding; offered: Binding; admission: Context; before: Context["request"] }[] = [];
   const runtime: { definitionId: string; workflowExecutionId: string; expected: string; committed: string; consumer: Execution; producers: Execution[]; readFrom: string }[] = [];
   const observations: string[] = [];
-  const refusals: { definitionId: string; label: string; explanation: string }[] = [];
   const transportControls: { kind: "cancelled" | "cancelled-context-response"; request: unknown; failure: string }[] = [];
   const contextResponses = createActivityDataResponseCollector(`${base}/design/workflows/activity-data/context`, contexts, transportControls);
   let compositionObservation: { features: FeatureFact[]; mandatoryClosure: string[]; expressionTypes: string[]; syntaxChoices: string[] } | undefined;
@@ -109,7 +113,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       catch (error) { failures.push(error); cleanup.push({ id, status: "failed" }); }
     }
     await attachActivityDataJson(info, "activity-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA,
-      composition, contexts, selections, runtime, refusals, observations, scripts, cleanup, compositionObservation, transportControls });
+      composition, contexts, selections, runtime, observations, scripts, cleanup, compositionObservation, transportControls });
     if (failures.length) throw new AggregateError(failures, "Owned activity-data cleanup or evidence collection failed");
   });
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
@@ -123,7 +127,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     version("Elsa.WriteLine")
   ]);
   const line = (): Node => ({ nodeId: "consumer", activityVersionId: lineVersion, inputs: [], outputs: [] });
-  // The kernel host keeps no activity input values, so a run is read back through a workflow output: the fixture's
+  // The engine host keeps no activity input values, so a run is read back through a workflow output: the fixture's
   // Observe Text consumer returns its Text input, and a Set Output after it hands that result to the output Observed.
   const observedDefinitions = new Set<string>();
   async function observer(): Promise<Node> {
@@ -157,21 +161,8 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const binding = (draft: Draft): Binding | null => draft.state.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")?.value ?? null;
   async function stored(created: Created) { return binding(await saved(created)); }
   async function canvas() {
-    if (page.viewportSize()!.width <= 600) {
-      // At phone width an open inspector is a sheet over the canvas (#4779); leave it before reaching for a node.
-      const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-      if (await back.isVisible()) {
-        await back.click();
-        // Back to canvas moves focus to the canvas selection in the next animation frame (GraphAuthoringWorkbench). A key
-        // pressed on another node before that frame lands on the selection instead, so let the frame pass.
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-      }
-      for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
-        const collapse = page.getByRole("button", { name, exact: true });
-        // A narrowing layout can collapse the panel itself between the check and the click; then nothing is left to do.
-        if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-      }
-    }
+    // A phone shows a panel as a sheet over the canvas; leave it before reaching for a node.
+    if (page.viewportSize()!.width <= 600) await closeSidePanels(page);
   }
   async function select(nodeId = "consumer") {
     // A press on a node while the canvas still settles (a phone inspector sheet closing, publication returning the
@@ -179,33 +170,35 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await expect(async () => {
       await canvas();
       await page.locator(`.wf-sequence-step[data-id="${nodeId}"],.react-flow__node[data-id="${nodeId}"]`).first().press("Enter");
-      if (page.viewportSize()!.width <= 600) {
-        const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-        if (await expand.isVisible()) await expand.click();
-      }
-      if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText(/^(Write Line|Observe Text)$/, { timeout: 2_000 });
+      await openInspector(page);
+      if (nodeId === "consumer") await expect(inspectorTitle(page)).toHaveText(/^(Write Line|Observe Text)$/, { timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
   }
   async function open(created: Created) {
     const signedInProfile = new URL(page.url()).searchParams.get("backend");
+    await settleContext();
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     expect(new URL(page.url()).searchParams.get("backend"), "The definition link keeps the signed-in Studio backend profile").toBe(signedInProfile);
     await expect(page.locator('.wf-sequence-step[data-id="consumer"],.react-flow__node[data-id="consumer"]').first()).toBeAttached();
-    await select(); await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await select(); await expectSaved(page);
   }
-  // A reload or navigation discards the old document's response bodies. Call this first: every context
+  // A reload or navigation discards the old document's response bodies. Call this before one (open does): every context
   // request has ended and every observed body is read. Failures stay recorded for settle().
   async function settleContext() {
     await expect.poll(() => contextRequests.size, { message: "Activity data context requests ended before the page goes away", timeout: 30_000 }).toBe(0);
     await contextResponses.drain();
   }
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
-  const trigger = () => page.getByRole("button", { name: "Choose data for Text", exact: true });
+  const menu = () => fieldMenu(page, "Text");
+  async function openChooser() {
+    await menu().press("Enter");
+    await page.getByRole("menuitem", { name: "Choose data…", exact: true }).press("Enter");
+  }
   const replace = () => page.getByRole("button", { name: "Replace data for Text", exact: true });
   const reference = () => page.locator(".wf-data-reference-source");
   const memberName = () => chooser().getByRole("textbox", { name: "Member name", exact: true });
   const path = () => chooser().getByRole("navigation", { name: "Member path", exact: true });
-  async function chooseWholeExpressionSource(created: Created, source: Locator) {
+  async function chooseWholeExpressionSource(created: Created, data: Locator, source: Locator) {
     await settleContext();
     const listing = [...contexts].reverse().find(item => item.request.definitionId === created.definition.id &&
       item.request.nodeId === "consumer" && item.request.inputKey === "text" && item.request.query?.expressionType === "JavaScript" &&
@@ -215,13 +208,12 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await source.press("Enter");
     if (memberReads) {
       // An advisory declared type leaves the Activity Data source unknown. The host offers literal member entry.
-      await expect(memberName()).toBeVisible();
-      await expect(chooser().getByRole("listbox", { name: "Members", exact: true })).toHaveCount(0);
-      const wholeValue = chooser().getByRole("button", { name: "Use whole value", exact: true });
+      await expect(data.getByRole("textbox", { name: "Member name", exact: true })).toBeVisible();
+      await expect(data.getByRole("listbox", { name: "Members", exact: true })).toHaveCount(0);
+      const wholeValue = data.getByRole("button", { name: "Use whole value", exact: true });
       await expect(wholeValue).toBeEnabled();
       await wholeValue.press("Enter");
     }
-    await expect(chooser()).toHaveCount(0);
   }
   async function commit(created: Created, expected: Binding, action: () => Promise<void>) {
     await contextResponses.settle();
@@ -260,22 +252,9 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   }
   // A run reads 404 until its first turn commits; the shared read answers that as a status the poll waits out.
   const status = (workflowExecutionId: string) => runStatus(path => page.request.fetch(base + path), workflowExecutionId);
-  // Publishes through Review & publish where the host refuses to activate the version, and records the explanation the
-  // author reads. The caller captures and closes the returned dialog.
-  async function publishRefused(created: Created, label: string, explanation: RegExp) {
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
-    await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
-    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
-    const refused = page.getByRole("dialog", { name: "Couldn’t publish", exact: true });
-    await expect(refused).toContainText(explanation, { timeout: 60_000 });
-    await expect(refused).toContainText("Close this review to edit the workflow.");
-    refusals.push({ definitionId: created.definition.id, label, explanation: (await refused.innerText()).trim() });
-    return refused;
-  }
   async function publishRun(created: Created, expected: string, inputs: unknown = {}, producer = false, authoring: "native" | "expression" = "native") {
     const authoredBinding = await stored(created);
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await dialog.getByRole("button", { name: "Publish", exact: true }).click();
@@ -319,13 +298,12 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const id = result.run.workflowExecutionId;
     await settleContext();
     await page.goto(studioBackendLink(page, `/workflows/instances?workflowExecutionId=${encodeURIComponent(id)}`));
-    const runName = new RegExp(`^Inspect workflow run ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `);
-    const row = page.getByRole("row", { name: runName });
+    const row = runRow(page, id);
     await expect(row).toHaveCount(1);
     await expect(row.getByText("Completed", { exact: true })).toBeVisible();
     await row.scrollIntoViewIfNeeded();
     await capture(page, info, `${name}-list`);
-    await row.getByRole("button", { name: runName }).click();
+    await row.getByRole("link").click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/workflows/instances/${encodeURIComponent(id)}`);
     // Phones open in Timeline; navigate to Diagram before keyboard-selecting the activity.
     if (page.viewportSize()!.width < 600) {
@@ -360,7 +338,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   }
   async function assertComposition(expectedNativeSyntax: "Activity output member" | "Variable member" | "Activity output…") {
     await contextResponses.settle();
-    expect(contexts.some(item => item.response.analysis?.memberReadsEnabled === (composition !== "default-off")), "Measured member capability").toBe(true);
+    expect(contexts.some(item => item.response.analysis?.memberReadsEnabled === (composition !== "member-reads-off")), "Measured member capability").toBe(true);
     if (composition === "minimal") {
       const catalog = await api<{ features: FeatureFact[] }>("/modularity/features");
       const features = catalog.features.map(({ id, enabled, runtimeAvailable, dependencies }) => ({ id, enabled, runtimeAvailable, dependencies }));
@@ -380,6 +358,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       observations.push("minimal installed syntax menu and requested scripts exclude optional JavaScript/Liquid editors");
     }
   }
-  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
-    commit, history, codeApply, publishRun, publishRefused, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
+  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, menu, openChooser, replace, reference, memberName, path, chooseWholeExpressionSource,
+    commit, history, codeApply, publishRun, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }

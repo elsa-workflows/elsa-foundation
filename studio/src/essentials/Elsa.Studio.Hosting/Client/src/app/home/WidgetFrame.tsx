@@ -1,8 +1,7 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, EyeOff, RefreshCw, Settings } from "lucide-react";
-import { SkeletonRows, StudioAlert, StudioButton, OverflowMenu, selectSettingEditor, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
+import { SkeletonRows, StudioAlert, StudioButton, OverflowMenu, selectSettingEditor, StudioDialog, StudioDialogFooter, StudioField, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { normalizeHomeWidgetSize, type ElsaStudioModuleApi, type StudioDashboardWidgetContribution, type StudioDashboardWidgetSize } from "@elsa-workflows/studio-sdk";
 import { useDashboardWidget } from "./useHomeWidget";
 
@@ -13,13 +12,15 @@ const sizeLabels: Record<StudioDashboardWidgetSize, string> = {
   full: "L"
 };
 
-export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, globalRefreshVersion, active, cacheScopeKey, pinned, editing, onMove, onHide, onSize, onSettings, onSnapshot }: {
+export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, globalRefreshVersion, trackLoading, active, cacheScopeKey, pinned, editing, onMove, onHide, onSize, onSettings, onSnapshot }: {
   api: ElsaStudioModuleApi;
   widget: StudioDashboardWidgetContribution;
   size: StudioDashboardWidgetSize;
   settings: unknown;
   refreshIntervalMs: number;
   globalRefreshVersion: number;
+  /** Called when loading starts; returns what to call when it ends. */
+  trackLoading(): () => void;
   active: boolean;
   cacheScopeKey: string;
   pinned: boolean;
@@ -32,6 +33,8 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
 }) {
   useStudioTimeZone();
   const runtime = useDashboardWidget(widget, settings, refreshIntervalMs, api.runtime.dashboard?.widgetTimeoutMs ?? 10_000, cacheScopeKey, active);
+  const loading = runtime.state.status === "loading" || runtime.state.status === "refreshing";
+  useEffect(() => loading ? trackLoading() : undefined, [loading, trackLoading]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bodyResetVersion, setBodyResetVersion] = useState(0);
   useEffect(() => { if (globalRefreshVersion > 0) void runtime.refresh(); }, [globalRefreshVersion]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,7 +53,7 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
     runtime.state.status === "refreshing" ||
     (runtime.state.status === "idle" && !widget.load);
 
-  return <article className="dashboard-widget" data-widget-id={widget.id} data-size={size} data-editing={editing ? "true" : undefined} aria-labelledby={`${widget.id}-title`} aria-busy={runtime.state.status === "loading" || runtime.state.status === "refreshing"}>
+  return <article className="dashboard-widget" data-widget-id={widget.id} data-size={size} data-editing={editing ? "true" : undefined} aria-labelledby={`${widget.id}-title`} aria-busy={loading}>
     <header className="dashboard-widget-header">
       <div>
         <h3 id={`${widget.id}-title`}>
@@ -73,6 +76,7 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
         </div>
       ) : (
         <OverflowMenu
+          triggerVariant="ghost"
           ariaLabel={`${widget.title} actions`}
           items={[
             ...(widget.load ? [{ id: "refresh", label: "Refresh", onSelect: () => { void runtime.refresh(); } }] : []),
@@ -99,9 +103,9 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
       ) : null}
     </div>
     {runtime.state.status === "ready" || runtime.state.status === "refreshing" ? <footer>
-      Updated {formatTime(runtime.state.updatedAt)}
-      {runtime.state.nextRefreshAt ? ` · next ${formatTime(runtime.state.nextRefreshAt)}` : ""}
-      {runtime.state.staleAt ? ` · stale ${formatTime(runtime.state.staleAt)}` : ""}
+      Updated <StudioTimestamp value={new Date(runtime.state.updatedAt).toISOString()} format="relative" />
+      {runtime.state.nextRefreshAt ? <> · next <StudioTimestamp value={new Date(runtime.state.nextRefreshAt).toISOString()} format="relative" /></> : null}
+      {runtime.state.staleAt ? <> · stale <StudioTimestamp value={new Date(runtime.state.staleAt).toISOString()} format="relative" /></> : null}
     </footer> : null}
     {settingsOpen && widget.settings ? <WidgetSettings api={api} widget={widget} value={settings} onSave={value => { onSettings(value); setSettingsOpen(false); }} onClose={() => setSettingsOpen(false)} /> : null}
   </article>;
@@ -158,8 +162,6 @@ class WidgetBodyBoundary extends React.Component<{
   }
 }
 
-function formatTime(value: number) { return formatStudioDate(value); }
-
 function WidgetSettings({ api, widget, value, onSave, onClose }: { api: ElsaStudioModuleApi; widget: StudioDashboardWidgetContribution; value: unknown; onSave(value: unknown): void; onClose(): void }) {
 
   const definition = widget.settings!;
@@ -178,7 +180,7 @@ function WidgetSettings({ api, widget, value, onSave, onClose }: { api: ElsaStud
     onSave(valid);
   }
 
-  return <StudioDialog open title={`${widget.title} settings`} className="dashboard-widget-settings-dialog" onClose={onClose} dismissOnOutsideClick={false}
+  return <StudioDialog open title={`${widget.title} settings`} onClose={onClose} dismissOnOutsideClick={false}
     initialFocusRef={firstField} onSubmit={submit} footer={<StudioDialogFooter onCancel={onClose} confirmLabel="Save" />}>
       <div className="dashboard-widget-settings-fields" ref={element => {
         firstField.current = element?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)") ?? null;

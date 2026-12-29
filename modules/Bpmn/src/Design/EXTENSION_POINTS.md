@@ -1,0 +1,38 @@
+# BPMN authoring contributions
+
+## Authored structure
+
+- Owning contract: Workflows Design Core `IActivityStructureHandler`.
+- Contributor: internal `BpmnStructureHandler`, singleton enumerable registration by `ActivitiesBpmnDesignFeature`.
+- Classification: cross-domain contribution, keyed by the frozen structure kind/schema. It projects
+  bound children, scoped variables and typed Decision outcomes, then lowers/remaps the compiled graph.
+- `AssessChildResult` and `ChildrenCompletedBefore` supply order for a single fully connected,
+  acyclic, unconditional ordinary start → bound `task` chain → ordinary end. They use sequence-flow
+  order, not the authored activity array. Such a chain runs each task once, so it states
+  `EarlierProducerRunCanReachConsumer = false`; unproven shapes leave the fact unset, which also refuses a
+  scope-free result read inside a child the process may run again. Shared source
+  analysis and mandatory headless publication consume these facts. Other task families, branches, multiple entries, events/listeners, loops,
+  compensation, transactions and subprocess/call boundaries remain unknown; no generic admission
+  rule or runtime occurrence semantics are relaxed.
+- `BpmnStructureHandler.RelateChildren` (spec 266) reads the element graph (`BpmnTimeRelationAnalysis`): reachability with waiting parallel/inclusive joins; exclusive gateways, alternative start events and interrupting boundaries as exclusive choices; every other split, event subprocesses and compensation handlers unordered; non-sequential multi-instance and children after an overlapping non-waiting join overlap themselves. `CompletesAfterItsChildren` is `true`: the process cancels its live children before completing.
+- Repeated feature composition retains one implementation per exact kind/schema. The composite feature supplies no handler.
+
+## Complete-document retention and source validation
+
+- Owning contracts: Workflows Design Core `IActivityStructureHandler` / `IActivityStructureService` and Validations Core `IDraftValidator`.
+- Contributors: internal singleton `BpmnDocumentStructureHandler` for `elsa.bpmn.structure@2.0.0`,
+  internal singleton `BpmnDocumentScopeViewHandler` for transient `elsa.bpmn.scope-view@1.0.0`, and
+  scoped enumerable `BpmnScopeViewSourceValidator` / `BpmnDocumentAdmissionValidator`, registered by `ActivitiesBpmnDesignFeature`.
+- Classification: cross-domain projection and validation through existing owning contracts. XML is retained
+  once on the physical source alongside its disjoint native forest and compact scope headers. Views are pure,
+  scope-addressed query projections; replacement folds only owned native configuration back into the physical source.
+- The source validator rejects physically authored derived views and validates complete-document ownership
+  before generic traversal. Opaque literal JSON is not treated as activity source. The admission validator
+  reports execution-closed errors without preventing draft retention through ordinary create/update commands.
+  Both use the registered `IActivityStructureService` when available, otherwise the default handler service,
+  to traverse other owners' real physical roots. Compact-header IDs remain presentation identities only.
+- Exact kind/schema matching exposes the document retention payload; the scope-view handler has no authorable
+  payload type. Both handlers retain Unknown child-result facts and refuse executable compilation. Schema 1's
+  result-order proof is not reused, and no Publishing or Graph admission authority is replaced.
+
+See [authoring migration](README.md) and the [composite runtime adapter](../Composite/README.md).

@@ -48,8 +48,8 @@ public sealed class StudioRuntimeScriptTests : IAsyncLifetime
                 ["Studio:Branding:ProductName"] = "Northstar",
                 ["Studio:Branding:LogoUrl"] = "/brand.svg",
                 ["Studio:Branding:PrivateKey"] = "must-not-serialize",
-                ["Studio:Appearance:WorkspaceStyle"] = "linen",
-                ["Studio:Appearance:PaletteId"] = "drift",
+                ["Studio:Branding:AccentColor"] = "#7a3e9d",
+                ["Studio:Appearance:Mode"] = "dark",
                 ["Studio:Dashboard:DefaultRefreshIntervalMinutes"] = "15",
                 ["Studio:Dashboard:WidgetTimeoutSeconds"] = "12",
                 ["Studio:Dashboard:PinnedWidgetIds:0"] = "attention.queue",
@@ -109,8 +109,8 @@ public sealed class StudioRuntimeScriptTests : IAsyncLifetime
     {
         Assert.Contains("\"productName\":\"Northstar\"", _script);
         Assert.Contains("\"logoUrl\":\"/brand.svg\"", _script);
-        Assert.Contains("\"workspaceStyle\":\"linen\"", _script);
-        Assert.Contains("\"paletteId\":\"drift\"", _script);
+        Assert.Contains("\"accentColor\":\"#7a3e9d\"", _script);
+        Assert.Contains("\"mode\":\"dark\"", _script);
         Assert.DoesNotContain("must-not-serialize", _script);
         Assert.DoesNotContain("privateKey", _script);
     }

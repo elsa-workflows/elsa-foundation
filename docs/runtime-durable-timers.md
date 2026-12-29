@@ -1,6 +1,6 @@
 # Durable timers and the `Delay` activity
 
-On the built-in Actor Foundation, a Native `Delay` commits its waiting state
+On the workflow engine, a Native `Delay` commits its waiting state
 and a message to the same run with a due time. An owner can deliver that
 message when it is due. The waiting state and delivery survive a restart on
 SQLite and an owner change on PostgreSQL. The delay can complete after the due

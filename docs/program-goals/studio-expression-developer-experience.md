@@ -31,11 +31,11 @@ The incoming lead progressively elaborates these milestones into one cross-repos
 - [Decision log](studio-expression-developer-experience/decision-log.md).
 - [Repository responsibility map](studio-expression-developer-experience/repository-responsibility-map.md).
 - [Executable milestone validation](studio-expression-developer-experience/milestone-validation.md).
-- [Assessment and staged delivery plan](../reports/studio-expression-editing/assessment.md).
-- [Independent source-audit findings](../reports/studio-expression-editing/source-audit.md).
+- [Assessment and staged delivery plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-expression-editing/assessment.md).
+- [Independent source-audit findings](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-expression-editing/source-audit.md).
 - [Restart checkpoint and current sequencing](#restart-checkpoint--2026-10-23).
-- [Studio spec 094](../../studio/specs/094-expression-code-intelligence/spec.md).
-- [Foundation spec 143](../../specs/143-expression-code-intelligence/spec.md).
+- [Studio spec 094](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/studio/specs/094-expression-code-intelligence/spec.md).
+- [Foundation spec 143](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/143-expression-code-intelligence/spec.md).
 - [Existing host-discovery fix, Studio #546](https://github.com/elsa-workflows/elsa-foundation-studio/pull/546).
 
 ## Readiness and completion
@@ -59,7 +59,7 @@ Resume the existing Foundation/Studio specs, tasks and PR stack, preserving hist
 ## Restart checkpoint — 2026-10-23
 
 The owner restarted the program on 23 October 2026 under the [ADR 0080 D0 amendment](../adr/0080-elsa-4-simplification-decisions.md#d0--focus).
-Studio now lives in this repository under `studio/`, and Foundation source under `essentials/src/`; the program's
+Studio now lives in this repository under `studio/`, and the server in `foundation/`, `engine/` and `modules/`; the program's
 records point there.
 
 - **First units.** This plan (#2367) merges with current `main`. The expression-tooling permission-hash fix from
@@ -75,4 +75,4 @@ records point there.
 - **Milestone 1.** The rest of #2373 is rebased separately onto the new layout; it is not part of this restart.
 - **Review and merge.** Review and merge follow the [ADR 0080 D7](../adr/0080-elsa-4-simplification-decisions.md#d7--recurring-review-and-fix-routines) review loop as amended on 15 October (org-wide Issue Bus Lite): the Code Review app merges once a review round leaves nothing actionable and CI is green on the exact head. There is no separate owner acceptance before Ready or merge.
 - The 6 October delivery-scope checkpoint above is historical. Its PR stack and evidence predate the move into
-  `essentials/` and `studio/`, and its heads must be reverified before any gate is claimed.
+  this repository, and its heads must be reverified before any gate is claimed.

@@ -1,0 +1,26 @@
+<Project>
+  <!-- Evaluate the same PackageReference and AdditionalFiles conditions as the compiler, without
+       restore or compilation. Each project runs only the collection target from this file. -->
+  <Target Name="ListApiProjects" Returns="@(_Tracked)">
+    <ItemGroup>
+      <_Candidate Include="../../engine/src/**/*.csproj;../../hosts/src/**/*.csproj;
+                           ../../foundation/*/src/**/*.csproj;../../modules/*/src/**/*.csproj;
+                           ../../modules/*/studio/**/*.csproj;../../studio/src/**/*.csproj"
+                  Exclude="../../**/bin/**;../../**/obj/**;../../**/node_modules/**" />
+    </ItemGroup>
+    <MSBuild Projects="@(_Candidate)" Targets="CollectApiProject"
+             Properties="CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileFullPath)">
+      <Output TaskParameter="TargetOutputs" ItemName="_Tracked" />
+    </MSBuild>
+  </Target>
+
+  <Target Name="CollectApiProject" Returns="@(_ApiProject)">
+    <ItemGroup>
+      <_Analyzer Include="@(PackageReference->WithMetadataValue('Identity', 'Microsoft.CodeAnalysis.PublicApiAnalyzers'))" />
+      <_Baselines Include="@(AdditionalFiles)" Condition="$([System.String]::Copy('%(AdditionalFiles.Filename)').StartsWith('PublicAPI.'))" />
+      <_ApiProject Include="$(MSBuildProjectFullPath)" Condition="'@(_Analyzer)' != ''">
+        <Baselines>@(_Baselines->'%(FullPath)')</Baselines>
+      </_ApiProject>
+    </ItemGroup>
+  </Target>
+</Project>

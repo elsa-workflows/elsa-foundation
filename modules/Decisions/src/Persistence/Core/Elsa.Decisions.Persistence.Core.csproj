@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../Core/Elsa.Decisions.Core.csproj" />
+  </ItemGroup></Project>

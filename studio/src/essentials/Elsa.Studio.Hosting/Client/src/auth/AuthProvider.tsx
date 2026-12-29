@@ -95,7 +95,6 @@ export function AuthProvider({ manager, children }: AuthProviderProps) {
 
   const refresh = useCallback(async () => {
     const operation = ++authOperationRef.current;
-    const wasAuthenticated = session.status === "authenticated";
     const nextSession = await manager.refresh();
     if (!shouldCommit(operation)) {
       return nextSession;
@@ -106,11 +105,10 @@ export function AuthProvider({ manager, children }: AuthProviderProps) {
       window.dispatchEvent(new Event(authSessionStartedEvent));
       await loadCapabilities(operation);
     } else {
-      if (wasAuthenticated) window.dispatchEvent(new Event(authSessionEndedEvent));
       setCapabilities(null);
     }
     return nextSession;
-  }, [loadCapabilities, manager, session.status, shouldCommit]);
+  }, [loadCapabilities, manager, shouldCommit]);
 
   const value = useMemo(() => ({
     session,

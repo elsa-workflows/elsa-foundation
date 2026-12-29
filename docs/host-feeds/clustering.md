@@ -26,10 +26,10 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
 
 - **The keys.** Under `Elsa:Cluster:Membership`: `HostId`, `HeartbeatInterval` (default 10 s), `ExpiryPeriod` (30 s) and
   `SkewAllowance` (5 s); under its `EntityFrameworkCore` subsection: `Enabled`, `Provider` (`Sqlite`, `SqlServer`,
-  `PostgreSql` or `MySql`; default `Sqlite`), `ConnectionString`, or `ConnectionName` naming an entry under
+  `PostgreSql` or `MySql`; default the host's `Elsa:Persistence:EntityFramework:Provider`, else `Sqlite`), `ConnectionString`, or `ConnectionName` naming an entry under
   `ConnectionStrings` (with `ConnectionStrings:Elsa` as the fallback), `Schema`, `Pooling` and `CleanupPeriod` (10 min;
   it must exceed the expiry period plus the skew allowance). `ClusterMembershipConfigurationExtensions` in
-  `Essentials/src/Cluster/EntityFrameworkCore` is the reference.
+  `foundation/Cluster/src/EntityFrameworkCore` is the reference.
 - **The host id.** It is required once the provider is enabled: a host without one refuses to start, naming
   `Elsa:Cluster:Membership:HostId` (FR-003a). Give each host its own and keep it across restarts; two live processes
   under one id are refused rather than allowed to displace each other (FR-004b). A host restarted after a crash under
@@ -45,10 +45,10 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   start once the durable provider is enabled, naming both ways out: the database lock, or a `LocksFolderPath` every host
   shares. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
   definition: several processes on that machine share one explicit `LocksFolderPath`. What a lock guarantees to a
-  `[SingleNodeTask]` is one at a time, at shell start, and no more; see the [Tasks extension points](../../extensions/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md).
+  `[SingleNodeTask]` is one at a time, at shell start, and no more; see the [Tasks extension points](../../foundation/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md).
   The git workflow export takes no lock at all: every Writer node exports, and the fast-forward-only push keeps one
   writer per branch (#2197; see the section "Several Writer nodes of one catalog" in
-  `extensions/Git/src/Workflows/Design/Reconciliation/README.md`).
+  `modules/Git/src/Elsa.Workflows.Design.Reconciliation.Git/README.md`).
 - **Migrations.** The membership table is an EF module of its own (`Cluster.Membership`). Under the default policy the
   first host to start creates it; under `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` a host refuses to start
   until `dotnet elsa persistence apply` has created it, like any other module.
@@ -65,6 +65,32 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   and the same database), and a certificate under `Elsa:DataProtection:Certificate` to encrypt the keys at rest. A
   clustered host without it logs a warning as it starts and still starts; a cluster whose features sign nobody in has
   nothing to share. See [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
+
+**What one host publishes, the others serve.** On PostgreSQL, SQL Server and MySQL, a workflow published on one host can
+be started through the API on every host at once. Its HTTP endpoints and event starts, a replacement and an unpublication
+reach the other hosts within a few seconds, without a restart, whether or not the hosts have the Scheduling feature. That
+feature is the same on every host, since an engine database is bound to it by the first host that starts on it: see
+[the deployment profiles](../../docker/profiles/README.md).
+
+**Workflows while the hosts have different releases.** Hosts can be replaced one by one, forward or back, within one major
+version. A workflow published on a newer host also runs on the older ones, with the activities each host has. Use what a
+release adds (a new activity, or a new input or output of an existing one) only once every host has that release: an older
+host can't run it, so it refuses to start such a workflow, and a run that reaches it is set aside as faulted. Its data is
+kept. Once every host is upgraded, open the run in Studio. If it offers **Retry failed delivery**, choose that and the run
+goes on. It does so for runs that failed at their start, on a timer, on an event, on the result of a background job or on the
+end of a child workflow. If it offers only **Resume without retry**, under **Advanced**, what that does depends on the run:
+
+- A run that failed on an HTTP request whose caller waited for the answer waits for a new request.
+- A run that failed while it published an event publishes that event again.
+- An Ephemeral run that failed after it had waited, but before it was saved, gets what it failed on again.
+- A run that failed on several messages at once, such as two events, loses them and can wait forever.
+
+For that last one, and for a run that offers neither because too much arrived after it failed, start the workflow again, or
+its parent when the run is a child. The new run does everything from the beginning, also what the old one had already done.
+
+Where Studio offers both, don't choose **Resume without retry**: it drops what the run failed on.
+
+A new outcome isn't refused: an older host never takes it.
 
 **Rolling a new module version out.** Install the new release of an EF module on one host and it reads the new schema
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the
@@ -121,14 +147,14 @@ closure whenever it carries the membership module, on the connection the command
   missing, a cluster of one. Pending versions then keep the plain "waits for every counted member" line, since nothing was
   read to name anyone. A host whose tooling predates this reading prints `members: cluster membership not reported by this
   host's tooling`, which says nothing about whether it runs alone.
-- With `--skew-allowance` the command needs a host whose `Elsa.Persistence.EntityFramework` is the release beside it; an
+- With `--skew-allowance` the command needs a host whose `Elsa.Persistence.EntityFrameworkCore` is the release beside it; an
   older host's tooling lists no members and judges no liveness, so the option is simply not sent to it.
 
 The running host reports the same blockers itself: a feature that needs the pending version answers `409` with
 `schema-version-not-finalized`, and the Modularity API's Attention items carry the reason (spec 182). There is no separate
 status endpoint on `Elsa.Foundation.Host`; the CLI is the operator's view before and beside a running host.
 
-`FoundationHostClusterBootTests` (`Essentials/tests/Cluster/EntityFrameworkCore/Tests`) runs this whole sequence on two
+`FoundationHostClusterBootTests` (`foundation/Cluster/tests/EntityFrameworkCore/Tests`) runs this whole sequence on two
 built hosts over one SQLite database, and `PostgreSqlFoundationHostClusterTests` (`.../ProviderTests`, in a container) on
 one PostgreSQL database.
 

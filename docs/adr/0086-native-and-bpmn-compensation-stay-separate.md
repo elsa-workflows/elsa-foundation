@@ -5,8 +5,8 @@ with its reasoning, at the owner's request after the program review of
 [Program #3035](https://github.com/elsa-workflows/elsa-foundation/issues/3035).
 
 Related: [ADR 0063](0063-bpmn-moves-to-a-host-agnostic-library.md) (BPMN composite uses the shared semantics
-library), [spec 124](../../specs/124-bpmn-compensation/spec.md) (BPMN compensation), [ADR 0080 D0](0080-elsa-4-simplification-decisions.md#d0--focus)
-(program authorization), [Unified Execution](../program-goals/unified-execution.md).
+library), [spec 124](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/124-bpmn-compensation/spec.md) (BPMN compensation), [ADR 0080 D0](0080-elsa-4-simplification-decisions.md#d0--focus)
+(program authorization), [Unified Execution](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md).
 
 ## Context
 

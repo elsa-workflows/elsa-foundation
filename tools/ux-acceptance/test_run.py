@@ -22,8 +22,8 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
     parameters = [{'kind': 'ActivityResult', 'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False},
                   {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None},
                   {'kind': 'Variable', 'declaringScopeNodeId': 'workflow', 'variableKey': 'escaped-payload'}]
-    whole_only = composition == 'default-off'
-    # Default-off inserts whole values only; the journey types the member access by hand after each insertion.
+    whole_only = composition == 'member-reads-off'
+    # Member-reads-off inserts whole values only; the journey types the member access by hand after each insertion.
     sources = ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
                'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload'] if whole_only else \
         ['args.data["customerId"]', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
@@ -44,7 +44,7 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
                    'query': {'expressionType': syntax, 'parameterSource': parameters[index], 'memberPath': path},
                    'snapshot': {'rootActivity': {'structure': {'payload': {'activities': [{'nodeId': 'consumer', 'inputs': [{'referenceKey': 'text', 'value': before}]}]}}}}}
         response = {'state': 'supported', 'documentRevision': request['documentRevision'], 'snapshotHash': 'a' * 64,
-                    'analysis': {'memberReadsEnabled': composition != 'default-off', 'expressionParametersEnabled': True, 'expressionType': syntax,
+                    'analysis': {'memberReadsEnabled': composition != 'member-reads-off', 'expressionParametersEnabled': True, 'expressionType': syntax,
                                  'sources': [{'parameterSource': parameters[index], 'parameterPath': path}]}}
         admission = {'request': request, 'response': response}; contexts.append(admission)
         insertions.append({'definitionId': 'owned', 'alias': alias, 'path': path, 'parameter': parameters[index], 'before': before, 'after': after, 'admission': admission})
@@ -90,7 +90,7 @@ class VerdictTests(unittest.TestCase):
                 proof = {'sourceSha': 'head', 'studioSha': 'head', 'composition': 'normal', 'studioOrigin': 'http://owned',
                          'builtAssets': {'InspectorPanel-current.js': 'owner-hash', 'arrow.js': 'aux-hash'},
                          'copyImplementationAssets': {'/_content/Elsa.Studio.Workflows/studio/modules/workflows/InspectorPanel-current.js': {
-                             'sha256': 'owner-hash', 'sources': ['workflow-editor/duplicateActivities.ts', 'workflow-editor/activityReferenceRemapping.ts']}},
+                             'sha256': 'owner-hash', 'sources': ['editor/clipboard/duplicateActivities.ts', 'editor/clipboard/activityReferenceRemapping.ts']}},
                          'servedAssets': [{'url': 'http://owned/_content/Elsa.Studio.Workflows/studio/modules/workflows/InspectorPanel-current.js', 'sha256': 'owner-hash'}],
                          'receipts': [{'operation': op, 'before': {'root': 'before'}, 'after': {'root': 'after'}, 'consumerId': 'copied-consumer'} for op in operations],
                          'runtime': [copy.deepcopy(run) for _ in range(2 if title in {'copy activity data pairs', 'copy sequence activity data pairs'} else 1)],
@@ -144,14 +144,11 @@ class VerdictTests(unittest.TestCase):
                       for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
             declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}
             bindings = [member, member] if title == 'choose nested activity data' else scoped + [declared, declared] if title == 'choose declared and scoped activity data' else []
-            values = ['cust-1042', 'cust-1042'] if title == 'choose nested activity data' else []
-            explanation = ("Couldn’t publish\nVersion 1.0.0 was retained. Channel default was not activated.\nactivity-unsupported: Node 'root': "
-                           'The container declares its own variables, which this host does not map yet. Declare them on the workflow.')
-            refusals = [{'definitionId': 'owned', 'label': label, 'explanation': explanation} for label in ['inner', 'outer', 'declared']] \
-                if title == 'choose declared and scoped activity data' else []
+            values = {'choose nested activity data': ['cust-1042', 'cust-1042'],
+                      'choose declared and scoped activity data': ['inner-id', 'outer-id', 'declared-id']}.get(title, [])
             proof = {'composition': 'normal', 'contexts': [{'response': {'state': 'supported', 'analysis': {'memberReadsEnabled': True, 'sources': [{'binding': {'expressionType': 'ActivityResult', 'value': {'projectionKey': 'Customer'}}}]}}}],
                      'selections': [{'binding': binding, 'offered': binding} for binding in bindings],
-                     'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'refusals': refusals, 'scripts': [],
+                     'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'scripts': [],
                      'transportControls': [{'kind': 'cancelled', 'request': {'nodeId': 'consumer', 'inputKey': 'text'}, 'failure': 'net::ERR_ABORTED'}]}
             for selection in proof['selections']:
                 before = {'definitionId': 'owned', 'nodeId': 'consumer', 'inputKey': 'text', 'documentRevision': 'before',
@@ -190,12 +187,12 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(set(acceptance.SUPPLEMENT_PROJECTS), supplements)
         self.assertEqual(10, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual({f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')},
-                         acceptance.JOURNEY_PROJECTS['coarse pointer grouped navigation'])
+                         acceptance.JOURNEY_PROJECTS['coarse pointer area navigation'])
         # A supplementary project owns exactly one journey and never one of the standard projects.
         owners = [project for journey in supplements for project in acceptance.JOURNEY_PROJECTS[journey]]
         self.assertEqual(len(owners), len(set(owners)))
         self.assertFalse(set(owners) & acceptance.PROJECTS)
-        self.assertEqual(74, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(55, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual(set(acceptance.EVIDENCE), supplements)
 
     def test_supplementary_journey_in_a_standard_project_is_not_the_inventory(self):
@@ -204,17 +201,9 @@ class VerdictTests(unittest.TestCase):
         spec['tests'][0]['projectName'] = 'desktop-light'
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
         report = copy.deepcopy(self.report)
-        spec = next(row for row in report['suites'][0]['specs'] if row['title'] == 'coarse pointer grouped navigation')
+        spec = next(row for row in report['suites'][0]['specs'] if row['title'] == 'coarse pointer area navigation')
         spec['tests'].append(copy.deepcopy(spec['tests'][0]) | {'projectName': 'narrow-light'})
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
-
-    def test_compact_inputs_preserve_inherited_named_journeys(self):
-        required = {'collections and connection creation', 'agent authoring and navigation',
-                    'executable designer parity',
-                    'compact runtime Inputs retain exact captured values and accessible technical details'}
-        self.assertTrue(required <= acceptance.JOURNEYS)
-        self.assertEqual(['reference', 'compact-values', 'technical-details', 'nested-values', 'details-closed', 'technical-details-320', 'compact-values-320'],
-                         acceptance.CAPTURES['compact runtime Inputs retain exact captured values and accessible technical details'])
 
     def test_scoped_run_requires_every_project_and_rejects_extra_or_unknown_journeys(self):
         journey = 'feature filtering and settings dialogs'
@@ -222,8 +211,8 @@ class VerdictTests(unittest.TestCase):
         report['suites'][0]['specs'] = [row for row in report['suites'][0]['specs'] if row['title'] == journey]
         self.assertEqual(len(acceptance.PROJECTS), acceptance.verdict(report, self.root, [journey]))
         touch = copy.deepcopy(self.report)
-        touch['suites'][0]['specs'] = [row for row in touch['suites'][0]['specs'] if row['title'] == 'coarse pointer grouped navigation']
-        self.assertEqual(6, acceptance.verdict(touch, self.root, ['coarse pointer grouped navigation']))
+        touch['suites'][0]['specs'] = [row for row in touch['suites'][0]['specs'] if row['title'] == 'coarse pointer area navigation']
+        self.assertEqual(6, acceptance.verdict(touch, self.root, ['coarse pointer area navigation']))
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
         with self.assertRaises(ValueError): acceptance.verdict(self.report, self.root, [journey])
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root, [])
@@ -274,8 +263,8 @@ class VerdictTests(unittest.TestCase):
     def test_activity_data_receipts_reject_wrong_runtime_offer_scope_and_capability(self):
         for title, change in [('choose nested activity data', 'runtime'), ('choose nested activity data', 'offer'),
                               ('choose declared and scoped activity data', 'scope'), ('choose declared and scoped activity data', 'split-path'),
-                              ('choose declared and scoped activity data', 'refusal'), ('choose declared and scoped activity data', 'ran'),
-                              ('choose declared and scoped activity data', 'other-refusal'),
+                              ('choose declared and scoped activity data', 'missing-run'), ('choose declared and scoped activity data', 'shadowed'),
+                              ('choose declared and scoped activity data', 'consumer'),
                               ('choose data for activity outputs', 'capability')]:
             with self.subTest(title=title, change=change):
                 file = self.root / (title.replace(' ', '-') + '.json')
@@ -284,10 +273,10 @@ class VerdictTests(unittest.TestCase):
                 if change == 'offer': proof['selections'][0]['offered'] = {'expressionType': 'Literal', 'value': 'cust-1042'}
                 if change == 'scope': proof['selections'][1]['binding']['value']['declaringScopeId'] = 'root'
                 if change == 'split-path': proof['selections'][0]['binding']['value']['memberPath'] = ['a', 'b', '']
-                if change == 'refusal': proof['refusals'].pop()
-                if change == 'other-refusal': proof['refusals'][1]['explanation'] = ("Couldn’t publish\nVersion 1.0.0 was retained.\n"
-                                                                                       "activity-unsupported: Node 'consumer': VariableMember does not map yet.")
-                if change == 'ran': proof['runtime'] = [{'committed': 'inner-id', 'consumer': {'status': 'Completed'}, 'producers': []}]
+                if change == 'missing-run': proof['runtime'].pop()
+                # The outer read answered from the inner variable of the same name.
+                if change == 'shadowed': proof['runtime'][1]['committed'] = 'inner-id'
+                if change == 'consumer': proof['runtime'][2]['consumer']['status'] = 'Faulted'
                 if change == 'capability': proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False
                 file.write_text(json.dumps(proof))
                 try:
@@ -446,17 +435,17 @@ class VerdictTests(unittest.TestCase):
         finally: file.write_text(original)
         self.assertEqual(sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in acceptance.NORMAL_JOURNEYS), acceptance.verdict(self.report, self.root))
 
-    def test_default_off_rejects_an_enabled_host_and_still_requires_typed_source_and_whole_runtime(self):
+    def test_member_reads_off_rejects_an_enabled_host_and_still_requires_typed_source_and_whole_runtime(self):
         title = 'choose data for activity outputs'
         report = copy.deepcopy(self.report)
         report['suites'][0]['specs'] = [row for row in report['suites'][0]['specs'] if row['title'] == title]
         file = self.root / (title.replace(' ', '-') + '.json'); proof = json.loads(file.read_text())
-        proof['composition'] = 'default-off'; file.write_text(json.dumps(proof))
-        with self.assertRaisesRegex(ValueError, 'capability'): acceptance.verdict(report, self.root, [title], 'default-off')
+        proof['composition'] = 'member-reads-off'; file.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, 'capability'): acceptance.verdict(report, self.root, [title], 'member-reads-off')
         proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False; file.write_text(json.dumps(proof))
-        self.assertEqual(len(acceptance.JOURNEY_PROJECTS[title]), acceptance.verdict(report, self.root, [title], 'default-off'))
+        self.assertEqual(len(acceptance.JOURNEY_PROJECTS[title]), acceptance.verdict(report, self.root, [title], 'member-reads-off'))
         proof['contexts'][0]['response']['analysis']['sources'] = []; file.write_text(json.dumps(proof))
-        with self.assertRaisesRegex(ValueError, 'typed source'): acceptance.verdict(report, self.root, [title], 'default-off')
+        with self.assertRaisesRegex(ValueError, 'typed source'): acceptance.verdict(report, self.root, [title], 'member-reads-off')
 
 
     def test_stale_development_overlays_never_reach_owned_content_root(self):
@@ -475,23 +464,19 @@ class VerdictTests(unittest.TestCase):
 
     def test_native_qualification_has_exact_private_grants_and_no_inference(self):
         settings = {}
-        shells = {'CShells': {'Shells': {'default': {'Features': {'WeaverGitHubCopilot': {'Enabled': True}}}}}}
+        shells = {'CShells': {'Shells': {'default': {'Features': {'AssistantGitHubCopilot': {'Enabled': True}}}}}}
         acceptance.configure_dashboard_qualification(settings, shells)
         self.assertFalse(settings['Elsa']['Readiness']['WarmDefaultShell'])
         qualification = settings['Qualification']
-        self.assertEqual(2, len(qualification['Principals']))
+        self.assertEqual(['dashboard-reader', 'history-reader'], [principal['username'] for principal in qualification['Principals']])
         self.assertEqual('default', qualification['Principals'][0]['tenant'])
         profiles = qualification['GrantProfiles']
-        self.assertEqual({'dashboard-native-reader', 'dashboard-native-no-source', 'history-reader', 'history-no-structure'}, set(profiles))
-        self.assertEqual({'workflows/activity-executions:inspect'},
-                         set(profiles['history-reader']) - set(profiles['history-no-structure']))
-        self.assertEqual({'api-capabilities:read', 'workflows/runtime:read'}, set(profiles['history-no-structure']))
-        self.assertEqual('history-reader', qualification['Principals'][1]['username'])
+        self.assertEqual({'dashboard-native-reader', 'dashboard-native-no-source'}, set(profiles))
         self.assertEqual({'workflows/dashboard-queries:read', 'workflows/activity-executions:inspect'},
                          set(profiles['dashboard-native-reader']) - set(profiles['dashboard-native-no-source']))
         self.assertFalse(any('*' in grant or 'agent' in grant or grant.endswith(':manage') or grant.endswith(':share')
                              for grant in qualification['Principals'][0]['exactDirectPermissions']))
-        self.assertFalse(shells['CShells']['Shells']['default']['Features']['WeaverGitHubCopilot']['Enabled'])
+        self.assertFalse(shells['CShells']['Shells']['default']['Features']['AssistantGitHubCopilot']['Enabled'])
 
     def test_exited_leader_does_not_hide_a_term_resistant_descendant(self):
         with patch.object(acceptance.os, 'killpg') as kill:
@@ -599,7 +584,7 @@ class VerdictTests(unittest.TestCase):
     def test_inherited_credentials_and_store_overrides_are_not_forwarded(self):
         # The Core Preview's switches and store reach a host only through core_preview.py's own composition.
         with patch.dict(os.environ, {'ConnectionStrings__Elsa': 'private', 'OPENAI_API_KEY': 'private', 'PATH': '/bin',
-                                     'ConnectionStrings__KernelCorePreview': 'private', 'Elsa__CorePreview__Enabled': 'true',
+                                     'ConnectionStrings__EngineCorePreview': 'private', 'Elsa__CorePreview__Enabled': 'true',
                                      'Elsa__CorePreview__Publications': 'true',
                                      'DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE': 'false',
                                      'DOTNET_USE_POLLING_FILE_WATCHER': '1'}, clear=True):
@@ -640,7 +625,7 @@ class CopyAssetOwnershipTests(unittest.TestCase):
     def test_map_sources_current_content_and_normal_js_parity_are_all_required(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); source, normal, diagnostics = root / 'source', root / 'normal', root / 'diagnostics'
-            source.mkdir(); normal.mkdir(); diagnostics.mkdir(); (source / 'workflow-editor').mkdir()
+            source.mkdir(); normal.mkdir(); diagnostics.mkdir(); (source / 'editor/clipboard').mkdir(parents=True)
             for path in acceptance.COPY_SOURCE_PATHS:
                 (source / path).write_text('reviewed:' + path)
             content = b'current compiled owning chunk'
@@ -665,7 +650,7 @@ class CopyAssetOwnershipTests(unittest.TestCase):
 
 class CompositionTests(unittest.TestCase):
     def setUp(self):
-        self.shells = json.loads((acceptance.ROOT / 'server/apps/Elsa.Workbench.Host/shells.json').read_text(encoding='utf-8-sig'))
+        self.shells = json.loads((acceptance.ROOT / 'hosts/src/Elsa.Workbench.Host/shells.json').read_text(encoding='utf-8-sig'))
         self.features = self.shells['CShells']['Shells']['default']['Features']
 
     def test_subset_lists_name_only_currently_configured_features(self):
@@ -679,7 +664,7 @@ class CompositionTests(unittest.TestCase):
         # Design-only is deferred to #4160; only the runtime-only subset is composed.
         self.assertEqual({'runtime-api-subset'}, set(acceptance.SUBSET_COMPOSITIONS))
         self.assertTrue({'WorkflowsDesignApi', 'ActivitiesDesignApi', 'ConnectionsApi', 'SecretsApi'} <= set(acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove']))
-        self.assertNotIn('WorkflowsRuntimeKernelRetainedApi', acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'])
+        self.assertNotIn('WorkflowsRuntimeApi', acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'])
         # The ordinary admin seed that every other journey and cleanup signs in with stays committed.
         self.assertEqual('admin', self.features[acceptance.IDENTITY_SEED_FEATURE]['SeedAdminUserName'])
 
@@ -800,8 +785,8 @@ class OrchestrationTests(unittest.TestCase):
             # These commands are mocked: keep their simulated fixture build entirely in an owned source copy.
             source = Path(temporary) / 'source'
             for relative in (
-                'server/apps/Elsa.Workbench.Host/appsettings.json',
-                'server/apps/Elsa.Workbench.Host/shells.json',
+                'hosts/src/Elsa.Workbench.Host/appsettings.json',
+                'hosts/src/Elsa.Workbench.Host/shells.json',
                 'studio/src/apps/Elsa.Studio.Workbench.Host/appsettings.json',
                 'studio/src/apps/Elsa.Studio.Workbench.Host/shells.json',
                 'e2e-tests/activity-data-selection/fixtures/fixture.targets',
@@ -810,11 +795,11 @@ class OrchestrationTests(unittest.TestCase):
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((acceptance.ROOT / relative).read_bytes())
-            workflow_module = source / 'studio/src/essentials/Elsa.Studio.Workflows'
+            workflow_module = source / 'modules/Workflows/studio/Elsa.Studio.Workflows'
             for relative in acceptance.COPY_SOURCE_PATHS:
                 target = workflow_module / 'Client/src' / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((acceptance.ROOT / 'studio/src/essentials/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
+                target.write_bytes((acceptance.ROOT / 'modules/Workflows/studio/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
             assets = workflow_module / 'wwwroot/studio/modules/workflows'
             assets.mkdir(parents=True)
             (assets / 'copy-current.js').write_bytes(b'synthetic compiled copy module')
@@ -853,7 +838,7 @@ class OrchestrationTests(unittest.TestCase):
                     }))
                     return
                 if log.name == 'fixture-cleanup-build.log':
-                    dll = source / 'server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
+                    dll = source / 'hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                     dll.parent.mkdir(parents=True, exist_ok=True)
                     dll.write_bytes(b'fixture-free default host')
                     return
@@ -968,33 +953,31 @@ class OrchestrationTests(unittest.TestCase):
 class ActivityDataCompositionTests(unittest.TestCase):
     def test_defaults_and_explicit_inventory(self):
         self.assertEqual(acceptance.NORMAL_JOURNEYS, acceptance.selected_journeys())
-        with self.assertRaisesRegex(ValueError, 'pinned classic Workbench checkout'):
-            acceptance.selected_journeys(['recorded activity playback transport'])
-        for mode in ('minimal', 'default-off'):
+        for mode in ('minimal', 'member-reads-off'):
             with self.assertRaises(ValueError): acceptance.selected_journeys(None, mode)
         for choices in ([], ['unknown'], ['choose nested activity data'] * 2):
             with self.assertRaises(ValueError): acceptance.selected_journeys(choices)
         minimal = acceptance.DATA_JOURNEYS - acceptance.EXPRESSION_JOURNEYS
         self.assertEqual(minimal, acceptance.selected_journeys(sorted(minimal), 'minimal'))
-        with self.assertRaises(ValueError): acceptance.selected_journeys(['choose nested activity data'], 'default-off')
+        with self.assertRaises(ValueError): acceptance.selected_journeys(['choose nested activity data'], 'member-reads-off')
         with self.assertRaises(ValueError): acceptance.selected_journeys(['agent authoring and navigation'], 'minimal')
 
-    def test_private_modes_remove_exact_optional_modules_and_preserve_off_default(self):
-        backend_keys = {'HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions', 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
+    def test_private_modes_remove_exact_optional_modules_and_preserve_on_default(self):
+        backend_keys = {'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions', 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
         studio_keys = {'JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'}
         original_backend = {'CShells': {'Shells': {'default': {'Features': {key: {} for key in backend_keys | {'Keep'}}}}}}
         original_studio = {'CShells': {'Shells': {'Default': {'Features': {key: {} for key in studio_keys | {'Keep'}}}}}}
-        for mode in ('normal', 'minimal', 'default-off'):
+        for mode in ('normal', 'minimal', 'member-reads-off'):
             backend, studio = copy.deepcopy(original_backend), copy.deepcopy(original_studio)
             acceptance.configure_activity_data(backend, studio, mode, {'choose data for activity outputs'})
             b = backend['CShells']['Shells']['default']['Features']; f = studio['CShells']['Shells']['Default']['Features']
             self.assertEqual({}, b.pop('ActivityDataSelectionProofTypes'))
-            if mode == 'default-off':
-                self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
+            if mode == 'member-reads-off':
+                self.assertEqual({'MemberReads': False}, b.pop('WorkflowDesignValidations'))
+            if mode == 'minimal':
+                self.assertEqual({'Keep'}, set(b)); self.assertEqual({'Keep'}, set(f))
             else:
-                self.assertIs(True, b['WorkflowDesignValidations']['MemberReads'])
-                self.assertEqual(({'Keep', 'WorkflowDesignValidations'} if mode == 'minimal' else backend_keys | {'Keep', 'WorkflowDesignValidations'}), set(b))
-                self.assertEqual(({'Keep'} if mode == 'minimal' else studio_keys | {'Keep'}), set(f))
+                self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
 
 
     def test_proof_activities_are_registered_only_for_journeys_that_use_the_fixture(self):
@@ -1010,6 +993,7 @@ class ActivityDataCompositionTests(unittest.TestCase):
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         self.assertTrue(acceptance.PROOF_TYPE_JOURNEYS <= acceptance.NORMAL_JOURNEYS)
         self.assertFalse(acceptance.PROOF_TYPE_JOURNEYS & acceptance.DATA_JOURNEYS)
+        self.assertTrue({'Double activity output binds to text', 'repair scoped JavaScript references'} <= acceptance.PROOF_TYPE_JOURNEYS)
 
     def test_live_minimal_graph_and_descriptors_are_non_vacuous(self):
         observation = {'features': [
@@ -1072,7 +1056,7 @@ class SourcePairTests(unittest.TestCase):
                 root = Path(directory); output = root / 'evidence'
                 fixture = root / 'e2e-tests/activity-data-selection/fixtures/fixture.targets'
                 fixture.parent.mkdir(parents=True); fixture.write_text('test import'); fixture.with_name('CustomerFixture.cs').write_text('test fixture')
-                dll = root / 'server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
+                dll = root / 'hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                 dll.parent.mkdir(parents=True)
                 def command(_args, log, **_kwargs):
                     if log.name == 'backend-build.log': raise RuntimeError('primary build failure')
@@ -1127,28 +1111,28 @@ class SourcePairTests(unittest.TestCase):
 
 
 class ExpressionProofTests(unittest.TestCase):
-    def test_real_insertion_contract_has_both_languages_and_explicit_default_off(self):
-        for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'default-off')]:
+    def test_real_insertion_contract_has_both_languages_and_explicit_member_reads_off(self):
+        for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'member-reads-off')]:
             native, proof = expression_fixture(syntax, composition)
             acceptance.validate_expression_data(native, proof, f'insert {syntax} activity data', composition)
 
-    def test_default_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
-        # Owner decision (17 Nov): default-off expression insertion is whole-value only.
+    def test_member_reads_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
+        # Owner decision (17 Nov): member-reads-off expression insertion is whole-value only.
         member_native, member_proof = expression_fixture(composition='normal')
         for context in member_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = False
-        member_native['composition'] = member_proof['composition'] = 'default-off'
+        member_native['composition'] = member_proof['composition'] = 'member-reads-off'
         with self.assertRaisesRegex(ValueError, 'navigated a member'):
-            acceptance.validate_expression_data(member_native, member_proof, 'insert JavaScript activity data', 'default-off')
+            acceptance.validate_expression_data(member_native, member_proof, 'insert JavaScript activity data', 'member-reads-off')
         for change in ['listing-offer', 'browse-request']:
             with self.subTest(change=change):
-                native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
+                native, proof = copy.deepcopy(expression_fixture(composition='member-reads-off'))
                 extra = copy.deepcopy(proof['contexts'][0])
                 if change == 'listing-offer': extra['response']['analysis']['sources'][0]['parameterPath'] = ['customerId']
                 if change == 'browse-request': extra['request']['query']['memberPath'] = ['customerId']
                 proof['contexts'].append(extra)
                 with self.assertRaisesRegex(ValueError, 'navigated a member'):
-                    acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'default-off')
-        whole_native, whole_proof = expression_fixture(composition='default-off')
+                    acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'member-reads-off')
+        whole_native, whole_proof = expression_fixture(composition='member-reads-off')
         for context in whole_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = True
         whole_native['composition'] = whole_proof['composition'] = 'normal'
         with self.assertRaises(ValueError):
@@ -1158,7 +1142,7 @@ class ExpressionProofTests(unittest.TestCase):
         for change in ['canonical-identity', 'literal-path', 'requested-path', 'snapshot', 'before', 'stored-parameter', 'source', 'capability',
                        'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default', 'retired-profile']:
             with self.subTest(change=change):
-                native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
+                native, proof = copy.deepcopy(expression_fixture(composition='member-reads-off'))
                 item = proof['insertions'][2]; admission = item['admission']
                 if change == 'canonical-identity': admission['response']['analysis']['sources'][0]['parameterSource']['variableKey'] = 'other'
                 if change == 'literal-path': admission['response']['analysis']['sources'][0]['parameterPath'] = ['a', 'b', '']
@@ -1176,7 +1160,7 @@ class ExpressionProofTests(unittest.TestCase):
                 if change == 'wrong-context': admission['request']['nodeId'] = 'other'
                 if change == 'definition-mix': item['definitionId'] = 'other'
                 if change == 'member-default': admission['response']['analysis']['memberReadsEnabled'] = True
-                with self.assertRaises(ValueError): acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'default-off')
+                with self.assertRaises(ValueError): acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'member-reads-off')
 
     def test_missing_module_preserves_full_argument_unknown_fields_and_conversion(self):
         native = {'sourceSha': 'b' * 40, 'runtime': []}
@@ -1206,11 +1190,11 @@ class ExpressionProofTests(unittest.TestCase):
                 with self.assertRaises(ValueError): acceptance.validate_expression_preservation(wrong_native, broken)
 
     def test_mode_inventory_keeps_all_normal_titles_and_requires_actual_native_controls(self):
-        self.assertEqual(acceptance.JOURNEYS - acceptance.CLASSIC_JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
+        self.assertEqual(acceptance.JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
         self.assertTrue(acceptance.EXPRESSION_JOURNEYS <= acceptance.selected_journeys())
         expected = {'choose data for activity outputs', 'insert JavaScript activity data'}
-        self.assertEqual(expected, acceptance.selected_journeys(expected, 'default-off'))
-        for mode, selected in [('default-off', {'insert JavaScript activity data'}), ('default-off', {'choose data for activity outputs', 'insert Liquid activity data'}),
+        self.assertEqual(expected, acceptance.selected_journeys(expected, 'member-reads-off'))
+        for mode, selected in [('member-reads-off', {'insert JavaScript activity data'}), ('member-reads-off', {'choose data for activity outputs', 'insert Liquid activity data'}),
                                ('minimal', {'insert JavaScript activity data'}), ('minimal', acceptance.MINIMAL_ONLY_JOURNEYS), ('normal', acceptance.MINIMAL_ONLY_JOURNEYS)]:
             with self.subTest(mode=mode, selected=selected):
                 with self.assertRaises(ValueError): acceptance.selected_journeys(selected, mode)

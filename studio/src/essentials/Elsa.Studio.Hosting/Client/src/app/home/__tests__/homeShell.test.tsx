@@ -46,7 +46,7 @@ describe("Home in the Studio shell", () => {
     await waitUntil(() => container.querySelector(".dashboard-empty") !== null);
     expect(container.querySelector("h2")?.textContent).toBe("Home");
     expect(container.textContent).toContain("No installed module adds content to Home yet.");
-    expect(api.navigation.list().filter(item => item.placement === "main").map(item => item.label)).toEqual(["Home"]);
+    expect(api.navigation.list().filter(item => item.placement === "home").map(item => item.label)).toEqual(["Home"]);
   });
 
   it("tells a user whose backend lacks the capability that the installed widgets need it", async () => {

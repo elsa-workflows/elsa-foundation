@@ -1,0 +1,100 @@
+#nullable enable
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ExpiresAtUtcTicks.get -> long?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ExpiresAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IsRetired.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IsRetired.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Scope.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Scope.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.WorkflowExecutableSourceReferenceEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.RuntimeDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowExecutableSourceReferences.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext.RuntimeMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext.RuntimePostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext.RuntimeSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext.RuntimeSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext!>! options) -> void
+abstract Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.ExecutableActivityTemplateHashClaimTableName = "elsa_runtime_executable_activity_template_hash_claim" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.ExecutableActivityTemplateTableName = "elsa_runtime_executable_activity_template" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.HashMaximumLength = 450 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.IdentityMaximumLength = 128 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.IdentityProjectionMaximumLength = 512 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.SchemaFamily = "RuntimeArtifact" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.ScopeMaximumLength = 32 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.SourceReferenceTableName = "elsa_runtime_workflow_executable_source_reference" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName = "elsa_runtime_workflow_executable_coordination" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableDependencyTableName = "elsa_runtime_workflow_executable_dependency" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableRootWriteLeaseTableName = "elsa_runtime_workflow_executable_root_write_lease" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableTableName = "elsa_runtime_workflow_executable" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.HistoryModuleName = "ElsaRuntime" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.HistoryTableName.get -> string!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

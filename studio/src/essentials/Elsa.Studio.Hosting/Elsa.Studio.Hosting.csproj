@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Studio server startup, module discovery, runtime configuration and application composition.</Description>
     <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
@@ -11,9 +10,6 @@
     <None Update="README.md" Pack="true" PackagePath="" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="CShells.AspNetCore" />
-    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
-    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
-    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
     <ProjectReference Include="../Elsa.Studio.Api/Elsa.Studio.Api.csproj" />
     <ProjectReference Include="../Elsa.Studio.Core/Elsa.Studio.Core.csproj" />
   </ItemGroup>
@@ -25,9 +21,9 @@
            Text="Missing prebuilt Studio browser asset: %(RequiredStudioBrowserAsset.Identity). Build the Studio frontend before packing Elsa.Studio.Hosting." />
   </Target>
   <ItemGroup>
-    <ProjectReference Include="../../../../essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj" />
+    <ProjectReference Include="../../../../foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../../essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 </Project>

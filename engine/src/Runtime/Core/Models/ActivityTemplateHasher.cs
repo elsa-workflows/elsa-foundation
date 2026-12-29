@@ -1,0 +1,30 @@
+namespace Elsa.Workflows.Runtime.Core.Models;
+
+/// <summary>Single canonical behavioral hash for every executable activity template provider.</summary>
+public static class ActivityTemplateHasher
+{
+    public static string Compute(
+        ExecutableNode root,
+        IReadOnlyCollection<ExecutableActivityTemplateDependency> directDependencies,
+        IReadOnlyCollection<ExecutableActivityTemplateIdentity> closedTemplates,
+        IReadOnlyCollection<RuntimeRequirement> runtimeRequirements,
+        IReadOnlyCollection<RuntimeStorageDriverRequirement> storageDriverRequirements,
+        string providerFingerprint,
+        IReadOnlyDictionary<string, string> compatibilityMetadata)
+    {
+        var behavior = Elsa.Serialization.Core.JsonHashInput.SerializeToElement(new
+        {
+            schemaVersion = "1",
+            root = RuntimeJsonHashProjection.ProjectExecutable(root),
+            directDependencies = directDependencies.OrderBy(x => x.OccurrenceId, StringComparer.Ordinal).ThenBy(x => x.DefinitionVersionId, StringComparer.Ordinal).ToArray(),
+            closedTemplates = closedTemplates.OrderBy(x => x.TemplateHash, StringComparer.Ordinal).ThenBy(x => x.TemplateId, StringComparer.Ordinal).ToArray(),
+            runtimeRequirements = runtimeRequirements.OrderBy(x => x.ConsumerKey, StringComparer.Ordinal).ThenBy(x => x.SchemaVersion, StringComparer.Ordinal).ToArray(),
+            storageDriverRequirements = storageDriverRequirements.OrderBy(x => x.DriverKey, StringComparer.Ordinal).ToArray(),
+            providerFingerprint,
+            compatibilityMetadata = compatibilityMetadata.OrderBy(x => x.Key, StringComparer.Ordinal).ToArray()
+        });
+        return "sha256:" + Elsa.Serialization.Core.JsonHashInput.Hash(behavior);
+    }
+
+    public static string ComputeCanonicalValueHash(object value) => "sha256:" + Elsa.Serialization.Core.JsonHashInput.Hash(value);
+}

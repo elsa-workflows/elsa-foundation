@@ -45,13 +45,13 @@ Expect Node 22 or later, a .NET 10.0 SDK at `10.0.300` or a later compatible fea
 Keep Workbench and Studio in separate terminals. From the repository root, build the focused backend project:
 
 ```bash
-dotnet build server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj -p:RestoreLockedMode=true
+dotnet build hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj -p:RestoreLockedMode=true
 ```
 
 Start the HTTP launch profile in one terminal and leave it running:
 
 ```bash
-dotnet run --no-build --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
+dotnet run --no-build --project hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 ```
 
 This Development/SQLite profile listens at `http://localhost:5095`. In a second terminal, check readiness:
@@ -93,8 +93,6 @@ curl -fsS http://localhost:5089/studio-runtime.js
 ```
 
 Open `http://localhost:5089` in an ordinary browser. Studio redirects to the Workbench identity login at `http://localhost:5095/_elsa/identity/login` with a return URL back to Studio. Sign in with the local seed from the Foundation guide. After sign-in, Studio should show its workspace (Home) and a backend selector of `localhost:5095`. Keep both hosts running while using Studio.
-
-If your checkout ran Studio before the app was renamed from Elsa.Studio.Web (#5773), its local, untracked data stays in the old directory. Move `studio-theme-store.json` and `theme-assets/` from `studio/src/apps/Elsa.Studio.Web/` to `studio/src/apps/Elsa.Studio.Workbench.Host/` to keep your managed themes and uploaded materials. Studio reads them from its content root and does not migrate them.
 
 These ports and project paths match `tools/ux-qa/setup.sh`. That script is the UX QA routine's scripted pair; this walkthrough did not invoke it. It also installs Playwright Chromium for that routine, which this manual path does not need.
 

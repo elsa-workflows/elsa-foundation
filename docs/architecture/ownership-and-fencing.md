@@ -75,7 +75,7 @@ Exactly one row must match. The same transaction writes the instance snapshots, 
 
 This is a compare-and-swap on the partition record. The instance revision guards and consumed-row counts remain part of the contract; a partition fence does not replace them. See the [storage model](storage-model.md) for the row invariants and query paths.
 
-A batch that writes no journal rows has `k = 0`. This includes a batch of seen marks only and can include turns at Minimal history. Its fence still checks and locks every touched row at the epoch and expected position, but does not advance the journal: the owned SQL sends the unchanged update, which matches one row on every engine, and the EF reference path marks `Position` modified even when it is unchanged, so the fence is always sent. The fence renews no lease: the node's heartbeat does. On MongoDB, where a transaction that only reads a document does not conflict with a later write to it, the fence still writes each touched partition document (it increments a fence count), so a concurrent take conflicts with it.
+A batch that writes no journal rows has `k = 0`. This includes a batch of seen marks only and can include turns at Minimal history. Its fence still checks and locks every touched row at the epoch and expected position, but does not advance the journal: the store sends the unchanged update, which matches one row on every engine. The fence renews no lease: the node's heartbeat does. On MongoDB, where a transaction that only reads a document does not conflict with a later write to it, the fence still writes each touched partition document (it increments a fence count), so a concurrent take conflicts with it.
 
 ## Why epoch and position
 
@@ -105,16 +105,19 @@ MongoDB can instead reject a competing transaction immediately with a transient 
 
 The fence need not be the first SQL statement for this safety argument: writes made earlier in the same transaction must roll back when the fence fails. Statement order does matter for contention and deadlocks.
 
-In a traced PostgreSQL batch, EF inserted the instance, journal and message rows, updated the partition fence, then inserted a subscription. EF checks the affected-row count before sending COMMIT. This path took two wire round trips. The separate checked fence runs first and took three.
+The fence is the first statement of the commit's one command, so the partition row is the commit's first lock, as it is the take's. A stale commit waits on the partition row before it holds any message row. EF orders the statements of a batch by table, so it would lock message rows first, and a take and a commit could wait for each other. In the same 40-second SQL Server stress, EF's batch had 74 deadlocks, every victim a take; the store's own SQL had none ([COMMIT-SQL.md, E9](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md#e9-on-sql-server-the-owned-in-batch-fence)). Partitions are always locked in the order of their ids.
 
-Two commit paths exist, and SQL Server's default differs between them ([COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#defaults); `SqlServerEngine.FenceInBatchByDefault` in `Engines.cs`, `EfStore.FenceInBatch`):
+### Why the commit is not EF
 
-| Path | SQL Server default | Lock order |
-|---|---|---|
-| Owned commit SQL (the default writer on every engine) | Fence in the batch | The fence is the first statement of the one command, so the partition row is the commit's first lock, as it is the take's. A stale commit waits on the partition row before it holds any message row |
-| EF reference path (`commit=ef`) | Separate checked fence | EF orders the batch's statements by table and writes message rows (seen and trial marks, sent messages) before the partition row. Checking the fence first, as its own round trip, restores the take's order |
+The commit builds its SQL from the EF model (`RowGroups.cs`), with one statement for all rows of one kind. The same commit with EF, the fence first and the rows checked, was measured on 26 December 2026. It saved runs with 1,500 characters of state, one message in, one message out and one journal row each, with 8 partitions at once, on 4 cores that the host and the database shared. Runs saved per second:
 
-E9 is the evidence for the distinction. A take locks the partition row, then message rows; EF's in-batch commit locked message rows, then the partition row, so the two could wait for each other. In the same 40-second SQL Server stress, EF with the fence in the batch had 74 deadlocks, every victim a take; the owned commit with the fence in the batch had none, and so did the checked fence ([COMMIT-SQL.md, E9](../../prototypes/kernel-model/COMMIT-SQL.md#e9-on-sql-server-the-owned-in-batch-fence)). Measured, on one machine. For the k-row fence of the Worker refactor, ascending lock order is enforced today on PostgreSQL only, whose statement locks the rows with `ORDER BY "Id" FOR UPDATE`. SQL Server's statement (`WITH (UPDLOCK, ROWLOCK)`) and MySQL's (`FOR UPDATE`) carry no ordering clause, so their lock order is left to the query plan and is unenforced; SQLite has one writer. The kernel fences one row today, so no run covers this. K1 and K4 must enforce ascending order on every engine and show two overlapping range commits completing with no deadlock.
+| Database | 1 run per commit, own SQL | EF | 32 runs per commit, own SQL | EF |
+|---|---|---|---|---|
+| PostgreSQL | 1,045 | 888 | 14,025 | 6,345 |
+| MySQL | 525 | 466 | 3,886 | 2,533 |
+| SQL Server | 469 | 509 | 2,885 | 2,770 |
+
+On SQL Server both are equally fast; it has the own SQL so that every database commits in the same way. EF used 2 to 3 times the CPU of the host per run with 32 runs per commit. It also needs at least 6 round trips per commit instead of 3: the fence, the last journal numbers and the messages each need their own. A start on PostgreSQL may take 17 round trips, and takes 17 with the own SQL.
 
 ## The node's heartbeat
 
@@ -133,12 +136,12 @@ that heartbeat is judged by the next one. The answer is also reconciled the othe
 process's, at an epoch the Worker does not hold, and with no take of it in flight between the heartbeat's send and its
 answer, is released at that epoch (or taken back) before the next heartbeat, so a release or retake whose
 answer was lost cannot leave a row owned by a live process that does not work it; a release that fails is retried at
-the next heartbeat. The release side is skipped while a retake is in progress, since a retake runs one row at a time
-and covers its whole remaining list. A host with several Workers (a fixed host with one per partition) divides the
+the next heartbeat. The release side is skipped while a retake is in progress, since the answer may
+list its new epochs before the Worker knows them. A host with several Workers (a fixed host with one per partition) divides the
 answer: each Worker judges only the partitions it holds, and the release side applies only to listed partitions that
 no Worker of the host holds or is taking. An answer is judged only within the Worker generation it was sent in: a Worker that reset
-between a heartbeat's send and its answer discards that answer on both sides, so its own one-by-one retakes after a
-reset are never released or stood down by an answer from before them. When the Worker stands a partition down, it drops that partition's memory and work, and a later take may claim it
+between a heartbeat's send and its answer discards that answer on both sides, so its own retake after a
+reset is never released or stood down by an answer from before them. When the Worker stands a partition down, it drops that partition's memory and work, and a later take may claim it
 again at a new epoch.
 
 **Lock order.** A take first reads the node records of the owners it may take from, with a plain read that holds
@@ -166,7 +169,11 @@ expired keeps the partitions it stood down as **pending**: they count as held fo
 reconciliation never releases them, and the Worker retakes them at new epochs, counting a death for each one's
 previous-epoch trial messages, as a take from an expired owner does. While its passes do not complete, the gate stays
 closed, its node lease expires, and another process's take counts those deaths instead. Either way the trial messages
-of a partition lost to a guard expiry are counted, with no wait that depends on the network's timing.
+of a partition lost to a guard expiry are counted, with no wait that depends on the network's timing. The number of
+ready turns alone never closes the gate: a pass ends its turns after a quarter of the lease and commits them, and it
+gives the same share to the commits of its flush when the store refuses the batch and they are made one by one. A
+single turn that outlasts the lease still closes the gate, and so does another step of the pass that does: one
+commit, its reads, or the publications of kept events.
 
 A pending partition moves only through that retake: a gain or set take that includes a pending partition is its
 retake, and counts the death. The pending entry ends when its retake lands, when the retake is refused, or when a
@@ -192,36 +199,70 @@ passes back beyond the lease. A heartbeat statement carries a timeout of a third
 its own-record write together carry one timeout of a third of the lease, as one command or under one deadline, and the
 take's `lease_until` is the time taken in that write, so the bound does not depend on where in a statement the
 engine reads its clock. PostgreSQL's statement timeout
-and MongoDB's `maxTimeMS` enforce it on the server; on SQL Server (attention) and MySQL (`KILL QUERY`) the client's
+and MongoDB's `maxTimeMS` enforce it on the server; on SQL Server (attention) and MySQL (`KILL CONNECTION`) the client's
 timer sends the cancel, so there the bound assumes the client's timer runs, and K4 qualifies it. Under that assumption
 a heartbeat or take sent just before the gate closes renews within that time or not at all: the lease expires within two and a third leases
 of the last completed pass, and the takeover follows within one lock bound (below) and one balancing round after that.
 
 A commit that stalls on a live connection holds its partition row locks until its transaction ends, and a take waits on
-them whatever the lease says (as it did under the per-partition lease). Two bounds keep that wait finite. The store rolls back instead of
-sending COMMIT when the monotonic time since its batch was sent has passed the lease, the guard's deadline checked at
-the commit step, on every engine; this covers a client that pauses between the batch's answer and COMMIT. The server
-bounds a holder whose client is gone or silent: PostgreSQL's `idle_in_transaction_session_timeout` and statement
-timeout, MongoDB's `transactionLifetimeLimitSeconds`, and on SQL Server and MySQL the end of the dead client's session
-by connection keepalive. A take waits at most its own lock timeout (`LOCK_TIMEOUT`, `innodb_lock_wait_timeout`,
+them whatever the lease says (as it did under the per-partition lease). Two bounds keep that wait finite. The store
+rolls back instead of sending COMMIT when the monotonic time since its batch was sent has passed the lease, the guard's
+deadline checked at the commit step, on every engine; this covers a client that pauses between the batch's answer and
+COMMIT. The server bounds a holder whose client is gone or silent: PostgreSQL's `idle_in_transaction_session_timeout`,
+which the store sets to the lease in the first round trip of each transaction, and statement timeout, MongoDB's
+`transactionLifetimeLimitSeconds`, MySQL's `wait_timeout`, and on SQL Server the end of the dead client's session by
+connection keepalive. MySQL support requires that idle limit: the store sets it on its own session, to the lease in
+whole seconds and at least one, before the transaction takes its first lock. The limit does not reach an application
+that uses the same connection string: the store opens those sessions in a connection pool of its own, which has the same
+maximum size as the application's pool and counts separately against the server's `max_connections`. On a connection
+that the host opened itself, or whose password it can no longer read, the store reads the session's limits first and
+puts them back afterwards. A take waits at most its own lock timeout (`LOCK_TIMEOUT`, `innodb_lock_wait_timeout`,
 PostgreSQL's `lock_timeout`), no longer than the lease and set for the take alone: after it, the pooled connection's
-lock timeout reads back at the engine's default; past it the take fails as a transient error, its transaction is
-rolled back, and it is retried at the next balancing round. A client that is stuck and never resumes, while its
-connection stays open, is ended by its host's watchdog: when an owner-path store call (commit, take, poll, load or
-heartbeat) has outlasted twice the lease, the watchdog first closes that call's connection from another thread, which
-closes the socket and makes the server roll the transaction back; it ends the process only when the connection cannot
-be closed, that is when the call is still in flight a grace of a third of the lease after the close. The watchdog looks
-every third of a lease, so it closes a stuck call between 2 and 2⅓ leases after the call was sent, and ends the process
-⅓ to ⅔ of a lease after that close: about 3 leases after the send in the worst case. In the Embedded profile, where
-the host process is the application, that last step is the application's policy. A batch's command timeout is at most the lease. This is the bound on SQL Server,
-where `LOCK_TIMEOUT` cancels only the waiting take and keepalive detects only a dead peer. K4 qualifies these bounds on
-each provider, including the server-side heartbeat timeout and a stuck holder on a live connection. With one Worker per
-node (D1), that Worker is the node's. A fixed host with a Worker per
-partition stops renewing when any of its Workers is wedged, and so gives up all its partitions.
+lock timeout reads back at the engine's default; past it the take fails as a transient error, its transaction is rolled
+back, and it is retried at the next balancing round. A client that is stuck and never resumes, while its connection
+stays open, is ended by its host's watchdog: when an owner-path store call (commit, take, poll, load or heartbeat) has
+outlasted twice the lease, the watchdog first closes that call's connection from another thread, which closes the socket
+and makes the server roll the transaction back. A driver can fail to return even then: Npgsql waits without a limit for
+the answer to its cancel request while the server is silent. So when the call is still in flight a grace of a third of
+the lease after the close, the watchdog leaves it behind: the Worker gets an unknown outcome, drops what it had in
+memory and must take its partitions again at a new epoch. A commit that was already on its way lands before that take,
+which then reads it, or its old epoch refuses it. A host therefore outlives a silent database, and writes and answers
+nothing until it owns partitions again. When the caller still has not gone on six leases later, the call blocks its
+thread, and the watchdog ends the process. That can wait so long because the lease of the host has expired by then, and
+a busy host may be slow to go on. The watchdog looks every third of a lease, so it closes a stuck call between 2 and 2⅓
+leases after the call was sent, and leaves it behind ⅓ to ⅔ of a lease after that close: about 3 leases after the send
+in the worst case. In the Embedded profile, where the host process is the application, the end of the process is the
+application's policy. A batch's command timeout is at most the lease. This is the bound on SQL Server, where
+`LOCK_TIMEOUT` cancels only the waiting take and keepalive detects only a dead peer. K4 qualifies these bounds on each
+provider, including the server-side heartbeat timeout and a stuck holder on a live connection. With one Worker per node
+(D1), that Worker is the node's. A fixed host with a Worker per partition stops renewing when any of its Workers is
+wedged, and so gives up all its partitions.
 
 A turn whose body loops runs off the pass, so passes keep completing; that was so under the per-partition beat too, and
 it is not a lease matter. The operator's forced take ([observability](observability.md)) or a model-level turn timeout
 moves such work.
+
+### MySQL connection requirements
+
+Prefer a connection string targeting one MySQL server. The store reads the credentials before opening the connection.
+If the host supplies an already open password-authenticated connection, it must have opened it with
+`Persist Security Info=true`. Otherwise Connector/NET hides the password and the store cannot open the separate
+session it needs to end a stalled transaction on time. That setting leaves credentials readable. Keep the connection
+string out of logs. The store restores the original idle and lock limits on a surviving host session. If restoring
+those limits fails, it closes the affected connection and clears its pool to prevent the next borrower inheriting
+the short limits. The host should be prepared to reopen the connection. A cleanup failure does not undo a commit.
+
+When the store waits for its own pooled connection, caller cancellation or lease expiry ends the wait for the caller.
+The driver can finish opening the connection later. The store disposes that checkout without starting a transaction.
+The driver may still use resources until its connection timeout, so configure a finite timeout.
+
+Budget for both pools per process and distinct connection string. For example, with `Maximum Pool Size=100`, the
+application and the store can together hold 200 connections. Multiply by the number of processes and allow additional
+capacity for concurrent unpooled cancellations, administration and other clients. Check this total against
+`max_connections` before rollout. If the server is full, cancellation may have to wait for a free connection.
+
+Cancellation has to reach the server that owns the transaction. Only direct, single-server connections have been
+qualified here. Proxies and multi-host connection strings require separate verification.
 
 ## What the fence transaction also does
 
@@ -233,20 +274,9 @@ The message marks are writes protected by the fence, rather than fields in the p
 
 The provider must learn that its conditional write succeeded before it authorizes a commit. Sending an unconditional `COMMIT` blindly after an update that matched zero rows would still commit the other writes.
 
-Both commit paths offer two forms:
+The fence is the first statement of the commit's one command, on every database, and its affected-row count is read before `COMMIT`. A simple PostgreSQL checkpoint takes two round trips: the command and the commit.
 
-| Form | How success is checked | Cost shape |
-|---|---|---|
-| Fence in the batch | Owned SQL: the fence is the batch's first statement, and its affected-row count is read before `COMMIT`. EF: epoch and position are concurrency tokens, checked before `COMMIT`. | The fence shares the data-writing batch. A simple PostgreSQL checkpoint takes two round trips: batch and commit. The default for the owned commit on every engine, SQL Server included. |
-| Separate checked fence | Send the conditional update, read its result, then send the data-writing batch and commit. | The check is its own round trip. The same PostgreSQL checkpoint takes three. The default for SQL Server's EF reference path; selectable everywhere. |
-
-These are measured checkpoint shapes, not universal counts for every provider or operation. Transaction setup, polling, loading, sent messages, parameter limits and exceptional paths can add work. SQLite counts calls into its engine rather than network round trips. The provider must preserve the atomic fence contract even when its wire protocol groups commands differently.
-
-An explicitly requested [commit window](storage-model.md#optional-commit-window) is an additional conditional
-capability, separate from ownership and immutable commit-time facts. The opt-in PostgreSQL batch path checks its
-interval with a deferred database constraint; other physical providers refuse it. It does not replace epoch/position
-fencing or make external effects exactly once. Its schema and check cost must be qualified separately from the
-ordinary checkpoint shapes above.
+This is a measured checkpoint shape, not a universal count for every provider or operation. Transaction setup, polling, loading, sent messages, parameter limits and exceptional paths can add work. SQLite counts calls into its engine rather than network round trips. The provider must preserve the atomic fence contract even when its wire protocol groups commands differently.
 
 ## Side effects
 
@@ -254,11 +284,11 @@ The fence decides which commit lands. It does not reach the systems an activity 
 email handed to a mail server or a message put on a broker before the turn's commit stays sent when that commit is
 refused, and the replacement owner, the redelivery or the replayed burst sends it again. Side effects therefore run
 **at least once**, in every persistence mode. Durable mode narrows the window by committing an External activity's
-attempt before it runs; no mode closes it, and the kernel makes no exactly-once claim for anything outside its store.
+attempt before it runs; no mode closes it, and the engine makes no exactly-once claim for anything outside its store.
 
-What the kernel gives instead is a **stable effect key** per activity attempt, derived from committed facts only, in
+What the engine gives instead is a **stable effect key** per activity attempt, derived from committed facts only, in
 the shape the owner decided on 16 November: `{instance origin}/{node}/{iteration path}/{attempt}`. The
-[legacy EffectKey.For](../../essentials/tests/ActorFoundation/Legacy/Workflows/EffectKey.cs) uses the instance's id and
+[legacy EffectKey.For](../../engine/tests/SampleActors/EffectKey.cs) uses the instance's id and
 creation for its origin. The key is independent of partitions and positions. The node is the activity's stable id in
 the definition. The iteration path
 is the iteration numbers of the repeating scopes that enclose the activation (a loop index, a loop pass, a flowchart
@@ -277,30 +307,29 @@ that deduplicates by it would drop a genuine effect as a repeat. The iteration p
 no extra commit is paid for it. The activity hands the key to the receiver where the receiver looks for a repeat: the
 built-in HTTP activity sends it as the `Idempotency-Key` header, the email activity as the local part of the
 `Message-ID`. **Deduplication is the receiving side's job**, and conditional: a receiver that keeps the keys it has seen
-drops the repeat, one that does not sees the effect twice. The kernel records no key and drops no repeat. The
+drops the repeat, one that does not sees the effect twice. The engine records no key and drops no repeat. The
 prototype's simulation (NATIVE.md, N7) checks that an outbound effect carries its key, that a resend after a lost turn
 result or a takeover carries the same key, that one key belongs to one activation, and that a key never leaves in two
 turns that both landed; a resend's content is not compared, since the receiver keeps the first. Its smoke replays one
-committed state over a shorter and a longer inbox and asserts the same; six mutations (`UnstableEffectKey`,
-`NodelessEffectKey`, `PathlessEffectKey`, `TurnLocalJoinOrdinal`, `FreshTurnSwapsLoopKeys` and, in the retry witness,
-`FlatRetryGeneration`) show the checks bite.
+committed state over a shorter and a longer inbox and asserts the same; five mutations (`UnstableEffectKey`,
+`NodelessEffectKey`, `PathlessEffectKey`, `TurnLocalJoinOrdinal` and `FreshTurnSwapsLoopKeys`) show the checks bite.
 
 ## Alternatives considered
 
-| Alternative | Why the kernel does not use it as the ownership fence |
+| Alternative | Why the engine does not use it as the ownership fence |
 |---|---|
 | Lease only | It cannot stop a paused owner or a delayed write after a replacement takes over. |
 | External lock service | A lock does not itself fence writes in the data store. A separate service also adds an operational dependency and a failure boundary between lock ownership and the commit. |
 | Optimistic concurrency on every instance | Revision guards are useful and retained, but they do not give the partition one authority boundary for its inbox, journal and batched writes. Using them as the ownership mechanism spreads that coordination across the rows. |
 | Database locks held on a connection | A lock held across workflow waits ties ownership to a long-lived connection. Connection loss releases it while old work or effects may continue. It also restricts hosting and store implementations. Short transaction locks are still used for the fence. |
-| STONITH: kill or power off the old owner | Confirmed infrastructure fencing can be useful operationally, but the kernel must also work embedded and through pluggable runtimes without authority to power off their hosts. It cannot assume that an old process was killed. |
-| A consensus log as the kernel's store | It could order ownership and work, but introduces another replicated log or a different storage architecture. The chosen store already provides the atomic transaction and conditional row update needed here. A log also would not make external effects exactly once. |
+| STONITH: kill or power off the old owner | Confirmed infrastructure fencing can be useful operationally, but the engine must also work embedded and through pluggable runtimes without authority to power off their hosts. It cannot assume that an old process was killed. |
+| A consensus log as the engine's store | It could order ownership and work, but introduces another replicated log or a different storage architecture. The chosen store already provides the atomic transaction and conditional row update needed here. A log also would not make external effects exactly once. |
 
 ## Costs and limits
 
 The partition row serializes commits within its partition. Batching amortizes that cost across instances; additional partitions provide parallel ownership scopes. A hot partition still has one writer, and long transactions or large flushes increase contention and takeover delay.
 
-The checked fence costs an extra command/round trip compared with the batch form. Idle ownership costs one node-record update per heartbeat per process, whatever its number of partitions. A reset throws away caches and uncommitted work and requires recovery reads. Conservative leases and clocks can cost availability; a slow or failed owner can leave work waiting until another take succeeds.
+Idle ownership costs one node-record update per heartbeat per process, whatever its number of partitions. A reset throws away caches and uncommitted work and requires recovery reads. Conservative leases and clocks can cost availability; a slow or failed owner can leave work waiting until another take succeeds.
 
 The protocol depends on atomic rollback, reliable affected-row checks and read isolation supplied by each provider. The fence protects durable changes in that store. It does not cancel packets already sent to another system, make external effects exactly once, or establish ordering across different partitions.
 
@@ -315,14 +344,14 @@ MongoDB (K1b), and on the providers (K4). Process P owns partitions {a, b, c}; Q
 | NL-2 | **A paused owner.** P pauses past its lease; Q takes a, b and c; P resumes with a flush of a turn and seen marks over all three, then sends its heartbeat | The flush is refused whole; P's heartbeat answer lists none of the three, and P stands all three down; Q's journals have no hole and no stranded seen or trial mark; one death is counted per trial message of P's epoch. Mutation: the take ignores the owner's node lease and takes from a live process, so a live owner's partitions move (an invariant: no take from a live process except a release or a forced take) | K1b, K4 |
 | NL-3 | **One partition moved from a live owner.** A test seam performs an operator's forced take of b to Q while P renews | P's next heartbeat answer omits b; P stands b down within one heartbeat and keeps a and c at their epochs. Mutation: the heartbeat ignores its ownership answer, so P keeps polling and executing b until a commit is refused (an invariant: a process stands down a partition taken from it within one heartbeat) | K1b, K4 |
 | NL-4 | **A renewal racing a take.** P's lease expires; Q's set take reads P's node record as expired and is held before its commit while P's heartbeat commits; then Q's take commits, taking a and b and leaving c | a and b are Q's at new epochs and P stands them down; c stays P's at its epoch, and P's commits to c land | K1b, K4 |
-| NL-5 | **A flush of seen marks only.** P's batch with no journal rows over a and b is on the wire when Q's take of b lands (after P's lease expired, or by a forced take); the batch then tries to land, on every store and on the owned and EF paths, MongoDB included | Refused whole; no seen or trial mark of P's epoch is written in a or b. Mutation: the fence of a batch with no journal rows is a plain read (on MongoDB, the partition document is not written), so P's stale marks land in b (M1) | K1b, K4 |
+| NL-5 | **A flush of seen marks only.** P's batch with no journal rows over a and b is on the wire when Q's take of b lands (after P's lease expired, or by a forced take); the batch then tries to land, on every store, MongoDB included | Refused whole; no seen or trial mark of P's epoch is written in a or b. Mutation: the fence of a batch with no journal rows is a plain read (on MongoDB, the partition document is not written), so P's stale marks land in b (M1) | K1b, K4 |
 | NL-6 | **A restart under the same host.** P's process restarts as P′ (a new process name) while P's node lease is still live; P′ tries to take a | P′'s take of a is refused until P's node lease expires; then a, b and c move at new epochs, each counting a death for P's trial messages. Mutation: `StableNodeName` (a restarted process keeps its predecessor's name), so P′ retakes a at once as the recorded owner with no death and inherits b and c | K1b |
-| NL-7 | **A take renews its taker.** Q, with a lease near expiry, takes a | Q's node record is renewed in the take's transaction. If the take's reply arrives before its own send time plus the lease, Q's guard deadline becomes the later of its current deadline and that send time plus the lease; it never moves earlier. A reply after its send time plus the lease restarts nothing: a newer heartbeat's later deadline stands, and with no live deadline Q stays latched expired and stands down as [LEASE.md](../../prototypes/kernel-model/LEASE.md) requires. Schedules: a take sent at 0 with its reply at 11 while a heartbeat set the deadline to 15 leaves 15; the same reply with no newer heartbeat leaves Q expired. A heartbeat answer read before the take does not stand a down | K1b, K4 |
-| NL-8 | **A lost release or retake.** P releases b and the release's answer is lost (the store call fails after or before it lands), or P's retake of b after a reset fails; P stays live. A third run: P resets and retakes its set one partition at a time while a heartbeat sent before the reset, and one sent during the retakes, are answered. A fourth run: a fixed host with a Worker per partition holds a and b in two Workers, and one heartbeat answer lists both | Within one heartbeat b is free, or held and worked by P at its epoch; no row stays P's while P does not work it. In the third run no retaken partition is released or stood down by either answer, and every retaken row stays owned by P at its new epoch. In the fourth run both a and b stay owned and neither Worker releases the other's partition. Mutations `KeepUnheldRows` (the answer is reconciled one way only, and b stays P's while P lives) and `ReleaseDuringTake` (the release side ignores takes in flight and the generation, and frees P's retaken rows) | K1b, K4 |
-| NL-9 | **Take, heartbeat and commit together.** One process's gain take, its heartbeat and its commit overlap with another process's take of overlapping partitions, on SQL Server with RCSI off and with RCSI, MySQL and PostgreSQL | No deadlock; every outcome is a landed or refused statement. A second run has two processes, both past their leases, whose set takes cover each other's partitions. Mutations: the take reads the owners' node records after it has locked partition rows (or as a subquery of its update), so under SQL Server without RCSI a take holding partition rows waits behind a heartbeat whose read waits on those rows; and the take's read runs at repeatable read, so two mutual set takes cycle on the node records, with the per-engine locking-read mutations of NL-C1 (MySQL subquery at REPEATABLE READ, PostgreSQL `FOR SHARE`) added at K1b slice 6 | K1b (prototype engines), K4 |
+| NL-7 | **A take renews its taker.** Q, with a lease near expiry, takes a | Q's node record is renewed in the take's transaction. If the take's reply arrives before its own send time plus the lease, Q's guard deadline becomes the later of its current deadline and that send time plus the lease; it never moves earlier. A reply after its send time plus the lease restarts nothing: a newer heartbeat's later deadline stands, and with no live deadline Q stays latched expired and stands down as [LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md) requires. Schedules: a take sent at 0 with its reply at 11 while a heartbeat set the deadline to 15 leaves 15; the same reply with no newer heartbeat leaves Q expired. A heartbeat answer read before the take does not stand a down | K1b, K4 |
+| NL-8 | **A lost release or retake.** P releases b and the release's answer is lost (the store call fails after or before it lands), or P's retake of b after a reset fails; P stays live. A third run: P resets and retakes its set while a heartbeat sent before the reset, and one sent during the retake, are answered. A fourth run: a fixed host with a Worker per partition holds a and b in two Workers, and one heartbeat answer lists both | Within one heartbeat b is free, or held and worked by P at its epoch; no row stays P's while P does not work it. In the third run no retaken partition is released or stood down by either answer, and every retaken row stays owned by P at its new epoch. In the fourth run both a and b stay owned and neither Worker releases the other's partition. Mutations `KeepUnheldRows` (the answer is reconciled one way only, and b stays P's while P lives) and `ReleaseDuringTake` (the release side ignores takes in flight and the generation, and frees P's retaken rows) | K1b, K4 |
+| NL-9 | **Take, heartbeat and commit together.** One process's gain take, its heartbeat and its commit overlap with another process's take of overlapping partitions, on SQL Server with RCSI off and with RCSI, MySQL and PostgreSQL | No deadlock; every outcome is a landed or refused statement. A second run has two processes, both past their leases, whose set takes cover each other's partitions. Mutation: the take holds the other owners' node records that it reads until it ends, so two takes that each cover the other's partitions wait for each other's record, and the database ends one of them as a deadlock | K1b (prototype engines), K4 |
 | NL-10 | **A late heartbeat, and a wedged Worker.** P's heartbeat is delayed past its lease while P holds work. A second run: P's commit hangs (a store call that never answers) while its host keeps running and a third node R dies | First run: P's guard expires and P starts no new turn or job body; P stands every partition down and keeps them pending; its next completed pass and heartbeat restart, and it retakes the pending partitions at new epochs, counting a death for each one's previous-epoch trial messages. A pending partition P gives up, on a hand-over or a dispose, is released only at the epoch its counting retake returned. Second run: P's host sends no heartbeat later than one lease after the last completed pass and takes none of R's partitions; when P's guard expires and its Worker resets, its stood-down partitions stay pending, no answer releases them, and while its commit hangs P completes no pass and sends no heartbeat; a heartbeat sent just before that lands within its timeout (a third of the lease) or not at all, so the last renewal lands within one and a third leases of the pass; P's node lease expires within two and a third leases of P's last pass, and Q takes P's and R's partitions within one lock bound and one balancing round after that, P's stalled commit rolling back at its batch's command timeout, its commit-step deadline or the server bound, or, if P's client never resumes, when P's watchdog closes the stuck connection at twice the lease (the server bounds on the providers at K4), and counts a death for P's trial messages. Mutations: the host renews regardless of the Worker's passes, and P keeps its partitions while wedged; a take renews a wedged host's lease, so P keeps them through its gains; and the Worker releases or retakes its pending partitions without counting deaths, through the reconciliation, an ordinary gain or set take, or a give-up, so their trial messages go uncounted. Replaces the `--lease-check` witnesses whose renewal was a commit | K1b |
 
 ## Contract and evidence
 
-The [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit) defines the commit and ownership protocol. The prototype's [DESIGN.md](../../prototypes/kernel-model/DESIGN.md), [lost-answer analysis](../../prototypes/kernel-model/FINDINGS.md#3-mutation-check), [engine notes](../../prototypes/kernel-model/ENGINES.md#e9-sql-server-fence-in-the-batch-merged-kernel-the-take-deadlocks-with-a-stale-commit-run-fixed-in-round-4-the-checked-fence-closed-by-round-5-b-the-owned-in-batch-fence-is-the-default-again) and [local lease guard](../../prototypes/kernel-model/LEASE.md) separate implementation evidence from this approved architecture. The prototype uses the node lease. A take or timely heartbeat extends the local guard. A commit locks the fenced rows
+The [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit) defines the commit and ownership protocol. The prototype's [DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md), [lost-answer analysis](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md#3-mutation-check), [engine notes](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md#e9-sql-server-fence-in-the-batch-merged-kernel-the-take-deadlocks-with-a-stale-commit-run-fixed-in-round-4-the-checked-fence-closed-by-round-5-b-the-owned-in-batch-fence-is-the-default-again) and [local lease guard](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md) separate implementation evidence from this approved architecture. The prototype uses the node lease. A take or timely heartbeat extends the local guard. A commit locks the fenced rows
 without renewing the lease. The runtime contract in `Seam.cs` ties continued renewal to completed passes.

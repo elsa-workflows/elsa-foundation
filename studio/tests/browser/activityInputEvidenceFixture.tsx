@@ -1,7 +1,7 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowActivityExecutionDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import type { ExecutableGraphNodeFacts } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/executableGraph";
-import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { WorkflowActivityExecutionDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import type { ExecutableGraphNodeFacts } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
+import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const activity: ActivityExecutionStateSummary = {
   activityExecutionId: "renewal-execution", workflowExecutionId: "renewal-run",
@@ -9,7 +9,7 @@ const activity: ActivityExecutionStateSummary = {
   activityType: "Contoso.RegisterRenewal", activityTypeVersion: "1.0.0",
   status: "Completed", subStatus: null,
   scheduledAt: "2026-10-04T10:00:00Z", startedAt: "2026-10-04T10:00:00Z", completedAt: "2026-10-04T10:00:01Z",
-  bookmarkIds: [], incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
+  incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
 };
 const inputs = [
   { referenceKey: "policy", name: "PolicyReference", displayName: "Policy reference", typeName: "System.String" },

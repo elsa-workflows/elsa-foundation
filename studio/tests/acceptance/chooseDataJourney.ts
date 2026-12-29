@@ -1,8 +1,10 @@
 import { activityDataSupport, attachActivityDataJson } from "./activityDataJourneySupport";
-import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { errors, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { chooseFieldAction, fieldMenu } from "../fieldMenu";
+import { expectSaved, inspectorTitle, openInspector, reviewPublication } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -17,7 +19,7 @@ const cleanupRequestTimeout = 15_000;
  * Every wait is on observable UI or server state. Seeded definitions are unique per run and deleted afterwards.
  */
 export async function chooseDataJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
-  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "default-off";
+  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "member-reads-off";
   const base = process.env.ELSA_WORKBENCH_URL!;
   expect(base, "Owned Workbench URL").toBeTruthy();
   async function api<T>(path: string, method = "GET", data?: unknown, timeout?: number): Promise<T> {
@@ -38,7 +40,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   ]);
   const timer = (nodeId: string): Node => ({ nodeId, activityVersionId: timerVersion, outputs: [],
     inputs: [{ referenceKey: "Interval", value: { expressionType: "Literal", value: "00:00:01" } }] });
-  // The kernel host keeps no activity input values (#5647), so the run shows what the consumer received through a workflow
+  // The engine host keeps no activity input values (#5647), so the run shows what the consumer received through a workflow
   // output: Observe Text returns its Text input, and a Set Output hands that to Observed.
   const observer: Node = { nodeId: "consumer", activityVersionId: observeVersion, inputs: [], outputs: [] };
   const observed: Node = { nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
@@ -57,7 +59,16 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   const definitions: string[] = [];
   // Registered before the first interaction: the spec's afterEach runs it even when this journey times out.
   registerCleanup(async () => {
-    for (const id of definitions) await api(`/design/workflows/definitions/${id}`, "DELETE", undefined, cleanupRequestTimeout);
+    for (const id of definitions) {
+      const path = `/design/workflows/definitions/${id}`;
+      try {
+        await api(path, "DELETE", undefined, cleanupRequestTimeout);
+      } catch (error) {
+        if (!(error instanceof errors.TimeoutError)) throw error;
+        const { definition } = await api<{ definition: { id: string; deletedAt: string | null } }>(path, "GET", undefined, cleanupRequestTimeout);
+        if (definition.id !== id || !definition.deletedAt) throw error;
+      }
+    }
   });
   const stamp = `${info.project.name} ${Date.now()}`;
   // The Text input starts unbound for the journey to choose, so seed an editable draft: submit refuses it (#2792).
@@ -84,10 +95,10 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     await expect(consumer).toBeAttached();
     // Phone authoring starts with the canvas; explicitly open the selected activity's details.
     await consumer.press("Enter");
-    if (page.viewportSize()!.width <= 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
-    await expect(page.locator(".wf-inspector-context h3")).toHaveText("Observe Text");
+    if (page.viewportSize()!.width <= 600) await openInspector(page);
+    await expect(inspectorTitle(page)).toHaveText("Observe Text");
     // A freshly loaded draft may autosave its normalized form; let that settle so the chooser answers the saved draft.
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   // The chooser keeps its list while it asks about a newer revision; capture only the settled answer.
   async function settledCapture(name: string) {
@@ -95,7 +106,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     else await expect(chooser().getByRole("listbox")).not.toHaveAttribute("aria-busy", "true");
     await capture(page, info, name);
   }
-  const trigger = () => page.getByRole("button", { name: "Choose data for Text", exact: true });
+  const trigger = () => fieldMenu(page, "Text");
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const option = (producer: string, output: string): Locator => {
     if (!enhanced) return chooser().getByRole("group", { name: producer, exact: true }).getByRole("option", { name: new RegExp(`^${output}`) });
@@ -111,6 +122,8 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(reference()).toHaveCount(0);
   // Discoverability: the Choose data action at rest beside the type, and the same choice in the syntax picker.
   const syntaxPicker = page.getByRole("button", { name: /^Text expression syntax/ });
+  const pickerOffset = async () => (await syntaxPicker.boundingBox())!.y - (await page.getByRole("group", { name: "Text property", exact: true }).boundingBox())!.y;
+  const offsetWithLiteral = await pickerOffset();
   await syntaxPicker.click();
   const pickerEntry = page.getByRole("option", { name: "Activity output…", exact: true });
   await expect(pickerEntry).toBeVisible();
@@ -125,6 +138,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(reference().locator(".wf-data-reference-source")).toContainText("Timer");
   await expect(reference().locator(".wf-data-reference-source")).toContainText("Interval");
   await expect(page.getByRole("button", { name: "Replace data for Text", exact: true })).toBeFocused();
+  expect(Math.abs(await pickerOffset() - offsetWithLiteral), "The syntax picker stays in place").toBeLessThanOrEqual(1);
   // The autosaved draft holds the server's binding exactly, as an object.
   await expect.poll(() => storedText(ordered.draftId), { timeout: 30_000 }).toEqual(outputBinding("producer", "Result"));
   await capture(page, info, "output-reference");
@@ -137,7 +151,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   // Top-level Flowchart: the same choice, saved, reopened, published and run.
   const flow = await seed("flowchart", flowchart([["producer", "consumer"], ["consumer", "observed"]], [timer("producer"), observer, observed]));
   await openConsumer(flow.definition.id);
-  await trigger().click();
+  await chooseFieldAction(page, "Text", "Choose data…");
   await option("Timer", "Interval").click();
   await expect.poll(() => storedText(flow.draftId), { timeout: 30_000 }).toEqual(outputBinding("producer", "Result"));
   await openConsumer(flow.definition.id);
@@ -147,7 +161,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   // A producer on a Flowchart loop is listed with one shared reason and cannot be chosen.
   const loop = await seed("loop", flowchart([["producer", "consumer"], ["consumer", "producer"]]));
   await openConsumer(loop.definition.id);
-  await trigger().click();
+  await chooseFieldAction(page, "Text", "Choose data…");
   const loopGroup = chooser().getByRole("group", { name: enhanced ? "Activity outputs" : "Timer", exact: true });
   const blocked = loopGroup.getByRole("option");
   await expect(blocked).toHaveCount(2);
@@ -174,13 +188,15 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(trigger()).toBeFocused();
   await expect(reference()).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Text expression syntax: (?!Activity output)/ })).toBeVisible();
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   expect(await storedText(loop.draftId)).toBeNull();
 
   // Keyboard-only choice, then Replace and Clear, with focus kept on the row's controls.
   const twice = await seed("keyboard", sequence([timer("producer"), timer("second"), observer]));
   await openConsumer(twice.definition.id);
   await trigger().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Choose data/ })).toBeFocused();
   await page.keyboard.press("Enter");
   // Nearest producer first; same-named producers are told apart by their node id.
   const second = enhanced ? chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /^Timer ›/ }) }).filter({ hasText: "second" })
@@ -225,7 +241,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await activityDataCapabilityControl(page, info, capture, registerCleanup);
 
   async function publishAndRun(definitionId: string) {
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     const publish = review.getByRole("button", { name: "Publish", exact: true });
     await expect(publish).toBeEnabled({ timeout: 60_000 });
@@ -257,7 +273,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
 /** Also invoked alone by the owned enabled-host negative: the same typed control must refuse a false off claim. */
 export async function activityDataCapabilityControl(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const support = await activityDataSupport(page, info, registerCleanup);
-  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "default-off";
+  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "member-reads-off";
   // The off control uses a genuinely member-capable typed object and an existing canonical member reference.
   // Flipping only the host capability to true must fail this branch: a scalar Timer alone would be vacuous.
   const customerVersion = await support.version("Fixture.GetCustomer");
@@ -267,7 +283,7 @@ export async function activityDataCapabilityControl(page: Page, info: TestInfo, 
     support.line()
   ]));
   await support.open(capable);
-  await support.trigger().click();
+  await chooseFieldAction(page, "Text", "Choose data…");
   await expect(support.chooser().getByRole("option").first()).toBeFocused();
   if (enhanced) await expect(support.chooser().locator(".wf-data-members")).toBeVisible();
   else {
@@ -277,7 +293,7 @@ export async function activityDataCapabilityControl(page: Page, info: TestInfo, 
     await expect(support.chooser().getByRole("textbox", { name: "Member name", exact: true })).toHaveCount(0);
   }
   await capture(page, info, "capability-control");
-  await page.keyboard.press("Escape"); await expect(support.chooser()).toHaveCount(0); await expect(support.trigger()).toBeFocused();
+  await page.keyboard.press("Escape"); await expect(support.chooser()).toHaveCount(0); await expect(support.menu()).toBeFocused();
   expect(await support.stored(capable)).toBeNull();
   await support.assertComposition("Activity output…");
   const retained = await support.saved(capable);

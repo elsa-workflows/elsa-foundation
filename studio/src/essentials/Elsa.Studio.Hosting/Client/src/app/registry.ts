@@ -1,6 +1,6 @@
 import {
   createEndpointContext,
-  createWeaverRegistry,
+  createAssistantRegistry,
   createContributionRegistry,
   createDashboardWidgetRegistry,
   registerActivityIcons,
@@ -22,9 +22,11 @@ import {
   type StudioDiagnosticsWidgetContribution,
   type StudioModuleDiagnostic,
   type StudioNavigationContribution,
+  type StudioNavigationPlacement,
+  type CreateStudioContributionRegistryOptions,
   type StudioRuntimeSettings,
   type StudioRouteContribution
-} from "../sdk";
+} from "@elsa-workflows/studio-sdk";
 import { dialogController } from "./dialogs";
 import { notificationController } from "./notifications";
 
@@ -51,13 +53,13 @@ export function createStudioRegistry(
   const hostContext = options.hostHttp ? { ...host, http: options.hostHttp } : host;
   const backend = createBackendContext(hostContext, options);
   const hostPolicy = ({contribution}:{contribution:unknown}) => evaluateBackendRequirements(options.backendSession,(contribution as StudioBackendAwareContribution)?.requiresBackend);
-  const navigation = createContributionRegistry<StudioNavigationContribution>({ slot: studioSlots.navigation,hostPolicy });
+  const navigation = createNavigationRegistry(hostPolicy);
   const routes = createContributionRegistry<StudioRouteContribution>({ slot: studioSlots.routes,hostPolicy });
   const featureAreas = createFeatureAreaRegistry(navigation, routes);
   const dashboardWidgets = createDashboardWidgetRegistry({hostPolicy});
   // One dispatcher/availability instance serves both names during producer migration.
-  const weaverRegistry = createWeaverRegistry({hostPolicy});
-  const ai = { dispatchPrompt: weaverRegistry.dispatchPrompt, onPrompt: weaverRegistry.onPrompt, publishPromptResult: weaverRegistry.publishPromptResult, onPromptResult: weaverRegistry.onPromptResult };
+  const assistantRegistry = createAssistantRegistry({hostPolicy});
+  const ai = { dispatchPrompt: assistantRegistry.dispatchPrompt, onPrompt: assistantRegistry.onPrompt, publishPromptResult: assistantRegistry.publishPromptResult, onPromptResult: assistantRegistry.onPromptResult };
 
   return {
     host: hostContext,
@@ -87,10 +89,9 @@ export function createStudioRegistry(
     triggerConfigurationEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["triggerConfigurationEditors"]>>>({ slot: studioSlots.triggerConfigurationEditors,hostPolicy }),
     triggerTypePresentations: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["triggerTypePresentations"]>>>({ slot: studioSlots.triggerTypePresentations,hostPolicy }),
     workflowTestStimulusEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["workflowTestStimulusEditors"]>>>({ slot: studioSlots.workflowTestStimulusEditors,hostPolicy }),
-    workflowRunRelatedLinks: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["workflowRunRelatedLinks"]>>>({ slot: studioSlots.workflowRunRelatedLinks,hostPolicy }),
     incidentRootCauseProviders: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["incidentRootCauseProviders"]>>>({ slot: studioSlots.incidentRootCauseProviders,hostPolicy }),
     settingEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["settingEditors"]>>>({ slot: studioSlots.settingEditors,hostPolicy }),
-    weaver: weaverRegistry,
+    assistant: assistantRegistry,
     workflowDesigner: {
       nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers,hostPolicy }),
       toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems,hostPolicy }),
@@ -112,6 +113,24 @@ function createBackendContext(host: ElsaStudioHostContext, options: CreateStudio
     ...backend,
     ...(options.backendHttp && { http: options.backendHttp }),
     ...(host.accessTokenFactory && { accessTokenFactory: host.accessTokenFactory })
+  };
+}
+
+const navigationPlacements: Record<StudioNavigationPlacement, true> = {
+  home: true, build: true, operate: true, library: true, settings: true, authoring: true, runtime: true, admin: true
+};
+
+/** Modules load at run time, so the compiler can't stop a placement that no area shows. */
+function createNavigationRegistry(hostPolicy: CreateStudioContributionRegistryOptions<StudioNavigationContribution>["hostPolicy"]): StudioContributionRegistry<StudioNavigationContribution> {
+  const registry = createContributionRegistry<StudioNavigationContribution>({ slot: studioSlots.navigation, hostPolicy });
+  return {
+    ...registry,
+    add(item) {
+      if (item.placement && !Object.hasOwn(navigationPlacements, item.placement)) {
+        throw new Error(`Navigation entry "${item.id}" has an unknown placement "${item.placement}". Use one of: ${Object.keys(navigationPlacements).join(", ")}.`);
+      }
+      registry.add(item);
+    }
   };
 }
 
@@ -154,7 +173,6 @@ function createNavigationContributions(featureArea: StudioFeatureAreaContributio
         path: item.path,
         activePathPrefix: item.path,
         order: item.order ?? (featureArea.order ?? 500) + index + 1,
-        iconColor: item.iconColor ?? parent.iconColor,
         icon: item.icon,
         parentId: item.parentId ?? (item.placement ? undefined : parent.id),
         ...copyPlacementMetadata(item)
@@ -176,7 +194,6 @@ function createNavigationContribution(
     path: nav.path,
     activePathPrefix,
     order: nav.order ?? featureArea.order,
-    iconColor: nav.iconColor,
     icon: nav.icon,
     ...copyPlacementMetadata(nav)
   };

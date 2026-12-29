@@ -3,6 +3,8 @@ using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
 using Elsa.Api.Capabilities.Extensions;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
 using MinimalEndpoints;
 using Elsa.Foundation.Identity.Api;
 using Elsa.Foundation.Identity.Api.Extensions;
@@ -27,8 +29,6 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Foundation.Identity.Tests;
 using Elsa.Foundation.Identity.Tests.ManagedOidc;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.DataProtection;
@@ -204,18 +204,9 @@ app.MapGet("/__probe/state", (Delegate)((HttpContext context) => tokenAccounting
     var iam = scope.ServiceProvider.GetRequiredService<IdentityIamDbContext>();
     var tokens = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>();
     var sessions = scope.ServiceProvider.GetService<ExternalAuthenticationDbContext>();
-    long? sessionCount = null;
-    if (sessions is not null)
-    {
-        await sessions.Database.OpenConnectionAsync(context.RequestAborted);
-        await using var count = sessions.Database.GetDbConnection().CreateCommand();
-        var table = sessions.Model.GetEntityTypes().Single(type => type.GetTableName() == "identity_authentication_sessions");
-        count.CommandText = "SELECT COUNT(*) FROM " + sessions.GetService<ISqlGenerationHelper>().DelimitIdentifier(table.GetTableName()!, table.GetSchema());
-        sessionCount = Convert.ToInt64(await count.ExecuteScalarAsync(context.RequestAborted));
-    }
-    return Results.Json(new { Users = await iam.Users.CountAsync(context.RequestAborted), Links = await iam.ExternalIdentities.CountAsync(context.RequestAborted),
+    return Results.Json(new { Users = await CountRowsAsync(iam, IdentityIamEfModule.UserTableName, context.RequestAborted), Links = await CountRowsAsync(iam, IdentityIamEfModule.ExternalIdentityTableName, context.RequestAborted),
         Tokens = await tokens.Set<global::OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken>().CountAsync(context.RequestAborted),
-        Sessions = sessionCount, company.TokenRequests, CredentialExchanges = credentialExchanges });
+        Sessions = sessions is null ? (long?)null : await CountRowsAsync(sessions, "identity_authentication_sessions", context.RequestAborted), company.TokenRequests, CredentialExchanges = credentialExchanges });
 }, context.RequestAborted))).RequirePermission(DefaultIdentityPermissionKeys.IdentityProvidersManage);
 if (settings.UiRecovery)
 {
@@ -304,6 +295,15 @@ async Task Run()
     await app.WaitForShutdownAsync();
 }
 string? Option(string name) { var index = Array.IndexOf(args, name); return index >= 0 && index + 1 < args.Length ? args[index + 1] : null; }
+static async Task<long> CountRowsAsync(DbContext database, string tableName, CancellationToken cancellationToken)
+{
+    await database.Database.OpenConnectionAsync(cancellationToken);
+    await using var count = database.Database.GetDbConnection().CreateCommand();
+    var table = database.Model.GetEntityTypes().Single(type => type.GetTableName() == tableName);
+    count.CommandText = "SELECT COUNT(*) FROM " + database.GetService<ISqlGenerationHelper>().DelimitIdentifier(tableName, table.GetSchema());
+    return Convert.ToInt64(await count.ExecuteScalarAsync(cancellationToken));
+}
+
 static ConnectionRecord Connection(string key, string displayName, string issuer, string clientId, bool provisioning) => new()
 {
     Key = key, DisplayName = displayName, Enabled = true, Preferred = key == "company", Settings = new Dictionary<string, string> { ["authority"] = issuer, ["clientId"] = clientId },

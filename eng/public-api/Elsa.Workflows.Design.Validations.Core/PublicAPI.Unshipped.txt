@@ -1,0 +1,506 @@
+#nullable enable
+Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists
+Elsa.Workflows.Design.Validations.Core.Contracts.BindingConversionPreviewReplacementContractAttribute
+Elsa.Workflows.Design.Validations.Core.Contracts.BindingConversionPreviewReplacementContractAttribute.BindingConversionPreviewReplacementContractAttribute() -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.CredentialLiteralValidatorReplacementContractAttribute
+Elsa.Workflows.Design.Validations.Core.Contracts.CredentialLiteralValidatorReplacementContractAttribute.CredentialLiteralValidatorReplacementContractAttribute() -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult!
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Code.get -> string?
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Code.init -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Deconstruct(out Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState State, out System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.ExpressionDiagnostic!>! Diagnostics, out string? Code) -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.ExpressionDiagnostic!>!
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Diagnostics.init -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Equals(Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.ExpressionDraftValidationResult(Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState State, System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.ExpressionDiagnostic!>! Diagnostics, string? Code = null) -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.State.get -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.State.init -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Canceled = 6 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Errors = 1 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Incompatible = 4 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Stale = 5 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Unauthorized = 3 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Unavailable = 2 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState.Valid = 0 -> Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationState
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityBindingConversionPreviewer
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityBindingConversionPreviewer.Preview(Elsa.Primitives.Models.TypeReference! sourceType, Elsa.Primitives.Models.ValueRepresentation representation, Elsa.Primitives.Models.TypeReference! targetType, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? conversion) -> Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview!
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityDataSelectionAnalyzer
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityDataSelectionAnalyzer.AnalyzeAsync(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument! document, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget? target = null, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery? query = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis!>
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityDataSelectionDocumentProjector
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityDataSelectionDocumentProjector.TryProjectAsync(Elsa.Activities.Design.Core.Models.ActivityProviderManifest! manifest, Elsa.Activities.Design.Core.Models.ActivityContract! contract, string! resourceId, string! contractRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument?>
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityInputSourceConstraintProvider
+Elsa.Workflows.Design.Validations.Core.Contracts.IActivityInputSourceConstraintProvider.GetConstraintAsync(Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion! activityVersion, string! inputKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint?>
+Elsa.Workflows.Design.Validations.Core.Contracts.ICredentialLiteralValidator
+Elsa.Workflows.Design.Validations.Core.Contracts.ICredentialLiteralValidator.Validate(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>
+Elsa.Workflows.Design.Validations.Core.Contracts.IDraftValidator
+Elsa.Workflows.Design.Validations.Core.Contracts.IDraftValidator.Validate(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>
+Elsa.Workflows.Design.Validations.Core.Contracts.IExpressionDraftSemanticValidator
+Elsa.Workflows.Design.Validations.Core.Contracts.IExpressionDraftSemanticValidator.ValidateAsync(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string! documentScope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult!>
+Elsa.Workflows.Design.Validations.Core.Contracts.IStepVariableWriteAnalyzer
+Elsa.Workflows.Design.Validations.Core.Contracts.IStepVariableWriteAnalyzer.AnalyzeAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! root, System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>! rootVariables, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis!>
+Elsa.Workflows.Design.Validations.Core.Contracts.IUnorderedVariableWriteAnalyzer
+Elsa.Workflows.Design.Validations.Core.Contracts.IUnorderedVariableWriteAnalyzer.Analyze(Elsa.Workflows.Design.Core.Models.ActivityNode! root, Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures, bool includeIntrinsics, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts! stepWrites, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis!
+Elsa.Workflows.Design.Validations.Core.Contracts.IUnorderedVariableWriteAnalyzer.Analyze(Elsa.Workflows.Design.Core.Models.ActivityNode! root, Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures, bool includeIntrinsics, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis!
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis!
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Deconstruct(out Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts! Facts, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>! Findings) -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Equals(Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Facts.get -> Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts!
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Facts.init -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Findings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Findings.init -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.StepVariableWriteAnalysis(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts! Facts, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>! Findings) -> void
+Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteRules
+Elsa.Workflows.Design.Validations.Core.DraftValidationGate
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidated
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidated.Draft.get -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft!
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidated.DraftValidated(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>! errors) -> void
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidated.Errors.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidated.HasErrors.get -> bool
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidating
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidating.Draft.get -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft!
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidating.DraftValidating(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft) -> void
+Elsa.Workflows.Design.Validations.Core.Events.DraftValidating.Errors.get -> System.Collections.Generic.ICollection<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+Elsa.Workflows.Design.Validations.Core.Events.InputConstraintsCollecting
+Elsa.Workflows.Design.Validations.Core.Events.InputConstraintsCollecting.ActivityVersion.get -> Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion!
+Elsa.Workflows.Design.Validations.Core.Events.InputConstraintsCollecting.Constraints.get -> System.Collections.Generic.ICollection<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint!>!
+Elsa.Workflows.Design.Validations.Core.Events.InputConstraintsCollecting.InputConstraintsCollecting(Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion! activityVersion, string! inputKey) -> void
+Elsa.Workflows.Design.Validations.Core.Events.InputConstraintsCollecting.InputKey.get -> string!
+Elsa.Workflows.Design.Validations.Core.Exceptions.CredentialLiteralRefusedException
+Elsa.Workflows.Design.Validations.Core.Exceptions.CredentialLiteralRefusedException.CredentialLiteralRefusedException(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>! findings) -> void
+Elsa.Workflows.Design.Validations.Core.Exceptions.CredentialLiteralRefusedException.Findings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+Elsa.Workflows.Design.Validations.Core.Exceptions.MultipleCredentialLiteralValidatorsException
+Elsa.Workflows.Design.Validations.Core.Exceptions.MultipleCredentialLiteralValidatorsException.Implementations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Validations.Core.Exceptions.MultipleCredentialLiteralValidatorsException.MultipleCredentialLiteralValidatorsException(System.Collections.Generic.IReadOnlyList<string!>! implementations) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.ActivityBindingConversionPreview(Elsa.Primitives.Models.TypeReference! SourceType, Elsa.Primitives.Models.TypeReference! TargetType, string? Operation, string? ReasonCode = null, string? Rejection = null, bool CanSerializeJsonString = false) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.CanSerializeJsonString.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.CanSerializeJsonString.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Deconstruct(out Elsa.Primitives.Models.TypeReference! SourceType, out Elsa.Primitives.Models.TypeReference! TargetType, out string? Operation, out string? ReasonCode, out string? Rejection, out bool CanSerializeJsonString) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Operation.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Operation.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.ReasonCode.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.ReasonCode.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Rejection.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Rejection.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.SourceType.get -> Elsa.Primitives.Models.TypeReference!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.SourceType.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.TargetType.get -> Elsa.Primitives.Models.TypeReference!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.TargetType.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.ActivityDataInputConstraint(string! Owner, System.Collections.Immutable.ImmutableArray<string!> AllowedExpressionTypes, string! ReasonCode, string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.AllowedExpressionTypes.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.AllowedExpressionTypes.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Deconstruct(out string! Owner, out System.Collections.Immutable.ImmutableArray<string!> AllowedExpressionTypes, out string! ReasonCode, out string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Message.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Message.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Owner.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Owner.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.ReasonCode.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.ReasonCode.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberPath
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ActivityDataMemberReadFacts(string! Path, string! ProducerNodeId, string! ProjectionKey, System.Collections.Immutable.ImmutableArray<string!> MemberPath, bool IsKnown, Elsa.Primitives.Models.TypeReference? SelectedType = null, bool? MayBeAbsent = null, bool? MayBeNull = null, Elsa.Primitives.Models.ValueRepresentation? Representation = null, string? ProfileRevision = null) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Deconstruct(out string! Path, out string! ProducerNodeId, out string! ProjectionKey, out System.Collections.Immutable.ImmutableArray<string!> MemberPath, out bool IsKnown, out Elsa.Primitives.Models.TypeReference? SelectedType, out bool? MayBeAbsent, out bool? MayBeNull, out Elsa.Primitives.Models.ValueRepresentation? Representation, out string? ProfileRevision) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.IsKnown.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.IsKnown.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.MayBeAbsent.get -> bool?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.MayBeAbsent.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.MayBeNull.get -> bool?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.MayBeNull.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.MemberPath.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.MemberPath.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Path.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Path.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ProducerNodeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ProducerNodeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ProfileRevision.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ProfileRevision.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ProjectionKey.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ProjectionKey.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Representation.get -> Elsa.Primitives.Models.ValueRepresentation?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Representation.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.SelectedType.get -> Elsa.Primitives.Models.TypeReference?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.SelectedType.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ActivityDataSelectionAnalysis(string! ContractRevision, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? Target, System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts!> Sources, System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!> Findings, bool HasMoreSources = false) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.BindingConversion.get -> Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.BindingConversion.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ContractRevision.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ContractRevision.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Deconstruct(out string! ContractRevision, out Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? Target, out System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts!> Sources, out System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!> Findings, out bool HasMoreSources) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ExpressionParametersEnabled.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ExpressionParametersEnabled.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ExpressionType.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ExpressionType.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Findings.get -> System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Findings.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.HasMoreSources.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.HasMoreSources.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.MemberReads.get -> System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.MemberReads.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.MemberReadsEnabled.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.MemberReadsEnabled.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Sources.get -> System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Sources.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Target.get -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Target.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ActivityDataSelectionDocument(string! ResourceKind, string! ResourceId, string! ContractRevision, Elsa.Workflows.Design.Core.Models.ActivityNode? RootActivity, System.Collections.Immutable.ImmutableArray<Elsa.Activities.Design.Core.Models.InputDefinition!> Inputs, System.Collections.Immutable.ImmutableArray<Elsa.Expressions.Core.Models.VariableDefinition!> Variables, System.Collections.Immutable.ImmutableArray<Elsa.Activities.Design.Core.Models.OutputDefinition!> Outputs) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.CompiledBoundaryInputs.get -> System.Collections.Immutable.ImmutableDictionary<string!, System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Core.Models.ArgumentState!>>!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.CompiledBoundaryInputs.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ContractRevision.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ContractRevision.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Deconstruct(out string! ResourceKind, out string! ResourceId, out string! ContractRevision, out Elsa.Workflows.Design.Core.Models.ActivityNode? RootActivity, out System.Collections.Immutable.ImmutableArray<Elsa.Activities.Design.Core.Models.InputDefinition!> Inputs, out System.Collections.Immutable.ImmutableArray<Elsa.Expressions.Core.Models.VariableDefinition!> Variables, out System.Collections.Immutable.ImmutableArray<Elsa.Activities.Design.Core.Models.OutputDefinition!> Outputs) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Inputs.get -> System.Collections.Immutable.ImmutableArray<Elsa.Activities.Design.Core.Models.InputDefinition!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Inputs.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Outputs.get -> System.Collections.Immutable.ImmutableArray<Elsa.Activities.Design.Core.Models.OutputDefinition!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Outputs.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ResourceId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ResourceId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ResourceKind.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ResourceKind.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.RootActivity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.RootActivity.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ValidateBindingConversions.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ValidateBindingConversions.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Variables.get -> System.Collections.Immutable.ImmutableArray<Elsa.Expressions.Core.Models.VariableDefinition!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Variables.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ActivityDataSelectionQuery() -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ActivityDataSelectionQuery(bool includeSources = true, string? search = null, int skip = 0, int take = 100, Elsa.Expressions.Core.Models.ArgumentValue? source = null, Elsa.Activities.Design.Core.Models.ActivitySerializedShapeLimits? shapeLimits = null) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ExpressionType.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ExpressionType.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.IncludeDeclaredMembers.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.IncludeDeclaredMembers.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.IncludeSources.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.IncludeSources.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.MemberPath.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.MemberPath.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ParameterSource.get -> Elsa.Expressions.Core.Models.ExpressionParameterBinding?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ParameterSource.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.PreviewBindingConversion.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.PreviewBindingConversion.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Search.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Search.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ShapeLimits.get -> Elsa.Activities.Design.Core.Models.ActivitySerializedShapeLimits!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ShapeLimits.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Skip.get -> int
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Skip.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Source.get -> Elsa.Expressions.Core.Models.ArgumentValue?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Source.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Take.get -> int
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Take.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ActivityDataSelectionRejectedException(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>! findings) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.Document.get -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.Document.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.Findings.get -> System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ProviderKey.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ProviderKey.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ResourceId.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ResourceId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ResourceKind.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionRejectedException.ResourceKind.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ActivityDataSelectionSourceFacts(string! Id, string! DisplayName, string? ScopeId, Elsa.Expressions.Core.Models.ArgumentValue? Binding, Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability Availability, Elsa.Activities.Design.Core.Models.ActivitySerializedShape! Shape, string? ReasonCode = null) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ActivityResultSource.get -> Elsa.Expressions.Core.Models.ActivityResultExpressionParameterBinding?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ActivityResultSource.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Availability.get -> Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Availability.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Binding.get -> Elsa.Expressions.Core.Models.ArgumentValue?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Binding.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Deconstruct(out string! Id, out string! DisplayName, out string? ScopeId, out Elsa.Expressions.Core.Models.ArgumentValue? Binding, out Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability Availability, out Elsa.Activities.Design.Core.Models.ActivitySerializedShape! Shape, out string? ReasonCode) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.DisplayName.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.DisplayName.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Id.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Id.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ParameterPath.get -> System.Collections.Immutable.ImmutableArray<string!>?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ParameterPath.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ParameterSource.get -> Elsa.Expressions.Core.Models.ExpressionParameterBinding?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ParameterSource.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ReasonCode.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ReasonCode.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ScopeId.get -> string?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ScopeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Shape.get -> Elsa.Activities.Design.Core.Models.ActivitySerializedShape!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Shape.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.ActivityDataSelectionTarget(string! NodeId, string! InputKey) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.Deconstruct(out string! NodeId, out string! InputKey) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.InputKey.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.InputKey.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.NodeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.NodeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.ActivityDataSelectionTargetFacts(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget! Target, string! DisplayName, Elsa.Primitives.Models.TypeReference! Type, bool IsNullable, bool IsRequired, bool IsStructureOwned, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? Constraint, bool? IsSensitive = null, bool? IsCredential = null) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Constraint.get -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Constraint.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Deconstruct(out Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget! Target, out string! DisplayName, out Elsa.Primitives.Models.TypeReference! Type, out bool IsNullable, out bool IsRequired, out bool IsStructureOwned, out Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? Constraint, out bool? IsSensitive, out bool? IsCredential) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.DisplayName.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.DisplayName.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Equals(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsCredential.get -> bool?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsCredential.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsNullable.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsNullable.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsRequired.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsRequired.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsSensitive.get -> bool?
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsSensitive.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsStructureOwned.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.IsStructureOwned.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Target.get -> Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Target.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Type.get -> Elsa.Primitives.Models.TypeReference!
+Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Type.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ConnectionLiteralFinding
+Elsa.Workflows.Design.Validations.Core.Models.CredentialLiteralFinding
+Elsa.Workflows.Design.Validations.Core.Models.DeclaredInputIndex
+Elsa.Workflows.Design.Validations.Core.Models.DeclaredInputIndex.DeclaredInputIndex(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>! inputs) -> void
+Elsa.Workflows.Design.Validations.Core.Models.DeclaredInputIndex.TryFind(string! referenceKey, out Elsa.Activities.Design.Core.Models.InputDefinition! input) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding!
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.Deconstruct(out string! NodeId, out string! ScopeId, out string! ReferenceKey, out System.Collections.Generic.IReadOnlyList<string!>! OutputKeys, out string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.DuplicateCaptureTargetFinding(string! NodeId, string! ScopeId, string! ReferenceKey, System.Collections.Generic.IReadOnlyList<string!>! OutputKeys, string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.Equals(Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.Message.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.Message.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.NodeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.NodeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.OutputKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.OutputKeys.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.ReferenceKey.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.ScopeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.ScopeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.ByNodeId.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters!>!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.ByNodeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters!>! ByNodeId, out System.Collections.Generic.IReadOnlyCollection<string!>! WorkflowVariableKeys) -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.Equals(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.StepVariableWriteFacts(System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters!>! ByNodeId, System.Collections.Generic.IReadOnlyCollection<string!>! WorkflowVariableKeys) -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.WorkflowVariableKeys.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.WorkflowVariableKeys.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.Deconstruct(out string! ScopeId, out string! ReferenceKey) -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.Equals(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.ReferenceKey.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.ScopeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.ScopeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.StepVariableWriteTarget(string! ScopeId, string! ReferenceKey) -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget!>! Targets, out bool MayWriteEveryVisibleVariable) -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.Equals(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.MayWriteEveryVisibleVariable.get -> bool
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.MayWriteEveryVisibleVariable.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.StepVariableWriters(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget!>! Targets, bool MayWriteEveryVisibleVariable) -> void
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.Targets.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget!>!
+Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.Targets.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure!
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Deconstruct(out string! NodeId, out string! Kind, out Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact Fact) -> void
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Equals(Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Fact.get -> Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Fact.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Kind.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Kind.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.NodeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.NodeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.UndeclaredStructure(string! NodeId, string! Kind, Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact Fact) -> void
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact.ChildOrder = 0 -> Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact
+Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact.Completion = 1 -> Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructureFact
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding!>! UnorderedWrites, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding!>! DuplicateCaptureTargets) -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.DuplicateCaptureTargets.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding!>!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.DuplicateCaptureTargets.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.Equals(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.UnorderedVariableWriteAnalysis(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding!>! UnorderedWrites, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding!>! DuplicateCaptureTargets) -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.UnorderedWrites.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding!>!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.UnorderedWrites.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.Deconstruct(out string! ScopeId, out string! ReferenceKey, out System.Collections.Generic.IReadOnlyList<string!>! WriterNodeIds, out System.Collections.Generic.IReadOnlyList<string!>! SelfOverlappingNodeIds, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure!>! UndeclaredStructures, out string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.Equals(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.Message.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.Message.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.ReferenceKey.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.ScopeId.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.ScopeId.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.SelfOverlappingNodeIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.SelfOverlappingNodeIds.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.UndeclaredStructures.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure!>!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.UndeclaredStructures.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.UnorderedVariableWriteFinding(string! ScopeId, string! ReferenceKey, System.Collections.Generic.IReadOnlyList<string!>! WriterNodeIds, System.Collections.Generic.IReadOnlyList<string!>! SelfOverlappingNodeIds, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure!>! UndeclaredStructures, string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.WriterNodeIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.WriterNodeIds.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationCategories
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.<Clone>$() -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Deconstruct(out string! Path, out string! Type, out string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Equals(Elsa.Workflows.Design.Validations.Core.Models.ValidationError? other) -> bool
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Message.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Message.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Path.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Path.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Severity.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Severity.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Type.get -> string!
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Type.init -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationError.ValidationError(string! Path, string! Type, string! Message) -> void
+Elsa.Workflows.Design.Validations.Core.Models.ValidationPaths
+Elsa.Workflows.Design.Validations.Core.Models.ValidationSeverities
+Elsa.Workflows.Design.Validations.Core.WorkflowStateAdmission
+const Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists.MalformedType = "Graph/MalformedArgumentList" -> string!
+const Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteRules.ComputedScriptWrite = "Scripts/ComputedVariableWrite" -> string!
+const Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteRules.RefusedScriptWrite = "Scripts/RefusedVariableWrite" -> string!
+const Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteRules.StepWriteOverlapsCapture = "ValueFlow/StepWriteOverlapsCapture" -> string!
+const Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteRules.VariableReference = "ValueFlow/VariableReference" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberPath.MaximumLength = 4096 -> int
+const Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberPath.MaximumSegments = 64 -> int
+const Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles.ActivityResultMember = "ActivityResultMember" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles.InputMember = "InputMember" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles.VariableMember = "VariableMember" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles.WorkflowRequestMember = "WorkflowRequestMember" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ValidationCategories.Faulted = "Validation/Faulted" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ValidationCategories.UnknownActivityVersion = "Graph/UnknownActivityVersion" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ValidationPaths.Workflow = "$workflow" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ValidationSeverities.Error = "Error" -> string!
+const Elsa.Workflows.Design.Validations.Core.Models.ValidationSeverities.Warning = "Warning" -> string!
+override Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.ToString() -> string!
+override Elsa.Workflows.Design.Validations.Core.Models.ValidationError.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Validations.Core.Models.ValidationError.GetHashCode() -> int
+override Elsa.Workflows.Design.Validations.Core.Models.ValidationError.ToString() -> string!
+static Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists.AreMissing(Elsa.Workflows.Design.Core.Models.ActivityNode! node) -> bool
+static Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists.Describe(Elsa.Workflows.Design.Validations.Core.Models.ValidationError! refusal) -> string!
+static Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists.Refusals(Elsa.Workflows.Design.Core.Models.ActivityNode! node) -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+static Elsa.Workflows.Design.Validations.Core.ActivityArgumentLists.Refusals(Elsa.Workflows.Design.Core.Models.ActivityNode? root, Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+static Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.operator !=(Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult? left, Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult.operator ==(Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult? left, Elsa.Workflows.Design.Validations.Core.Contracts.ExpressionDraftValidationResult? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.None.get -> Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis!
+static Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.operator !=(Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis? left, Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis.operator ==(Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis? left, Elsa.Workflows.Design.Validations.Core.Contracts.StepVariableWriteAnalysis? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.DraftValidationGate.DeriveValidationErrorsAsync(this Elsa.Events.Core.Contracts.IInlineEventPublisher! eventPublisher, Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>!
+static Elsa.Workflows.Design.Validations.Core.DraftValidationGate.TryDeriveValidationErrorsAsync(this Elsa.Events.Core.Contracts.IInlineEventPublisher! eventPublisher, Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>!
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityBindingConversionPreview? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataInputConstraint? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberPath.IsWithinBounds(System.Collections.Generic.IReadOnlyCollection<string!>! segments) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberPath.TryRead(System.Text.Json.JsonElement payload, out System.Collections.Immutable.ImmutableArray<string!> memberPath) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataMemberReadFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles.All.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataReadRoles.IsMemberRole(string? expressionType) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionAnalysis? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionQuery? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionSourceFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTarget? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? left, Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionTargetFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ConnectionLiteralFinding.For(string! nodeId, string! referenceKey, string! inputName) -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
+static Elsa.Workflows.Design.Validations.Core.Models.CredentialLiteralFinding.For(string! nodeId, string! referenceKey, string! inputName) -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
+static Elsa.Workflows.Design.Validations.Core.Models.CredentialLiteralFinding.Located(Elsa.Workflows.Design.Validations.Core.Models.ValidationError! finding, string! location) -> Elsa.Workflows.Design.Validations.Core.Models.ValidationError!
+static Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.operator !=(Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? left, Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding.operator ==(Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? left, Elsa.Workflows.Design.Validations.Core.Models.DuplicateCaptureTargetFinding? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.None.get -> Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts!
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.operator !=(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts? left, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts.operator ==(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts? left, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteFacts? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.operator !=(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget? left, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget.operator ==(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget? left, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriteTarget? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.operator !=(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters? left, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters.operator ==(Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters? left, Elsa.Workflows.Design.Validations.Core.Models.StepVariableWriters? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.operator !=(Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure? left, Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure.operator ==(Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure? left, Elsa.Workflows.Design.Validations.Core.Models.UndeclaredStructure? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.operator !=(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis? left, Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis.operator ==(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis? left, Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteAnalysis? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.operator !=(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? left, Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding.operator ==(Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? left, Elsa.Workflows.Design.Validations.Core.Models.UnorderedVariableWriteFinding? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ValidationError.operator !=(Elsa.Workflows.Design.Validations.Core.Models.ValidationError? left, Elsa.Workflows.Design.Validations.Core.Models.ValidationError? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.Models.ValidationError.operator ==(Elsa.Workflows.Design.Validations.Core.Models.ValidationError? left, Elsa.Workflows.Design.Validations.Core.Models.ValidationError? right) -> bool
+static Elsa.Workflows.Design.Validations.Core.WorkflowStateAdmission.AdmitAsync(this Elsa.Workflows.Design.Validations.Core.Contracts.ICredentialLiteralValidator! validator, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

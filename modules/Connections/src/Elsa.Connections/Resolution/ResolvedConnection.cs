@@ -1,0 +1,49 @@
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
+
+namespace Elsa.Connections.Resolution;
+
+internal sealed class ResolvedConnection(
+    ConnectionDocument document,
+    AllowedHostsPolicy hosts,
+    IConnectionCredentialSourceRegistry credentials) : IResolvedConnection
+{
+    public string TenantId => document.Definition.TenantId;
+    public string Name => document.Definition.Name;
+    public string TypeName => document.Definition.TypeName;
+    public string AuthScheme => document.Definition.AuthScheme;
+    public string Owner => document.Definition.Owner;
+    public string Status => document.State.Status;
+    public int Version { get; } = document.State.Version;
+    public string? IncarnationId { get; } = string.IsNullOrWhiteSpace(document.Definition.IncarnationId) ? null : document.Definition.IncarnationId;
+    public IReadOnlyDictionary<string, string> Settings { get; } = new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase);
+    public AllowedHostsPolicy Hosts => hosts;
+
+    public async ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default)
+    {
+        if (!document.Definition.SecretFields.TryGetValue(fieldName, out var field))
+        {
+            throw new ConnectionUnavailableException(
+                Name,
+                ConnectionFaultCodes.Unavailable,
+                $"Connection '{Name}' has no secret field '{fieldName}'.");
+        }
+
+        var source = credentials.Get(field.SourceKind);
+        return await source.ResolveAsync(new ConnectionCredentialRequest
+        {
+            TenantId = TenantId,
+            ConnectionName = Name,
+            FieldName = fieldName,
+            SourceKind = field.SourceKind,
+            SecretName = field.SecretName,
+            NamedCredentialName = field.NamedCredentialName
+        }, cancellationToken);
+    }
+
+    public override string ToString() => $"Connection({TenantId}/{Name})";
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

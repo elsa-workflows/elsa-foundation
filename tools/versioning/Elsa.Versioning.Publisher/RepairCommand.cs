@@ -90,7 +90,7 @@ public static class RepairCommand
 
         var updated = new PublishedVersions(record.LastPublishCommit, record.Packages
             .Where(entry => !string.Equals(entry.PackageId, options.PackageId, StringComparison.OrdinalIgnoreCase))
-            .Append(new PublishedPackage(options.PackageId, number, commit)));
+            .Append(new PublishedPackage(options.PackageId, number, commit, current?.ReleasedVersion)));
 
         var message =
             $"Repair {options.PackageId}'s record entry\n\n" +

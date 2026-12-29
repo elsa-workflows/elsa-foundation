@@ -5,7 +5,7 @@ D-15): expressions no longer need to be deterministic. §2 amended (accepted 202
 D-11): null, omitted values and `undefined`. §6 amended (accepted 2026-11-12;
 decisions D-4 and D-14): activities select their outcomes explicitly, several per completion. §6 amendment
 proposed (2026-11-16, PR #4658): no multi-outcome declaration; every activity may select several outcomes. §2
-amendment proposed (2026-12-03): an authored member accepts null whatever its type.
+amended (accepted 2026-12-03): an authored member accepts null whatever its type.
 
 **Amendment accepted (2026-11-12, decision D-2).** The [execution contract](#d-2-execution-contract) below refines
 §3–§6. It is agreed and not yet implemented.
@@ -195,18 +195,14 @@ downstream scheduling was interrupted.
 
 Nonpersistable input, state, or result values are legal only under an explicit transient execution
 policy. Such execution cannot suspend, migrate, or depend on durable retry. Reconstructible
-burst-local caches from [ADR 0031](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
+burst-local caches from [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
 remain optimizations and are not workflow value sources.
 
-**Amendment (issue #977): opt-in per-pass input re-materialization for structural evaluations.** A
-structural composite may implement the marker `IRuntimeRematerializeInputsOnChildCompletion` to have
-its inputs re-materialized from live committed variable frames before each child-completion/child-fault
-evaluation, so a loop condition observes state its body committed (an [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md)
+**Amendment (issue #977, restated for [ADR 0101](0101-unobtrusive-activities-on-the-kernel.md)): a loop reads its condition once per pass.** The
+engine gives a composite its inputs when the composite requests them. `While` and `Do` request their condition
+again after each pass, so the condition observes state the body committed (an [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md)
 scope mutation written back per pass; iteration identity per [ADR 0028](0028-loop-body-runs-in-a-per-iteration-variable-scope.md)).
-The pinned invocation record is unchanged: the committed `InputSnapshot` stays immutable and the
-re-materialized snapshot is transient — recomputed deterministically from committed frame state on any
-redelivery — so retries and history retain the original record. `While` is the sole implementer; all
-other composites keep the immutable-snapshot behavior above.
+Every value already read for an earlier pass stays as recorded.
 
 ### 4. Use explicit lexical variables and structured results
 
@@ -279,7 +275,7 @@ rule is withdrawn. The withdrawn design for such a capability (the ADR 0088 draf
 same value twice. What a user relies on is the execution contract: a recorded step never runs again, recovery
 runs forward from the last recorded point, and a re-run is a new execution with new values, whether it starts at the
 beginning or from a point midway (an activity rescheduled or scheduled through a runtime alteration,
-[ADR 0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md)). History is never rewritten. A midway re-run is
+[ADR 0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md)). History is never rewritten. A midway re-run is
 a re-execution: a new invocation that reads fresh inputs, while retrying the same invocation keeps its inputs
 (ADR 0092 decision 8). Code that copies the old input snapshot on a reschedule does not meet this rule. Idempotency of external effects belongs to
 the workflow designer; the engine supplies stable invocation identities to build idempotency keys from. Around an
@@ -608,9 +604,9 @@ Elsa 3 memory shapes are translated one-way at the importer boundary into canoni
 variables, result projections, and migration state. `IMemoryBlock`, `IMemoryBlockReference`, and
 related memory-register APIs are removed from canonical packages once their consumers migrate.
 
-The importer builds an importer-local reference table before lowering. Output-only memory references
-and combined expression/reference values must resolve into producer-result and consumer-binding
-relationships. Dangling, cross-subtree, ambiguous, and custom references produce path-specific
+The importer builds an importer-local reference table before lowering. An output's memory reference is a
+capture into a variable. An input is its expression: Elsa 3 never read an input's memory reference, so
+an input with nothing else is null (#6434). Dangling, cross-subtree, ambiguous, and custom references produce path-specific
 diagnostics. Import never materializes a canonical memory block.
 
 No obsolete forwarding shim remains in canonical packages. If an Elsa 3 construct cannot be mapped,
@@ -718,7 +714,7 @@ Apply the before/after rule to a possibly effectful activity evaluation too: per
 activation/user code, then persist the successful transition before advancing dependent work. Fault/cancellation
 persists its applicable recovery record instead. Effectful constructors/hydration belong inside that activation
 boundary. Other evaluations may defer logical transitions under
-[ADR 0032](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment).
+[ADR 0032](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment).
 Do not hold a database transaction open while user code runs. Fencing guards workflow-state acceptance; it cannot
 prevent an obsolete worker's external effects.
 
@@ -771,8 +767,8 @@ halfway through is not eligible merely because it produced some data.
 
 ### 6. Publish background admissions with preceding state
 
-Use [ADR 0020's admission rule](0020-runtime-checkpoint-commit-post-commit-work.md#d-2-amendment) for atomic
-visibility and [ADR 0032](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment) for
+Use [ADR 0020's admission rule](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md#d-2-amendment) for atomic
+visibility and [ADR 0032](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment) for
 bounded flushing. A worker cannot claim work ahead of its required durable state and pinned inputs. Lost wake-up
 notifications cannot lose committed work. This is not a frozen view of every variable at admission: later worker
 reads may observe later eligible commits, with stale read-modify-write checks still applied. Use the same causal and
@@ -816,14 +812,14 @@ objectives remain requirements for the migration.
 
 | Existing decision or specification | Preserved | Superseded or revised |
 | --- | --- | --- |
-| [Spec 006](../../specs/006-activity-construction-seam/spec.md), activity construction seam | Descriptor opacity, constructor registry, and DI activation | `InputArgument`/`OutputArgument` construction, wrapper binding, and workflow-value bags applied during construction |
-| [Spec 011](../../specs/011-runtime-value-binding-contract/spec.md), runtime value binding | Typed compiled bindings, deterministic resolution, and no history reads | Universal reference sources and concrete producer-execution identity in the executable; result lookup becomes structural and causal |
-| [Spec 207](../../specs/207-workflow-execution-slice/spec.md), workflow execution slice | Runtime invocation orchestration | The requirement that activity properties use `InputArgument<T>` |
-| [Spec 029](../../specs/029-runtime-activity-invocation-boundary/spec.md), invocation boundary | Materialization before invocation and Design-free execution | `RuntimeMaterializedActivityInput.Argument` and seeding values into execution-local memory |
-| [Specs 060](../../specs/060-runtime-activity-output-capture/spec.md) and [061](../../specs/061-runtime-activity-input-resolution/spec.md), output capture and input resolution | Durable availability, same-scope consumption, and deterministic failure | Independently writable output slots and execution-local memory references |
-| [Spec 081](../../specs/081-typed-argument-model/spec.md), typed argument model | Alias-based `TypeReference`, collection shape, and shared type representation | Semantic unification of inputs, outputs, and variables; runtime `Variable<T>` is no longer memory-backed, and compiled metadata cannot fall back to assembly-qualified CLR names |
-| [Spec 083](../../specs/083-runtime-execution-expression-carrier/spec.md) and [ADR 0030](0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md), expression carrier | Parameter-threaded evaluator infrastructure and no DI-registered live execution context | Ambient activity-output discovery, JavaScript variable write-back, mutable workflow-value APIs, and service location from the value context |
-| [Spec 090](../../specs/090-activity-input-editor-options/spec.md), activity input editor options | Input editor and option metadata | Scanner examples and contracts that require `InputArgument<T>` properties |
+| [Spec 006](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/006-activity-construction-seam/spec.md), activity construction seam | Descriptor opacity, constructor registry, and DI activation | `InputArgument`/`OutputArgument` construction, wrapper binding, and workflow-value bags applied during construction |
+| [Spec 011](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/011-runtime-value-binding-contract/spec.md), runtime value binding | Typed compiled bindings, deterministic resolution, and no history reads | Universal reference sources and concrete producer-execution identity in the executable; result lookup becomes structural and causal |
+| [Spec 207](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/207-workflow-execution-slice/spec.md), workflow execution slice | Runtime invocation orchestration | The requirement that activity properties use `InputArgument<T>` |
+| [Spec 029](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/029-runtime-activity-invocation-boundary/spec.md), invocation boundary | Materialization before invocation and Design-free execution | `RuntimeMaterializedActivityInput.Argument` and seeding values into execution-local memory |
+| [Specs 060](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/060-runtime-activity-output-capture/spec.md) and [061](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/061-runtime-activity-input-resolution/spec.md), output capture and input resolution | Durable availability, same-scope consumption, and deterministic failure | Independently writable output slots and execution-local memory references |
+| [Spec 081](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/081-typed-argument-model/spec.md), typed argument model | Alias-based `TypeReference`, collection shape, and shared type representation | Semantic unification of inputs, outputs, and variables; runtime `Variable<T>` is no longer memory-backed, and compiled metadata cannot fall back to assembly-qualified CLR names |
+| [Spec 083](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/083-runtime-execution-expression-carrier/spec.md) and [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md), expression carrier | Parameter-threaded evaluator infrastructure and no DI-registered live execution context | Ambient activity-output discovery, JavaScript variable write-back, mutable workflow-value APIs, and service location from the value context |
+| [Spec 090](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/090-activity-input-editor-options/spec.md), activity input editor options | Input editor and option metadata | Scanner examples and contracts that require `InputArgument<T>` properties |
 
 Spec 014's authored-definition-only Elsa 3 import boundary, ADR 0020's atomic checkpoint commit,
 ADR 0029's execution pipeline, and ADR 0043's publication/start authority remain unchanged. Invocation
@@ -860,7 +856,7 @@ construction timings.
 | Concurrent drain (32 attempts) | 415.681 / 1,133.462 μs / 89,256 B | 711.186 / 1,232.076 μs / 105,192 B | 268.739 / 489.205 μs / 105,208 B |
 
 The full table, environment, raw iteration log, throughput, and all nine workloads are retained in
-[the 2026-07-16 Apple M2/.NET 10 benchmark results](../reports/evidence/095-activation-scope-benchmark/2026-07-16-m2-net10/README.md).
+[the 2026-07-16 Apple M2/.NET 10 benchmark results](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/evidence/095-activation-scope-benchmark/2026-07-16-m2-net10/README.md).
 The run used BenchmarkDotNet 0.15.8, .NET SDK 10.0.300, .NET 10.0.8 Arm64, one launch, three warmups,
 and twelve measured iterations. macOS denied the optional high-priority request; the complete run was
 otherwise isolated from repository builds. Variance makes the microtimings directional, not a claim
@@ -991,7 +987,7 @@ bidirectional conversions through the runtime.
 
 ## Follow-up
 
-- [Spec 095: Replace Memory-Block Value Flow](../../specs/095-value-flow-redesign/spec.md)
+- [Spec 095: Replace Memory-Block Value Flow](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/095-value-flow-redesign/spec.md)
 - Activation-scope prototype and benchmark, followed by a focused scope-lifetime decision
 - Speckit plan and phased migration tasks; no runtime implementation is authorized by this ADR alone
 - Import fixtures that prove Elsa 3 memory references terminate at the adapter boundary

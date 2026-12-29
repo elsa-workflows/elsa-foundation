@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Events/src/Core/Elsa.Events.Core.csproj" />
+  </ItemGroup>
+</Project>

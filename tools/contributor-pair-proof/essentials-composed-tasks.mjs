@@ -47,6 +47,11 @@ async function until(read, matches, description) {
   throw new Error(`Timed out waiting for ${description}`);
 }
 
+/** Names the failed stage and its cause. The password is the only secret an error can carry. */
+function reportFailure(error) {
+  process.stderr.write(`Tasks and Forms evidence failed at ${stage}: ${String(error).replaceAll(password, "***")}\n`);
+}
+
 function safeValue(value, allowed) {
   return value == null ? "missing" : allowed.includes(value) ? value : "different";
 }
@@ -71,7 +76,6 @@ function inspectOutput(outputs, outputName, note) {
     checks: [
       inspectKeys("outputs.keys", keys, outputName),
       { field: `${outputName}.isRedacted`, expected: false, actual: safeValue(result?.isRedacted, [true, false]), matched: result?.isRedacted === false },
-      { field: `${outputName}.captureMode`, expected: "Payload", actual: safeValue(result?.captureMode, ["None", "MetadataOnly", "DiagnosticSnapshot", "Payload"]), matched: result?.captureMode === "Payload" },
       { field: `${outputName}.value.type`, expected: "object", actual: valueType, matched: valueType === "object" },
       inspectKeys(`${outputName}.value.keys`, valueKeys, "Note"),
       { field: `${outputName}.value.Note`, expected: note, actual: directPayloadNote, matched: directPayloadNote === "match" },
@@ -87,9 +91,9 @@ function inspectHistory(history, executionId, activities, readStatus) {
   return {
     readStatus,
     executionId,
-    expected: { policyId: "kernel-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted", authority: "CommittedTransition" },
-    policyId: safeValue(history?.coverage?.policyId, ["kernel-activity-journal-v1", "runtime-history-v5"]),
-    coverage: safeValue(history?.coverage?.state, ["captured", "partial", "pending", "uncaptured", "disabled", "unsupported", "invalid"]),
+    expected: { policyId: "engine-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted" },
+    policyId: safeValue(history?.coverage?.policyId, ["engine-activity-journal-v1"]),
+    coverage: safeValue(history?.coverage?.state, ["complete", "partial", "unsupported", "invalid"]),
     scopeComplete: safeValue(history?.scopeComplete, [true, false]),
     nextContinuation: history?.nextContinuationToken === null ? "none" : history?.nextContinuationToken === undefined ? "missing" : "present",
     eventCount: items?.length ?? "missing",
@@ -99,10 +103,9 @@ function inspectHistory(history, executionId, activities, readStatus) {
       observed: (items ?? []).filter(item => item?.name === "ActivityCompleted" && item.executableNodeId === executableNodeId).map(item => ({
         name: "ActivityCompleted",
         sameExecution: item.workflowExecutionId === executionId,
-        authority: safeValue(item.authority, ["CommittedTransition", "DeliveryObservation", "Unspecified"]),
         historyEventId: safeId(item.historyEventId, historyId),
         activityExecutionId: safeId(item.activityExecutionId, /^f[1-9]\d{0,14}$/),
-        physicalCommitId: safeId(item.physicalCommitId, historyId),
+        commitId: safeId(item.commitId, historyId),
         sequence: Number.isSafeInteger(item.sequence) ? item.sequence : item.sequence == null ? "missing" : "different",
       })),
     })),
@@ -136,10 +139,14 @@ try {
     await page.screenshot({ path: join(output, name), fullPage: true, animations: "disabled" });
     screenshots.push(name);
   };
+  // From inside the page: Playwright's own requests leave out the Secure sign-in cookie on plain HTTP.
   const get = async path => {
-    const response = await page.request.get(server + path, { timeout: 5000, maxRedirects: 0 });
-    assert.ok(response.ok(), `GET ${path}: HTTP ${response.status()}`);
-    return response.json();
+    const { status, body } = await page.evaluate(async url => {
+      const response = await fetch(url, { credentials: "include", redirect: "error", signal: AbortSignal.timeout(5000) });
+      return { status: response.status, body: await response.text() };
+    }, server + path);
+    assert.equal(status, 200, `GET ${path}: HTTP ${status}`);
+    return JSON.parse(body);
   };
   const observePost = (pathname, action) => Promise.all([
     page.waitForResponse(item => item.request().method() === "POST" && pathname(new URL(item.url()).pathname), { timeout: 60_000 }),
@@ -155,12 +162,16 @@ try {
   const version = "1";
   const note = "Approved during Essentials qualification; Case Preserved";
   const outputName = "ReviewData";
-  const json = "System.Text.Json.JsonElement";
+  const json = "Any";
   const routeId = encodeURIComponent;
   const definitionPath = "/workflows/definitions";
   const button = name => page.getByRole("button", { name, exact: true });
   const label = name => page.getByLabel(name, { exact: true });
   const visible = locator => locator.waitFor({ state: "visible" });
+  const openOperatePage = async name => {
+    await page.getByRole("navigation", { name: "Areas", exact: true }).getByText("Operate", { exact: true }).click();
+    await page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name, exact: true }).click();
+  };
 
   stage = "fixture sign-in";
   await page.goto(studio + definitionPath);
@@ -172,20 +183,17 @@ try {
   assert.equal(await page.evaluate(() => window.isSecureContext), true);
 
   // Form and inbox controls follow the #6501 composed witness; graph wiring follows
-  // studio/tests/acceptance/userTaskAuthoringJourney.ts from pinned source 46a5109b85.
+  // studio/tests/acceptance/userTaskAuthoringJourney.ts.
   stage = "author and publish form";
   const actor = await get("/runtime/user-task-identity");
   assert.ok(actor.userId, "the fixture actor was not available to the assignment picker");
-  const operate = page.getByRole("navigation", { name: "Operate", exact: true });
-  const toggle = operate.getByRole("button", { name: "Operate", exact: true });
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  await operate.getByRole("link", { name: "Task forms", exact: true }).click();
+  await openOperatePage("Task forms");
   await button("New form").first().click();
   const createForm = page.getByRole("dialog", { name: "New form", exact: true });
   await createForm.getByRole("textbox", { name: "Name", exact: true }).fill(title);
+  await createForm.getByRole("textbox", { name: "Form ID", exact: true }).fill(formId);
   await createForm.getByRole("button", { name: "Create", exact: true }).click();
   await createForm.waitFor({ state: "hidden" });
-  await label("Form ID").fill(formId);
   await button("Text input").click();
   await label("Key").fill("Note");
   await label("Label").fill("Review note");
@@ -251,7 +259,7 @@ try {
     await select.selectOption(value);
     assert.doesNotMatch(await select.locator("option:checked").innerText(), /incompatible/i);
   };
-  await selectReviewData(page.getByRole("combobox", { name: "Variable reference", exact: true }));
+  await selectReviewData(valueRow.getByRole("combobox", { name: "Value", exact: true }));
   await taskNode.click();
   const inspector = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   await inspector.getByRole("tab", { name: "Outputs", exact: true }).click();
@@ -299,7 +307,7 @@ try {
   assert.equal(openedTask.form.id, formId);
   assert.equal(openedTask.form.version, version);
   assert.deepEqual(openedTask.form.fields.map(field => [field.key, field.label, field.required]), [["Note", "Review note", true]]);
-  await operate.getByRole("link", { name: "User tasks", exact: true }).click();
+  await openOperatePage("User tasks");
   const taskRow = page.getByRole("row").filter({ hasText: title });
   await visible(taskRow);
   await capture("tasks-04-open-task-inbox.png");
@@ -355,10 +363,10 @@ try {
     try {
       await verify();
       diagnostics.studio[check] = "passed";
-    } catch {
+    } catch (error) {
       diagnostics.studio[check] = "failed";
       diagnostics.studioFailedStage[check] = stage;
-      process.stderr.write(`Tasks and Forms evidence failed at ${stage}\n`);
+      reportFailure(error);
     }
     await writeDiagnostics();
   };
@@ -403,19 +411,18 @@ try {
   await writeDiagnostics();
 
   let events;
-  await checkStudio("history", "verify the Actor journal completions for the same run", async () => {
+  await checkStudio("history", "verify the engine journal completions for the same run", async () => {
     assert.equal(historyReadStatus, "matched");
-    assert.equal(history.coverage.policyId, "kernel-activity-journal-v1");
+    assert.equal(history.coverage.policyId, "engine-activity-journal-v1");
     assert.equal(history.scopeComplete, true);
     assert.equal(history.nextContinuationToken, null, "the fixture history should fit within one page");
     assert.ok(history.items.every(event => event.workflowExecutionId === executionId), "history contains a different execution");
     events = activities.map(([activity, executableNodeId]) => {
       const matching = history.items.filter(event => event.name === "ActivityCompleted" && event.executableNodeId === executableNodeId);
       assert.equal(matching.length, 1, `expected exactly one committed completion for ${activity}`);
-      const { name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority } = matching[0];
-      assert.ok(historyEventId && activityExecutionId && physicalCommitId && Number.isSafeInteger(sequence) && sequence > 0);
-      assert.equal(authority, "CommittedTransition");
-      return { activity, executableNodeId, name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority };
+      const { name, historyEventId, activityExecutionId, commitId, sequence } = matching[0];
+      assert.ok(historyEventId && activityExecutionId && commitId && Number.isSafeInteger(sequence) && sequence > 0);
+      return { activity, executableNodeId, name, historyEventId, activityExecutionId, commitId, sequence };
     });
     assert.ok(events[0].sequence < events[1].sequence, "Set Output completion did not follow task completion");
     stage = "open the Events timeline for the completed run";
@@ -427,7 +434,7 @@ try {
     await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
     const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
     const rows = timeline.getByRole("list", { name: "Run history events", exact: true });
-    // The pinned Actor history advertises list and live reads. Its UI evidence is the
+    // The pinned engine history advertises list and live reads. Its UI evidence is the
     // exact journal row, whose commit authority is established by the filtered read above.
     for (const [index, event] of events.entries()) {
       stage = `verify the ${event.activity} completion row in Studio`;
@@ -452,12 +459,11 @@ try {
     workflow: { name: workflow, definitionId, artifactId: artifact.artifactId, executionId, status: completed.instance.status },
     task: { id: open.id, executionId: completedTask.workflowExecutionId, status: completedTask.status, history: completionEntries, action: "Approve" },
     workflowHistory: { executionId, policyId: history.coverage.policyId, coverage: history.coverage.state, scopeComplete: history.scopeComplete, events },
-    output: { [outputName]: { Note: note }, captureMode: completed.outputs[outputName].captureMode },
+    output: { [outputName]: { Note: note } },
     screenshots
   }, null, 2)}\n`);
-} catch {
-  // A raw assertion or Playwright error can include response values or sign-in input.
-  process.stderr.write(`Tasks and Forms evidence failed at ${stage}\n`);
+} catch (error) {
+  reportFailure(error);
   process.exitCode = 1;
 } finally {
   try { await browser?.close(); }

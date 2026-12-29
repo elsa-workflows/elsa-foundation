@@ -1,0 +1,208 @@
+/* Public StudioButton & StudioIconButton recipes. Imported from Button.tsx so independently bundled
+   designer/module entries get the filled primary without relying on the host shell. */
+.studio-button {
+  font-family: var(--studio-font-ui);
+  line-height: 1.4;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--studio-control-height);
+  border: 1px solid var(--studio-edge-control);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  color: var(--studio-text);
+  font-size: var(--studio-body-size);
+  font-weight: 500;
+  padding: 0 14px;
+  transition: background var(--studio-transition), border-color var(--studio-transition), color var(--studio-transition), box-shadow var(--studio-transition), transform 80ms ease;
+}
+
+.studio-button:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  background: var(--studio-surface-raised);
+  border-color: color-mix(in srgb, var(--studio-edge-control) 65%, var(--studio-text-muted));
+  box-shadow: var(--studio-shadow-sm);
+}
+
+.studio-button:where(:active:not(:disabled, [aria-disabled="true"])) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.studio-button.danger:hover:not(:disabled) {
+  border-color: var(--studio-danger);
+  color: var(--studio-danger-fg);
+}
+
+.studio-button:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+  box-shadow: var(--studio-focus-ring);
+}
+
+.studio-button:is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: .5;
+  box-shadow: none;
+  transform: none;
+}
+
+.studio-button.studio-button-primary,
+.studio-button[data-variant="primary"] {
+  background: var(--studio-action-primary-bg);
+  border-color: var(--studio-action-primary-bg);
+  color: var(--studio-action-primary-fg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: var(--studio-control-highlight), var(--studio-shadow-sm);
+}
+
+.studio-button:is(.studio-button-primary, [data-variant="primary"]):where(:hover:not(:disabled, [aria-disabled="true"])) {
+  background: var(--studio-action-primary-bg-hover);
+  border-color: var(--studio-action-primary-bg-hover);
+  color: var(--studio-action-primary-fg);
+  box-shadow: var(--studio-control-highlight), var(--studio-shadow-sm);
+}
+
+.studio-button[data-variant="ghost"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--studio-text-muted);
+  box-shadow: none;
+}
+
+.studio-button[data-variant="ghost"]:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--studio-text) 7%, transparent);
+  color: var(--studio-text);
+  box-shadow: none;
+}
+
+.studio-button[data-variant="danger"] {
+  background: var(--studio-danger);
+  border-color: var(--studio-danger);
+  color: var(--studio-danger-text);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: var(--studio-control-highlight), var(--studio-shadow-sm);
+}
+
+.studio-button[data-variant="danger"]:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  background: color-mix(in srgb, var(--studio-danger) 90%, var(--studio-text));
+  border-color: color-mix(in srgb, var(--studio-danger) 90%, var(--studio-text));
+  color: var(--studio-danger-text);
+  box-shadow: var(--studio-control-highlight), var(--studio-shadow-sm);
+}
+
+.studio-button[data-studio-toggle][aria-pressed="true"] {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
+  box-shadow: none;
+}
+
+.studio-button[data-size="sm"] {
+  min-height: var(--studio-control-height-sm);
+  padding: 0 10px;
+  border-radius: var(--studio-radius-sm);
+  font-size: var(--studio-label-size);
+}
+
+.studio-button[data-size="lg"] {
+  min-height: var(--studio-control-height-lg);
+  padding: 0 18px;
+  font-weight: 600;
+}
+
+html:root .studio-button:is([data-variant="primary"], [data-variant="danger"], .studio-button-primary):is(:disabled, [aria-disabled="true"]) {
+  opacity: .45;
+  box-shadow: none;
+  transform: none;
+}
+
+.studio-icon-button {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--studio-control-height-sm);
+  height: var(--studio-control-height-sm);
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--studio-edge-control);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  color: var(--studio-text-muted);
+  cursor: pointer;
+  transition: background var(--studio-transition), border-color var(--studio-transition), color var(--studio-transition), box-shadow var(--studio-transition), transform 80ms ease;
+}
+
+.studio-icon-button[data-size="sm"] {
+  width: var(--studio-control-height-sm);
+  height: var(--studio-control-height-sm);
+  border-radius: var(--studio-radius-sm);
+}
+
+.studio-icon-button[data-size="md"] {
+  width: var(--studio-control-height);
+  height: var(--studio-control-height);
+}
+
+.studio-icon-button[data-size="lg"] {
+  width: var(--studio-control-height-lg);
+  height: var(--studio-control-height-lg);
+}
+
+.studio-icon-button:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+  box-shadow: var(--studio-focus-ring);
+}
+
+.studio-icon-button:is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: .5;
+  box-shadow: none;
+  transform: none;
+}
+
+.studio-icon-button:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  color: var(--studio-text);
+  border-color: color-mix(in srgb, var(--studio-edge-control) 65%, var(--studio-text-muted));
+  background: var(--studio-surface-raised);
+  box-shadow: var(--studio-shadow-sm);
+}
+
+.studio-icon-button:where(:active:not(:disabled, [aria-disabled="true"])) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.studio-icon-button[data-variant="ghost"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--studio-text-muted);
+  box-shadow: none;
+}
+
+.studio-icon-button[data-variant="ghost"]:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--studio-text) 7%, transparent);
+  color: var(--studio-text);
+  box-shadow: none;
+}
+
+.studio-icon-button[data-variant="danger"]:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  color: var(--studio-danger-fg);
+  border-color: color-mix(in srgb, var(--studio-danger) 42%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-danger) 10%, var(--studio-surface));
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-button:active,
+  .studio-icon-button:active {
+    transform: none;
+  }
+}

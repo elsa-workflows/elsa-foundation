@@ -1,0 +1,241 @@
+#nullable enable
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Attendees.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Attendees.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Body.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Body.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.CreateEvent(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.End.get -> System.DateTimeOffset
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.End.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Location.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Location.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Start.get -> System.DateTimeOffset
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Start.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Subject.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.Subject.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.TimeZone.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.TimeZone.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.UserId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DownloadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DriveId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.DriveId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.ItemId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.ItemId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.ItemPath.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.ItemPath.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.UserId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser
+Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.GetUser(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.UserId.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.EndDateTime.get -> System.DateTimeOffset
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.EndDateTime.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.ListEvents(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.MaxItems.get -> int?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.MaxItems.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.StartDateTime.get -> System.DateTimeOffset
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.StartDateTime.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.Top.get -> int?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.Top.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.UserId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Filter.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Filter.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Folder.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Folder.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.ListMessages(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.MaxItems.get -> int?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.MaxItems.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Top.get -> int?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.Top.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.UserId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Attachments.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Attachments.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ChannelId.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ChannelId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Content.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.Content.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ContentType.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.ContentType.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.PostTeamsChannelMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.TeamId.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage.TeamId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Bcc.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Bcc.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Body.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Body.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.BodyType.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.BodyType.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Cc.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Cc.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SaveToSentItems.get -> bool
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SaveToSentItems.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.SendMail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Subject.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.Subject.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.To.get -> string!
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.To.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.UserId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.ConflictBehavior.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.ConflictBehavior.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.Content.get -> byte[]?
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.Content.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.DriveId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.DriveId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.FileName.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.FileName.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.ItemPath.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.ItemPath.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UploadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UserId.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile.UserId.set -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage!
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.GraphChatMessage() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.Id.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.Id.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.WebUrl.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.WebUrl.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem!
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.GraphDriveItem() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Id.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Id.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Name.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Name.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Size.get -> long?
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Size.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.WebUrl.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.WebUrl.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphEvent!
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.End.get -> System.DateTimeOffset?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.End.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphEvent? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.GraphEvent() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Id.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Id.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Location.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Location.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Start.get -> System.DateTimeOffset?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Start.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Subject.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Subject.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.TimeZone.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.TimeZone.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.WebLink.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphEvent.WebLink.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload!
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.Content.get -> byte[]!
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.Content.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.ContentType.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.ContentType.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.FileName.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.FileName.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.GraphFileDownload() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphMessage!
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.BodyPreview.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.BodyPreview.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphMessage? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.From.get -> Elsa.Integrations.Connectors.Microsoft365.GraphRecipient?
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.From.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.GraphMessage() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.Id.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.Id.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.IsRead.get -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.IsRead.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.ReceivedDateTime.get -> System.DateTimeOffset?
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.ReceivedDateTime.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.Subject.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphMessage.Subject.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphRecipient!
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.Address.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.Address.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphRecipient? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.GraphRecipient() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.Name.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.Name.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUser
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphUser!
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.DisplayName.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.DisplayName.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphUser? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.GraphUser() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.Id.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.Id.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.Mail.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.Mail.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.UserPrincipalName.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.GraphUser.UserPrincipalName.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.<Clone>$() -> Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult!
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.Equals(Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult? other) -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.Found.get -> bool
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.Found.init -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.GraphUserLookupResult() -> void
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.User.get -> Elsa.Integrations.Connectors.Microsoft365.GraphUser?
+Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.User.init -> void
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Connection.get -> Elsa.Activities.ConnectionReference?
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Connection.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.GraphBaseUrl.get -> string?
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.GraphBaseUrl.set -> void
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365Activity<TResult>.Microsoft365Activity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Connectors.Microsoft365.Microsoft365ConnectorExtensions
+override Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphEvent.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphEvent.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphEvent.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphMessage.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphMessage.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphMessage.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphUser.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphUser.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphUser.ToString() -> string!
+override Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.ToString() -> string!
+static Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage? left, Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage? left, Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem? left, Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem? left, Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphEvent.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphEvent? left, Elsa.Integrations.Connectors.Microsoft365.GraphEvent? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphEvent.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphEvent? left, Elsa.Integrations.Connectors.Microsoft365.GraphEvent? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload? left, Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload? left, Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphMessage.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphMessage? left, Elsa.Integrations.Connectors.Microsoft365.GraphMessage? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphMessage.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphMessage? left, Elsa.Integrations.Connectors.Microsoft365.GraphMessage? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphRecipient? left, Elsa.Integrations.Connectors.Microsoft365.GraphRecipient? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphRecipient.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphRecipient? left, Elsa.Integrations.Connectors.Microsoft365.GraphRecipient? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphUser.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphUser? left, Elsa.Integrations.Connectors.Microsoft365.GraphUser? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphUser.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphUser? left, Elsa.Integrations.Connectors.Microsoft365.GraphUser? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.operator !=(Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult? left, Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.operator ==(Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult? left, Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult? right) -> bool
+static Elsa.Integrations.Connectors.Microsoft365.Microsoft365ConnectorExtensions.AddMicrosoft365Connector(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

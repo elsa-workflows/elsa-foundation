@@ -19,7 +19,7 @@ and unchanged empty completion. Update/removal verify discovery before reload co
 generation's actual services and a retained old-generation scope. The control must exit **one**, specifically
 because an update did not replace the serving generation. The restored normal run must exit zero again.
 
-The public package baseline is CShells `0.0.31` and Nuplane abstractions/loading abstractions `0.0.15`, pinned by
+The public package baseline is CShells `0.0.36` and Nuplane abstractions/loading abstractions `0.0.15`, pinned by
 the repository's central versions and these projects' lock files. JSON also reports assembly informational
 versions/source commits; those values are not NuGet package versions (the Nuplane assembly reports `1.0.0`).
 
@@ -37,7 +37,7 @@ The sibling `StorePruning` project extends the scripted adapter proof for
 [#3353](https://github.com/elsa-workflows/elsa-foundation/issues/3353). It installs real fixture archives,
 enrolls its owned native store, retains old serving scopes, executes public pruning and serves a real
 loopback HTTP Range request overlapping reconciliation. See the
-[decision and limits](../../../docs/reports/studio-package-store-qualification.md).
+[decision and limits](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-package-store-qualification.md).
 
 ```sh
 dotnet restore tools/studio/HostingReuse.Probe/StorePruning/StorePruning.csproj --locked-mode

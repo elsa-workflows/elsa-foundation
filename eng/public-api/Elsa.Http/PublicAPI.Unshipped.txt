@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Http.HttpFeature
+Elsa.Http.HttpFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Http.HttpFeature.HttpFeature() -> void

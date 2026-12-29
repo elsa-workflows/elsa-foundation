@@ -1,0 +1,38 @@
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Persistence;
+using Elsa.Secrets.Core.Stores;
+using Microsoft.Extensions.Logging;
+
+namespace Elsa.Connections.Management;
+
+/// <summary>Reports a store that failed before a create or update was confirmed saved.</summary>
+internal static class StoreFaults
+{
+    /// <summary>
+    /// Decides by exclusion, so a store's own exception types (which Connections cannot name) are wrapped and never
+    /// cross the connection boundary raw. The connection outcomes and cancellation are not faults, and neither are
+    /// programmer errors, which propagate unwrapped instead of carrying retry advice.
+    /// </summary>
+    public static bool IsStoreFault(Exception exception) =>
+        exception is not (ArgumentException or ConnectionConflictException or ConnectionUnavailableException
+            or ConnectionStoreException or OperationCanceledException
+            or NullReferenceException or InvalidCastException or NotImplementedException or NotSupportedException
+            or ObjectDisposedException);
+
+    /// <summary>Logs the store's failure, which never reaches the response, and says whether a retry can help.</summary>
+    /// <param name="operation"><c>create</c> or <c>update</c>.</param>
+    public static ConnectionStoreException NotSaved(ILogger logger, string connectionName, string operation, Exception exception)
+    {
+        var retryable = exception is not SecretStoreConfigurationException;
+        logger.LogError(exception,
+            "Could not {Operation} connection '{ConnectionName}': a store failed before the change was confirmed saved. Retryable: {Retryable}.",
+            operation, connectionName, retryable);
+        return new ConnectionStoreException(
+            connectionName,
+            retryable
+                ? $"Connection '{connectionName}' may not have been {operation}d: the connection or secret store failed before the change was confirmed saved. Retry; if the retry reports a credential secret name as taken, use a different connection name or bind an existing secret."
+                : $"Connection '{connectionName}' was not {operation}d: the secret store cannot hold its credentials as configured. Retrying will not help; the secret store configuration must be fixed.",
+            exception);
+    }
+}

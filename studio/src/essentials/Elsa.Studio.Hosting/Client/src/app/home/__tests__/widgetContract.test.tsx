@@ -28,7 +28,7 @@ describe("Home widget contract", () => {
   it("registers the shell's Home navigation entry and routes", () => {
     const api = stubApi();
     registerHome(api);
-    expect(api.navigation.list().map(item => [item.id, item.path, item.placement])).toEqual([["home", "/dashboard", "main"]]);
+    expect(api.navigation.list().map(item => [item.id, item.path, item.placement])).toEqual([["home", "/dashboard", "home"]]);
     expect(api.routes.list().map(item => item.path)).toEqual([...homePaths]);
     expect(api.routes.list().every(item => item.label === "Home" && !item.requiresBackend)).toBe(true);
   });
@@ -73,7 +73,12 @@ describe("Home widget contract", () => {
     flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
     await waitUntil(() => container.textContent?.includes("Total 12") === true);
     expect(container.textContent).toContain("Total 12");
-    expect(container.querySelector("footer")?.textContent).toContain("stale");
+    const footer = container.querySelector("footer")!;
+    expect(footer.textContent).toContain("stale");
+    const timestamp = footer.querySelector<HTMLTimeElement>("time.studio-timestamp");
+    expect(timestamp).not.toBeNull();
+    expect(timestamp?.getAttribute("title")).toBeTruthy();
+    expect(timestamp?.textContent?.toLowerCase()).toMatch(/just now|ago|in /);
     flushSync(() => root.unmount());
   });
 
@@ -422,6 +427,7 @@ function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProvide
 
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,

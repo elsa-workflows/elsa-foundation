@@ -5,7 +5,7 @@ production acceptance instructions; no feature or journey is claimed passed. M1'
 criteria remain historical failures until explicitly retested.
 
 Use [spec.md](spec.md), [authoring-contract.md](contracts/authoring-contract.md) and
-[binding-contract.md](contracts/binding-contract.md). The [program plan](../../docs/plans/activity-data-selection.md)
+[binding-contract.md](contracts/binding-contract.md). The [program plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md)
 owns milestone sequencing. Execute the feature-specific journeys after the reviewed production tasks,
 against the exact committed candidate in isolated worktrees and disposable owned hosts/stores.
 
@@ -16,8 +16,8 @@ Read [Studio UX acceptance](../../docs/contributing/studio-ux-acceptance.md) and
 target affected projects and inspect `uptime` before attributing timing failures to product behavior.
 
 The composed runner supports `--output`, repeatable exact `--journey` selections, and
-`--composition normal|minimal|default-off` (plus help). Nonnormal modes require explicit selections;
-repeated titles and member journeys in default-off are refused before any build. The default retains the
+`--composition normal|minimal|member-reads-off` (plus help). Nonnormal modes require explicit selections;
+repeated titles and member journeys in member-reads-off are refused before any build. The default retains the
 complete capture/journey inventory, including Decisions. From the repository root:
 
 ```bash
@@ -46,7 +46,7 @@ python3 tools/ux-acceptance/run.py --output /tmp/activity-data-normal-<unique> \
 python3 tools/ux-acceptance/run.py --output /tmp/activity-data-minimal-<unique> --composition minimal \
   --journey 'choose data for activity outputs' --journey 'choose nested activity data' \
   --journey 'choose declared and scoped activity data'
-python3 tools/ux-acceptance/run.py --output /tmp/activity-data-off-<unique> --composition default-off \
+python3 tools/ux-acceptance/run.py --output /tmp/activity-data-off-<unique> --composition member-reads-off \
   --journey 'choose data for activity outputs'
 ```
 
@@ -58,8 +58,8 @@ hashes, exact source identities and cleanup; JSON/PNG/ARIA/trace attachments ret
 Minimal copies remove seven optional backend JS/Liquid features and both optional Studio expression
 editors; journeys inspect the live backend descriptor dependency closure, actual expression descriptors,
 populated installed syntax menus and script requests. A selected member receipt retains its supported
-pre-edit admission request/response; a later provenance read cannot substitute for that offer. Default-off leaves the committed flag
-alone and uses a member-capable typed Customer source plus a stored member reference preservation control.
+pre-edit admission request/response; a later provenance read cannot substitute for that offer. `member-reads-off` sets `MemberReads`
+to `false` and uses a member-capable typed Customer source plus a stored member reference preservation control.
 Controlled request delay/abort cases exercise actual Studio loading/Retry/cancel without substituting
 server data; they are not evidence of a real backend/auth outage. These instructions do not themselves
 claim an executed or independently accepted matrix, nor close the remaining nine-family M5 inventory.
@@ -130,7 +130,7 @@ removed. Verify actual advertised capabilities, syntax choices and loaded option
 manifest without observing the resulting host is insufficient. A language-specific context returning
 Unavailable is not proof of an independent basic data-selection route.
 
-For restart reuse the ownership pattern in [durability tests](../../e2e-tests/durability/README.md) and
+For restart reuse the ownership pattern in [durability tests](https://github.com/elsa-workflows/elsa-foundation/blob/3bffb244a42293d423fcb17d01a831d722ad0b6f/e2e-tests/durability/README.md) and
 `e2e-tests/_ServerLifecycle.ps1`: same owned store, terminate/relaunch only the process started by the
 journey, then actively resume. Record that the old process exited, the new process uses the same store,
 and the consumer completed. A successful in-process reload or completed pre-restart run is insufficient.

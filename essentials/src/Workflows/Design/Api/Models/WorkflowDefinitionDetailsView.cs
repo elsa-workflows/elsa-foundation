@@ -1,9 +1,0 @@
-﻿using Elsa.Workflows.Design.Core.Models;
-
-namespace Elsa.Workflows.Design.Api.Models;
-
-public sealed record WorkflowDefinitionDetailsView(
-    WorkflowDefinitionView Definition,
-    WorkflowDraftView? Draft,
-    IEnumerable<WorkflowDefinitionVersionSummary> Versions
-);

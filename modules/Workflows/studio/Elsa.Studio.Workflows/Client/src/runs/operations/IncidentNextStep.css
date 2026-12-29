@@ -1,0 +1,88 @@
+.wf-incident-next-step {
+  display: grid;
+  gap: var(--studio-space-2);
+  min-width: 0;
+  margin: 0 0 var(--studio-space-4);
+  border: 1px solid var(--wf-border);
+  border-left: 3px solid var(--wf-accent);
+  border-radius: var(--wf-radius);
+  background: var(--wf-panel-muted);
+  color: var(--wf-text);
+  padding: var(--studio-space-3) var(--studio-space-4);
+}
+
+.wf-incident-next-step h4 {
+  margin: 0;
+  color: var(--wf-text);
+  font-size: var(--studio-section-title-size);
+  font-weight: 700;
+}
+
+.wf-incident-next-step p {
+  margin: 0;
+  color: var(--wf-text);
+  font-size: var(--studio-body-size);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.wf-incident-next-step-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-1);
+}
+
+.wf-incident-next-step-run > span {
+  color: var(--wf-muted-text);
+  font-size: var(--studio-label-size);
+  font-weight: 650;
+}
+
+.wf-incident-next-step-definition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2) var(--studio-space-3);
+  min-width: 0;
+  border-top: 1px solid var(--wf-border);
+  padding-top: var(--studio-space-2);
+}
+
+.wf-incident-next-step-definition > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* At high zoom the label wraps, so the copy button stays inside the notice. */
+.wf-incident-next-step-definition .studio-copyable-identifier {
+  grid-template-columns: fit-content(60%) minmax(0, 1fr) max-content;
+}
+
+.wf-incident-next-step-definition > p {
+  flex-basis: 100%;
+  color: var(--wf-muted-text);
+  font-size: var(--studio-label-size);
+}
+
+.wf-incident-next-step-open-definition {
+  min-height: var(--studio-control-height);
+  border: 1px solid var(--wf-border-strong);
+  border-radius: var(--wf-radius-sm);
+  background: var(--wf-panel);
+  color: var(--wf-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--studio-label-size);
+  font-weight: 650;
+  padding: 0 var(--studio-space-3);
+}
+
+.wf-incident-next-step-open-definition:hover {
+  background: var(--wf-accent-soft);
+}
+
+.wf-incident-next-step-open-definition:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+}

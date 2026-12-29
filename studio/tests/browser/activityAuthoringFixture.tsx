@@ -1,21 +1,21 @@
-import { agentEditorContributions, register as registerAgents } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/module";
-import { register as registerSecrets } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/module";
-import { register as registerConnections } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/module";
+import { agentEditorContributions, register as registerAgents } from "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/module";
+import { register as registerSecrets } from "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/module";
+import { register as registerConnections } from "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/module";
 import { createStudioRegistry } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/registry";
 import { AnonymousAuthProvider, createEndpointContext, StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { initialAgentManifest } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/agentManifest";
-import { AgentWorkspace } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentWorkspace";
-import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
+import { initialAgentManifest } from "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/agentManifest";
+import { AgentWorkspace } from "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/AgentWorkspace";
+import { AgentsPage } from "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ActivityDefinitionDraftEditor } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionDraftEditor";
-import { activityGraphSchema2ImplementationEditorContribution } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphContribution";
-import { inputReferenceContribution } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/inputReferenceContribution";
-import type { ActivityDefinitionDraftView, ReplaceActivityDefinitionDraftRequest } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ActivityDefinitionDraftEditor } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDraftEditor";
+import { activityGraphSchema2ImplementationEditorContribution } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphContribution";
+import { inputReferenceContribution } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/expressions/inputReferenceContribution";
+import type { ActivityDefinitionDraftView, ReplaceActivityDefinitionDraftRequest } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const scenario = new URLSearchParams(location.search);
 const agent = scenario.get("provider") === "agent";
@@ -52,7 +52,7 @@ function initialDraft(): ActivityDefinitionDraftView {
 
 export function ActivityAuthoringFixture() {
   const parameters = useMemo(() => new URLSearchParams(window.location.search), []);
-  writeAppearancePreferences({ themeId: "classic", mode: parameters.get("theme") === "light" ? "light" : "dark", navigation: "left" });
+  setAppearanceMode(parameters.get("theme") === "light" ? "light" : "dark");
   const [workspacePath, setWorkspacePath] = useState(() => {
     if (!agentShell) return "";
     const path = agentCollection
@@ -72,7 +72,7 @@ export function ActivityAuthoringFixture() {
     http: {
       getJson: async (url: string) => {
         if (url === "/design/activities/authoring-capabilities") return {
-          contractSchemaVersions: ["1"], providers: [{ providerKey: "elsa.agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }]
+          contractSchemaVersions: ["1"], providers: [{ providerKey: "elsa.agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: [] }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }]
         };
         if (url.startsWith("/design/activities/definitions?")) return {
           items: [{ definition: { definitionId: "quote-activity", activityTypeKey: "Agents.Proofreader", category: "Agents", displayName: "Proofreader", description: "Proofread supplied text.", contentAuthority: { kind: "Design", authorityKey: "elsa.activity-design" } },
@@ -82,17 +82,6 @@ export function ActivityAuthoringFixture() {
         if (url === "/agent/model-providers") return { items: [{ providerKey: "azure-openai", displayName: "Azure OpenAI", connectionTypeName: "azure-openai" }] };
         if (url.startsWith("/design/activities/definitions/quote-activity/drafts?")) return { items: [{ draft: { draftId: draft.current.draftId, revision: draft.current.revision, presentationLabel: "Proofreader", updatedAt: draft.current.updatedAt } }] };
         if (url === "/design/activities/drafts/quote-draft") return structuredClone(draft.current);
-        if (url === "/agent/test-runs/run-fixture/evidence") return {
-          testRunId: "run-fixture", draftId: draft.current.draftId, draftRevision: draft.current.revision, workflowExecutionId: "workflow-fixture", status: "Completed", valuesPermitted: true,
-          invocation: {
-            workflowExecutionId: "workflow-fixture", activityExecutionId: "activity-fixture",
-            agent: { definitionId: draft.current.definitionId, definitionVersionId: "candidate-fixture", version: "0.1.0", templateHash: "sha256:template", artifactId: "artifact-fixture", artifactHash: "sha256:artifact", allowContinuity: false },
-            model: { providerKey: "azure-openai", connectionName: "proofreader", modelId: "editor-model" },
-            limits: { maximumModelCalls: 5, timeoutMilliseconds: 30000 }, activityStatus: "Completed",
-            output: { captureMode: "Json", value: { suggestions: ["Tighten the opening paragraph."] } },
-            turn: { status: "Accepted", application: "Applied", deadline: timestamp, maximumModelCalls: 5, modelRequests: [], usage: { observedAt: timestamp, usageAvailable: true, inputTokens: 20, outputTokens: 8, totalTokens: 28 }, conversation: null }
-          }
-        };
         if (url === "/capabilities") return { capabilities: [
           { id: "elsa.api.activity-design", contractVersion: "1", links: [
             ["activity-definition", "definitions/{definitionId}"], ["activity-definition-draft", "drafts/{draftId}"],
@@ -112,13 +101,16 @@ export function ActivityAuthoringFixture() {
           definition: { definitionId: "quote-activity", activityTypeKey: "elsa.user.quote", tenantId: "browser-fixture", displayName: parameters.get("name") ?? (agent ? "Proofreader" : "Prepare order quote"), category: "Commerce", description: "A reusable quote activity.", contentAuthority: { kind: "Design", authorityKey: "elsa.activity-design" }, headVersionId: null, recommendedVersionId: null },
           lifecycle: { draftCount: 1, versionCount: 0, head: null, recommendation: null }, actions: [], updatedAt: timestamp
         };
-        if (url === "/fixture/authoring-capabilities" && parameters.get("capabilities") === "unavailable") throw new Error("Authoring capabilities unavailable in this fixture scenario");
+        if (url === "/fixture/authoring-capabilities" && parameters.get("capabilities") === "unavailable") {
+          performance.mark("activity-capabilities-unavailable");
+          throw new Error("Authoring capabilities unavailable in this fixture scenario");
+        }
         if (url === "/fixture/authoring-capabilities") return {
-          contractSchemaVersions: ["1"], providers: agent ? [{ providerKey: "elsa.agent", displayName: "Agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }] : [{ providerKey: "elsa.activity-graph", displayName: "Designer", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [] }],
+          contractSchemaVersions: ["1"], providers: agent ? [{ providerKey: "elsa.agent", displayName: "Agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: [] }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }] : [{ providerKey: "elsa.activity-graph", displayName: "Designer", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [] }],
           types: [
-            { alias: "Decimal", displayName: "Number", category: "Numbers", defaultEditor: "number", supportsNull: true, supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
-            { alias: "String", displayName: "Text", category: "Text", defaultEditor: "text", supportsNull: true, supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
-            { alias: "Boolean", displayName: "Yes / No", category: "Common", defaultEditor: "checkbox", supportsNull: false, supportsDurability: true, supportedCollectionKinds: ["Single"], compatibleStorageDriverKeys: ["elsa.json"] }
+            { alias: "Decimal", displayName: "Number", category: "Numbers", defaultEditor: "number", supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
+            { alias: "String", displayName: "Text", category: "Text", defaultEditor: "text", supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
+            { alias: "Boolean", displayName: "Yes / No", category: "Common", defaultEditor: "checkbox", supportsDurability: true, supportedCollectionKinds: ["Single"], compatibleStorageDriverKeys: ["elsa.json"] }
           ], storageDriverKeys: ["elsa.json"], snapshotFingerprint: "sha256:fixture"
         };
         if (url === "/fixture/expressions") return { items: [{ type: "Input", displayName: "Activity input", editingMode: "reference" }, { type: "Literal", displayName: "Value", editingMode: "literal" }] };
@@ -133,10 +125,6 @@ export function ActivityAuthoringFixture() {
       },
       postJson: async (url: string, body?: unknown) => {
         const current = draft.current;
-        if (url === "/publishing/activity-drafts/quote-draft/test-runs") {
-          localStorage.setItem(`${storageKey}:test-run-request`, JSON.stringify(body));
-          return { testRunId: "run-fixture", status: "Started" };
-        }
         if (url === "/connections/picker") return { items: parameters.has("unavailable-connection") ? [] : [{ name: "proofreader", displayName: "Proofreader model", status: "Ready", settings: { modelId: "editor-model" } }] };
         if (url === "/agent/model-capabilities") {
           if (parameters.has("unavailable-connection")) throw new StudioHttpError(422, "Unprocessable");
@@ -172,12 +160,12 @@ export function ActivityAuthoringFixture() {
     registerAgents(api); registerSecrets(api); registerConnections(api);
     return api;
   }, []);
-  const navigation = getStudioNavigation([{ id: "home", label: "Home", path: "/dashboard", placement: "main" }, { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main" }, { id: "activities", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "main" }, ...registry.navigation.list()]);
+  const navigation = getStudioNavigation([{ id: "home", label: "Home", path: "/dashboard", placement: "home" }, { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build" }, { id: "activities", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "library" }, ...registry.navigation.list()]);
   const isWorkspacePath = agentShell && workspacePath.startsWith("/agents/workspace/");
   const shellPath = agentShell ? workspacePath || "/agents/workspace/quote-activity" : "/workflows/activity-definitions";
-  return <ThemeProvider><AnonymousAuthProvider><ShellFrame navigation={navigation} panels={[]} path={shellPath} title={agentShell ? "Agents" : "Activity definitions"} backendBaseUrl="https://backend.example" enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={navigate}>
-    <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} testRunAvailable={!parameters.has("no-test-run")} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenVersion={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
-  </ShellFrame></AnonymousAuthProvider></ThemeProvider>;
+  return <AnonymousAuthProvider><ShellFrame navigation={navigation} panels={[]} path={shellPath} title={agentShell ? "Agents" : "Activity definitions"} enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={navigate}>
+    <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
+  </ShellFrame></AnonymousAuthProvider>;
 }
 
 function readDraft() {

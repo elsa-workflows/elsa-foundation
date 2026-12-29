@@ -1,6 +1,0 @@
-<Project>
-  <Import Project="../../../essentials/tests/Directory.Build.props" />
-  <PropertyGroup>
-    <IsPackable>false</IsPackable>
-  </PropertyGroup>
-</Project>

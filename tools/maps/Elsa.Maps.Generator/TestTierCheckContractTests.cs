@@ -39,10 +39,8 @@ public static class TestTierCheckContractTests
             Validate(Manifest(splitClasses: ["Big.Tests.Alpha"]), Facts()), "xUnit collection \"shared\"");
         Expect("a unit in no shard fails", Validate(Manifest(prUnits: [Fast]), Facts()), "is in no pr shard");
         Expect("a unit in two shards fails", Validate(Manifest(prUnits: [Fast, Fast, $"{Big}#big-a", $"{Big}#big-rest"]), Facts()), "in more than one pr shard");
-        Expect("an integration unit left in the PR shards after the switch fails",
-            Validate(Manifest(switchOn: true, prUnits: [Fast, $"{Big}#big-a", $"{Big}#big-rest", Host]), Facts()), "is in a pr shard but is not a pr-tier unit");
-        Expect("while the switch is off the PR shards must also cover integration units",
-            Validate(Manifest(switchOn: false, prUnits: [Fast, $"{Big}#big-a", $"{Big}#big-rest"]), Facts()), "t/Host/Host.Tests.csproj is in no pr shard");
+        Expect("an integration unit in the PR shards fails",
+            Validate(Manifest(prUnits: [Fast, $"{Big}#big-a", $"{Big}#big-rest", Host]), Facts()), "is in a pr shard but is not a pr-tier unit");
         Expect("a container suite in no shard fails", Validate(Manifest(containerSuites: []), Facts()), "db is in no containers shard");
 
         // The scanners the facts come from.
@@ -107,7 +105,6 @@ public static class TestTierCheckContractTests
 
     private static TestTierManifest Manifest(
         TestTierProject[]? projects = null,
-        bool switchOn = false,
         string[]? prUnits = null,
         string[]? splitClasses = null,
         string[]? containerSuites = null,
@@ -118,7 +115,6 @@ public static class TestTierCheckContractTests
         return new TestTierManifest
         {
             Schema = 1,
-            IntegrationLeavesPrTier = switchOn,
             OwnJobs = new Dictionary<string, string> { [Guard] = "Guard job" },
             HostLaunchExemptions = exemptions ?? [],
             Projects = projects,
@@ -128,9 +124,7 @@ public static class TestTierCheckContractTests
             },
             Shards = new TestTierShards
             {
-                Pr = [new() { Name = "pr-1", Units = prUnits ?? (switchOn || hostInPr
-                    ? [Fast, $"{Big}#big-a", $"{Big}#big-rest", .. hostInPr ? new[] { Host } : []]
-                    : [Fast, $"{Big}#big-a", $"{Big}#big-rest", Host]) }],
+                Pr = [new() { Name = "pr-1", Units = prUnits ?? [Fast, $"{Big}#big-a", $"{Big}#big-rest", .. hostInPr ? new[] { Host } : []] }],
                 Integration = hostInPr ? [] : [new() { Name = "int-1", Units = [Host] }],
                 Containers = [new() { Name = "ef-1", Suites = containerSuites ?? ["db"] }]
             },

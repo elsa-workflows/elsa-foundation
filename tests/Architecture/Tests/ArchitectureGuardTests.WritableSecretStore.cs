@@ -1,0 +1,22 @@
+using Xunit;
+using static Elsa.Architecture.Tests.RepoPaths;
+
+namespace Elsa.Architecture.Tests;
+
+public sealed partial class ArchitectureGuardTests
+{
+    [Fact]
+    public void Owned_secret_and_oauth_grant_creates_do_not_hard_code_encrypted()
+    {
+        var ownedSecrets = File.ReadAllText(Path.Combine(
+            RepoRoot, "modules", "Connections", "src", "Elsa.Connections", "Management", "OwnedSecrets.cs"));
+        var tokenService = File.ReadAllText(Path.Combine(
+            RepoRoot, "modules", "Integrations", "src", "Connectors", "OAuth2", "OAuth2TokenService.cs"));
+        var scheme = File.ReadAllText(Path.Combine(
+            RepoRoot, "modules", "Integrations", "src", "Connectors", "OAuth2", "OAuth2SchemeProvider.cs"));
+
+        Assert.DoesNotContain("SecretStoreNames.Encrypted", ownedSecrets, StringComparison.Ordinal);
+        Assert.DoesNotContain("SecretStoreNames.Encrypted", tokenService, StringComparison.Ordinal);
+        Assert.DoesNotContain("SecretStoreNames.Encrypted", scheme, StringComparison.Ordinal);
+    }
+}

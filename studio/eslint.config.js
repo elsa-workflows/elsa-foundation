@@ -4,6 +4,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 import globals from 'globals';
+import studioModule from './ui/src/lint/eslint.mjs';
 
 /**
  * Root flat ESLint config for all workspace packages (issue #185).
@@ -70,6 +71,48 @@ export default tseslint.config(
     },
   },
   {
+    // A hash of JSON comes from the SDK's hashJson functions, which hash one canonical form (docs/serialization.md).
+    // So shipped code reaches no other digest. One that hashes something else says so in a disable directive.
+    files: ['studio/{src,ui}/**/*.{js,mjs,cjs,ts,tsx}', 'modules/*/studio/**/*.{js,mjs,cjs,ts,tsx}'],
+    ignores: [
+      '**/__tests__/**',
+      '**/scripts/**',
+      '**/*.{test,spec}.{ts,tsx}',
+      'studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/jsonHashInput.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...[
+        ":matches(MemberExpression > .property, ObjectPattern > Property > .key):matches([name='subtle'], [value='subtle'])",
+        ':matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression) > ' +
+          'Literal.source[value=/(^|[^a-z])(crypto|crypto-js|sha\\.?js|sha-?(1|256|512)|hashes|hash-wasm|hash\\.js)([^a-z]|$)/i]',
+      ].map(selector => ({
+        selector,
+        message: 'Hash JSON with hashJson, hashJsonText or hashJsonTextAsync from @elsa-workflows/studio-sdk.',
+      }))],
+    },
+  },
+  {
+    // The SDK and Studio's shell are separate bundles. Through a relative import, the shell would get a second copy of
+    // the SDK's classes and state, and `instanceof StudioHttpError` would never match.
+    files: ['studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/**/*.{ts,tsx}'],
+    ignores: ['**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(\\.\\./)+(sdk|auth)(/|$)', message: 'Import from @elsa-workflows/studio-sdk.' }],
+      }],
+    },
+  },
+  {
+    ...studioModule,
+    files: ['studio/src/essentials/**/*.tsx', 'modules/*/studio/**/*.tsx'],
+    // These screens predate the shared components. Take a module out when its screens are rebuilt.
+    ignores: [
+      ...studioModule.ignores,
+      'studio/src/essentials/{Elsa.Studio.Backends,Elsa.Studio.Hosting}/**',
+      'modules/{Dashboard,Decisions,Diagnostics.OpenTelemetry,Diagnostics.StructuredLogs,Elsa3,Identity,UserTasks,Workflows,Workflows.Dashboard}/**',
+    ],
+  },
+  {
     // Test files legitimately reach for `any` when stubbing SDK/network shapes;
     // keep it a warning there so the correctness gate stays strict for app code.
     files: ['**/__tests__/**', '**/*.{test,spec}.{ts,tsx}'],
@@ -80,16 +123,17 @@ export default tseslint.config(
   {
     // Config and Node-side tooling files run in a Node environment. This includes the
     // standalone node scripts (repo-root scripts/ and per-package scripts/ dirs, e.g.
-    // scripts/prepare-npm-package.mjs and StudioUi's build-tokens.mjs) which use
+    // scripts/prepare-npm-package.mjs and the UI kit's build-styles.mjs) which use
     // `process`/`console` and are executed with `node`, never shipped to the browser.
     files: [
       '**/*.config.{js,ts,mjs,cjs}',
       '**/vite.*.config.ts',
       'studio/scripts/**/*.mjs',
       'studio/src/**/scripts/**/*.mjs',
+      'studio/ui/scripts/*.mjs',
       'studio/tests/**/scripts/**/*.mjs',
       'studio/examples/**/scripts/**/*.mjs',
-      'extensions/*/studio/**/scripts/**/*.mjs',
+      'modules/*/studio/**/scripts/**/*.mjs',
     ],
     languageOptions: {
       globals: {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a Studio profile Docker build context from Studio package archives."""
+"""Create the Studio Essentials Docker build context from Studio package archives."""
 
 import argparse
 import base64
@@ -15,7 +15,7 @@ import zipfile
 
 
 PROFILE = Path(__file__).resolve().parent
-PROFILE_FEEDS = {"essentials": "studio-essentials-packages", "core": "studio-core-packages"}
+FEED = "studio-essentials-packages"
 PROFILE_ROOT = "/studio-profile"
 PROFILE_TIME = "1970-01-01T00:00:00Z"
 
@@ -24,16 +24,8 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def resolve_feed(profile):
-    marker = profile / "profile-id.txt"
-    identity = marker.read_text(encoding="utf-8").strip() if marker.exists() else "essentials"
-    if identity not in PROFILE_FEEDS:
-        raise ValueError(f"Unknown Studio profile identity: {identity!r}")
-    return PROFILE_FEEDS[identity]
-
-
-def stage_packages(archives, version, output, profile, feed):
-    package_ids = (profile / "packages.txt").read_text(encoding="utf-8").split()
+def stage_packages(archives, version, output):
+    package_ids = (PROFILE / "packages.txt").read_text(encoding="utf-8").split()
     package_directory = output / "packages"
     package_directory.mkdir()
     lock_entries = []
@@ -56,7 +48,7 @@ def stage_packages(archives, version, output, profile, feed):
         lock_entries.append({
             "id": package_id,
             "version": version,
-            "feed": feed,
+            "feed": FEED,
             "hash": f"sha512:{digest}",
             "timestamp": PROFILE_TIME,
         })
@@ -74,12 +66,9 @@ def stage_packages(archives, version, output, profile, feed):
     (output / "version").write_text(version + "\n", encoding="utf-8")
 
 
-def stage_configuration(output, settings_directory, feed):
+def stage_configuration(output):
+    settings_directory = PROFILE / "settings"
     settings = json.loads((settings_directory / "appsettings.json").read_text(encoding="utf-8"))
-    host_id = settings.get("Studio", {}).get("HostId")
-    for identity, canonical_feed in PROFILE_FEEDS.items():
-        if host_id == f"studio-{identity}" and feed != canonical_feed:
-            raise ValueError(f"Studio host identity {host_id!r} conflicts with selected feed {feed!r}")
     nuplane = settings.setdefault("Nuplane", {})
     nuplane["DesiredState"] = {"Manifest": {"Enabled": True, "Path": f"{PROFILE_ROOT}/desired.json"}}
     nuplane["LockFile"] = {"Mode": "Enforce", "Path": f"{PROFILE_ROOT}/nuplane.lock.json", "FailOnHashMismatch": True}
@@ -87,10 +76,8 @@ def stage_configuration(output, settings_directory, feed):
 
     management = json.loads((settings_directory / "nuplane-management.json").read_text(encoding="utf-8"))
     feeds = management["Nuplane"]["Setup"]["Feeds"]
-    if any(entry["Name"].casefold() in PROFILE_FEEDS.values() for entry in feeds):
-        raise ValueError("The baked Studio package feed is supplied by the profile assembler")
     feeds.append({
-        "Name": feed,
+        "Name": FEED,
         "Trust": "Trusted",
         "DirectoryPath": f"{PROFILE_ROOT}/packages",
         "Directory": {"Role": "Cache", "Watch": False},
@@ -103,8 +90,6 @@ def stage_configuration(output, settings_directory, feed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path, help="directory of official or locally packed Studio .nupkg files")
-    parser.add_argument("--profile-source", type=Path, default=PROFILE,
-                        help="verified source directory providing the package list, settings and Dockerfile")
     parser.add_argument("--version", required=True, help="Studio version shared by the Foundation image and packages")
     parser.add_argument("--output", required=True, type=Path, help="new directory for the standalone Docker build context")
     args = parser.parse_args()
@@ -118,10 +103,9 @@ def main():
             directory = Path(temporary) / "context"
             payload = directory / "profile"
             payload.mkdir(parents=True)
-            feed = resolve_feed(args.profile_source)
-            stage_packages(args.archives, args.version, payload, args.profile_source, feed)
-            stage_configuration(directory, args.profile_source / "settings", feed)
-            shutil.copyfile(args.profile_source / "Dockerfile", directory / "Dockerfile")
+            stage_packages(args.archives, args.version, payload)
+            stage_configuration(directory)
+            shutil.copyfile(PROFILE / "Dockerfile", directory / "Dockerfile")
             directory.rename(args.output)
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile) as error:
         print(f"Studio profile preparation failed: {error}", file=sys.stderr)

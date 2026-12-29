@@ -1,0 +1,18 @@
+/* Only the reused editor fixture's outer wrapper needs sizing; production controls/styles are unchanged. */
+:root .content:has(> .activity-duplicate-editor) {
+  --studio-content-padding-block: 0px;
+  --studio-content-padding-inline: 0px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.activity-duplicate-editor,
+.activity-duplicate-editor > .wf-editor {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}

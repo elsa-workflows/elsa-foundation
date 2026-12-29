@@ -8,15 +8,15 @@ import {
   type StudioNavigationContribution,
   type StudioSettingDescriptor
 } from "@elsa-workflows/studio-sdk";
-import { registerBuiltInSettingEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/shared";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
+import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
 import { createHomeLayoutScope, homeLayoutLocalStoragePrefix, homeLayoutRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
-import { register as registerWorkflowDashboard } from "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/module";
+import { register as registerWorkflowDashboard } from "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/module";
 import { createWidgetHost } from "./homeFixture";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 declare global {
   interface Window {
@@ -30,32 +30,27 @@ const state = params.get("state") ?? "ready";
 const dark = params.get("theme") === "dark";
 const appearance = dark ? "dark" : "light";
 const moduleNavigation: StudioNavigationContribution[] = [
-  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
-  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" }
+  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
+  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "operate" }
 ];
 
 export function HomeDashboardFixture() {
   const permissions = useMemo(() => state === "denied" ? [] : ["workflows/dashboard:read"], []);
   const manager = useMemo(() => createManager(permissions), [permissions]);
   const api = useMemo(() => createDashboardApi(state, permissions), [permissions]);
-  writeAppearancePreferences({ themeId: "classic", mode: appearance, navigation: "left" });
+  setAppearanceMode(appearance);
   const navigation = getStudioNavigation(moduleNavigation);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", "classic");
-    document.documentElement.setAttribute("data-theme-mode", appearance);
-    document.documentElement.setAttribute("data-theme-appearance", appearance);
   }, []);
 
   return (
-    <ThemeProvider>
-      <AuthProvider manager={manager}>
-        <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" backendBaseUrl="https://backend.example/" enabledFeatures={api.runtime.enabledFeatures} onNavigate={() => undefined}>
-          <HomePage api={api} />
-        </ShellFrame>
-      </AuthProvider>
-    </ThemeProvider>
+    <AuthProvider manager={manager}>
+      <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" enabledFeatures={api.runtime.enabledFeatures} onNavigate={() => undefined}>
+        <HomePage api={api} />
+      </ShellFrame>
+    </AuthProvider>
   );
 }
 
@@ -77,8 +72,7 @@ function createDashboardApi(responseState: string, permissions: string[]): ElsaS
     if (path === homeLayoutRoute) throw httpNotFound();
     if (path === "/design/workflows/definitions") return workflowDefinitions as T;
     if (path === "/runtime/workflows/instances/page") {
-      const activeIncidents = request.searchParams.get("incidentHealth") === "active";
-      return (activeIncidents ? attentionRuns : recentRuns) as T;
+      return (request.searchParams.has("needsAttention") ? attentionRuns : recentRuns) as T;
     }
     if (path === "/_elsa/workflows/dashboard/definitions") return portfolioSnapshot(responseState) as T;
     if (path === "/_elsa/workflows/dashboard/runs") return runHealthSnapshot(request.searchParams, responseState) as T;
@@ -149,6 +143,7 @@ function createManager(permissions: string[]): AuthProviderManager {
   const capabilities: AuthCapabilities = { ownershipMode: "foundation-owned", providers: [] };
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => capabilities,
     initialize: async () => session,
     login: async () => undefined,
@@ -177,7 +172,7 @@ const workflowDefinitions = [
 ];
 const recentRuns = [
   { workflowExecutionId: "run-orders", definitionId: "orders", status: "Completed", startedAt: "2026-10-19T08:00:00Z", createdAt: "2026-10-19T08:00:00Z" },
-  { workflowExecutionId: "run-invoices", definitionId: "invoices", status: "Faulted", activeIncidentCount: 1, startedAt: "2026-10-19T07:00:00Z", createdAt: "2026-10-19T07:00:00Z" }
+  { workflowExecutionId: "run-invoices", definitionId: "invoices", status: "Faulted", startedAt: "2026-10-19T07:00:00Z", createdAt: "2026-10-19T07:00:00Z" }
 ];
 const attentionRuns = [recentRuns[1]];
 const definitionNames = new Map(workflowDefinitions.map(definition => [definition.id, definition.name]));

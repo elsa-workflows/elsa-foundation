@@ -7,7 +7,6 @@
           "Primitives": {},
           "Serialization": {},
           "Mediator": {},
-          "MemoryCache": {},
           "Events": {},
           "Tasks": {},
           "FileSystemDistributedLocking": {},
@@ -18,6 +17,7 @@
           "ModularityAttention": {},
           "AttentionApi": {},
           "Http": {},
+          "ActivitiesHttp": {},
           "JavaScriptExpressions": {
             "TypeDescriptors": [
               {
@@ -87,7 +87,6 @@
           "ActivitiesScripting": {},
           "JavaScriptWorkflowsDesign": {},
           "JavaScriptEndpoints": {},
-          "HttpJavaScript": {},
           "Liquid": {},
           "ActivitiesPrimitives": {},
           "ActivitiesSequence": {},
@@ -100,26 +99,21 @@
           "ActivitiesDesignApi": {},
           "ActivitiesDesignEntityFrameworkCore": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": "/app/profile-activities"
-            }
-          },
+          "ClrActivityReconciliation": {},
           "WorkflowsDesignApi": {},
           "WorkflowsDesignEntityFrameworkCore": {},
           "WorkflowDesignValidations": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
-          "WorkflowsRuntimeKernelHosting": {
-            "Foundation": "BuiltIn",
+          "WorkflowsRuntimeHosting": {
             "Provider": "SQLite",
-            "SqlitePath": "/app/data/elsa-kernel.db",
+            "SqlitePath": "/app/data/elsa-engine.db",
             "Tenant": "default",
-            "PreparedStandaloneStarts": true,
-            "ActorUserTaskWaits": true
+            "PreparedStandaloneStarts": true
           },
-          "WorkflowsRuntimeKernelUserTasksApi": {},
+          "UserTasksRuntime": {},
+          "WorkflowsRuntimeUserTasksApi": {},
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
           "StandaloneEventTriggerAuthoring": {},
@@ -129,7 +123,7 @@
             "EncryptionKey": "development-demo-only-secrets-encryption-key"
           },
           "SecretsApi": {},
-          "ActorSecretsWorkflows": {},
+          "SecretsWorkflows": {},
           "SecretsEntityFrameworkCore": {},
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityApi": {},
@@ -166,11 +160,10 @@
             "WorkflowExecutableCacheCapacity": 256
           },
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsDashboardRetained": {},
-          "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
-          "WorkflowsRuntimeRetainedAttention": {}
+          "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },
         "Configuration": {
           "WebRouting": {

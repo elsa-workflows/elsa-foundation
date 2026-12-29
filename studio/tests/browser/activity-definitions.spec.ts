@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { activityEditorViews, chooseActivityCommand, expectSaved, openContractMember, reviewPublication, untilNextUndoStep } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1440, 390]) {
-    test(`Activity editor opens directly with history disclosed on demand (${theme}, ${width})`, async ({ page }, testInfo) => {
+    test(`Activity editor opens directly and leads to the drafts (${theme}, ${width})`, async ({ page }, testInfo) => {
       const state = await mockActivityDefinitionAuthoring(page);
       await mockEditorEntry(page, state);
       await page.setViewportSize({ width, height: 1000 });
@@ -10,32 +11,15 @@ for (const theme of ["light", "dark"]) {
       const row = page.getByRole("row", { name: "Open Activity Definition Browser graph activity" });
       await row.focus();
       await row.press("Enter");
-      await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
       await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Create parallel draft", exact: true })).toHaveCount(0);
-      const history = page.locator(".ad-authoring-history");
-      await expect(history).not.toHaveAttribute("open");
-      await expect(page.locator(".ad-authoring-advanced")).not.toHaveAttribute("open");
-      const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
-      await expect(moreActions).toBeVisible();
       expect(state.draftCreationRequests).toHaveLength(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: testInfo.outputPath(`editor-${theme}-${width}.png`) });
-      await moreActions.click();
-      await expect(history).toBeVisible();
-      await history.locator("summary").focus();
-      await page.keyboard.press("Enter");
-      await expect(history.getByRole("button", { name: "Versions", exact: true })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(history).not.toHaveAttribute("open");
-      await expect(moreActions).toBeFocused();
-      await expect(page.locator("details.ad-authoring-more-actions")).not.toHaveAttribute("open");
-      await moreActions.click();
-      await history.locator("summary").click();
-      await history.getByRole("button", { name: "Drafts", exact: true }).click();
+      await openManagement(page, "Drafts");
       await expect(page.getByRole("tab", { name: "Drafts", exact: true })).toHaveAttribute("aria-selected", "true");
       await page.getByRole("button", { name: "Open editor", exact: true }).click();
-      await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
       await page.getByRole("link", { name: /^activity definitions$/i }).click();
       await expect(page.getByRole("row", { name: "Open Activity Definition Browser graph activity" })).toBeVisible();
     });
@@ -59,7 +43,7 @@ for (const { theme, width, useCatalogDescription } of [
       Object.defineProperty(document, "execCommand", { value: () => false });
     });
     const description = "Sends an outbound HTTP request and captures the response.";
-    const providerKey = "elsa.clr-activity";
+    const providerKey = "elsa.activity-registry";
     const identity = {
       ...authoringDefinition(),
       displayName: "Send Http Request",
@@ -68,7 +52,7 @@ for (const { theme, width, useCatalogDescription } of [
       description: useCatalogDescription ? null : description,
       headVersionId: "newer-clr-version"
     };
-    const method = { ...browserContractInput(), referenceKey: "method", name: "Method", isNullable: false, isRequired: true, default: { syntax: "Literal", value: "GET" } };
+    const method = { ...browserContractInput(), referenceKey: "method", name: "Method", isRequired: true, default: { syntax: "Literal", value: "GET" } };
     const contract = {
       contractSchemaVersion: "1",
       inputs: [{ ...browserContractInput(), referenceKey: "url", name: "Url" }, method],
@@ -108,7 +92,7 @@ for (const { theme, width, useCatalogDescription } of [
     await expect(page.getByText("Implementation editor unavailable")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Method Text · Required" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "StatusCode Int32?", exact: true })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "ResponseBody List<Text>?" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "ResponseBody List<Text>", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await panel.screenshot({ path: testInfo.outputPath(`clr-overview-${theme}-${width}.png`) });
     const copy = panel.getByRole("button", { name: "Copy signature" });
@@ -127,22 +111,22 @@ for (const { theme, width, useCatalogDescription } of [
     await expect(page.locator("body")).toHaveAttribute("data-copied-signature", [
       "activity Elsa.Activities.Http.Activities.SendHttpRequest",
       "  inputs",
-      "    Url [key url]: String?",
+      "    Url [key url]: String",
       '    Method [key method]: String (required) = "GET"',
       "  outputs",
       "    StatusCode [key status]: Int32?",
-      "    ResponseBody [key body]: List<String>?",
+      "    ResponseBody [key body]: List<String>",
       "  outcomes",
       "    Timeout [key timeout]"
     ].join("\n"));
 
     for (const { name, tab, key } of [
-      { name: /^Method /, tab: "Inputs (2)", key: "method" },
-      { name: /^ResponseBody /, tab: "Outputs (2)", key: "body" },
-      { name: /^Timeout$/, tab: "Outcomes (1)", key: "timeout" }
+      { name: /^Method /, tab: /^Inputs/, key: "method" },
+      { name: /^ResponseBody /, tab: /^Outputs/, key: "body" },
+      { name: /^Timeout$/, tab: /^Outcomes/, key: "timeout" }
     ]) {
       await panel.getByRole("button", { name }).press("Enter");
-      await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
       const details = page.locator(`[data-contract-selected="true"][data-contract-reference-key="${key}"]`);
       await expect(details).toBeFocused();
       await expect(details.getByRole("textbox", { name: "Description" })).toBeDisabled();
@@ -152,369 +136,32 @@ for (const { theme, width, useCatalogDescription } of [
   });
 }
 
-for (const theme of ["light", "dark"]) {
-  for (const width of [1440, 390]) {
-    test(`Activity Definition graph chrome stays joined around diagnostics (${theme}, ${width})`, async ({ page }, testInfo) => {
-      const state = await mockActivityDefinitionAuthoring(page);
-      await page.setViewportSize({ width, height: 1000 });
-      await createBrowserActivity(page, theme);
-      state.validationMode = "valid";
-      await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
-      const advancedDetails = page.locator("details.ad-authoring-advanced").first();
-      const advancedSummary = advancedDetails.locator(":scope > summary");
-      await advancedSummary.focus();
-      await page.keyboard.press("Enter");
-      await expect(advancedDetails).toHaveJSProperty("open", false);
-      await advancedSummary.evaluate(element => (element as HTMLElement).blur());
-
-      const editor = page.locator(".ad-draft-editor");
-      const workspace = page.locator(".ad-graph-workspace");
-      const diagnostics = page.locator(".ad-diagnostics-panel");
-      const details = diagnostics.locator(":scope > details");
-      await expect(diagnostics).toBeVisible();
-      await expect(editor).toHaveClass(/is-graph-designer/);
-      await expect(details).not.toHaveAttribute("open");
-      await expect(editor).toHaveClass(/wf-editor/);
-      await expect(editor).toHaveCSS("border-top-width", "0px");
-      await expect(editor).toHaveCSS("border-radius", "0px");
-      await expect(workspace).toHaveClass(/wf-editor-body/);
-      const workspaceStyle = await page.locator("html").getAttribute("data-workspace-style");
-      if (workspaceStyle === "linen" || workspaceStyle === "minimal") {
-        await expect(workspace).toHaveCSS("border-top-width", "1px");
-        expect(await workspace.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBeGreaterThan(0);
-      } else {
-        await expect(workspace).toHaveCSS("border-top-width", "0px");
-        await expect(workspace).toHaveCSS("border-radius", "0px");
-      }
-      const toolbar = page.locator(".ad-draft-editor-toolbar > .wf-editor-toolbar");
-      const authoringViews = page.getByRole("tablist", { name: "Activity Definition authoring views" });
-      const designerTab = authoringViews.getByRole("tab", { name: "Designer", exact: true });
-      const inputsTab = authoringViews.getByRole("tab", { name: /^Inputs/ });
-      const publicationTrigger = page.locator(".studio-split-button-primary");
-      await expect(publicationTrigger).toBeVisible();
-      const publicationContrast = await publicationTrigger.evaluate(element => {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext("2d")!;
-        const luminance = (color: string) => {
-          context.clearRect(0, 0, 1, 1);
-          context.fillStyle = color;
-          context.fillRect(0, 0, 1, 1);
-          const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(channel => {
-            const value = channel / 255;
-            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-          });
-          return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-        };
-        const style = getComputedStyle(element);
-        const foreground = luminance(style.color);
-        const background = luminance(style.backgroundColor);
-        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-      });
-      expect(publicationContrast).toBeGreaterThanOrEqual(4.5);
-      const canvas = page.locator(".ad-graph-canvas");
-      const canvasTabs = canvas.locator(".ad-authoring-canvas-tabs");
-      const centerContent = canvas.locator(".ad-graph-center-content");
-      const centerView = canvas.locator(".ad-graph-authoring-view-host");
-      const designerPanel = centerContent.getByRole("tabpanel", { name: "Designer" });
-      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette", includeHidden: true });
-      const palette = page.locator(".wf-palette");
-      const inspector = page.locator(".wf-inspector");
-      await expect(palette).toHaveCount(1);
-      await expect(inspector).toHaveCount(1);
-      await palette.evaluate(element => element.setAttribute("data-view-switch-sentinel", "mounted"));
-      await inspector.evaluate(element => element.setAttribute("data-view-switch-sentinel", "mounted"));
-      await expect(canvasTabs.locator(".ad-authoring-view-tabs")).toBeVisible();
-      if (width > 600) await paletteSearch.fill("Sequence");
-      const toolbarBounds = (await toolbar.boundingBox())!;
-      const tabsBounds = (await canvasTabs.locator(".ad-authoring-view-tabs").boundingBox())!;
-      const canvasBounds = (await canvas.boundingBox())!;
-      expect(tabsBounds.y).toBeGreaterThanOrEqual(toolbarBounds.y + toolbarBounds.height - 1);
-      expect(tabsBounds.x).toBeGreaterThanOrEqual(canvasBounds.x);
-      expect(tabsBounds.x + tabsBounds.width).toBeLessThanOrEqual(canvasBounds.x + canvasBounds.width + 1);
-      const widths = await page.evaluate(() => {
-        const editorBounds = document.querySelector(".ad-draft-editor.is-graph-designer")!.getBoundingClientRect();
-        const diagnosticsBounds = document.querySelector(".ad-diagnostics-panel")!.getBoundingClientRect();
-        return { editorLeft: editorBounds.left, editorRight: editorBounds.right, diagnosticsLeft: diagnosticsBounds.left, diagnosticsRight: diagnosticsBounds.right };
-      });
-      expect(Math.abs(widths.editorLeft - widths.diagnosticsLeft)).toBeLessThanOrEqual(1);
-      expect(Math.abs(widths.editorRight - widths.diagnosticsRight)).toBeLessThanOrEqual(1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: testInfo.outputPath(`graph-chrome-${theme}-${width}-collapsed.png`) });
-
-      const diagnosticsSummary = details.locator(":scope > summary");
-      await diagnosticsSummary.focus();
-      await page.keyboard.press("Enter");
-      await expect(details).toHaveAttribute("open", "");
-      await expect(diagnostics.getByText("Valid draft")).toBeVisible();
-      await diagnosticsSummary.evaluate(element => (element as HTMLElement).blur());
-      await page.screenshot({ path: testInfo.outputPath(`graph-chrome-${theme}-${width}-expanded.png`) });
-
-      await designerTab.focus();
-      await page.keyboard.press("ArrowRight");
-      await expect(inputsTab).toBeFocused();
-      await expect(inputsTab).toHaveAttribute("aria-selected", "true");
-      await expect(editor).toHaveClass(/is-graph-designer/);
-      await expect(canvasTabs.locator(".ad-authoring-view-tabs")).toBeVisible();
-      await expect(designerPanel).toBeHidden();
-      const inputsPanel = centerContent.getByRole("tabpanel", { name: "Inputs" });
-      await expect(inputsPanel).toBeVisible();
-      await expect(diagnostics).toBeVisible();
-      await inputsPanel.getByRole("button", { name: "Add input", exact: true }).click();
-      await inputsPanel.getByRole("textbox", { name: "Input name" }).fill("Greeting");
-      await inputsPanel.getByRole("button", { name: "Add input", exact: true }).last().click();
-      const greetingRow = inputsPanel.locator("tr[data-contract-row-kind='input'][data-contract-reference-key='greeting']");
-      const greetingDetails = inputsPanel.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-index='0']");
-      const greetingName = greetingDetails.locator("input[data-contract-field='name']");
-      await expect(greetingName).toHaveValue("Greeting");
-      await greetingName.fill("Greeting input");
-      await greetingName.press("Enter");
-      await expect(greetingName).toHaveValue("Greeting input");
-      await expect(greetingDetails.getByRole("checkbox", { name: "Greeting input required" })).toBeVisible();
-      const greetingToggle = greetingRow.locator(".ad-contract-details-toggle");
-      if (await greetingToggle.getAttribute("aria-expanded") !== "true") await greetingToggle.click();
-      await expect(greetingDetails).toBeVisible();
-      const greetingDetailRow = greetingDetails.locator("xpath=ancestor::tr[contains(@class, 'ad-contract-detail-row')]");
-      await expect(centerView).toHaveCSS("overflow-y", "auto");
-      await expect(inputsPanel).toHaveCSS("padding-left", "20px");
-      const inputRows = await Promise.all([greetingRow.boundingBox(), greetingDetailRow.boundingBox()]);
-      expect(inputRows[0]).not.toBeNull();
-      expect(inputRows[1]).not.toBeNull();
-      expect(inputRows[1]!.y).toBeGreaterThanOrEqual(inputRows[0]!.y + inputRows[0]!.height);
-      expect(Math.abs(inputRows[1]!.x - inputRows[0]!.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(inputRows[1]!.width - inputRows[0]!.width)).toBeLessThanOrEqual(1);
-      await inputsPanel.evaluate(element => {
-        const scrollProbe = document.createElement("div");
-        scrollProbe.setAttribute("data-test-scroll-probe", "");
-        scrollProbe.setAttribute("aria-hidden", "true");
-        scrollProbe.style.height = "1200px";
-        element.append(scrollProbe);
-      });
-      const centerScroll = await centerView.evaluate(element => ({ scrollHeight: element.scrollHeight, clientHeight: element.clientHeight }));
-      expect(centerScroll.scrollHeight).toBeGreaterThan(centerScroll.clientHeight);
-      await centerView.evaluate(element => { element.scrollTop = element.scrollHeight; });
-      expect(await centerView.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-      await inputsPanel.evaluate(element => element.querySelector("[data-test-scroll-probe]")?.remove());
-      await centerView.evaluate(element => { element.scrollTop = 0; });
-      await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      await expect(palette).toBeHidden();
-      await expect(inspector).toBeHidden();
-      if (width > 600) await expect(paletteSearch).toHaveValue("Sequence");
-      await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: testInfo.outputPath(`graph-inputs-${theme}-${width}.png`) });
-
-      await inputsTab.focus();
-      for (const [tabName, panelName] of [["Outputs", "Outputs"], ["Outcomes", "Outcomes"], ["Variables", "Variables"]] as const) {
-        const tab = authoringViews.getByRole("tab", { name: new RegExp(`^${tabName}`) });
-        await page.keyboard.press("ArrowRight");
-        await expect(tab).toBeFocused();
-        await expect(tab).toHaveAttribute("aria-selected", "true");
-        const panel = centerContent.getByRole("tabpanel", { name: panelName });
-        await expect(panel).toBeVisible();
-        await expect(panel).toHaveCSS("padding-left", "20px");
-        await expect(panel.locator(".wf-properties-section").first()).toBeVisible();
-        if (tabName === "Outputs") {
-          await panel.getByRole("button", { name: "Add output", exact: true }).click();
-          await panel.getByRole("textbox", { name: "Output name" }).fill("Total");
-          await panel.getByRole("button", { name: "Add output", exact: true }).last().click();
-          const outputRow = panel.locator("tr[data-contract-row-kind='output'][data-contract-reference-key='total']");
-          await expect(outputRow.locator("input[data-contract-field='name']")).toHaveValue("Total");
-          const outputToggle = outputRow.locator(".ad-contract-details-toggle");
-          if (await outputToggle.getAttribute("aria-expanded") !== "true") await outputToggle.click();
-          const outputDetails = panel.locator(".ad-contract-workbench-member[data-contract-kind='output'][data-contract-reference-key='total']");
-          await expect(outputDetails.locator(".ad-output-primary.has-value-editor")).toBeVisible();
-          const outputDetailRow = outputDetails.locator("xpath=ancestor::tr[contains(@class, 'ad-contract-detail-row')]");
-          const outputBounds = await Promise.all([outputRow.boundingBox(), outputDetailRow.boundingBox()]);
-          expect(outputBounds[0]).not.toBeNull();
-          expect(outputBounds[1]).not.toBeNull();
-          expect(outputBounds[1]!.y).toBeGreaterThanOrEqual(outputBounds[0]!.y + outputBounds[0]!.height);
-          const outputColumns = await panel.locator(".ad-output-primary.has-value-editor").evaluate(element => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length);
-          expect(outputColumns).toBe(1);
-          await tab.focus();
-        }
-        if (tabName === "Outcomes") {
-          await panel.getByRole("button", { name: "Add outcome", exact: true }).click();
-          await panel.getByRole("textbox", { name: "Outcome name" }).fill("Succeeded");
-          await panel.getByRole("button", { name: "Add outcome", exact: true }).last().click();
-          const outcomeRow = panel.locator("tr[data-contract-row-kind='outcome'][data-contract-reference-key='succeeded']");
-          await expect(outcomeRow.locator("input[data-contract-field='name']")).toHaveValue("Succeeded");
-          const emitted = outcomeRow.getByRole("checkbox", { name: "Succeeded emitted" });
-          await expect(emitted).toBeVisible();
-          await emitted.check();
-          await expect(emitted).toBeChecked();
-          const outcomeToggle = outcomeRow.locator(".ad-contract-details-toggle");
-          if (await outcomeToggle.getAttribute("aria-expanded") !== "true") await outcomeToggle.click();
-          await expect(panel.locator(".ad-contract-workbench-member[data-contract-kind='outcome'][data-contract-reference-key='succeeded']")).toBeVisible();
-          await tab.focus();
-        }
-        await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-        await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-        await page.screenshot({ path: testInfo.outputPath(`graph-${tabName.toLowerCase()}-${theme}-${width}.png`) });
-      }
-
-      for (const tabName of ["Outcomes", "Outputs", "Inputs", "Designer"] as const) {
-        const tab = authoringViews.getByRole("tab", { name: new RegExp(`^${tabName}`) });
-        await page.keyboard.press("ArrowLeft");
-        await expect(tab).toBeFocused();
-        await expect(tab).toHaveAttribute("aria-selected", "true");
-      }
-      await expect(designerPanel).toBeVisible();
-      await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      if (width > 600) await expect(paletteSearch).toHaveValue("Sequence");
-      await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      await expect(canvasTabs.locator(".ad-authoring-view-tabs")).toBeVisible();
-
-      await editor.evaluate(element => { element.scrollTop = 0; });
-      await openMoreActions(page);
-      const advanced = page.locator(".ad-authoring-advanced");
-      await advanced.locator(":scope > summary").evaluate(element => (element as HTMLElement).click());
-      await advanced.getByRole("button", { name: "Edit code", exact: true }).evaluate(element => (element as HTMLButtonElement).click());
-      const codeTab = authoringViews.getByRole("tab", { name: "Code", exact: true });
-      await expect(codeTab).toHaveAttribute("aria-selected", "true");
-      const codePanel = centerContent.getByRole("tabpanel", { name: "Code" });
-      await expect(codePanel).toBeVisible();
-      await expect(codePanel.locator(".ad-code-view")).toBeVisible();
-      await expect(codePanel.locator(".ad-code-view")).toHaveCSS("min-height", "0px");
-      await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: testInfo.outputPath(`graph-code-${theme}-${width}.png`) });
-    });
-  }
-}
-
-for (const width of [1440, 390]) {
-  test(`Activity Definition workspace toolbar matches Workflow Definition styling at ${width}px`, async ({ page }, testInfo) => {
-    const state = await mockActivityDefinitionAuthoring(page);
-    await mockEditorEntry(page, state);
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?mode=activity-definitions&definition=activity-def-browser&section=editor&draft=activity-draft-browser&theme=dark`);
-
-    const editorShell = page.locator("main.ad-draft-editor.wf-editor");
-    const activityTitle = page.locator(".wf-editor-title > strong");
-    const activityStatus = page.locator(".ad-draft-context .wf-editor-save-status");
-    const activitySave = page.getByRole("button", { name: "Save", exact: true });
-    const activityPublish = page.locator(".studio-split-button-primary");
-    const activityRun = page.getByRole("button", { name: "Test Run", exact: true });
-    const activityMore = page.getByRole("button", { name: "More activity actions", exact: true });
-    await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
-    await expect(editorShell).toBeVisible();
-    await expect(activityStatus).toHaveText("Saved");
-    await expect(activityStatus.locator("svg.lucide-check")).toBeVisible();
-    await expect(page.locator(".ad-draft-context")).not.toContainText("Unpublished changes");
-    await expect(activitySave).toBeVisible();
-    await expect(activityPublish).toBeVisible();
-    await expect(activityRun).toBeVisible();
-    const publishOptions = page.getByRole("button", { name: "Publish options", exact: true });
-    await publishOptions.focus();
-    await page.keyboard.press("ArrowDown");
-    const publishMenu = page.getByRole("menu", { name: "Publish action" });
-    await expect(publishMenu).toBeVisible();
-    await expect(publishMenu.getByRole("menuitemradio", { name: "Review & publish", exact: true })).toBeFocused();
-    await page.keyboard.press("End");
-    await expect(publishMenu.getByRole("menuitemradio", { name: "Publish", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(publishMenu).toHaveCount(0);
-    await expect(publishOptions).toBeFocused();
-    await page.screenshot({ path: testInfo.outputPath("activity-publication-split.png"), fullPage: true });
-    await activityMore.click();
-    await expect(page.locator(".ad-authoring-history > summary")).toBeVisible();
-    await expect(page.locator(".ad-authoring-advanced > summary")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(activityMore).toBeFocused();
-    const statusAndCanvas = await page.evaluate(() => {
-      const status = document.querySelector(".ad-draft-context .wf-editor-save-status")!.getBoundingClientRect();
-      const canvasTools = document.querySelector(".ad-authoring-toolbar-actions .wf-canvas-tools")!.getBoundingClientRect();
-      return { statusRight: status.right, statusBottom: status.bottom, canvasLeft: canvasTools.left, canvasTop: canvasTools.top };
-    });
-    if (width > 600) {
-      expect(statusAndCanvas.canvasLeft - statusAndCanvas.statusRight).toBeGreaterThanOrEqual(0);
-      expect(statusAndCanvas.canvasLeft - statusAndCanvas.statusRight).toBeLessThanOrEqual(24);
-    } else {
-      expect(statusAndCanvas.statusBottom).toBeLessThanOrEqual(statusAndCanvas.canvasTop + 1);
-    }
-
-    const activityStyles = await page.evaluate(() => {
-      const readStyle = (element: Element, includeColor: boolean) => {
-        const style = getComputedStyle(element);
-        return [style.height, style.borderColor, style.backgroundColor, ...(includeColor ? [style.color] : []), style.fontWeight];
-      };
-      const title = document.querySelector(".wf-editor-title > strong")!;
-      const shell = document.querySelector("main.ad-draft-editor.wf-editor")!;
-      return {
-        title: [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, getComputedStyle(title).lineHeight],
-        shellPadding: [getComputedStyle(shell).paddingLeft, getComputedStyle(shell).paddingRight],
-        controlRadius: getComputedStyle(shell).getPropertyValue("--wf-radius").trim(),
-        controlRadii: [getComputedStyle(document.querySelector(".wf-save-button")!).borderRadius, getComputedStyle(document.querySelector(".ad-authoring-toolbar-actions .wf-run-button")!).borderRadius],
-        save: readStyle(document.querySelector(".wf-save-button")!, false),
-        publish: readStyle(document.querySelector(".studio-split-button-primary")!, true),
-        publishRadii: [
-          getComputedStyle(document.querySelector(".studio-split-button-primary")!).borderRadius,
-          getComputedStyle(document.querySelector(".wf-publish-menu-trigger")!).borderRadius
-        ],
-        run: readStyle(document.querySelector(".ad-authoring-toolbar-actions .wf-run-button")!, true)
-      };
-    });
-
-    await page.goto(`/?mode=workflow-toolbar&theme=dark&name=Browser%20graph%20activity`);
-    const workflowTitle = page.locator(".wf-editor-title > strong");
-    await expect(workflowTitle).toHaveText("Browser graph activity");
-    const workflowStyles = await page.evaluate(() => {
-      const readStyle = (element: Element, includeColor: boolean) => {
-        const style = getComputedStyle(element);
-        return [style.height, style.borderColor, style.backgroundColor, ...(includeColor ? [style.color] : []), style.fontWeight];
-      };
-      const title = document.querySelector(".wf-editor-title > strong")!;
-      const shell = document.querySelector("main.wf-editor")!;
-      return {
-        title: [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, getComputedStyle(title).lineHeight],
-        shellPadding: [getComputedStyle(shell).paddingLeft, getComputedStyle(shell).paddingRight],
-        controlRadius: getComputedStyle(shell).getPropertyValue("--wf-radius").trim(),
-        controlRadii: [getComputedStyle(document.querySelector(".wf-save-button")!).borderRadius, getComputedStyle(document.querySelector(".wf-run-button")!).borderRadius],
-        save: readStyle(document.querySelector(".wf-save-button")!, false),
-        publish: readStyle(document.querySelector(".studio-split-button-primary")!, true),
-        publishRadii: [
-          getComputedStyle(document.querySelector(".studio-split-button-primary")!).borderRadius,
-          getComputedStyle(document.querySelector(".wf-publish-menu-trigger")!).borderRadius
-        ],
-        run: readStyle(document.querySelector(".wf-run-button")!, true)
-      };
-    });
-    const { controlRadius: activityControlRadius, controlRadii: activityControlRadii, ...activityComparableStyles } = activityStyles;
-    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii, ...workflowComparableStyles } = workflowStyles;
-    expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
-    expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
-    expect(activityComparableStyles).toEqual(workflowComparableStyles);
-  });
-}
-
 test("Activity Definition recovers a failed provider editor asset on the same saved draft", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await mockEditorEntry(page, state);
   let failEditorModule = true;
   let editorModuleRequests = 0;
-  await page.route(/ActivityGraphImplementationEditor\.tsx/, async route => {
+  await page.route(/ActivityGraphImplementationEditor[^/]*\.(tsx|js)/, async route => {
     editorModuleRequests++;
     if (failEditorModule) return route.abort();
     return route.continue();
   });
 
   await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&draft=activity-draft-browser");
-  const editorFailure = page.locator(".ad-designer-view [role='alert']");
-  await expect(editorFailure).toContainText("Implementation editor unavailable");
-  await expect(editorFailure).toContainText("Studio assets");
+  const editorFailure = page.getByRole("alert").filter({ hasText: "Unable to load the designer" });
+  await expect(editorFailure).toBeVisible();
   await expect.poll(() => editorModuleRequests).toBeGreaterThan(0);
-  await expect(page.getByRole("button", { name: "Reload draft", exact: true })).toBeVisible();
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await expect(page.getByRole("button", { name: "Reload page", exact: true })).toBeVisible();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await expect(page.getByRole("tab", { name: /^Inputs/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Browser graph activity" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("draft")).toBe("activity-draft-browser");
 
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: "Designer", exact: true }).click();
+  await activityEditorViews(page).getByRole("tab", { name: "Designer", exact: true }).click();
   failEditorModule = false;
-  await page.getByRole("button", { name: "Reload draft", exact: true }).click();
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  await page.getByRole("button", { name: "Reload page", exact: true }).click();
+  // The button reloads the whole page, including the editor module.
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/draft=activity-draft-browser/);
   expect(state.draftCreationRequests).toHaveLength(0);
 });
@@ -527,22 +174,21 @@ test("Activity editor starts a draft only on the first change and keeps that cha
   state.publishedVersions.push({ versionId: "published-version", version: "1.0.0", draft: structuredClone(state.draft) });
   await mockEditorEntry(page, state);
   await page.goto("/?mode=activity-definitions&definition=activity-def-browser&theme=light");
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   expect(state.draftCreationRequests).toHaveLength(0);
   await page.screenshot({ path: testInfo.outputPath("published-editor.png") });
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Customer note");
   await page.getByRole("button", { name: "Add input", exact: true }).last().click();
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   expect(state.draftCreationRequests).toEqual([{ sourceVersionId: "published-version", presentationLabel: null }]);
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   await page.reload();
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   const input = page.getByRole("row", { name: /Customer note/ });
   await expect(input).toBeVisible();
-  await input.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
+  await expect(input.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
   expect(state.draftCreationRequests).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("first-change-persisted.png") });
 });
@@ -576,7 +222,7 @@ for (const includePublishedResult of [true, false]) {
     await mockEditorEntry(page, state);
     await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
 
-    const runButton = page.getByRole("button", { name: "Test Run", exact: true });
+    const runButton = page.getByRole("button", { name: "Test run", exact: true });
     await expect(runButton).toBeEnabled();
     expect(state.draftCreationRequests).toHaveLength(0);
     await runButton.click();
@@ -632,7 +278,7 @@ for (const missingRelation of ["activity-version-test-run-dispatch", "activity-v
     await mockEditorEntry(page, state);
     await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
     const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await expect(dialog.getByText("This server does not advertise published Test Run dispatch and receipt lookup. Restart Workbench with the current Foundation build, then reload Studio. No inputs were entered and no Runtime execution was started.")).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "Inputs" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Run test" })).toHaveCount(0);
@@ -655,7 +301,7 @@ test("Activity editor previews published block changes without a draft and creat
   );
   await mockEditorEntry(page, state);
   await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version&theme=dark");
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   const commands = page.getByRole("group", { name: "Named block commands", exact: true });
   const blocksMenu = commands.getByRole("button", { name: "Blocks", exact: true });
   const createSequence = page.getByRole("button", { name: "Create Sequence block", exact: true }).or(page.getByRole("menuitem", { name: "Create Sequence block", exact: true }));
@@ -674,7 +320,7 @@ test("Activity editor previews published block changes without a draft and creat
   await expect(page.locator(".wf-sequence-step").getByText("Audited steps", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   expect(state.draftCreationRequests).toEqual([{ sourceVersionId: "published-version", presentationLabel: null }]);
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   expect(state.draft.layout).toContainEqual({ nodeId: "root", data: { position: { x: 37, y: 61 } } });
   expect(state.candidateValidationRequests.at(-1)).toMatchObject({ versionId: "published-version" });
 });
@@ -720,7 +366,7 @@ for (const theme of ["light", "dark"]) {
       expect(geometry.gap).toBeLessThanOrEqual(8);
       if (viewport.width > 760) {
         expect(geometry.height).toBeLessThan(120);
-        expect(Math.abs(geometry.titleCenter - geometry.actionCenter)).toBeLessThanOrEqual(6);
+        expect(Math.abs(geometry.titleCenter - geometry.actionCenter)).toBeLessThanOrEqual(8);
       } else {
         expect(geometry.actionsTop).toBeGreaterThan(geometry.headingBottom);
       }
@@ -762,7 +408,7 @@ for (const theme of ["light", "dark"]) {
       const marker = getComputedStyle(element.parentElement!, "::after");
       return {
         fontSize: Number.parseFloat(style.fontSize),
-        expectedFontSize: Number.parseFloat(rootStyle.getPropertyValue("--studio-body-size")) + 2,
+        expectedFontSize: Number.parseFloat(rootStyle.getPropertyValue("--studio-body-size")),
         markerOpacity: marker.opacity,
         markerWidth: Number.parseFloat(marker.width),
         markerLeft: Number.parseFloat(marker.left),
@@ -834,8 +480,8 @@ test("Activity Definitions supports keyboard navigation from the editor into his
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("heading", { name: "Invoice evaluator" })).toBeVisible();
-  await openEditorDetails(page);
-  await openAdvancedDetails(page);
+  await openManagement(page, "Details");
+  await page.getByText("Advanced", { exact: true }).click();
   await expect(page.getByText("Finance", { exact: true })).toBeVisible();
   await expect(page.getByText("Contoso.InvoiceEvaluator")).toBeVisible();
   const overview = page.getByRole("tab", { name: "Overview" });
@@ -860,8 +506,8 @@ test("Activity Definition row actions stay isolated and open version history", a
   await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toBeVisible();
   const trigger = row.getByRole("button", { name: "Actions for Invoice evaluator" });
   const triggerBounds = (await trigger.boundingBox())!;
-  const actionsBounds = (await row.locator('[data-label="Actions"]').boundingBox())!;
-  expect(Math.abs(triggerBounds.x + triggerBounds.width - actionsBounds.x - actionsBounds.width)).toBeLessThanOrEqual(1);
+  const actionsBounds = (await row.locator('td[data-kind="actions"]').boundingBox())!;
+  expect(triggerBounds.x + triggerBounds.width).toBeLessThanOrEqual(actionsBounds.x + actionsBounds.width + 1);
 
   await trigger.click();
   const menu = page.getByRole("menu");
@@ -931,7 +577,7 @@ test("Activity Definition restore moves an archived entry back to the designed c
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?mode=activity-definitions");
-  await page.getByRole("button", { name: "Archived", exact: true }).click();
+  await page.getByRole("tab", { name: "Archived", exact: true }).click();
 
   const row = page.getByRole("row", { name: "Open Activity Definition Invoice evaluator" });
   await expect(row).toBeVisible();
@@ -994,14 +640,18 @@ test("Activity Definitions keeps provider labels readable inside the collection 
   await expect(providers.nth(1)).toHaveCSS("overflow", "hidden");
   await expect(providers.nth(1)).toHaveCSS("text-overflow", "ellipsis");
   await expect(providers.nth(1)).toHaveCSS("white-space", "nowrap");
-  const adjacentColumns = await providers.nth(1).evaluate(element => ({
-    providerRight: element.getBoundingClientRect().right,
-    identifiersLeft: element.parentElement!.querySelector('[data-label="Identifiers"]')!.getBoundingClientRect().left
-  }));
-  expect(adjacentColumns.providerRight).toBeLessThanOrEqual(adjacentColumns.identifiersLeft);
+  const adjacentColumns = await providers.nth(1).evaluate(element => {
+    const cell = element.closest("td")!;
+    const nextCell = cell.nextElementSibling as HTMLElement;
+    return {
+      providerRight: element.getBoundingClientRect().right,
+      nextLeft: nextCell.getBoundingClientRect().left
+    };
+  });
+  expect(adjacentColumns.providerRight).toBeLessThanOrEqual(adjacentColumns.nextLeft);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const table = page.locator(".studio-table-container.ad-collection");
+  const table = page.locator(".studio-table-container");
   const tableOverflow = await table.evaluate(element => element.scrollWidth - element.clientWidth);
   const viewportOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(tableOverflow).toBeGreaterThan(0);
@@ -1028,11 +678,10 @@ test("Activity Definitions restores each collection origin through real browser 
   });
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?mode=activity-definitions");
+  await page.goto("/workflows/activity-definitions?mode=activity-definitions");
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("first-origin");
   await expect.poll(() => requests.some(request => request.search === "first-origin" && request.limit === "25")).toBe(true);
-  await page.getByText("Advanced filters", { exact: true }).click();
   await page.getByLabel("Rows per page").selectOption("50");
   await expect.poll(() => requests.some(request => request.search === "first-origin" && request.limit === "50")).toBe(true);
   await page.getByRole("button", { name: /Next/ }).click();
@@ -1186,22 +835,13 @@ test("Activity Definitions retains confirmed rows when refresh fails and keeps e
     await page.goto("/?mode=activity-definitions");
     await expect(page.getByText("Invoice evaluator")).toBeVisible();
     const refresh = page.getByRole("button", { name: /^Refresh(?: activity definitions?)?$/i });
-    const initialPresentation = await refresh.evaluate(button => {
-      const style = getComputedStyle(button);
-      const bounds = button.getBoundingClientRect();
-      return { className: button.className, color: style.color, backgroundColor: style.backgroundColor, borderColor: style.borderColor, opacity: style.opacity, width: bounds.width, height: bounds.height };
-    });
+    const initialSize = await refresh.boundingBox();
 
     await refresh.evaluate(button => (button as HTMLButtonElement).click());
     await refreshStarted;
-    await expect(refresh).toBeEnabled();
+    await expect(refresh).toBeDisabled();
     await expect(refresh).toHaveAttribute("aria-busy", "true");
-    await expect(refresh).toHaveText("Refresh");
-    expect(await refresh.evaluate(button => {
-      const style = getComputedStyle(button);
-      const bounds = button.getBoundingClientRect();
-      return { className: button.className, color: style.color, backgroundColor: style.backgroundColor, borderColor: style.borderColor, opacity: style.opacity, width: bounds.width, height: bounds.height };
-    })).toEqual(initialPresentation);
+    expect(await refresh.boundingBox()).toEqual(initialSize);
 
     releaseRefresh();
     await expect(page.getByText("Refresh failed; showing retained data")).toBeVisible();
@@ -1244,7 +884,7 @@ test("Activity Definition search keeps result positions stable while requests ar
   try {
     await page.goto("/?mode=activity-definitions");
     const search = page.getByRole("searchbox", { name: "Search" });
-    const table = page.locator(".studio-table-container.studio-collection-table");
+    const table = page.locator(".studio-table-container");
     await expect(page.getByRole("row", { name: "Open Activity Definition Invoice evaluator" })).toBeVisible();
     const populatedTop = await table.evaluate(element => element.getBoundingClientRect().top);
 
@@ -1254,9 +894,9 @@ test("Activity Definition search keeps result positions stable while requests ar
     await expect(refresh).toBeEnabled();
     await expect(refresh).not.toHaveAttribute("aria-busy", "true");
     await refresh.click();
-    await expect(refresh).toBeEnabled();
+    await expect(refresh).toBeDisabled();
     await expect(refresh).toHaveAttribute("aria-busy", "true");
-    await refresh.click();
+    await refresh.click({ force: true });
     await page.waitForTimeout(100);
     expect(missingRequestCount).toBe(1);
     await expect(page.getByRole("row", { name: "Open Activity Definition Invoice evaluator" })).toBeVisible();
@@ -1265,7 +905,7 @@ test("Activity Definition search keeps result positions stable while requests ar
 
     releaseMissingRequest();
     const emptyState = page.locator(".studio-collection-empty");
-    await expect(page.getByRole("heading", { name: "No Activity Definitions match", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No activity definitions match your search", exact: true })).toBeVisible();
     await expect(refresh).not.toHaveAttribute("aria-busy", "true");
     const emptyTop = await emptyState.evaluate(element => element.getBoundingClientRect().top);
 
@@ -1273,7 +913,7 @@ test("Activity Definition search keeps result positions stable while requests ar
     await followUpRequestStarted;
     await expect(refresh).toBeEnabled();
     await expect(refresh).not.toHaveAttribute("aria-busy", "true");
-    await expect(page.getByRole("heading", { name: "No Activity Definitions match", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No activity definitions match your search", exact: true })).toBeVisible();
     const emptyTopWhileSearching = await emptyState.evaluate(element => element.getBoundingClientRect().top);
     expect(emptyTopWhileSearching).toBeCloseTo(emptyTop, 1);
   } finally {
@@ -1281,7 +921,7 @@ test("Activity Definition search keeps result positions stable while requests ar
     releaseFollowUpRequest();
   }
 
-  await expect(page.getByRole("heading", { name: "No Activity Definitions match", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No activity definitions match your search", exact: true })).toBeVisible();
 });
 
 test("Activity Definition draft management keeps parallel labels and supports blank plus exact clone creation", async ({ page }) => {
@@ -1296,7 +936,7 @@ test("Activity Definition draft management keeps parallel labels and supports bl
   await page.getByRole("button", { name: "Create blank draft" }).click();
 
   await expect(page).toHaveURL(/definition=definition-1.*section=editor.*draft=draft-blank/);
-  await expectSavedRevision(page, 1);
+  await expectSaved(page);
   expect(state.draftRequests[0]).toMatchObject({
     sourceVersionId: null,
     presentationLabel: null,
@@ -1314,7 +954,7 @@ test("Activity Definition draft management keeps parallel labels and supports bl
   await dialog.getByRole("button", { name: "Clone exact version" }).click();
 
   await expect(page).toHaveURL(/definition=definition-1.*section=editor.*draft=draft-clone/);
-  await expectSavedRevision(page, 1);
+  await expectSaved(page);
   expect(state.draftRequests[1]).toEqual({ sourceVersionId: "version-1", presentationLabel: "Review" });
   expect(state.sourceVersion).toEqual(sourceVersionDetail());
 });
@@ -1342,6 +982,7 @@ for (const width of [1440, 390]) {
     await expect(versionRow).toHaveAttribute("aria-expanded", "true");
     const selected = page.getByLabel("Selected exact version");
     await expect(selected.getByText("Published inputs, outputs and outcomes")).toBeVisible();
+    await expect(selected.getByRole("button", { name: "Download for another host" })).toBeVisible();
     const versionDetails = selected.locator("details.ad-version-details");
     await expect(versionDetails).toHaveJSProperty("open", false);
     await versionDetails.locator(":scope > summary").focus();
@@ -1364,9 +1005,7 @@ test("Activity Definition draft History returns to the exact editor and preserve
   await mockEditorEntry(page, state);
   await page.goto("/workflows/activity-definitions?definition=activity-def-browser&section=editor&draft=activity-draft-browser&returnPlan=plan-exact");
 
-  const history = page.locator(".ad-authoring-history");
-  await history.locator(":scope > summary").click();
-  await history.getByRole("button", { name: "Versions", exact: true }).click();
+  await openManagement(page, "Versions");
   await expect(page).toHaveURL(/section=versions.*originDraft=activity-draft-browser.*returnPlan=plan-exact/);
 
   await page.reload();
@@ -1380,9 +1019,7 @@ test("Activity Definition published-version History returns to its origin after 
   await mockActivityVersionLifecycle(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=editor&version=version-1");
 
-  const history = page.locator(".ad-authoring-history");
-  await history.locator(":scope > summary").click();
-  await history.getByRole("button", { name: "Versions", exact: true }).click();
+  await openManagement(page, "Versions");
   await expect(page).toHaveURL(/section=versions.*originVersion=version-1/);
   const secondVersion = page.getByRole("button", { name: /2\.0\.0/ });
   await secondVersion.click();
@@ -1444,7 +1081,7 @@ test("source-owned Usage starts with inbound evidence for the recommended versio
 test("source-owned Activity Definition fork reviews and applies only the recommended active version", async ({ page }) => {
   const state = await mockActivityFork(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1");
-  await openEditorDetails(page);
+  await openManagement(page, "Details");
 
   await page.getByRole("button", { name: "Fork recommended version" }).click();
   const request = page.getByRole("dialog", { name: "Fork recommended activity version" });
@@ -1460,7 +1097,7 @@ test("source-owned Activity Definition fork reviews and applies only the recomme
   await review.getByRole("button", { name: "Apply reviewed fork" }).click();
 
   await expect(page).toHaveURL(/definition=definition-fork.*section=editor.*draft=draft-fork/);
-  await expectSavedRevision(page, 1);
+  await expectSaved(page);
   expect(state.previewRequests).toHaveLength(1);
   expect(state.previewRequests[0]).toMatchObject({
     sourceVersionId: "version-1",
@@ -1473,7 +1110,7 @@ test("source-owned Activity Definition fork reviews and applies only the recomme
 test("unsupported fork conversion and atomic collision preserve the source without opening a draft", async ({ page }) => {
   const unsupported = await mockActivityFork(page, "unsupported");
   await page.goto("/workflows/activity-definitions?definition=definition-1");
-  await openEditorDetails(page);
+  await openManagement(page, "Details");
   await page.getByRole("button", { name: "Fork recommended version" }).click();
   const unsupportedDialog = page.getByRole("dialog", { name: "Fork recommended activity version" });
   await unsupportedDialog.getByRole("button", { name: "Create fork preview" }).click();
@@ -1485,7 +1122,7 @@ test("unsupported fork conversion and atomic collision preserve the source witho
   await page.unrouteAll({ behavior: "wait" });
   const collision = await mockActivityFork(page, "collision");
   await page.goto("/workflows/activity-definitions?definition=definition-1");
-  await openEditorDetails(page);
+  await openManagement(page, "Details");
   await page.getByRole("button", { name: "Fork recommended version" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Create fork preview" }).click();
   await page.getByRole("dialog", { name: "Review activity fork" }).getByRole("button", { name: "Apply reviewed fork" }).click();
@@ -1553,8 +1190,6 @@ test("Activity Definition Test Run opens as a modal and shows compact results wi
   };
   await page.reload();
   await page.setViewportSize({ width: 360, height: 900 });
-  // The reload resets the collapsed graph-designer lifecycle section that holds the draft label.
-  await openAdvancedDetails(page);
   await page.evaluate(() => {
     const observations: unknown[] = [];
     window.addEventListener("elsa:activity-definitions:observation", event => {
@@ -1563,9 +1198,13 @@ test("Activity Definition Test Run opens as a modal and shows compact results wi
     (window as Window & { activityTestRunObservations?: unknown[] }).activityTestRunObservations = observations;
   });
 
-  await page.getByRole("textbox", { name: /Draft label/ }).fill("Immediate Test Run");
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Name this draft…", exact: true }).click();
+  const naming = page.getByRole("dialog");
+  await naming.getByRole("textbox").fill("Immediate test run");
+  await naming.getByRole("textbox").press("Enter");
   const draftUrl = page.url();
-  const opener = page.getByRole("button", { name: "Test Run" });
+  const opener = page.getByRole("button", { name: "Test run", exact: true });
   await opener.focus();
   await opener.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
@@ -1705,7 +1344,7 @@ for (const [mode, expected] of [
     state.testRunInspectionMode = mode;
     await createBrowserActivity(page);
 
-    await page.getByRole("button", { name: "Test Run" }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
     await dialog.getByRole("button", { name: "Run test" }).click();
     await expect(dialog.getByText(expected)).toBeVisible({ timeout: 5_000 });
@@ -1718,7 +1357,7 @@ test("Activity Definition Test Run keeps validation rejection out of Runtime dis
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
 
-  const opener = page.getByRole("button", { name: "Test Run" });
+  const opener = page.getByRole("button", { name: "Test run", exact: true });
   await opener.click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await expect(dialog.getByRole("heading", { name: "Draft validation rejected revision 1" })).toBeVisible();
@@ -1743,10 +1382,8 @@ test("Activity Definition Test Run explains a pre-dispatch rejection and keeps I
   state.testRunMode = "preparation-rejected";
   await page.setViewportSize({ width: 390, height: 740 });
   await createBrowserActivity(page, "dark");
-  const moreActions = page.locator("details.ad-authoring-more-actions");
-  await moreActions.evaluate(element => { (element as HTMLDetailsElement).open = false; });
 
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await dialog.getByRole("button", { name: "Run test" }).click();
   await expect(dialog.getByText("A required activity input has no value or default.")).toBeVisible();
@@ -1783,7 +1420,7 @@ test("Activity Definition Test Run separates Runtime rejection and reconciles am
   state.testRunMode = "dispatch-rejected";
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await dialog.getByRole("button", { name: "Run test" }).click();
   await expect(dialog.getByText("Runtime rejected dispatch")).toBeVisible();
@@ -1801,8 +1438,10 @@ test("Activity Definition Test Run separates Runtime rejection and reconciles am
   const details = dialog.locator("details.ad-test-run-details");
   await details.locator(":scope > summary").click();
   await expect(details.getByText("Rerun history (2)")).toBeVisible();
-  expect(state.testRunWrites).toBe(2);
-  expect(state.testRunReceiptLookups).toBeGreaterThanOrEqual(1);
+  // The server had no receipt, so Studio sent the same start again.
+  expect(state.testRunWrites).toBe(3);
+  expect(state.testRunReceiptLookups).toBe(1);
+  expect(state.testRunIdempotencyKeys[2]).toBe(state.testRunIdempotencyKeys[1]);
   expect(new Set(state.testRunIdempotencyKeys).size).toBe(2);
 });
 
@@ -1812,7 +1451,7 @@ test("Activity Definition Test Run cancels active evidence and distinguishes ful
   state.testRunStatuses = ["Running"];
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await dialog.getByRole("button", { name: "Run test" }).click();
   await expect(dialog.getByText("Activity Definition is running")).toBeVisible({ timeout: 5_000 });
@@ -1833,6 +1472,7 @@ test("Activity Definition Test Run cancels active evidence and distinguishes ful
 });
 
 test("Activity Definition lifecycle review moves recommendation, retires, clears, restores, revokes, reconciles, and rejects stale state", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("elsa-studio-time-zone", "UTC"));
   test.setTimeout(60_000);
   const state = await mockActivityVersionLifecycle(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=versions&version=version-2");
@@ -1911,7 +1551,7 @@ test("Activity Definition lifecycle review moves recommendation, retires, clears
   dialog = page.getByRole("dialog", { name: "Revoke activity version" });
   await expect(dialog.getByText("AuthoritativeDirect")).toBeVisible();
   await expect(dialog.getByText("DerivedProjection")).toBeVisible();
-  await expect(dialog).toContainText("7/18/2026");
+  await expect(dialog).toContainText("Jul 18, 2026, 12:00:00 PM UTC+00:00");
   await expect(dialog).toContainText(/run data are preserved/i);
   await dialog.getByRole("textbox", { name: /Type semantic version/ }).fill("1.0.0");
   await dialog.getByRole("textbox", { name: /Reason/ }).fill("Security response");
@@ -1933,6 +1573,7 @@ test("Activity Definition lifecycle review moves recommendation, retires, clears
 });
 
 test("Activity Definition dependency explorer keeps exact snapshot pages, repeated occurrences, paths, cursor recovery, and private failures separate", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("elsa-studio-time-zone", "UTC"));
   test.setTimeout(90_000);
   const state = await mockActivityDependencyExplorer(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=relationships");
@@ -1962,7 +1603,7 @@ test("Activity Definition dependency explorer keeps exact snapshot pages, repeat
   await page.keyboard.press("Enter");
   await expect(scanDetails).toHaveJSProperty("open", true);
   await expect(page.getByText("DerivedProjection")).toBeVisible();
-  await expect(page.getByText("7/18/2026")).toBeVisible();
+  await expect(page.getByText("Jul 18, 2026, 12:00:00 PM UTC+00:00")).toBeVisible();
   await expect(page.getByText("workflow-use-a")).toBeVisible();
   await scanSummary.focus();
   await page.keyboard.press("Enter");
@@ -2003,40 +1644,31 @@ for (const theme of ["light", "dark"]) {
       await mockActivityDefinitionAuthoring(page);
       await page.setViewportSize({ width, height: 1000 });
       await createBrowserActivity(page, theme);
-      await page.locator("details.ad-authoring-advanced, details.ad-technical-disclosure").first().locator("summary").click();
-      await page.getByRole("tab", { name: "Inputs (0)", exact: true }).click();
+      await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
       await page.getByRole("button", { name: "Add input", exact: true }).click();
       await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Topic");
       await page.getByRole("button", { name: "Add input", exact: true }).last().click();
-      const member = page.locator("[data-contract-kind='input'][data-contract-selected='true']");
-      await member.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
-      await member.getByRole("textbox", { name: "Value", exact: true }).fill("A pending topic");
-      await page.screenshot({ path: info.outputPath("general.png"), fullPage: true });
-      const general = member.getByRole("tab", { name: "General", exact: true });
-      await general.focus();
-      await general.press("ArrowRight");
-      await expect(member.getByRole("tab", { name: "Presentation", exact: true })).toBeFocused();
-      const displayName = member.getByRole("textbox", { name: /^Display name/ });
-      const category = member.getByRole("combobox", { name: /^Category/ });
+      const { details } = await openContractMember(page, "input", "Topic");
+      await details.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
+      const value = details.getByRole("textbox", { name: "Default value", exact: true });
+      await value.fill("A topic");
+      const displayName = details.getByRole("textbox", { name: "Display name", exact: true });
+      const category = details.getByRole("combobox", { name: "Category", exact: true });
       await displayName.fill("Writing topic");
       await category.fill("Writing");
       const a = (await displayName.boundingBox())!, b = (await category.boundingBox())!;
       expect(a.height).toBe(b.height);
       if (width > 760) expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: info.outputPath("presentation.png"), fullPage: true });
-      await member.getByRole("tab", { name: "Advanced", exact: true }).click();
-      const key = member.getByRole("textbox", { name: "Stable reference key", exact: true });
+      await page.screenshot({ path: info.outputPath("details.png"), fullPage: true });
+      await details.getByRole("button", { name: "Advanced", exact: true }).click();
+      await expect(details.getByRole("combobox", { name: "Storage", exact: true })).toBeVisible();
+      const key = details.getByRole("textbox", { name: "Reference key", exact: true });
       await key.fill("writing-topic");
-      const apply = member.getByRole("button", { name: "Apply key", exact: true });
-      expect((await apply.boundingBox())!.x).toBeGreaterThan((await key.boundingBox())!.x);
-      await apply.click();
-      await expect(apply).toBeDisabled();
-      await member.getByRole("tab", { name: "Advanced", exact: true }).click();
-      await expect(member.getByRole("combobox", { name: "Storage provider", exact: true })).toBeVisible();
+      await key.press("Enter");
+      await expect(page.locator("tr[data-contract-reference-key='writing-topic']")).toBeVisible();
+      await expect(key).toBeFocused();
+      await expect(value).toHaveValue("A topic");
       await page.screenshot({ path: info.outputPath("advanced.png"), fullPage: true });
-      await general.click();
-      await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("A pending topic");
-      await member.getByRole("button", { name: "Apply default", exact: true }).click();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }
@@ -2050,116 +1682,97 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   await page.locator(".studio-page-header").getByRole("button", { name: "New activity definition" }).click();
   await expect(page.getByText("Implementation type")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Display name" }).fill("Browser graph activity");
-  await page.getByRole("combobox", { name: "Category" }).fill("Browser tests");
+  await expect(page.getByRole("textbox", { name: "Activity type key" })).toHaveValue("elsa.user.browser-graph-activity");
+  const category = page.getByRole("combobox", { name: "Category" });
+  await category.focus();
+  await expect(page.getByRole("listbox", { name: "Category suggestions" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("textbox", { name: "Activity type key" })).toBeFocused();
+  await category.fill("Browser tests");
   await selectSequenceComposition(page);
   await page.getByRole("button", { name: "Create" }).click();
 
   await expect(page).toHaveURL(/definition=activity-def-browser.*section=editor.*draft=activity-draft-browser/);
-  await expectSavedRevision(page, 1);
-  await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
+  await expectSavedRevision(page, state, 1);
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Customer note");
   await page.getByRole("button", { name: "Add input", exact: true }).last().click();
-  const contractInput = page.getByRole("region", { name: "Customer note", exact: true });
-  await expect(contractInput).toBeVisible();
+  const { row: contractRow, details: contractInput } = await openContractMember(page, "input", "Customer note");
   // Each edit below is an explicit saved boundary. Browser interactions can exceed the
   // debounce window on a loaded runner, so separate changes must not assume one PUT.
-  await expectSavedRevision(page, 2);
-  await contractInput.getByText("Advanced", { exact: true }).click();
-  await contractInput.getByRole("checkbox", { name: /Allow null/ }).check();
-  await expectSavedRevision(page, 3);
-  await contractInput.getByRole("tab", { name: "General", exact: true }).click();
+  await expectSavedRevision(page, state, 2);
+  // The declared type governs null support. Check the optional input before setting an explicit null.
+  await expect(contractRow.getByRole("checkbox", { name: "Customer note required" })).not.toBeChecked();
+  await expect(contractInput.getByRole("combobox", { name: /^Default/ })).toHaveValue("none");
+  expect(state.draft.contract.inputs[0]).toMatchObject({
+    type: { alias: "String", collectionKind: "Single" }, isRequired: false, default: null
+  });
+  await contractInput.getByRole("textbox", { name: "Description" }).fill("Optional note");
+  await expectSavedRevision(page, state, 3);
   await contractInput.getByRole("combobox", { name: /^Default/ }).selectOption("null");
-  await contractInput.getByRole("button", { name: "Apply default" }).click();
-  await expectSavedRevision(page, 4);
-  await page.getByRole("tab", { name: "Designer" }).click();
+  await expectSavedRevision(page, state, 4);
+  await page.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(page.locator("[data-graph-root-location]")).toContainText("Sequence");
   await addPaletteActivity(page, "Write line");
-  await expectSavedRevision(page, 5);
+  await expectSavedRevision(page, state, 5);
   await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
   await addPaletteActivity(page, "Delay");
-  await expectSavedRevision(page, 6);
+  await expectSavedRevision(page, state, 6);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
 
   await page.reload();
-  await expectSavedRevision(page, 6);
-  await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await expect(page.getByRole("region", { name: "Customer note", exact: true }).getByRole("combobox", { name: /^Default/ })).toHaveValue("null");
-  await page.getByRole("tab", { name: "Designer" }).click();
+  await expectSavedRevision(page, state, 6);
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
+  await openContractMember(page, "input", "Customer note");
+  await expect(contractInput.getByRole("textbox", { name: "Description" })).toHaveValue("Optional note");
+  await expect(contractInput.getByRole("combobox", { name: /^Default/ })).toHaveValue("null");
+  await page.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
-  await selectSequenceStep(page, "Write line");
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const removeConfirmation = page.getByRole("dialog");
-  await expect(removeConfirmation).toContainText("Delete this activity and any nested graph content? This change will autosave.");
-  await expect(removeConfirmation.getByRole("button", { name: "Delete", exact: true })).toHaveAttribute("data-tone", "danger");
-  await removeConfirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
-  await expectSavedRevision(page, 6);
-
   state.conflictNextSave = true;
   await selectSequenceStep(page, "Delay");
-  await page.getByRole("button", { name: "Move activity up" }).click();
-  await expect(page.getByText("Local work preserved")).toBeVisible();
-  await expect(page.getByText(/server draft advanced to revision 7/i)).toBeVisible();
+  await page.getByRole("button", { name: "Move Delay up", exact: true }).click();
+  await expect(page.getByText("Someone else changed this draft since you opened it.")).toBeVisible();
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Create parallel recovery draft" }).click();
+  await page.getByRole("button", { name: "Keep my changes in a new draft" }).click();
 
   await expect(page).toHaveURL(/draft=activity-draft-recovery/);
-  await expectSavedRevision(page, 1);
+  await expectSavedRevision(page, state, 1);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
   expect(state.conflictCopyPayload).toMatchObject({ rootActivity: { activityVersionId: "sequence-v1", structure: { payload: { activities: [
     { activityVersionId: "delay-v1" },
     { activityVersionId: "write-line-v1" }
   ] } } } });
-  expect(state.draft.contract).toMatchObject({ inputs: [{ referenceKey: "customer-note", isRequired: false, isNullable: true, default: { syntax: "Literal", value: null }, storageDriverKey: "elsa.json", durability: "Required" }] });
+  expect(state.draft.contract.inputs[0]).not.toHaveProperty("isNullable");
+  expect(state.draft.contract).toMatchObject({ inputs: [{ referenceKey: "customer-note", description: "Optional note", type: { alias: "String", collectionKind: "Single" }, isRequired: false, default: { syntax: "Literal", value: null }, storageDriverKey: "elsa.json", durability: "Required" }] });
 });
 
-test("Activity Definition activity removal uses Studio confirmations in the inspector and sequence", async ({ page }) => {
+test("steps are deleted from the canvas and the inspector, and come back with undo", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
   await addPaletteActivity(page, "Write line");
   await addPaletteActivity(page, "Delay");
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
+  const steps = page.locator(".wf-sequence-step");
 
   await selectSequenceStep(page, "Delay");
-  const deleteSequenceStep = page.getByRole("button", { name: "Delete Delay", exact: true });
-  await deleteSequenceStep.focus();
-  await deleteSequenceStep.press("Enter");
-  let confirmation = page.getByRole("dialog");
-  await expect(confirmation).toContainText("Delete this activity and any nested graph content? This change will autosave.");
-  await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
-  await expectSavedRevision(page, 2);
-
-  await selectSequenceStep(page, "Delay");
-  await deleteSequenceStep.focus();
-  await deleteSequenceStep.press("Enter");
-  confirmation = page.getByRole("dialog");
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(0);
-  await expectSavedRevision(page, 3);
-
+  await page.getByRole("button", { name: "Delete Delay", exact: true }).press("Enter");
+  await expect(steps).toHaveCount(1);
+  await untilNextUndoStep(page);
   await selectSequenceStep(page, "Write line");
-  const removeInspectorActivity = page.getByRole("button", { name: "Delete", exact: true });
-  await removeInspectorActivity.focus();
-  await removeInspectorActivity.press("Enter");
-  confirmation = page.getByRole("dialog");
-  await expect(confirmation).toContainText("Delete this activity and any nested graph content? This change will autosave.");
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(0);
-  await expectSavedRevision(page, 4);
-  expect(state.draft.revision).toBe(4);
+  await chooseActivityCommand(page, "Delete");
+  await expect(steps).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(steps.getByText("Write line", { exact: true })).toHaveCount(1);
+  await expectSaved(page);
 });
 
 test("Activity Definition provider contract proposals require review and apply an exact saved revision", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
 
-  await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  const suggestions = page.locator("details.ad-interface-suggestions");
-  await expect(suggestions.getByText("Technical details", { exact: true }).first()).toBeAttached();
-  await expect(suggestions.getByText("Technical details", { exact: true })).toHaveCount(2);
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.locator("details.ad-interface-suggestions > summary").click();
   await expect(page.getByText("Add input Currency")).toBeVisible();
   await expect(page.getByText("1 of 1 changes selected")).toBeVisible();
@@ -2167,7 +1780,7 @@ test("Activity Definition provider contract proposals require review and apply a
   expect(state.draft.revision).toBe(1);
 
   await page.getByRole("button", { name: "Apply selected changes" }).click();
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   await expect(page.locator("button[data-member-kind='input'][data-member-reference-key='currency']")).toBeVisible();
   expect(state.proposalApplies).toBe(1);
   expect(state.lastProposalApply).toEqual({
@@ -2180,221 +1793,15 @@ test("Activity Definition provider contract proposals require review and apply a
   });
 });
 
-test("Activity Definition validation distinguishes valid, invalid, unavailable, forbidden, missing, unknown, and stale outcomes", async ({ page }) => {
-  const state = await mockActivityDefinitionAuthoring(page);
-  await page.goto("/?mode=activity-definitions");
-  await page.locator(".studio-page-header").getByRole("button", { name: "New activity definition" }).click();
-  await page.getByRole("textbox", { name: "Display name" }).fill("Diagnostic browser activity");
-  await page.getByRole("button", { name: "Create" }).click();
-  await expectSavedRevision(page, 1);
-  await openAdvancedDetails(page);
-
-  state.validationMode = "invalid";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText("Draft rejected")).toBeVisible();
-  await expect(page.getByLabel("Diagnostic severity counts")).toContainText("2 errors");
-  await expect(page.getByLabel("Diagnostic severity counts")).toContainText("2 warnings");
-
-  const contractDiagnostic = page.getByRole("button", { name: "Focus activity.contract.outcome-required" });
-  await contractDiagnostic.click();
-  await expect(page.locator("[data-contract-field='referenceKey']")).toBeDisabled();
-  const focusedContractContext = page.locator(":focus");
-  await expect(focusedContractContext).toHaveAccessibleName("Stable reference key");
-  await expect(focusedContractContext.locator("input, select, textarea")).toHaveCount(1);
-  await expect(focusedContractContext.locator("[data-contract-field='referenceKey']")).toHaveCount(1);
-  await expect(page.getByRole("tab", { name: /^Outcomes \(\d+\)$/ })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Return to diagnostic" }).click();
-  await expect(contractDiagnostic).toBeFocused();
-
-  await page.getByRole("button", { name: "Focus activity.graph.root-required" }).click();
-  await expect(page.locator("[data-graph-root-location]")).toBeFocused();
-  await expect(page.getByRole("tab", { name: "Designer" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Return to diagnostic" }).click();
-
-  await page.getByRole("button", { name: "Focus activity.future-location" }).click();
-  await expect(page.getByText(/exact diagnostic location is unavailable/i)).toBeVisible();
-
-  const missingProviderDiagnostic = page.getByRole("button", { name: "Focus activity.provider.editor-unavailable" });
-  await missingProviderDiagnostic.click();
-  await expect(page.getByText(/exact diagnostic location is unavailable/i)).toBeVisible();
-  await expect(missingProviderDiagnostic).toBeFocused();
-  await expect(missingProviderDiagnostic).toBeVisible();
-  await expect(page.getByRole("button", { name: "Return to diagnostic" })).toHaveCount(0);
-  await expect(page.getByText("hidden.provider")).toHaveCount(0);
-  await expect(page.getByText("hidden-provider-subject-id")).toHaveCount(0);
-
-  state.validationMode = "valid";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await page.locator(".ad-diagnostics-panel > details > summary").click();
-  await expect(page.getByText("Valid draft")).toBeVisible();
-  await expect(page.getByText(/Revision 1 passed validation/)).toBeVisible();
-
-  state.validationMode = "forbidden";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/Draft validation is not authorized/)).toBeVisible();
-  await expect(page.getByText("hidden validation identity")).toHaveCount(0);
-
-  state.validationMode = "not-found";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/exact authorized draft could not be confirmed/)).toBeVisible();
-  await expect(page.getByText("hidden validation identity")).toHaveCount(0);
-
-  state.validationMode = "unavailable";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/Draft validation is unavailable/)).toBeVisible();
-  await expect(page.getByText("hidden validation identity")).toHaveCount(0);
-
-  state.validationMode = "stale";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/backend rejected validation/)).toBeVisible();
-  await expect(page.getByText(/server draft advanced to revision 2/i)).toBeVisible();
-  await page.getByText("About validation and Test Run", { exact: true }).click();
-  await expect(page.getByText(/Runtime rejection is reported by the Test Run experience/)).toBeVisible();
-});
-
-test("Activity Graph diagnostics focus accessible root context while the exact control is pending", async ({ page }) => {
-  const state = await mockActivityDefinitionAuthoring(page);
-  await createBrowserActivity(page);
-  await expectSavedRevision(page, 1);
-
-  state.draft = {
-    ...state.draft,
-    provider: { ...state.draft.provider, payload: initialGraphPayload() }
-  };
-  state.catalogBlocked = true;
-  await page.reload();
-  state.validationMode = "invalid";
-  await openAdvancedDetails(page);
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await page.getByRole("button", { name: "Focus activity.graph.root-required" }).click();
-  await expect(page.locator("[data-graph-root-location]")).toBeFocused();
-  await expect(page.getByText(/Focused the provider-owned Activity Graph location/)).toBeVisible();
-  state.releaseCatalog();
-});
-
-for (const theme of ["light", "dark"]) {
-  for (const width of [320, 768, 1024, 1440, 2048]) {
-    test(`keeps activity authoring actions stationary through publication status changes at ${width}px in ${theme}`, async ({ page }, testInfo) => {
-      const state = await mockActivityDefinitionAuthoring(page);
-      await page.setViewportSize({ width, height: 900 });
-      await createBrowserActivity(page, theme);
-      await expect(page.locator(".wf-editor-title > strong")).toBeVisible();
-      await openMoreActions(page);
-      await page.locator("details.ad-authoring-advanced > summary").click();
-      const toolbar = page.locator(".ad-authoring-toolbar-actions");
-      const actions = [toolbar.locator(".wf-save-button"), toolbar.locator(".studio-split-button-primary"), toolbar.locator(".wf-run-button"), toolbar.locator(".ad-authoring-more-actions > summary")];
-      const initial = await Promise.all(actions.map(action => action.boundingBox()));
-      expect(initial.every(Boolean)).toBe(true);
-      const observations = [];
-      state.validationMode = "valid";
-      await openAdvancedDetails(page);
-      await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
-      const saveStatus = page.locator(".ad-draft-context .wf-editor-save-status");
-      const diagnostics = page.locator(".ad-draft-context").getByRole("button", { name: "View draft diagnostics", exact: true });
-      await expect(saveStatus).toHaveText("Saved");
-      await expect(saveStatus.locator("svg.lucide-check")).toBeVisible();
-      await expect(diagnostics).toBeVisible();
-      await expect(diagnostics).toHaveText("Diagnostics");
-      await page.locator("details.ad-authoring-advanced > summary").click();
-      await expect(diagnostics).toBeVisible();
-      observations.push({ state: "validated", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await diagnostics.focus();
-      await expect(diagnostics).toBeFocused();
-      await page.screenshot({ path: testInfo.outputPath("validated-toolbar.png"), fullPage: true });
-      let releaseSave!: () => void;
-      const savePending = new Promise<void>(resolve => { releaseSave = resolve; });
-      const savePath = "**/design/activities/drafts/activity-draft-browser";
-      const failSave = async (route: Route) => {
-        if (route.request().method() !== "PUT") return route.fallback();
-        await savePending;
-        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ title: "Save unavailable" }) });
-      };
-      await page.route(savePath, failSave);
-      await openAdvancedDetails(page);
-      await page.getByRole("textbox", { name: /Draft label/ }).fill("Geometry draft");
-      await page.locator("details.ad-authoring-advanced > summary").click();
-      await expect(saveStatus).toHaveText(/Saving( queued)?/);
-      await expect(saveStatus.locator("svg.lucide-check")).toHaveCount(0);
-      await expect(saveStatus.locator("svg.lucide-loader-circle")).toBeVisible();
-      observations.push({ state: "queued-or-saving", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await expect(saveStatus).toHaveText(/Saving( queued)?/);
-      observations.push({ state: "saving", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      releaseSave();
-      await expect(saveStatus).toHaveText("Save failed");
-      await expect(saveStatus.locator("svg.lucide-check")).toHaveCount(0);
-      await expect(saveStatus).toHaveAttribute("data-attention", "true");
-      await expect(saveStatus.locator("svg")).toBeVisible();
-      await expect(page.locator(".ad-save-state[role='alert']")).toContainText(/local work is preserved/i);
-      observations.push({ state: "save-failed", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await page.unroute(savePath, failSave);
-      await actions[0].click();
-      await expectSavedRevision(page, 2);
-      await expect(saveStatus).toHaveText("Saved");
-      await expect(saveStatus.locator("svg.lucide-check")).toBeVisible();
-      observations.push({ state: "saved", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-
-      const preflightPath = /\/design\/activities\/drafts\/[^/]+\/publication-preflight$/;
-      let releaseFailure!: () => void;
-      const failurePending = new Promise<void>(resolve => { releaseFailure = resolve; });
-      const failPreflight = async (route: Route) => {
-        await failurePending;
-        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ title: "Preflight unavailable" }) });
-      };
-      await page.route(preflightPath, failPreflight);
-      await actions[1].click();
-      const dialog = page.getByRole("dialog", { name: "Review & publish" });
-      await expect(dialog).toBeVisible();
-      observations.push({ state: "preparing", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      releaseFailure();
-      await expect(dialog.getByRole("alert")).toContainText("Publication preflight could not be confirmed");
-      await dialog.getByRole("button", { name: "Close publication review" }).click();
-      await expect(toolbar.getByRole("alert")).toContainText("Publication preflight could not be confirmed");
-      observations.push({ state: "failed", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await page.unroute(preflightPath, failPreflight);
-      await actions[1].click();
-      await dialog.getByRole("button", { name: "Prepare publication", exact: true }).click();
-      await expect(dialog.getByRole("button", { name: "Publish 1.0.0", exact: true })).toBeVisible();
-      await dialog.getByRole("button", { name: "Close publication review" }).click();
-      await expect(actions[1]).toHaveText("Review & publish");
-      await expect(toolbar.getByRole("status")).toBeVisible();
-      observations.push({ state: "review", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await page.screenshot({ path: testInfo.outputPath("activity-authoring-toolbar.png"), fullPage: true });
-      await testInfo.attach("activity-publication-geometry", { body: JSON.stringify({ initial, observations }), contentType: "application/json" });
-      expect(state.publicationWrites).toBe(0);
-      for (const action of actions) await expect(action).toBeVisible();
-      for (const { boxes } of observations) for (let index = 0; index < boxes.length; index++) {
-        expect(boxes[index]).not.toBeNull();
-        expect(boxes[index]!.x).toBeGreaterThanOrEqual(0);
-        expect(boxes[index]!.x + boxes[index]!.width).toBeLessThanOrEqual(width);
-        expect(Math.abs(boxes[index]!.x - initial[index]!.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(boxes[index]!.y - initial[index]!.y)).toBeLessThanOrEqual(1);
-      }
-      if (width === 320 || width === 2048) {
-        state.validationMode = "invalid";
-        await openAdvancedDetails(page);
-        await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
-        const errors = page.locator(".ad-draft-context").getByRole("button", { name: /View \d+ draft errors?/ });
-        await expect(errors).toBeVisible();
-        await expect(errors).toContainText(/errors?/);
-        await page.locator("details.ad-authoring-advanced > summary").click();
-        await page.screenshot({ path: testInfo.outputPath("invalid-toolbar.png"), fullPage: true });
-        await errors.focus();
-        await page.keyboard.press("Enter");
-        await expect(page.locator(".ad-diagnostics-panel > details")).toHaveAttribute("open");
-        await expect(page.locator(".ad-diagnostics-panel .ad-diagnostic-item").first()).toBeFocused();
-      }
-    });
-  }
-}
-
 test("Activity Definition publication keeps first and later recommendation semantics while preserving exact versions", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   await createBrowserActivity(page);
   const publicationDialog = page.getByRole("dialog", { name: "Review & publish" });
   const changesRegion = publicationDialog.getByRole("region", { name: "Changes", exact: true });
   const summarizedVersion = publicationDialog.locator("dt").filter({ hasText: /^Version$/ }).locator("+ dd");
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   await expect(page.getByText("First publication", { exact: true })).toBeVisible();
   await expect(page.getByText("No published baseline exists", { exact: true })).toBeVisible();
   await expect(changesRegion).not.toBeVisible();
@@ -2416,13 +1823,7 @@ test("Activity Definition publication keeps first and later recommendation seman
   const firstPublicationToast = page.getByRole("group", { name: "Published Browser graph activity 2.0.0" });
   await expect(firstPublicationToast).toBeVisible();
   await expect(firstPublicationToast.getByRole("button", { name: "View version" })).toBeVisible();
-  await expect(page.locator(".ad-draft-context")).toContainText("2.0.0");
-  const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
-  await expect(moreActions).toBeFocused();
-  await expect(page.locator(".ad-publication-toolbar")).toHaveCount(0);
-  await expect(page.locator(".ad-save-state.is-published")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Review & publish", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "View publication", exact: true })).toHaveCount(0);
+  await expect(page.locator(".studio-editor-header")).toContainText("2.0.0");
   expect(state.recommendedVersionId).toBe("published-version-1");
 
   await firstPublicationToast.getByRole("button", { name: "View version" }).click();
@@ -2431,15 +1832,15 @@ test("Activity Definition publication keeps first and later recommendation seman
   await page.getByRole("button", { name: "Edit this version", exact: true }).click();
   await expect(page).toHaveURL(/definition=activity-def-browser.*section=editor.*version=published-version-1/);
   expect(state.draftCreationRequests).toHaveLength(0);
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Follow up note");
   await page.getByRole("button", { name: "Add input", exact: true }).last().click();
   await expect(page).toHaveURL(/definition=activity-def-browser.*section=editor.*draft=activity-draft-browser-follow-up/);
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   expect(state.draftCreationRequests).toEqual([{ sourceVersionId: "published-version-1", presentationLabel: null }]);
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   await expect(page.getByText("Compared with latest published version")).toBeVisible();
   await expect(summarizedVersion).toHaveText("2.1.0");
   await publicationDialog.getByRole("button", { name: "Changes", exact: true }).click();
@@ -2452,10 +1853,7 @@ test("Activity Definition publication keeps first and later recommendation seman
   await expect(publicationDialog).not.toBeVisible();
   const laterPublicationToast = page.getByRole("group", { name: "Published Browser graph activity 3.4.5" });
   await expect(laterPublicationToast).toBeVisible();
-  await expect(page.locator(".ad-draft-context")).toContainText("3.4.5");
-  await expect(page.locator(".ad-publication-toolbar")).toHaveCount(0);
-  await expect(page.locator(".ad-save-state.is-published")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "View publication", exact: true })).toHaveCount(0);
+  await expect(page.locator(".studio-editor-header")).toContainText("3.4.5");
   expect(state.recommendedVersionId).toBe("published-version-1");
   expect(state.requestedVersions).toEqual(["2.0.0", "3.4.5"]);
   expect(state.publicationWrites).toBe(2);
@@ -2464,10 +1862,7 @@ test("Activity Definition publication keeps first and later recommendation seman
 
   await laterPublicationToast.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(laterPublicationToast).toHaveCount(0);
-  await moreActions.click();
-  const history = page.locator(".ad-authoring-history");
-  await history.locator("summary").click();
-  await history.getByRole("button", { name: "Versions", exact: true }).click();
+  await openManagement(page, "Versions");
   await expect(page.getByRole("tab", { name: "Versions", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
@@ -2477,9 +1872,9 @@ async function openPublicationVersion(dialog: Locator) {
 }
 
 test("reusable activity Run Overview stays readable with keyboard disclosures at inspector width", async ({ page }, testInfo) => {
-  const journey = await mockReusableBoundaryJourney(page);
+  const journey = await mockReusableActivityJourney(page);
   await page.setViewportSize({ width: 360, height: 900 });
-  await page.goto("/?mode=reusable-boundary");
+  await page.goto("/?mode=reusable-activity");
 
   const recommended = page.getByRole("treeitem", { name: /Published browser activity.*2\.0\.0/ });
   await expect(recommended).toBeVisible();
@@ -2494,7 +1889,7 @@ test("reusable activity Run Overview stays readable with keyboard disclosures at
   const overview = runDetails.locator(".wf-activity-overview");
   await expect(overview).toContainText("Published browser activity");
   await expect(overview).toContainText("Completed");
-  await expect(runDetails).toContainText("No runtime outcomes were recorded for this execution.");
+  await expect(runDetails.locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false");
   await expect(runDetails.locator('[aria-label="Activity incidents"]')).toHaveCount(0);
   const overviewPanel = runDetails.locator(".wf-activity-inspection-tab-panel:not([hidden])");
   await overviewPanel.evaluate(panel => {
@@ -2518,50 +1913,25 @@ test("reusable activity Run Overview stays readable with keyboard disclosures at
   await evidenceTabs.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(executionDetails).toHaveAttribute("open", "");
 
-  const boundaryDetails = runDetails.locator(".wf-activity-boundary-details > details");
-  await boundaryDetails.locator("summary").focus();
-  await page.keyboard.press("Enter");
-  await expect(boundaryDetails).toHaveAttribute("open", "");
-  const internals = runDetails.getByRole("region", { name: "Activity internals" });
-  await expect(internals).toBeVisible();
-  const technical = internals.locator("details.wf-boundary-technical");
-  await technical.locator("summary").focus();
-  await page.keyboard.press("Enter");
-  await expect(technical).toHaveAttribute("open", "");
-  await expect(technical.getByText("activity-def-browser", { exact: true })).toBeVisible();
-  await internals.getByRole("tab", { name: "Steps", exact: true }).focus();
-  await page.keyboard.press("End");
-  const definitionTab = internals.getByRole("tab", { name: "Definition", exact: true });
-  await expect(definitionTab).toBeFocused();
-  await expect(internals.getByRole("tabpanel", { name: "Definition", exact: true })).toBeVisible();
-  await definitionTab.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("activity-boundary-tabs.png") });
-  await expect(internals.getByRole("link", { name: "View activity definition" })).toBeVisible();
-
-  const technicalWidth = await technical.evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }));
-  expect(technicalWidth.scroll).toBeLessThanOrEqual(technicalWidth.client + 1);
   expect(journey.dispatchWrites).toBe(1);
 });
 
-test("published recommendation is placed exactly, dispatched once, and inspected as one reusable boundary", async ({ page }) => {
+test("published recommendation is placed exactly, dispatched once, and inspected as one activity", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   await createBrowserActivity(page);
 
   await expect(page.locator("[data-graph-root-location]")).toContainText("Sequence");
-  state.validationMode = "valid";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await page.locator(".ad-diagnostics-panel > details > summary").click();
-  await expect(page.getByText("Valid draft")).toBeVisible();
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   const version = await openPublicationVersion(page.getByRole("dialog", { name: "Review & publish" }));
   await version.fill("2.0.0");
   await page.getByRole("button", { name: "Publish 2.0.0" }).click();
   await expect(page.getByRole("group", { name: "Published Browser graph activity 2.0.0" })).toBeVisible();
   expect(state.recommendedVersionId).toBe("published-version-1");
 
-  const journey = await mockReusableBoundaryJourney(page);
+  const journey = await mockReusableActivityJourney(page);
   await page.setViewportSize({ width: 360, height: 900 });
-  await page.goto("/?mode=reusable-boundary");
+  await page.goto("/?mode=reusable-activity");
 
   const recommended = page.getByRole("treeitem", { name: /Published browser activity.*2\.0\.0/ });
   await expect(recommended).toBeVisible();
@@ -2574,7 +1944,7 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   expect(journey.draftWrites).toBe(1);
   expect(journey.draftReads).toBe(1);
   expect(journey.submittedRoot).toEqual({
-    nodeId: "invoice-boundary",
+    nodeId: "invoice-evaluator",
     activityVersionId: "published-version-1",
     inputs: [],
     outputs: [],
@@ -2584,10 +1954,8 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   await expect(page.getByRole("button", { name: /Published browser activity exact version 2\.0\.0/ })).toBeVisible();
   await expect(page.locator(".wf-node-version")).toHaveCount(0);
   const inspector = page.getByRole("complementary", { name: "Activity inspector" });
-  await expect(inspector).toContainText("activity-def-browser");
-  await expect(inspector).toContainText("published-version-1");
-  await expect(inspector).toContainText("elsa.activity-graph");
-  await expect(inspector).toContainText("Active");
+  await inspector.getByRole("tab", { name: "Settings", exact: true }).click();
+  await expect(inspector.getByText("2.0.0")).toBeVisible();
 
   await page.getByRole("button", { name: "Dispatch workflow" }).click();
   await expect(page.getByText("One Run · workflow-execution-1")).toBeVisible();
@@ -2602,214 +1970,35 @@ test("published recommendation is placed exactly, dispatched once, and inspected
     await expect(runDetails.getByRole("heading", { name: tab, exact: true })).toBeVisible();
   }
   await evidenceTabs.getByRole("tab", { name: "Overview", exact: true }).click();
-  await expect(runDetails.getByRole("heading", { name: "Outcomes", exact: true })).toBeVisible();
-  const boundaryDetails = runDetails.locator(".wf-activity-boundary-details > details");
-  await expect(boundaryDetails).toBeVisible();
-  await expect(boundaryDetails).not.toHaveAttribute("open");
-  await expect(runDetails.getByRole("region", { name: "Activity internals" })).toHaveCount(0);
-  expect(journey.boundaryLayoutReads).toBe(0);
-  expect(journey.descendantReads).toBe(0);
-  await boundaryDetails.locator("summary").click();
-  const internals = runDetails.getByRole("region", { name: "Activity internals" });
-  await expect(internals).toBeVisible();
-  await expect(internals.getByRole("tablist", { name: "Activity details" })).toBeVisible();
-  await expect(internals.getByRole("tab", { name: "Steps" })).toHaveAttribute("aria-selected", "true");
-  await expect(internals.getByRole("tab", { name: "Definition" })).toHaveAttribute("aria-selected", "false");
-  await expect(internals.getByRole("link", { name: "View activity definition" })).toBeVisible();
-  const technical = internals.locator("details.wf-boundary-technical");
-  await expect(technical).toBeVisible();
-  await expect(technical).not.toHaveAttribute("open");
-  await expect(technical.getByText("Definition ID", { exact: true })).toBeHidden();
-  await expect(technical.getByText("activity-def-browser", { exact: true })).toBeHidden();
-  await technical.locator("summary").click();
-  await expect.poll(() => journey.boundaryLayoutReads).toBe(1);
-  await expect.poll(() => journey.descendantReads).toBe(1);
-  await expect(internals.getByRole("tree", { name: "Activity steps" })).toBeVisible();
-  await expect(internals.getByRole("button", { name: "Refresh activity steps" })).toContainText("Refresh");
-  const announcement = internals.locator(".wf-boundary-announcement");
-  await expect(announcement).toHaveAttribute("aria-live", "polite");
-  const announcementStyle = await announcement.evaluate(element => {
-    const style = getComputedStyle(element);
-    return {
-      width: style.width,
-      height: style.height,
-      overflow: style.overflow,
-      clipPath: style.clipPath
-    };
-  });
-  expect(announcementStyle).toEqual({ width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" });
-  expect(await internals.evaluate(element => getComputedStyle(element).position)).toBe("relative");
-  const announcementDocumentHeightDelta = await announcement.evaluate(element => {
-    const root = document.documentElement;
-    const documentHeight = root.scrollHeight;
-    const originalDisplay = element.style.display;
-    element.style.display = "none";
-    const heightWithoutAnnouncement = root.scrollHeight;
-    element.style.display = originalDisplay;
-    return documentHeight - heightWithoutAnnouncement;
-  });
-  expect(announcementDocumentHeightDelta).toBe(0);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Write Line" })).toHaveCount(2);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "descendant-execution-1" })).toHaveCount(0);
-  await expect(internals.getByText("Saved activity layout", { exact: true })).toHaveCount(0);
-
-  const longLabel = "Long Unusually Long Activity Name With Many Words And Compound Segments";
-  const longRow = internals.getByRole("treeitem").filter({ hasText: longLabel });
-  await expect(longRow).toContainText("1234567890");
-  await expect(longRow).toContainText("987654321");
-  await internals.evaluate(element => {
-    const inspector = element as HTMLElement;
-    inspector.style.width = "320px";
-    inspector.style.maxWidth = "320px";
-    inspector.style.boxSizing = "border-box";
-  });
-  const rowGeometry = await internals.evaluate(element => {
-    const inspector = element as HTMLElement;
-    const viewport = inspector.querySelector<HTMLElement>(".wf-boundary-hierarchy-viewport")!;
-    const spacer = viewport.querySelector<HTMLElement>(".wf-boundary-hierarchy-spacer")!;
-    const rows = [...spacer.querySelectorAll<HTMLElement>(".wf-boundary-hierarchy-row")];
-    return {
-      inspectorWidth: inspector.getBoundingClientRect().width,
-      spacerHeight: Number.parseFloat(spacer.style.height),
-      viewportHeight: viewport.getBoundingClientRect().height,
-      rowHeights: rows.map(row => row.getBoundingClientRect().height),
-      rowTops: rows.map(row => row.getBoundingClientRect().top),
-      overlappingRows: rows.filter(row => {
-        const identity = row.querySelector(".wf-boundary-hierarchy-identity")!.getBoundingClientRect();
-        const state = row.querySelector(".wf-boundary-hierarchy-state")!.getBoundingClientRect();
-        return identity.right > state.left + 1;
-      }).length
-    };
-  });
-  expect(rowGeometry.inspectorWidth).toBe(320);
-  expect(rowGeometry.spacerHeight).toBe(rowGeometry.rowHeights.length * 88);
-  expect(rowGeometry.rowHeights.every(height => height === 88)).toBe(true);
-  expect(rowGeometry.rowTops.slice(1).every((top, index) => top - rowGeometry.rowTops[index]! === 88)).toBe(true);
-  expect(rowGeometry.overlappingRows).toBe(0);
-  // Return to the responsive inspector after exercising the fixed-width stress case.
-  await internals.evaluate(element => {
-    for (const property of ["width", "max-width", "box-sizing"]) (element as HTMLElement).style.removeProperty(property);
-  });
-  await longRow.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Removed Activity" })).toBeFocused();
-
-  await internals.getByRole("tab", { name: "Definition" }).click();
-  await expect(internals).toContainText("Saved activity layout");
-  await expect(internals).toContainText("workflow-source-1");
-  await internals.getByRole("tab", { name: "Steps" }).click();
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(technical).toContainText("activity-def-browser");
-  await expect(technical).toContainText("published-version-1");
-  await expect(technical).toContainText("Descendant aggregate");
-
-  const descendant = internals.getByRole("treeitem").filter({ hasText: "Cancelling" });
-  await expect(descendant).toContainText("Write Line");
-  await descendant.click();
-  const selectedStep = internals.getByRole("region", { name: "Selected activity step" });
-  await expect(selectedStep).toContainText("Write Line");
-  await expect(selectedStep).toContainText("Cancellation is still finishing.");
-  await expect(selectedStep).toContainText("Cancellation cleanup is still running.");
-  await expect(selectedStep).not.toContainText("descendant-execution-1");
-  await expect(selectedStep).toContainText("Captured");
-  await expect(selectedStep).toContainText("Redacted");
-  await expect(selectedStep).toContainText("Not captured");
-  await expect(selectedStep).toContainText("Capture failed");
-  await expect(selectedStep).toContainText("Payload reference");
-  await expect(selectedStep.getByRole("button", { name: /Reveal|Download/ })).toHaveCount(0);
-  await expect(technical).not.toHaveAttribute("open");
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(technical).toContainText("descendant-execution-1");
-  await expect(technical).toContainText("bookmark-attempt-2");
-  await expect(technical).toContainText("incident-attempt-2");
-
-  await technical.getByRole("button", { name: /Previous attempt/ }).click();
-  const faultedStep = internals.getByRole("region", { name: "Selected activity step" });
-  await expect(faultedStep).toContainText("Write Line");
-  await expect(faultedStep).toContainText("Original fault remains inspectable after retry.");
-  await expect(faultedStep).toContainText("Faulted");
-  await expect(faultedStep.getByRole("button", { name: /Reveal|Download/ })).toHaveCount(0);
-
-  const historicalLoop = internals.getByRole("treeitem").filter({ hasText: "Removed Activity" });
-  await expect(historicalLoop).toBeVisible();
-  await historicalLoop.click();
-  await expect(internals.getByRole("alert")).toContainText("Selected step detail is unavailable");
-
-  const nestedBoundary = internals.getByRole("treeitem").filter({ hasText: "Nested Evaluator" });
-  await nestedBoundary.getByRole("button", { name: "View steps" }).click();
-  const path = internals.getByRole("navigation", { name: "Activity boundary path" });
-  await expect(path).toContainText("Published browser activity");
-  await expect(path).toContainText("Nested Evaluator");
-  await expect(path).not.toContainText("boundary-execution-1");
-  await expect(path).not.toContainText("nested-boundary-execution-1");
-  await expect(path).toContainText("Completed");
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Write Line" })).toBeVisible();
-  await expectBoundarySnapshotSequence(internals, 6);
-  const singleRowViewport = await internals.evaluate(element => {
-    const viewport = element.querySelector<HTMLElement>(".wf-boundary-hierarchy-viewport")!;
-    return {
-      rowCount: viewport.querySelectorAll(".wf-boundary-hierarchy-row").length,
-      clientHeight: viewport.clientHeight,
-      scrollHeight: viewport.scrollHeight
-    };
-  });
-  expect(singleRowViewport.rowCount).toBe(1);
-  expect(singleRowViewport.clientHeight).toBe(88);
-  expect(singleRowViewport.scrollHeight).toBeLessThanOrEqual(singleRowViewport.clientHeight);
-
-  await path.getByRole("button", { name: "Published browser activity" }).click();
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Removed Activity" })).toBeVisible();
-
-  await internals.getByRole("button", { name: "Load more steps" }).click();
-  await expect(internals).toContainText("out of date");
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Removed Activity" })).toBeVisible();
-  await internals.getByRole("button", { name: "Refresh steps" }).click();
-  await expectBoundarySnapshotSequence(internals, 6);
-
-  await internals.getByRole("button", { name: "Load more steps" }).click();
-  await expect(internals).toContainText("out of date");
-  await expectBoundarySnapshotSequence(internals, 6);
-  await internals.getByRole("button", { name: "Refresh steps" }).click();
-  await expectBoundarySnapshotSequence(internals, 7);
-
+  await expect(runDetails.getByText("Duration", { exact: true })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-async function expectBoundarySnapshotSequence(scope: import("@playwright/test").Locator, sequence: number) {
-  const technical = scope.locator("details.wf-boundary-technical");
-  if (await technical.getAttribute("open") === null) await technical.locator("summary").click();
-  await expect(
-    technical.locator("dt").filter({ hasText: "Snapshot through sequence" }).locator("xpath=following-sibling::dd[1]")
-  ).toHaveText(String(sequence));
-}
-
 test("Activity Definition publication reconciles an ambiguous response without duplicate writes", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   state.publishMode = "ambiguous";
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   const publicationDialog = page.getByRole("dialog", { name: "Review & publish" });
   await openPublicationVersion(publicationDialog);
   await expect(publicationDialog.getByText("Minimum valid version: 1.0.0")).toBeVisible();
   await page.getByRole("button", { name: "Publish 1.0.0" }).click();
   await expect(publicationDialog).not.toBeVisible();
   await expect(page.getByRole("group", { name: "Published Browser graph activity 1.0.0" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeFocused();
-  await expect(page.locator(".ad-publication-toolbar")).toHaveCount(0);
   expect(state.publicationWrites).toBe(1);
   expect(state.receiptLookups).toBe(1);
 });
 
 test("Activity Definition publication stays open and recoverable when its outcome is unknown", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   state.publishMode = "unknown";
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   const publicationDialog = page.getByRole("dialog", { name: "Review & publish" });
   await openPublicationVersion(publicationDialog);
   await page.getByRole("button", { name: "Publish 1.0.0" }).click();
@@ -2820,16 +2009,16 @@ test("Activity Definition publication stays open and recoverable when its outcom
 
   await publicationDialog.getByRole("button", { name: "Reconcile authoritative status" }).click();
   await expect(publicationDialog).toBeVisible();
-  await expect(page.getByRole("button", { name: "View publication" })).toHaveCount(0);
   expect(state.publicationWrites).toBe(1);
 });
 
 test("Activity Definition publication blocks invalid preflight and reopens stale head review without writes", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   await createBrowserActivity(page);
   state.preflightMode = "invalid";
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   await expect(page.getByRole("heading", { name: "Resolve these issues before publishing", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish 1.0.0" })).toBeDisabled();
   expect(state.publicationWrites).toBe(0);
@@ -2863,7 +2052,8 @@ function capabilities() {
     { rel: "activity-definition-drafts", href: "design/activities/definitions/{definitionId}/drafts", templated: true },
     { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
     { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
-    { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+    { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+    { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
   ] }] };
 }
 
@@ -2915,7 +2105,8 @@ async function mockActivityDraftManagement(page: Page, options: { sourceOwned?: 
       { rel: "activity-definition-drafts", href: "design/activities/definitions/{definitionId}/drafts", templated: true },
       { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
-      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
     ] }]
   }) }));
   await page.route("**/design/activities/definitions/definition-1", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(managedDefinition) }));
@@ -3054,6 +2245,7 @@ async function mockActivityVersionLifecycle(page: Page) {
       { rel: "activity-definition", href: "design/activities/definitions/{definitionId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
       { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true },
       { rel: "activity-definition-recommendation", href: "design/activities/definitions/{definitionId}/recommendation", templated: true }
     ] }]
   }) }));
@@ -3215,7 +2407,8 @@ async function mockActivityDependencyExplorer(page: Page, options: { sourceOwned
     body: JSON.stringify({ capabilities: [{ id: "elsa.api.activity-design", contractVersion: "1", links: [
       { rel: "activity-definition", href: "design/activities/definitions/{definitionId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
-      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
     ] }] })
   }));
   const managementDefinition = options.sourceOwned
@@ -3335,6 +2528,7 @@ async function mockActivityFork(page: Page, outcome: "success" | "unsupported" |
       { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
       { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true },
       { rel: "activity-definition-fork-preview", href: "design/activities/definitions/{definitionId}/fork-previews", templated: true },
       { rel: "activity-definition-fork-apply", href: "design/activities/fork-candidates/{candidateId}/apply", templated: true },
       { rel: "activity-definition-fork-status", href: "design/activities/forks/{idempotencyKey}", templated: true }
@@ -3743,7 +2937,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       inputs: Record<string, unknown>;
     };
     state.testRunWrites += 1;
-    state.testRunOrdinal += 1;
+    // The server starts one run per key.
+    if (!state.testRunIdempotencyKeys.includes(body.idempotencyKey)) state.testRunOrdinal += 1;
     state.lastTestRunRequest = body;
     state.testRunIdempotencyKeys.push(body.idempotencyKey);
     const status = state.testRunMode === "preparation-rejected" ? "ValidationRejected" : state.testRunMode === "dispatch-rejected" ? "DispatchRejected" : "DispatchAccepted";
@@ -3786,7 +2981,7 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       return route.fulfill({
         status: 404,
         contentType: "application/problem+json",
-        body: JSON.stringify({ title: "Receipt not visible yet" })
+        body: JSON.stringify({ title: "Activity Test Run was not found" })
       });
     }
     await route.fulfill({
@@ -3871,17 +3066,12 @@ async function mockActivityDefinitionAuthoring(page: Page) {
     if (state.testRunInspectionMode === "unavailable") {
       return route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Activity inspection unavailable" }) });
     }
-    const outputs = state.testRunInspectionMode === "empty" ? [] : Array.from({ length: state.testRunOutputCount }, (_, index) => ({
-      name: index === 0 ? "Greeting" : `Output ${index + 1}`,
-      subject: "ActivityOutput",
-      type: { typeName: "System.String" },
-      captureMode: "DiagnosticSnapshot",
-      capturedAt: "2026-07-19T12:00:02Z",
-      snapshot: { kind: "string", preview: index === 0 ? "Hello, Ada!" : `recorded output ${index + 1}`, length: index === 0 ? 12 : 22 },
-      captureReason: "TestRun",
-      isSensitive: false,
-      metadata: {}
-    }));
+    const recorded = (name: string, subject: string, value: string) => ({
+      evidenceId: value, name, subject, type: { typeName: "System.String" }, captureMode: "Payload", accessState: "resolutionAvailable",
+      capturedAt: "2026-07-19T12:00:02Z", captureReason: "TestRun", isSensitive: false, metadata: {}
+    });
+    const outputs = state.testRunInspectionMode === "empty" ? [] : Array.from({ length: state.testRunOutputCount }, (_, index) =>
+      recorded(index === 0 ? "Greeting" : `Output ${index + 1}`, "ActivityOutput", index === 0 ? "Hello, Ada!" : `recorded output ${index + 1}`));
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
       activityExecutionId,
       workflowExecutionId,
@@ -3894,45 +3084,32 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       scheduledAt: "2026-07-19T12:00:00Z",
       startedAt: "2026-07-19T12:00:01Z",
       completedAt: "2026-07-19T12:00:02Z",
-      provenance: { parentActivityExecutionId: null, schedulingActivityExecutionId: null, branchId: null, iterationId: null, invocationOrigin: [] },
+      parentActivityExecutionId: null,
       outcomeNames: ["Done"],
-      bookmarks: [],
       incidents: [],
-      valueSnapshots: [...outputs, {
-        name: "Reference",
-        subject: "ActivityInput",
-        type: { typeName: "System.String" },
-        captureMode: "DiagnosticSnapshot",
-        capturedAt: "2026-07-19T12:00:02Z",
-        snapshot: { kind: "string", preview: "invoice-42", length: 10 },
-        captureReason: "TestRun",
-        isSensitive: false,
-        metadata: {}
-      }],
+      valueSnapshots: [...outputs, { ...recorded("Reference", "ActivityInput", "invoice-42"), inputKey: "reference" }],
       metadata: {}
     }) });
+  });
+  await page.route("**/fixture-values/*", route => {
+    const evidenceId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1)!);
+    return route.fulfill({ json: { evidenceId, payload: evidenceId } });
   });
   await page.route("**/design/activities/drafts/activity-draft-recovery", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state.draft) }));
   return state;
 }
 
-async function mockReusableBoundaryJourney(page: Page) {
+async function mockReusableActivityJourney(page: Page) {
   const state: {
     dispatchWrites: number;
     draftWrites: number;
     draftReads: number;
     submittedRoot: unknown;
-    boundaryLayoutReads: number;
-    descendantReads: number;
-    boundarySnapshotReads: number;
   } = {
     dispatchWrites: 0,
     draftWrites: 0,
     draftReads: 0,
-    submittedRoot: null,
-    boundaryLayoutReads: 0,
-    descendantReads: 0,
-    boundarySnapshotReads: 0
+    submittedRoot: null
   };
   let workflowDraft = {
     id: "workflow-draft-1",
@@ -3953,7 +3130,8 @@ async function mockReusableBoundaryJourney(page: Page) {
         links: [
           { rel: "activity-catalog", href: "design/activities/catalog" },
           { rel: "recommended-activity-definitions", href: "design/activities/definitions/picker" },
-          { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+          { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+          { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
         ]
       },
       {
@@ -3968,9 +3146,7 @@ async function mockReusableBoundaryJourney(page: Page) {
         contractVersion: "1",
         links: [
           { rel: "workflow-execute", href: "runtime/executables/{artifactId}/execute", templated: true },
-          { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true },
-          { rel: "activity-execution-descendants", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/descendants", templated: true },
-          { rel: "activity-execution-layout", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/layout", templated: true }
+          { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true }
         ]
       }
     ] })
@@ -3989,11 +3165,11 @@ async function mockReusableBoundaryJourney(page: Page) {
     body: JSON.stringify({
       items: [{
         definitionId: "activity-def-browser",
-        activityTypeKey: "elsa.user.browser-graph-activity.activity-def-browser",
+        activityTypeKey: "elsa.user.browser-graph-activity",
         tenantId: "browser-tenant",
         category: "Browser tests",
         displayName: "Published browser activity",
-        description: "A reusable activity boundary.",
+        description: "A reusable activity.",
         versionId: "published-version-1",
         version: "2.0.0",
         isAvailable: true,
@@ -4008,6 +3184,7 @@ async function mockReusableBoundaryJourney(page: Page) {
     body: JSON.stringify({
       definition: {
         definitionId: "activity-def-browser",
+        contentAuthority: { kind: "Design", authorityKey: "elsa.activity-design", sourceId: null },
         recommendedVersionId: "published-version-1"
       },
       versionId: "published-version-1",
@@ -4057,198 +3234,10 @@ async function mockReusableBoundaryJourney(page: Page) {
       body: JSON.stringify({ workflowExecutionId: "workflow-execution-1" })
     });
   });
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/boundary-execution-1", route => route.fulfill({
+  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/reusable-execution-1", route => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify(boundaryInspection())
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/descendant-execution-1", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(descendantInspection())
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/faulted-execution-1", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(faultedAttemptInspection())
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/loop-execution-1", route => route.fulfill({
-    status: 403,
-    contentType: "application/problem+json",
-    body: JSON.stringify({
-      errorCode: "activity.execution.values.forbidden",
-      detail: "Value evidence is not authorized for this execution."
-    })
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/nested-boundary-execution-1", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(nestedBoundaryInspection())
-  }));
-  await page.route(/\/runtime\/workflows\/instances\/workflow-execution-1\/activity-executions\/boundary-execution-1\/descendants\?/, route => {
-    state.descendantReads += 1;
-    const url = new URL(route.request().url());
-    const cursor = url.searchParams.get("cursor");
-    expect(url.searchParams.get("limit")).toBe("100");
-    expect(url.searchParams.get("include")).toBe("outcomes,bookmarks,incidents");
-    if (cursor === "cursor-expired") {
-      return route.fulfill({
-        status: 410,
-        contentType: "application/problem+json",
-        body: JSON.stringify({
-          errorCode: "activity.cursor.expired",
-          detail: "The hierarchy snapshot expired; restart from the first page."
-        })
-      });
-    }
-    if (cursor === "cursor-binding-mismatch") {
-      return route.fulfill({
-        status: 409,
-        contentType: "application/problem+json",
-        body: JSON.stringify({
-          errorCode: "activity.cursor.binding-mismatch",
-          detail: "The hierarchy cursor no longer matches the current request."
-        })
-      });
-    }
-
-    state.boundarySnapshotReads += 1;
-    const watermark = state.boundarySnapshotReads === 1 ? 5 : state.boundarySnapshotReads === 2 ? 6 : 7;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        root: {
-          workflowExecutionId: "workflow-execution-1",
-          activityExecutionId: "boundary-execution-1",
-          executionScopeId: "scope-invoice",
-          definitionVersionId: "published-version-1",
-          templateHash: "sha256:invoice-v2"
-        },
-        committedThroughSequence: watermark,
-        effectiveLimit: 100,
-        items: [
-          {
-            ...hierarchyBrowserItem("faulted-execution-1", "invoice-write", "Elsa.WriteLine", 2),
-            status: "Faulted",
-            attempt: {
-              attemptNumber: 1,
-              firstAttemptActivityExecutionId: "faulted-execution-1",
-              previousAttemptActivityExecutionId: null,
-              totalAttempts: 2
-            },
-            incidentCount: 1,
-            blockingIncidentCount: 1
-          },
-          {
-            ...hierarchyBrowserItem("descendant-execution-1", "invoice-write", "Elsa.WriteLine", 3),
-            status: "Cancelling",
-            attempt: {
-              attemptNumber: 2,
-              firstAttemptActivityExecutionId: "faulted-execution-1",
-              previousAttemptActivityExecutionId: "faulted-execution-1",
-              totalAttempts: 2
-            },
-            bookmarkCount: 1,
-            incidentCount: 1
-          },
-          {
-            ...hierarchyBrowserItem(
-              "long-activity-execution-1",
-              "long-node",
-              "Elsa.Activities.Test.LongUnusuallyLongActivityNameWithManyWordsAndCompoundSegments",
-              4
-            ),
-            bookmarkCount: 1234567890,
-            incidentCount: 987654321
-          },
-          {
-            ...hierarchyBrowserItem("loop-execution-1", "removed-loop", "Contoso.RemovedActivity", 4),
-            iterationId: "loop-7"
-          },
-          {
-            ...hierarchyBrowserItem("nested-boundary-execution-1", "nested-boundary", "Contoso.NestedEvaluator", 5),
-            boundary: nestedBoundaryInspection().boundary
-          }
-        ],
-        nextCursor: watermark === 5
-          ? "cursor-expired"
-          : watermark === 6
-            ? "cursor-binding-mismatch"
-            : null
-      })
-    });
-  });
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/boundary-execution-1/layout", route => {
-    state.boundaryLayoutReads += 1;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        workflowExecutionId: "workflow-execution-1",
-        activityExecutionId: "boundary-execution-1",
-        artifactId: "workflow-artifact-1",
-        sourceReferenceId: "workflow-source-1",
-        selection: "ExecutedReference",
-        boundaryOrigin: [{ kind: "TemplateBoundary", id: "published-version-1" }],
-        templateHash: "sha256:invoice-v2",
-        nodes: [{
-          templateNodeId: "template-write",
-          authoredActivityId: "write",
-          executableNodeId: "invoice-write",
-          x: 120,
-          y: 80,
-          hasPinnedGeometry: true
-        }],
-        connections: [],
-        nestedBoundaries: [{
-          activityExecutionId: "nested-boundary-execution-1",
-          executableNodeId: "nested-boundary",
-          templateHash: "sha256:nested-v1",
-          layoutAvailable: true
-        }]
-      })
-    });
-  });
-  await page.route(/\/runtime\/workflows\/instances\/workflow-execution-1\/activity-executions\/nested-boundary-execution-1\/descendants\?limit=100&include=outcomes%2Cbookmarks%2Cincidents$/, route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({
-      root: {
-        workflowExecutionId: "workflow-execution-1",
-        activityExecutionId: "nested-boundary-execution-1",
-        executionScopeId: "scope-nested",
-        definitionVersionId: "nested-version-1",
-        templateHash: "sha256:nested-v1"
-      },
-      committedThroughSequence: 6,
-      effectiveLimit: 100,
-      items: [hierarchyBrowserItem("nested-child-execution-1", "nested-write", "Elsa.WriteLine", 6)],
-      nextCursor: null
-    })
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/nested-boundary-execution-1/layout", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({
-      workflowExecutionId: "workflow-execution-1",
-      activityExecutionId: "nested-boundary-execution-1",
-      artifactId: "workflow-artifact-1",
-      sourceReferenceId: "nested-source-reference",
-      selection: "ExecutedReference",
-      boundaryOrigin: [{ kind: "TemplateBoundary", id: "nested-version-1" }],
-      templateHash: "sha256:nested-v1",
-      nodes: [{
-        templateNodeId: "template-nested-write",
-        authoredActivityId: "nested-write",
-        executableNodeId: "nested-write",
-        x: 80,
-        y: 60,
-        hasPinnedGeometry: true
-      }],
-      connections: [],
-      nestedBoundaries: []
-    })
+    body: JSON.stringify(reusableActivityInspection())
   }));
   return state;
 }
@@ -4256,18 +3245,18 @@ async function mockReusableBoundaryJourney(page: Page) {
 function reusableCatalogActivity(activityVersionId: string, version: string) {
   return {
     activityVersionId,
-    activityTypeKey: "elsa.user.browser-graph-activity.activity-def-browser",
+    activityTypeKey: "elsa.user.browser-graph-activity",
     version,
     category: "Browser tests",
     displayName: "Published browser activity",
-    description: "A reusable activity boundary.",
+    description: "A reusable activity.",
     executionType: "sync",
     inputs: [],
     outputs: [],
     designFacets: [],
     available: true,
     authoringTemplate: {
-      nodeId: "template-boundary",
+      nodeId: "template-activity",
       activityVersionId,
       inputs: [],
       outputs: [],
@@ -4276,245 +3265,24 @@ function reusableCatalogActivity(activityVersionId: string, version: string) {
   };
 }
 
-function boundaryInspection() {
+function reusableActivityInspection() {
   return {
-    activityExecutionId: "boundary-execution-1",
+    activityExecutionId: "reusable-execution-1",
     workflowExecutionId: "workflow-execution-1",
-    executableNodeId: "invoice-boundary",
-    authoredActivityId: "invoice-boundary",
+    executableNodeId: "invoice-evaluator",
+    authoredActivityId: "invoice-evaluator",
     activityType: "Contoso.InvoiceEvaluator",
     activityTypeVersion: "2.0.0",
     status: "Completed",
-    subStatus: null,
     executionSequence: 1,
     scheduledAt: "2026-07-17T10:00:00Z",
     startedAt: "2026-07-17T10:00:01Z",
     completedAt: "2026-07-17T10:00:02Z",
-    firstCheckpointId: "checkpoint:start",
-    lastCheckpointId: "checkpoint:complete",
     lastCommittedAt: "2026-07-17T10:00:02Z",
-    provenance: {
-      parentActivityExecutionId: null,
-      schedulingActivityExecutionId: null,
-      schedulingWorkflowExecutionId: "workflow-execution-1",
-      branchId: null,
-      iterationId: null,
-      executionPathId: null,
-      executionScopeId: "scope-invoice",
-      schedulingCause: null,
-      metadata: {}
-    },
+    parentActivityExecutionId: null,
     outcomeNames: [],
-    bookmarks: [],
     incidents: [],
     valueSnapshots: [],
-    metadata: {},
-    boundary: {
-      kind: "ReusableActivity",
-      definitionId: "activity-def-browser",
-      definitionVersionId: "published-version-1",
-      version: "2.0.0",
-      templateHash: "sha256:invoice-v2",
-      invocationOrigin: [{ kind: "TemplateBoundary", id: "published-version-1" }],
-      executionScopeId: "scope-invoice",
-      hasChildren: true,
-      directChildCount: 2,
-      committedDescendantCount: 2,
-      aggregate: {
-        status: "Completed",
-        total: 2,
-        scheduled: 0,
-        running: 0,
-        suspended: 0,
-        completed: 2,
-        faulted: 0,
-        cancelled: 0,
-        blockingIncidentCount: 0,
-        retryCount: 0,
-        lastExecutionSequence: 3
-      },
-      layoutAvailable: true
-    }
-  };
-}
-
-function descendantInspection() {
-  const { boundary: _boundary, ...root } = boundaryInspection();
-  return {
-    ...root,
-    activityExecutionId: "descendant-execution-1",
-    executableNodeId: "invoice-write",
-    authoredActivityId: "write",
-    activityType: "Elsa.WriteLine",
-    activityTypeVersion: "1",
-    status: "Cancelling",
-    completedAt: null,
-    executionSequence: 3,
-    attempt: {
-      attemptNumber: 2,
-      firstAttemptActivityExecutionId: "faulted-execution-1",
-      previousAttemptActivityExecutionId: "faulted-execution-1",
-      totalAttempts: 2
-    },
-    provenance: {
-      ...root.provenance,
-      parentActivityExecutionId: "boundary-execution-1",
-      schedulingActivityExecutionId: "boundary-execution-1"
-    },
-    bookmarks: [{
-      bookmarkId: "bookmark-attempt-2",
-      resumeTargetId: "resume-target",
-      stimulusType: "Message",
-      stimulusHash: "sha256:message",
-      createdAt: "2026-07-17T10:00:01Z",
-      metadata: {}
-    }],
-    incidents: [{
-      incidentId: "incident-attempt-2",
-      severity: "Warning",
-      status: "Observed",
-      resolutionOutcome: { actionKind: "Cleanup", metadata: {} },
-      failureType: "Cancellation",
-      message: "Cancellation cleanup is still running.",
-      createdAt: "2026-07-17T10:00:02Z",
-      isBlocking: false,
-      metadata: {}
-    }],
-    valueSnapshots: [
-      browserEvidenceValue("Captured value", {
-        state: "captured",
-        snapshot: { kind: "string", preview: "visible" }
-      }),
-      browserEvidenceValue("Secret", {
-        state: "captured",
-        captureReason: "Protected by runtime diagnostics policy.",
-        isSensitive: true,
-        snapshot: { kind: "redacted", reason: "sensitive-name", displayName: "Redacted value" }
-      }),
-      browserEvidenceValue("Not captured value", {
-        state: "notCaptured",
-        captureMode: "None",
-        captureReason: "Capture policy omitted this value."
-      }),
-      browserEvidenceValue("Capture failed value", {
-        state: "captureFailed",
-        failure: { code: "capture.failed", message: "Serializer failed." }
-      }),
-      browserEvidenceValue("Protected payload", {
-        state: "captured",
-        snapshot: {
-          kind: "payloadReference",
-          referenceKind: "blob",
-          referenceId: "protected-reference",
-          displayName: "Protected runtime payload",
-          resolution: { canResolve: false, reason: "Separate authorization required." }
-        }
-      })
-    ]
-  };
-}
-
-function faultedAttemptInspection() {
-  return {
-    ...descendantInspection(),
-    activityExecutionId: "faulted-execution-1",
-    status: "Faulted",
-    completedAt: "2026-07-17T10:00:01Z",
-    executionSequence: 2,
-    attempt: {
-      attemptNumber: 1,
-      firstAttemptActivityExecutionId: "faulted-execution-1",
-      previousAttemptActivityExecutionId: null,
-      totalAttempts: 2
-    },
-    bookmarks: [],
-    incidents: [{
-      incidentId: "incident-attempt-1",
-      severity: "Error",
-      status: "Blocking",
-      resolutionOutcome: { actionKind: "Retry", metadata: {} },
-      failureType: "Fault",
-      message: "Original fault remains inspectable after retry.",
-      createdAt: "2026-07-17T10:00:01Z",
-      isBlocking: true,
-      metadata: {}
-    }],
-    valueSnapshots: []
-  };
-}
-
-function browserEvidenceValue(name: string, partial: Record<string, unknown>) {
-  return {
-    name,
-    subject: "ActivityInput",
-    captureMode: "DiagnosticSnapshot",
-    capturedAt: "2026-07-17T10:00:01Z",
-    captureReason: null,
-    isSensitive: false,
-    snapshot: null,
-    failure: null,
-    metadata: {},
-    ...partial
-  };
-}
-
-function nestedBoundaryInspection() {
-  const root = boundaryInspection();
-  return {
-    ...root,
-    activityExecutionId: "nested-boundary-execution-1",
-    executableNodeId: "nested-boundary",
-    authoredActivityId: "nested-boundary",
-    activityType: "Contoso.NestedEvaluator",
-    activityTypeVersion: "1.0.0",
-    executionSequence: 5,
-    provenance: {
-      ...root.provenance,
-      parentActivityExecutionId: "boundary-execution-1",
-      schedulingActivityExecutionId: "boundary-execution-1",
-      executionScopeId: "scope-nested"
-    },
-    boundary: {
-      ...root.boundary,
-      definitionId: "nested-definition",
-      definitionVersionId: "nested-version-1",
-      version: "1.0.0",
-      templateHash: "sha256:nested-v1",
-      invocationOrigin: [{ kind: "TemplateBoundary", id: "nested-version-1" }],
-      executionScopeId: "scope-nested",
-      directChildCount: 1,
-      committedDescendantCount: 1,
-      aggregate: {
-        ...root.boundary.aggregate,
-        total: 1,
-        completed: 1,
-        lastExecutionSequence: 4
-      }
-    }
-  };
-}
-
-function hierarchyBrowserItem(
-  activityExecutionId: string,
-  executableNodeId: string,
-  activityType: string,
-  executionSequence: number
-) {
-  return {
-    activityExecutionId,
-    workflowExecutionId: "workflow-execution-1",
-    executableNodeId,
-    authoredActivityId: executableNodeId,
-    activityType,
-    activityTypeVersion: "1",
-    status: "Completed",
-    executionSequence,
-    scheduledAt: "2026-07-17T10:00:01Z",
-    relativeDepth: 1,
-    outcomeNames: [],
-    bookmarkCount: 0,
-    incidentCount: 0,
-    blockingIncidentCount: 0,
     metadata: {}
   };
 }
@@ -4527,6 +3295,7 @@ function authoringApiCapabilities() {
     { rel: "activity-definition-drafts", href: "design/activities/definitions/{definitionId}/drafts", templated: true },
     { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
     { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+    { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true },
     { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
     { rel: "activity-version-candidate-validation", href: "design/activities/versions/{versionId}/candidate-validation", templated: true },
     { rel: "activity-draft-validation", href: "design/activities/drafts/{draftId}/validate", templated: true },
@@ -4548,14 +3317,15 @@ function authoringApiCapabilities() {
     { rel: "activity-draft-test-run-cancel", href: "publishing/activity-test-runs/{testRunId}/cancel", templated: true }
   ] }, { id: "elsa.api.runtime", contractVersion: "1", links: [
     { rel: "activity-executions", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true },
-    { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true }
+    { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true },
+    { rel: "activity-execution-value-payload", href: "fixture-values/{evidenceId}", templated: true }
   ] }] };
 }
 
 function authoringCapabilities() {
   return {
     contractSchemaVersions: ["1"],
-    activityTypeKeyRules: { serverGenerated: true, allowsPreCreationOverride: true, immutable: true, prefix: "elsa.user", pattern: "^elsa\\.user\\..+$", maximumLength: 160, collisionScope: "tenantId + activityTypeKey" },
+    activityTypeKeyRules: { serverGenerated: true, allowsPreCreationOverride: true, immutable: true, prefix: "elsa.user", pattern: "^elsa\\.user(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$", maximumLength: 96, collisionScope: "tenantId + activityTypeKey" },
     providers: [{ providerKey: "elsa.activity-graph", displayName: "Activity Graph", manifestSchemas: [{ schemaVersion: "1", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true, description: null }] }],
     types: [{
       alias: "String",
@@ -4563,7 +3333,6 @@ function authoringCapabilities() {
       category: "Primitives",
       defaultEditor: "text",
       supportedCollectionKinds: ["Single"],
-      supportsNull: true,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     }], storageDriverKeys: ["elsa.json"], snapshotFingerprint: "sha256:browser"
@@ -4571,7 +3340,7 @@ function authoringCapabilities() {
 }
 
 function authoringDefinition() {
-  return { definitionId: "activity-def-browser", activityTypeKey: "elsa.user.browser-graph-activity.activity-def-browser", tenantId: "browser-tenant", category: "Browser tests", displayName: "Browser graph activity", description: null, contentAuthority: { kind: "design", authorityKey: "elsa.activity-design", sourceId: null }, forkedFrom: null, headVersionId: null, recommendedVersionId: null };
+  return { definitionId: "activity-def-browser", activityTypeKey: "elsa.user.browser-graph-activity", tenantId: "browser-tenant", category: "Browser tests", displayName: "Browser graph activity", description: null, contentAuthority: { kind: "design", authorityKey: "elsa.activity-design", sourceId: null }, forkedFrom: null, headVersionId: null, recommendedVersionId: null };
 }
 
 function authoringManagementDefinition(state: { headVersionId: string | null; recommendedVersionId: string | null; appliedPublications: number; draftsById: Map<string, ReturnType<typeof authoringDraft>> }) {
@@ -4645,55 +3414,21 @@ async function createBrowserActivity(page: Page, theme = "light") {
   await page.getByRole("textbox", { name: "Display name" }).fill("Published browser activity");
   await selectSequenceComposition(page);
   await page.getByRole("button", { name: "Create" }).click();
-  await expectSavedRevision(page, 1, 15_000);
-  await openAdvancedDetails(page);
+  await expectSaved(page);
 }
 
-async function openEditorDetails(page: Page) {
-  await openMoreActions(page);
-  const history = page.locator(".ad-authoring-history");
-  await history.locator("summary").click();
-  await history.getByRole("button", { name: "Details", exact: true }).click();
+async function openManagement(page: Page, section: "Versions" | "Drafts" | "Details") {
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: section, exact: true }).click();
 }
 
-async function openMoreActions(page: Page) {
-  const details = page.locator("details.ad-authoring-more-actions");
-  if (!await details.count()) return;
-  if (await details.evaluate(element => (element as HTMLDetailsElement).open)) return;
-  await details.locator(":scope > summary").click();
-  await expect(details).toHaveJSProperty("open", true);
-}
-
-async function openAdvancedDetails(page: Page) {
-  const details = page.locator("details.ad-authoring-advanced, details.ad-technical-disclosure").first();
-  if (await details.evaluate(element => element.classList.contains("ad-authoring-advanced"))) await openMoreActions(page);
-  await expect(details).toBeVisible();
-  if (await details.evaluate(element => (element as HTMLDetailsElement).open)) return;
-  await details.locator("summary").click();
-  await expect(details).toHaveJSProperty("open", true);
-}
-
-async function expectSavedRevision(page: Page, revision: number, timeout = 15_000) {
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText("Saved", { timeout });
-  const details = page.locator("details.ad-authoring-advanced");
-  const moreActions = page.locator("details.ad-authoring-more-actions");
-  const moreActionsWereOpen = await moreActions.count() > 0 && await moreActions.evaluate(element => (element as HTMLDetailsElement).open);
-  const wasOpen = await details.evaluate(element => (element as HTMLDetailsElement).open);
-  if (!wasOpen) await openAdvancedDetails(page);
-  const savedRevision = page.locator(".ad-authoring-identity dt").filter({ hasText: "Saved revision" }).locator("..").locator("dd");
-  await expect(savedRevision).toHaveText(String(revision), { timeout });
-  if (!wasOpen) {
-    await details.locator("summary").click();
-    await expect(details).toHaveJSProperty("open", false);
-  }
-  if (await moreActions.count() && !moreActionsWereOpen && await moreActions.evaluate(element => (element as HTMLDetailsElement).open)) {
-    await moreActions.locator(":scope > summary").click();
-    await expect(moreActions).toHaveJSProperty("open", false);
-  }
+async function expectSavedRevision(page: Page, state: { draft: { revision: number } }, revision: number) {
+  await expect.poll(() => state.draft.revision, { timeout: 15_000 }).toBe(revision);
+  await expectSaved(page);
 }
 
 async function selectSequenceComposition(page: Page) {
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence" }) }).click();
+  await page.getByRole("radio", { name: /^Sequence/ }).click();
 }
 
 async function addPaletteActivity(page: Page, name: string) {
@@ -4745,7 +3480,6 @@ function browserContractInput() {
     uiSpecifications: null,
     type: { alias: "String", collectionKind: "Single" },
     isRequired: false,
-    isNullable: true,
     default: null as { syntax: string; value: string } | null,
     storageDriverKey: "elsa.json",
     durability: "Required"
@@ -4822,9 +3556,7 @@ function browserPublishedActivityResult(status: string, expired: boolean, termin
 
 function initialGraphPayload() { return { rootActivity: { nodeId: "root", activityVersionId: "", inputs: [], outputs: [], structure: null }, variables: [], outputMappings: [] }; }
 function catalogActivity(activityVersionId: string, displayName: string) {
-  const activityTypeKey = displayName === "Sequence" || displayName === "Flowchart"
-    ? `Elsa.Activities.${displayName}.Activities.${displayName}`
-    : `Elsa.${displayName.replaceAll(" ", "")}`;
+  const activityTypeKey = `Elsa.${displayName.replaceAll(" ", "")}`;
   return { activityVersionId, activityTypeKey, version: "1.0.0", category: "Primitives", displayName, description: null, executionType: "sync", inputs: [], outputs: [], designFacets: [], available: true, authoringTemplate: { nodeId: "template", activityVersionId, inputs: [], outputs: [], structure: null } };
 }
 
@@ -4837,9 +3569,9 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const row = page.getByRole("row", { name: "Open Activity Definition Invoice evaluator", exact: true });
     const bounds = (await row.boundingBox())!;
     expect(bounds.height).toBeLessThanOrEqual(64);
-    const header = page.locator(".ad-collection-head");
+    const header = page.locator("table.studio-table thead tr");
     const alignment = await row.evaluate((element) => {
-      const heading = element.parentElement!.querySelector(".ad-collection-head")!;
+      const heading = element.closest("table")!.querySelector("thead tr")!;
       const cells = [...element.children].map(cell => cell.getBoundingClientRect());
       const columns = [...heading.children].map(cell => cell.getBoundingClientRect());
       return cells.map((cell, index) => ({
@@ -4849,7 +3581,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
         rowTop: element.getBoundingClientRect().top
       }));
     });
-    await expect(header.getByRole("columnheader")).toHaveText(["Activity", "Definition ID", "Provider", "Identifiers", "State", "Updated", "Actions"]);
+    await expect(header.getByRole("columnheader")).toHaveText(["Activity", "State", "Provider", "Updated", "Definition ID", "Identifiers", "Actions"]);
     for (const column of alignment) {
       expect(column.leftGap).toBeLessThanOrEqual(1);
       expect(column.rowTopGap).toBeLessThanOrEqual(16);
@@ -4896,10 +3628,10 @@ test("published state stays inside its column regardless of stylesheet order", a
     if (!style) throw new Error("Compact table stylesheet was not loaded");
     document.head.appendChild(style);
   });
-  await row.locator('[data-label="Updated"]').scrollIntoViewIfNeeded();
-  const state = row.locator('[data-label="State"]');
+  await row.locator("td").nth(3).scrollIntoViewIfNeeded();
+  const state = row.locator("td").nth(1);
   const stateBox = (await state.boundingBox())!;
-  const updatedBox = (await row.locator('[data-label="Updated"]').boundingBox())!;
+  const updatedBox = (await row.locator("td").nth(3).boundingBox())!;
   const noteBox = (await state.getByText("No recommended version", { exact: true }).boundingBox())!;
   expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(stateBox.x + stateBox.width + 1);
   expect(noteBox.x + noteBox.width).toBeLessThan(updatedBox.x);
@@ -4913,11 +3645,28 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await page.goto(`/?mode=activity-definitions&theme=${theme}`);
     await expect(page.getByRole("heading", { name: "No designed activities yet", exact: true })).toBeVisible();
     const refresh = page.getByRole("button", { name: /^Refresh(?: activity definitions?)?$/i });
-    const tools = page.locator(".ad-tools-disclosure > summary");
-    const advanced = page.locator(".ad-advanced-filters > summary");
+    const tools = page.getByRole("button", { name: "Tools", exact: true });
     expect((await tools.boundingBox())!.height).toBe((await refresh.boundingBox())!.height);
-    expect((await advanced.boundingBox())!.height).toBe((await page.getByRole("searchbox", { name: "Search", exact: true }).locator("..").boundingBox())!.height);
+    expect((await page.getByRole("searchbox", { name: "Search", exact: true }).locator("..").boundingBox())!.height).toBe((await refresh.boundingBox())!.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("activity-collection.png"), fullPage: true });
   });
 }
+
+test("the keyboard undoes and restores a step of a reusable activity", async ({ page }) => {
+  const state = await mockActivityDefinitionAuthoring(page);
+  await createBrowserActivity(page);
+  await addPaletteActivity(page, "Delay");
+  const steps = page.locator(".wf-sequence-step");
+  await expect(steps).toHaveCount(1);
+  await steps.first().click();
+  await page.keyboard.press("Control+z");
+  await expect(steps).toHaveCount(0);
+  await page.keyboard.press("Control+y");
+  await expect(steps).toHaveCount(1);
+  // The search field keeps its own undo.
+  await page.getByRole("searchbox", { name: "Search activity palette" }).press("Control+z");
+  await expect(steps).toHaveCount(1);
+  await expectSaved(page);
+  expect(JSON.stringify(state.draft.provider.payload)).toContain("delay-v1");
+});

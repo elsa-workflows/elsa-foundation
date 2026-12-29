@@ -46,7 +46,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(primaryRows).toHaveCount(4);
     for (const [index, name] of ["URL", "Method", "Content", "Connection"].entries()) {
       await expect(primaryRows.nth(index)).toHaveAccessibleName(`${name} property`);
-      await expect(primaryRows.nth(index).getByText(name, { exact: true })).toBeVisible();
+      await expect(primaryRows.nth(index).locator(".wf-property-row-caption").getByText(name, { exact: true })).toBeVisible();
       await expect(primaryRows.nth(index).getByLabel(name, { exact: true })).toBeInViewport();
     }
     await expect(inspector.getByRole("combobox", { name: "Connection", exact: true })).toBeInViewport();

@@ -2,11 +2,12 @@
 
 ## Commands
 
-The commands run from a clone of this repository, through the console project `Elsa3.Migration.Cli`:
+The commands run through the .NET tool `Elsa3.Migration.Cli`, or in a clone with
+`dotnet run --project extensions/Elsa3/src/Migration/Cli --` in place of `elsa3-migration`:
 
 ```text
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>]
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>]
+elsa3-migration workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
+elsa3-migration workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
 ```
 
 `inventory` composes the migration host's committed composition plus the Elsa 3 addition list. `assess` adds the
@@ -14,7 +15,7 @@ host's local configuration sources (`shells.Local.json`, user secrets, environme
 (spec FR-008). Neither command takes a host or package option: the engineer's own features come in as project
 references on the migration host, and their settings through the host's configuration sources. The one exception is a
 converter setting, which belongs to the CLI's own `Elsa3Mapping` feature that the migration host never composes:
-`--source-time-zone` (amended 2026-11-29, coordinator). Putting it in the host's configuration sources would make the
+`--source-time-zone` (amended 2026-11-29, coordinator) and `--source-http-timeout` (amended 2026-12-24, #6341). Putting it in the host's configuration sources would make the
 host refuse to start.
 
 | Argument | Rule |
@@ -23,6 +24,7 @@ host refuse to start.
 | `--out` | Default `elsa3-migration-out` in the current directory, created if it is missing. Only `report.json`, `report.html` and `migrated/` are replaced. |
 | `--all-versions` | Converts every version instead of the FR-012 selection. |
 | `--source-time-zone <iana-zone>` | The Elsa 3 server's IANA time zone, for example `Europe/Amsterdam`. Sets the run's converter to the date interpretation `SourceTimeZone` in that zone; the migration host never sees it. Recorded as `options.sourceTimeZone`. Not an IANA ID this machine knows: exits 2 with `arguments`. |
+| `--source-http-timeout <time>` | The time-out of the Elsa 3 server's HTTP client, for example `00:01:40`. Each converted `SendHttpRequest` keeps it; without it, a workflow that sends HTTP requests is refused with `ELS3-ACTIVITY-HTTP-TIMEOUT-UNKNOWN`. The migration host never sees it. Recorded as `options.sourceHttpTimeout`. Not above zero and at most one day: exits 2 with `arguments`. |
 
 ## Exit codes
 

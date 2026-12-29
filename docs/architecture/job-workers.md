@@ -3,74 +3,272 @@
 > **Approved design, with conditions.** Gate 2 granted design approval on 18 November 2026 at
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
-> This page answers design-now question 5. The worker protocol ships in 1.x. Its contract is designed now so that release 1's
-> jobs are built to it.
+> This page answers design-now question 5. On 20 December 2026 the owner amended the scope to include
+> [local and remote workflow jobs for 4.0 GA](#workflow-jobs-for-40-ga). The November design remains below as a
+> historical record. The topology and protocol for GA remain open.
+> See [ADR 0099](../adr/0099-clean-slate-execution-kernel.md#workflow-background-jobs-for-40-ga).
 
-[Design-now question 5](../reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
-asks for job workers that run outside the kernel's process, written in any language, that pull jobs over gRPC or HTTP
-with a lease, a heartbeat and a timeout, as Zeebe's job workers do. This page proposes one job contract for the
-in-process jobs of release 1 and the remote workers of 1.x: who owns an attempt, how it times out and retries, the key
-the worker receives, and how a completion re-enters the fenced commit. It ends with the owner's decisions, among them
-the release placement of standalone Jobs.
+[Design-now question 5](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
+considered cross-process workers, including language-independent clients and standalone jobs. The December amendment
+applies to background jobs within workflows. Standalone Elsa.Jobs, named Hangfire and Wolverine adapters,
+a general queue product, and a language-independent worker SDK remain deferred.
 
 ## Terms
+
+This table includes terms from the November candidate design alongside the current ticket terminology.
 
 | Term | Meaning on this page |
 |---|---|
 | Job | Work that runs outside an actor's turn and whose result comes back as a message. It may execute more than once; its result changes state once. |
-| Ticket | The kernel's record of a job in flight: a message of kind `kernel.job` to the instance, written in the commit of the turn that started it. Built. |
+| Ticket | The engine's record of a job in flight: a message of kind `engine.job` to the instance, written in the commit of the turn that started it. Built. |
 | Invocation | One accepted job request: its immutable input, policy and result route. |
 | Attempt | One grant of an invocation to one worker. A retry or an expired lease starts a new attempt of the same invocation. |
-| Job actor | Proposed layer 3 actor type, one per invocation that remote workers may run. It holds the invocation, its attempts and its result. A standalone job (Elsa.Jobs rebuilt on the kernel) is one. |
+| Job actor | Proposed layer 3 actor type, one per invocation that remote workers may run. It holds the invocation, its attempts and its result. A standalone job (Elsa.Jobs rebuilt on the engine) is one. |
 | Queue actor | Proposed layer 3 actor type that matches waiting workers with ready jobs and counts capacity permits. |
 | Worker gateway | Proposed edge adapter that serves the HTTP and gRPC protocol and turns each request into a message. |
 | Attempt lease | How long an attempt stays its worker's without a heartbeat. The node lease of [ownership and fencing](ownership-and-fencing.md), which covers a process's partitions, is a different lease. |
 
 ## What is built
 
+Every host runs background jobs, for all workflows of the cluster
+([JobWorkers.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobWorkers.cs)):
+
+1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
+   `elsa_engine_worker_assignment`.
+2. Any host with a free slot takes the job, unless the job belongs to a [worker pool](#worker-pools) that the host is not
+   in. The database hands out the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds
+   and renews that every 5 seconds while the job runs.
+3. The host saves the result. The workflow's current owner applies it once, whichever host that is.
+4. If the host dies, the job goes to another host when the 15 seconds are over. A host that stops lets its jobs finish for
+   10 seconds and then gives them back at once.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `JobsPerHost` | 64 | Jobs that one host runs at once. |
+| `JobsPerWorkflow` | 2 | Jobs of one workflow that run at once, over all hosts. |
+| `JobAttempts` | unset | How often any job runs at most when it [reports a failure](#a-job-that-fails). 1 turns retries off. |
+| `JobPools` | `default` | The [worker pools](#worker-pools) that this host is in. |
+| `Jobs` | empty | `MaxAttempts`, `FirstDelay` and `Pool` of single jobs, by job name. |
+
+The defaults suit jobs that wait for other systems. On 4 cores shared with PostgreSQL, one host made 300 web calls of
+2 seconds each in 82 seconds with 8 jobs per host, 28 with 32, 18 with 64 and 19 with 128. Jobs that only compute finish no
+sooner with more jobs than cores, but running 64 at once cost no lease either.
+
+The time limit of a background activity counts from the moment a host starts it, and starts again with a new attempt. A
+run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
+the activity ends, the history shows the first time for both. A job that a module requests with `Wait.ForJob` has a
+deadline instead, which includes its wait in the queue. One that it starts with `Effect.StartJob` can wait in the queue for any
+time, and its timeout, 5 minutes by default, limits each attempt.
+
+Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
+cancelled or its lease is lost.
+
+While the queue is full, workflows wait before they start another background activity. The queue is full when a host has
+always found more work for 2 seconds and at least four jobs wait for each one that runs
+([JobQueueWatch.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobQueueWatch.cs)). A paused workflow looks again
+after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. A job that a
+module requests with `Wait.ForJob` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
+variable, input or output: the value would start over during the pause.
+Every worker pool has a queue of its own, so a full one does not hold up the activities of other pools.
+The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` keeps the queue from filling up.
+
+A cancelled workflow cancels its running jobs: at once on the owner's host, within 5 seconds on another. A job may run more
+than once, so its code needs the effect key below. Its result is applied once.
+
+When a workflow cannot apply the result of a job, it is parked and its other jobs go on. Recovering the workflow drops only
+that result.
+
+### A job of a module
+
+An activity can hand work to a background job and wait for its result. The module declares the job once, by its name and types,
+and registers the code that runs it:
+
+```csharp
+public static class BillingJobs
+{
+    public static readonly JobType<SendInvoice, InvoiceReceipt> SendInvoice = new("acme.send-invoice");
+}
+
+internal sealed class SendInvoiceHandler(IMailer mailer) : IJobHandler<SendInvoice, InvoiceReceipt>
+{
+    public async ValueTask<InvoiceReceipt> RunAsync(SendInvoice arguments, JobContext context, CancellationToken cancellationToken) =>
+        await mailer.SendAsync(arguments, idempotencyKey: context.EffectKey, cancellationToken);
+}
+
+services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.SendInvoice);
+```
+
+An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments)`, and reads the result when it resumes with
+`BillingJobs.SendInvoice.ReadResult(payload)`. With `Effect.StartJob` nothing waits for the job, and it goes on when the workflow
+ends. The name is stored with every job, so a module keeps it when it renames its classes
+([Jobs.cs](../../engine/src/Activities/Core/Jobs.cs)).
+
+When a handler throws, the activity that waits for it faults with `hosted.work-failed`, and the host logs the exception. A job
+whose name no host registers stays in the queue, and every host logs that name once. An activity that waits for it faults at the
+deadline.
+
+### A job that fails
+
+A failed job does not run again by default: its workflow gets the failure. The module that owns the job can allow retries, for
+the failures that are safe to repeat:
+
+```csharp
+services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.SendInvoice,
+    new JobRetry(error => error is MailServerBusyException) { MaxAttempts = 5, FirstDelay = TimeSpan.FromSeconds(10) });
+```
+
+A background activity does the same with two declarations:
+
+```csharp
+[Background(MaxAttempts = 3, FirstRetryDelayMilliseconds = 10_000)]
+public sealed class ChargeCard(IPaymentService payments) : Activity<Receipt>
+{
+    // ...
+    return Fault("payment.busy", "The payment service is busy.", isRetryable: true);
+}
+```
+
+Only a fault that the activity reports as retryable counts. An exception ends its job. A time limit that passes ends either kind of job.
+
+A host tunes this in its settings. It can lower or raise the attempts and change the delay, but it cannot turn retries on for a
+job whose module leaves them off:
+
+```json
+"JobAttempts": 5,
+"Jobs": {
+  "Acme.ChargeCard": { "MaxAttempts": 2, "FirstDelay": "00:01:00" },
+  "acme.send-invoice": { "MaxAttempts": 1 }
+}
+```
+
+The delay doubles with every attempt, up to 5 minutes or the first delay when that is longer. During the delay the job holds
+no slot, and any host of its pool can run its next attempt. That attempt keeps the arguments, the effect key and the deadline
+of the job. When the deadline comes before the next attempt, the workflow gets the failure at once. A background activity has no
+deadline, only the time limit above, which starts again with every attempt. A waiting retry counts as a waiting job for the full
+queue above.
+
+Cancelling the workflow also cancels a job that waits for its next attempt. When the workflow runs on and only cancels the
+activity, the job is not stopped: its attempts go on, and the result is dropped.
+
+The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
+([EngineJobs.cs](../../engine/src/Hosting/EngineJobs.cs)).
+
+### Worker pools
+
+A host can keep workers free for some jobs, for example so that slow reports never hold up web calls. The settings give a job a
+pool, and say which pools a host is in:
+
+```json
+"Jobs": { "Acme.BuildReport": { "Pool": "reports" } },
+"JobPools": [ "reports" ]
+```
+
+A host runs the jobs of its own pools and no others, however much room it has. That also holds for a job that runs again, after a
+failure or because its host died. Without settings, every host and every job is in the pool `default`. A host with `JobPools` is in
+`default` only when it lists that name, so keep at least one host there: most jobs, and those of schedules, belong to it.
+
+- **Give every host the same `Pool` values.** The host that starts the job reads them, which is the one that owns the workflow at
+  that moment. The pool is saved with the job. A change of the setting applies to new jobs.
+- **A job waits while no host of its pool runs.** It uses none of its workflow's slots, so the workflow's other jobs go on.
+  `JobsPerWorkflow` counts the running jobs of all pools together. The deadline of a job from `Wait.ForJob` passes meanwhile.
+- **A host in several pools shares its workers.** `JobsPerHost` counts the jobs of all its pools together.
+- **Each pool has its own full queue.** A host outside the pool cannot see whether its workers have room, so it counts the jobs that
+  a free worker could start: at least four for each one that runs, and at least four times its own `JobsPerHost`.
+- **A host reports a pool that stands still.** Each host whose workflows start jobs for a pool that it is not in logs a warning when
+  that pool had jobs to start for a minute and none ran.
+- **Empty a pool before you rename or remove it.** Its waiting jobs keep the old name. Point the `Pool` settings to the new pool
+  first, and take the last host out of the old one when no job waits there. No host reports a pool that its settings no longer name.
+- **A pool is not a permission.** It decides where a job runs, not what it may do.
+
+Names have 1 to 64 letters, digits, dashes and underscores, and are not case-sensitive
+([JobSettings.cs](../../engine/src/Hosting/JobSettings.cs)).
+
+### Another scheduler
+
+A host can leave the start of its jobs to another scheduler, for example Hangfire, for its queues, dashboard or worker machines.
+A module registers one `IJobDispatcher`, and the scheduler's worker calls `IJobRunner`:
+
+```csharp
+internal sealed class HangfireDispatcher(IBackgroundJobClient hangfire) : IJobDispatcher
+{
+    public ValueTask DispatchAsync(JobDelivery delivery, CancellationToken cancellationToken)
+    {
+        // JobName tells the kinds of jobs apart, for example for a display name.
+        hangfire.Enqueue<IJobRunner>(delivery.Pool, runner => runner.RunAsync(delivery.Reference, CancellationToken.None));
+        return ValueTask.CompletedTask;
+    }
+}
+
+services.AddSingleton<IJobDispatcher, HangfireDispatcher>();
+```
+
+Elsa saves the job first, takes a slot of its workflow and then passes on a reference, without the job's arguments. A reference
+starts one attempt, on any host that has the job's code and runs Elsa. From there the attempt is like any other: the host renews
+its lease, watches the time limit and the cancellation, and saves the result. So the scheduler cannot change what happens:
+
+| When the scheduler | Elsa |
+|---|---|
+| repeats a job, or runs it again from its dashboard | does nothing, because the reference was used |
+| loses a job, or starts it after more than 5 minutes | offers it again under a new reference |
+| refuses a job, or takes more than 30 seconds to accept it | offers it again after 5 seconds |
+| cancels a running job | cancels its code, and offers the job again once that code has returned |
+| starts it on a host without the job's code or outside its pool | fails that call and keeps the reference usable |
+
+A failure of the job itself never reaches the scheduler: Elsa [retries it](#a-job-that-fails) or gives it to the workflow. Turn
+the scheduler's own retries on only for calls that fail. `JobsPerHost` still limits the jobs that run in one host, and a call waits
+for a free slot. The jobs of schedules always run in the host that takes them, in the same slots
+([JobWorkers.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobWorkers.cs)).
+
+- **The runner belongs to a shell.** The dispatcher and `IJobRunner` are services of one shell. When the scheduler lives outside it,
+  or serves several shells, pass the shell's name on with the job, and take `IJobRunner` from the services of that shell.
+- **The waiting jobs are the scheduler's.** Elsa counts a job that it passed on as running, so the queue here does not fill up and
+  workflows do not wait. When jobs wait longer than 5 minutes in the scheduler, its queue also holds references that do nothing.
+
+### The parts
+
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
-  [Messages.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
-  [Worker.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Worker.cs)). The owner calls the actor type's
-  `ExecuteJobAsync` outside the turn (`Worker.DriveJob`) with a `JobContext(Instance, Key, Arguments, Creation)`, on
-  `WorkerOptions.JobScheduler` when the host sets one ([FINDINGS](../../prototypes/kernel-model/FINDINGS.md) section 27,
-  R14). The outcome comes back as `job-finished` with a result or an error. A result is handled ahead of other messages,
-  a cancelled job's result is never applied (invariant 12), and a new owner finds the ticket by polling and starts the
-  work again.
+  [Messages.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
+  [Worker.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Worker.cs)). The worker calls the actor type's
+  `ExecuteJobAsync` outside the turn with a `JobContext(Instance, Key, Arguments, Creation)`
+  ([WorkerJobExecution.cs](../../engine/src/Elsa.Workflows.Engine/Durable/WorkerJobExecution.cs)). The outcome comes
+  back as `job-finished` with a result or an error. A result is handled ahead of other messages, and a cancelled job's
+  result is never applied (invariant 12). In the simulation and in test formats without waiting rows, the owner runs the
+  job itself (`Worker.DriveJob`).
 - **Job poison (decision 9).** Tickets are tried like messages. A ticket past the attempt threshold parks its instance
   (`Worker.cs`, the `MaxAttempts` check before `_type.Park`). The older rule, an error result with the instance going on
   (FINDINGS section 7), survives only as the mutation `Flaw.JobPoisonAsError`
-  ([Addresses.cs](../../essentials/src/ActorFoundation/BuiltIn/Runtime/Addresses.cs)), which the simulation must catch.
-- **The effect key.** `EffectKey.For` in [EffectKey.cs](../../essentials/tests/ActorFoundation/Legacy/Workflows/EffectKey.cs)
-  (layer 3), checked by the simulation's N7 ([NATIVE.md](../../prototypes/kernel-model/NATIVE.md), section 6) and
+  ([Flaw.cs](../../engine/src/Elsa.Workflows.Engine/Partitions/Flaw.cs)), which the simulation must catch.
+- **The effect key.** `EffectKey.For` in [EffectKey.cs](../../engine/tests/SampleActors/EffectKey.cs)
+  (layer 3), checked by the simulation's N7 ([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), section 6) and
   described in [ownership and fencing](ownership-and-fencing.md#side-effects).
 - **Reply addresses.** `Requests` and `IReplyTransport` in
-  [Replies.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Replies.cs): a request waits for a reply that an
+  [Replies.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Replies.cs): a request waits for a reply that an
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
-- **The local lease guard** ([LEASE.md](../../prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
+- **The local lease guard** ([LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
-- **Not built:** the job actor, the queue actor, attempt leases, the worker gateway, any remote protocol, and the
-  Elsa.Jobs API on the kernel. The standalone Job/Queue/Reply spike is not on main.
+- **Still pending:** workers outside an Elsa host. The standalone Job/Queue/Reply spike and the
+  mechanisms in the November candidate topology are also absent from main.
 
-The semantic reference for the protocol is Elsa.Jobs at `a786c52f`
+The November design used Elsa.Jobs at `a786c52f` as a reference
 (`Extensions/Jobs/src/Core/JobAttempts.cs`: claim request, attempt lease, renewal, physical receipt, selected result,
 attempt states). Its own store measured, on PostgreSQL 17, separate operations of 11 (admission), 14 (claim), 13
 (renewal), 8 (physical start) and 14 (completion) wire round trips
 ([#4229 comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6867483419)). They count
-that store's own operations and serve as a comparison point only; they set no kernel budget.
+that store's own operations and serve as a comparison point only; they set no engine budget.
 
 ## Cooperative cancellation of recovered attempts
 
-Release 1 requires an in-process job to observe cancellation and leave its callback promptly for bounded termination
-progress. A recovered attempt may need to yield to an eligible ancestor termination. Its physical execution must end
+The current in-process worker relies on the job callback observing cancellation and exiting promptly for bounded
+termination progress. A recovered attempt may need to yield to an eligible ancestor termination. Its physical execution must end
 before the trial can yield. The logical job stays pending until its result or cancellation commits. The next physical
 attempt gets a fresh attempt id and retains the logical effect key. Uncooperative code can hold the trial.
 [Owner decisions for K2](decisions.md#owner-decisions-for-k2-acceptance-21-november)
 
 ## Where it lives
 
-The contract below (attempt lease, heartbeat, timeouts, worker-classified retries, the effect key, the wire records and
-the way a completion re-enters the commit) is the design that this page proposes for adoption now. The actors that hold
-it inside the kernel are a **candidate topology** for the 1.x spike, with three limits still open (listed below).
+The following sections through [Standalone Jobs](#standalone-jobs) record the November candidate. They preserve
+its rationale, terminology and details for reference. Its actors, gateway, attempt policy and wire records are
+historical proposals. The [December requirements](#workflow-jobs-for-40-ga) leave those design choices open.
 
 ```
 worker --HTTP/gRPC--> gateway --activate--> queue actor --grant--> job actor --commit--> reply --> gateway --> worker
@@ -105,9 +303,9 @@ The record that answers a resent request is the job actor's attempt list, so it 
 Every commit rewrites an actor's whole row, so the queue shard is only cheap if its row stays small. In the candidate as
 written it does not, and this page claims no bound for it:
 
-1. **Children on the queue row.** A job actor started with `Start` is a kernel child: its id lands in the queue's
-   `InstanceRow.Children` ([Store.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Store.cs),
-   `ChildRegistry` in [WorkflowInstance.cs](../../essentials/tests/ActorFoundation/Legacy/Workflows/WorkflowInstance.cs)),
+1. **Children on the queue row.** A job actor started with `Start` is an engine child: its id lands in the queue's
+   `InstanceRow.Children` ([Store.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs),
+   `ChildRegistry` in [WorkflowInstance.cs](../../engine/tests/SampleActors/WorkflowInstance.cs)),
    which the queue rewrites at every commit. Job actors need a start that places them in the queue's partition
    without registering them as children; the turn contract has none today.
 2. **Ready jobs as held inbox rows.** Selecting matching `job.ready` messages and leaving the rest means holding them in
@@ -124,8 +322,8 @@ written it does not, and this page claims no bound for it:
 | Aspect | Today (in process, built) | Proposed (in process and remote) |
 |---|---|---|
 | Who owns an attempt | The partition owner, under its node lease (19 November; formerly the partition lease) | In process: unchanged. Remote: the job actor grants an attempt with its own lease and a grant token. |
-| Timeouts | None in the kernel; the model decides | An attempt deadline (hard), an attempt lease (renewed by heartbeat) and an optional invocation deadline. Each is a timer message in the job actor's commit, recalled when the attempt ends. In process, the deadline cancels the job's token. |
-| Retries | The model receives `job-finished` with an error and decides | The worker classifies a failure: retryable with an optional backoff, or terminal (Zeebe's fail-job command). The job actor keeps the count, enforces the attempt limit and applies the backoff as a due time. An expired lease or a passed deadline is a failed attempt that the job actor records itself. |
+| Timeouts | None in the engine; the model decides | An attempt deadline (hard), an attempt lease (renewed by heartbeat) and an optional invocation deadline. Each is a timer message in the job actor's commit, recalled when the attempt ends. In process, the deadline cancels the job's token. |
+| Retries | [A job that fails](#a-job-that-fails): the module declares what is safe to retry, the host sets limits, and the job's row keeps the count and the time of the next attempt | The worker classifies a failure: retryable with an optional backoff, or terminal (Zeebe's fail-job command). The job actor keeps the count, enforces the attempt limit and applies the backoff as a due time. An expired lease or a passed deadline is a failed attempt that the job actor records itself. |
 | What the code receives | Key, arguments, creation (`JobContext`) | Also the effect key, the attempt number, the attempt id, the deadline and a cancellation signal. |
 | Completion | Published in memory, applied in the owner's next commit | In process: unchanged. Remote: a message from the gateway; the job actor's turn validates it and sends the result in its commit. |
 | What a worker reports | Not applicable | Evidence. A stale worker's report is recorded and never replaces the selected result (an Elsa.Jobs idea the sketch keeps). |
@@ -141,7 +339,7 @@ the timer and its work would run again. The rule:
 
 - **Turn order decides.** Whichever of the completion's turn and the expiry timer's turn runs first wins. No timestamp
   from the worker or the gateway is trusted. When both are in the same turn's inbox (the same poll, or a poll and a
-  timer handed over together), the job actor handles the completion first, as the kernel already handles a result
+  timer handed over together), the job actor handles the completion first, as the engine already handles a result
   ahead of other messages.
 - **The expiry timer is due a grace after `LeaseUntil`, and the deadline timer a grace after `Deadline`.** The grace
   covers the gateway's insert-to-turn delay: the poll interval plus one mark-before-run commit (proposed default: twice
@@ -153,6 +351,8 @@ the timer and its work would run again. The rule:
   lets the receiver drop the next attempt's repeat.
 
 ### Wire contract, version 1
+
+*November candidate wire format.*
 
 The same fields travel as JSON over HTTP and as protobuf over gRPC. Every mutating request carries an id chosen by the
 worker; a resend uses the same id.
@@ -191,7 +391,7 @@ through a read-only `job.status` message.
 
 ## The effect key the worker receives
 
-`Grant.EffectKey` names the logical effect of the invocation. It is the same on every attempt of that invocation, so a
+In the November candidate, `Grant.EffectKey` names the logical effect of the invocation. It is the same on every attempt of that invocation, so a
 receiver that keeps the keys it has seen drops the repeat of a call whose first attempt succeeded before its worker was
 lost.
 
@@ -206,6 +406,8 @@ lost.
   `Message-ID` for email. Deduplication remains the receiver's job; no mode makes a side effect exactly once.
 
 ## How a completion re-enters the fenced commit
+
+*November candidate completion path.*
 
 1. The worker sends `Complete`. The gateway adds a message of kind `job.complete` to the job actor (keyed as decision 3
    says).
@@ -227,7 +429,7 @@ No bridge, consumption proof or second store is involved: the outbox is the reci
 
 A renewal must reach the job actor's owner. If every heartbeat is a durable message, a worker pays an inbox row per
 heartbeat: on PostgreSQL an outside insert alone writes about 0.5 kB of WAL, before its seen mark and consumption
-([WRITES.md](../../prototypes/kernel-model/WRITES.md#the-cost-run-bytes-per-commit-without-chaos), the outside-start
+([WRITES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md#the-cost-run-bytes-per-commit-without-chaos), the outside-start
 setup row). A thousand workers renewing every three seconds would write that 333 times a second.
 
 The alternative delivers a renewal to the owner over the runtime's transport, as the wake signal already travels, and
@@ -237,7 +439,7 @@ keeps it in memory. The rules that keep it inside the commit contract:
   compares it with the renewed `LeaseUntil` in memory: if the lease was extended, the turn arms the next timer (one
   commit per lease period per attempt) and expires nothing.
 - **A renewal is answered only by an owner within its local lease guard.** An owner past its guard starts no new work
-  and answers no renewal ([LEASE.md](../../prototypes/kernel-model/LEASE.md)). An extension it gave therefore ends no
+  and answers no renewal ([LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md)). An extension it gave therefore ends no
   later than its node lease plus one attempt lease.
 - **A takeover grants a grace.** A new owner cannot know the renewals its predecessor received, so it extends every
   attempt in flight to one attempt lease past its take. That covers every extension the predecessor could have given.
@@ -249,7 +451,9 @@ the gateway cannot reach the owner (decision 2).
 
 ## Standalone Jobs
 
-The sketch's [mapping](../reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november)
+*November design record. Standalone jobs remain beyond the 4.0 GA workflow worker scope.*
+
+The sketch's [mapping](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november)
 stands: one job concept, Elsa.Jobs's public API kept (`IJobClient`, `IJobHandler<TInput, TResult>`,
 `JobExecutionContext`, idempotent submission, policies, schedules, holds), its own store and workflow bridge dropped. On
 this contract:
@@ -259,7 +463,7 @@ this contract:
   the request digest and answers duplicate or conflict.
 - A local `IJobHandler` takes grants in the job actor's own turn as a background job, with no gateway and no row per
   request. A remote worker takes them through the gateway. Both see the same attempt, effect key and result rules.
-- A workflow's awaited job stays the kernel's background job in the instance's partition. A workflow job meant for
+- A workflow's awaited job stays the engine's background job in the instance's partition. A workflow job meant for
   remote workers is a submission to a queue, sent in the instance's commit, with the instance as its continuation.
 
 ### A job actor's lifecycle
@@ -276,10 +480,14 @@ this contract:
 
 ## Release 1
 
+### November in-process design
+
+The November release scope covered local workflow jobs. The following records the in-process design. The
+[December amendment](#workflow-jobs-for-40-ga) adds GA requirements for workflow jobs.
+
 - Background jobs inside workflows, in process, as built: the ticket, `ExecuteJobAsync`, the result applied once, job
   poison per decision 9.
-- The job context carries the 1.x fields now, so activity code written for release 1 runs unchanged when its job moves
-  to a remote worker:
+- The November job context design carried an effect key, attempt information, and a deadline:
   - **the effect key**, computed by layer 3 (the workflow instance calls `EffectKey.For` when it starts the job) and
     carried by layer 2 as an opaque string on the ticket;
   - **the attempt id**, which in process layer 2 builds as `{ticket id}@{epoch}` from the epoch of the take under
@@ -295,13 +503,151 @@ this contract:
   never reads the old ticket, which a page may have cleared to a payload-free marker or the sweep removed. A kept
   ticket of an obsolete generation is cleared and never restored, since physical entry checks no generation
   ([observability](observability.md#recover)).
-- `StartJob` accepts an optional timeout. The kernel writes a timer message to the instance in the same commit and
+- `StartJob` accepts an optional timeout. The engine writes a timer message to the instance in the same commit and
   recalls it when the result arrives; on expiry it cancels the job and gives the model a timeout result. That costs one
   timer row per job that asks for a timeout.
-- No job actor, queue actor, gateway, remote protocol or attempt lease. Standalone Jobs ship in 1.x with the worker
-  protocol (decision 1).
+
+The in-process design used no remote protocol. The November decision to defer remote execution was superseded
+for workflow background jobs on 20 December. Standalone jobs remain deferred.
+
+### Workflow jobs for 4.0 GA
+
+- **Bounded overlap by default.** Independent activities that are already eligible for background placement can run
+  concurrently. Placement and dependency rules still apply. Sequence stays ordered and workflow state changes are
+  serialized through the owner.
+- **Several jobs on one workflow root.** Extend the existing engine job protocol with provider-neutral behavior.
+  Track job identity, deadlines, cancellation, recovery and the accepted result independently for every job. A
+  newer job settling first leaves older jobs recoverable with their original identity and deadline.
+- **Host-controlled execution limit.** The host sets the limit per originating workflow instance without a second
+  author opt-in. Lowering it defers new worker grants until capacity returns and leaves valid assignments intact,
+  including through recovery. Queue admission and worker capacity remain separate from this execution limit.
+- **Replaceable execution.** A supported public worker abstraction lets a third-party runner replace the built-in
+  runner. Elsa supplies local and remote execution for workflow jobs. An eligible runner can pick up a remote
+  attempt only after durable admission. Only the current workflow owner can accept a result in the fenced commit.
+  A late or repeated attempt cannot settle its replacement or a sibling. Each job can have only one accepted result.
+- **Attempt ownership survives workflow handover.** Each job attempt has independent ownership. A valid remote
+  assignment retains its attempt identity and deadline when the workflow partition changes owner. Rebalancing or
+  failover alone must not restart healthy work. Only the current workflow owner writes workflow state. It refuses
+  results from expired, revoked or superseded attempts. If the acknowledgement of an accepted result is lost,
+  repeating the submission must not apply the result again.
+- **Implicit default pool and strict named pools.** Pool selection is host policy. Without a configured pool, an
+  eligible worker participates in the default pool automatically, and untargeted work resolves there. A worker
+  assigned only to a named pool cannot pick up default work. Named work stays in its selected pool even when
+  capacity is available elsewhere. These rules also apply to local execution and recovery. Pool membership alone
+  grants no permission. Worker authorization, tenant scope, compatible handlers and versions, capability checks,
+  durable admission before remote pickup, and valid assignments through owner changes still apply.
+- **Detached work starts its execution budget at worker entry.** Enqueue `Effect.StartJob` durably with no default
+  queue expiration. The workflow can continue after that commit, before any worker acquisition or acknowledgement.
+  Acquisition assigns an eligible worker. The execution timeout begins at actual execution start, so time between
+  acquisition and entry does not use it. This supersedes arming the detached timeout in the internal worker's
+  start turn before pickup. Durable ownership continues through settlement after the workflow ends. Restarts and
+  retries retain the original idempotency key. For
+  [`Wait.ForJob`](../adr/0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract), the
+  existing schedule-to-result deadline includes queue time and downtime and stays fixed on reopening.
+  [Detached work ownership decision](https://github.com/elsa-workflows/elsa-foundation/issues/6782#issuecomment-7749819692)
+- **Slots count valid assignments.** Reserve a slot atomically when a worker grant becomes valid. Count it once
+  across every pool and node against the originating workflow instance, including detached jobs whose parents
+  have finished. Unassigned queued work uses no execution slot, even if its pool is unavailable. Settlement or
+  invalidation releases the slot exactly once. A healthy attempt that survives owner transfer keeps its slot.
+  The grant reserves capacity before actual execution start. The detached timeout still starts at worker entry,
+  and reservation does not keep the parent open.
+- **Starting execution default.** The host defaults to two active worker assignments per originating workflow
+  instance, with detached work included across pools and nodes. The host can override the default. Queue capacity
+  and a worker's own execution capacity remain separate from this limit. Reassess the starting default before GA using the
+  representative measurements below.
+- **Backlog pressure.** By default, sustained overload slows the affected producer at a safe durable boundary
+  before it creates more work. Once a detached enqueue commits, its workflow can continue without waiting for
+  worker acknowledgement. Hosts expose queue health and keep the existing ingress and storage safeguards. There is no
+  mode that only reports pressure: a high limit of jobs per host has the same effect. This policy is separate from the
+  per-instance execution limit.
+- **Pre-GA persistence compatibility.** Keep the existing upgrade policy. Qualify persistence changes using
+  fresh disposable stores, and require incompatible readers and writers to refuse before processing, including
+  after a restart. The [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
+  [schema review](https://github.com/elsa-workflows/elsa-foundation/issues/6906) retain their gates.
+
+[Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
+[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089),
+[decision 6](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887486488),
+[decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
+[decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
+[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
+[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770) and
+[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058).
+
+## Acceptance for 4.0 GA
+
+1. **Overlap and dependencies.** Run a published Parallel with two gated, independent background activities. Both
+   must enter before either is released. Finish them in both orders. The join waits for the outstanding branch and
+   the successor runs once. An equivalent Sequence stays ordered. An independent workflow still makes progress
+   while the first workflow's jobs are held.
+2. **Recovery and capacity.** On SQLite and PostgreSQL, exercise stock Workbench in Balanced and Durable. Stop the
+   process with both jobs outstanding, and separately after B settles while older A is still outstanding. Verify
+   that settlement frees B's slot for a new grant to C. Reopen with the surviving jobs and verify their original
+   identities and deadlines. Lower the host limit and verify valid assignments remain intact while further grants
+   wait for capacity. Replay B's result and verify A and C stay pending without repeated execution or slot release.
+   Exercise independent timeout, cancellation, retry, terminal fault and progress under saturation.
+3. **Public replacement.** Run a workflow job with a third-party runner implemented against the supported public
+   extension boundary. Verify durable admission, job-specific deadline and cancellation, and one accepted result
+   when a completion repeats.
+4. **Remote pickup with the owner fixed.** In a real two-node Elsa deployment, observe durable admission by the
+   partition owner, execution by a second eligible Elsa worker, and fenced result settlement by the original owner.
+   Assert the workflow partition owner and epoch stay fixed throughout.
+5. **PostgreSQL owner loss.** Separately, commit B while older A is outstanding and transfer partition ownership.
+   Verify the former owner cannot commit a late result, the new owner recovers A under its original effect key,
+   B stays settled, and the join runs once.
+
+6. **Healthy remote worker through owner transfer.** In a real cluster, transfer workflow partition ownership
+   while the remote worker remains healthy and its attempt is in flight. Observe the same assignment, attempt
+   identity and deadline after transfer and verify no restart of the callback. Verify the former owner cannot
+   commit, the new owner accepts the result, and the join runs once. Drop the acknowledgement after acceptance
+   and resubmit the same result. Verify the result and continuation have still been applied only once.
+7. **Worker loss and redelivery.** Separately, lose the remote worker and verify redelivery with a new attempt.
+   Submit a late result from the replaced attempt and verify it is refused without affecting its replacement.
+   Verify refusal for expired and revoked attempts and one committed result from a valid replacement.
+8. **Default pool without configuration.** In a real cluster, configure no pools and submit untargeted work.
+   Verify automatic default pool participation on eligible nodes and actual pickup on another eligible node.
+9. **Pool isolation and recovery.** With spare capacity on workers assigned only to a named pool, verify they
+   cannot pick up default work. With spare capacity in the default pool and another named pool, verify neither
+   can pick up work targeted to a different named pool. Exercise both directions through local execution and
+   recovery. Lose the selected pool while the workflow owner remains able to run other work. Verify other work
+   still progresses and the affected job does not run outside its pool.
+10. **Detached execution budget and waiting control.** Commit a detached request and finish the originating workflow
+    while its selected pool has no worker capacity. Leave it queued beyond the former five-minute budget, restart,
+    and verify the original request is still eligible. Observe delayed acquisition in its selected pool and gate
+    callback entry after acquisition. Verify the full execution budget starts at worker entry, and the handler receives
+    the originating idempotency key. Under the same queue and restart conditions, a `Wait.ForJob` activity must
+    follow its original schedule-to-result deadline.
+11. **Execution slots across pools and nodes.** Race two eligible grants for the last slot of the same originating
+    workflow instance across different pools and nodes. Verify only one grant becomes valid. Leave work queued in
+    an offline pool and confirm an eligible pool can still use available slots. Verify a detached grant counts
+    after the parent finishes while the parent remains terminal. Confirm owner transfer keeps the same healthy
+    grant counted once. Lose a worker and verify invalidation releases exactly one slot. Settle a grant, replay
+    its settlement, and verify a single release and no oversubscription.
+12. **Default, host overrides and pre-GA reassessment.** Verify the default of two, an explicit limit of one, and
+    a higher override with local and remote assignments. Before GA, measure throughput, queue delay, completion
+    latency and resource use on representative workloads at the default and with overrides. Reassess the default
+    using those results. The current two-provider baseline refuses a second outstanding job and provides no
+    measurement of the optimal limit.
+    [Two-provider baseline](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887775385)
+13. **Automatic backpressure.** Under sustained overload, verify the affected producer pauses
+    at a durable boundary before adding work. Restart while paused and verify it resumes as capacity returns.
+    Check that a committed detached enqueue allows the workflow to continue before worker acknowledgement.
+    Exercise processing of already accepted jobs, original deadlines, independent branches, eligible pools,
+    draining, result delivery and recovery. Confirm existing ingress and storage safeguards and check for lost or
+    duplicate jobs.
+14. **Persistence compatibility.** On fresh disposable SQLite and PostgreSQL stores, verify incompatible readers
+    and writers refuse the persisted format before processing, including after these hosts restart.
+
+## Open design questions
+
+The public API shape, worker selection within a pool, topology, transport, protocol and storage format, rollout and
+migration remain open. Pressure thresholds, aggregate worker execution capacity and unavailable-capacity policy
+remain separate decisions. Hard rejection of internally generated work and custom backlog policies are deferred.
 
 ## Costs
+
+*November candidate cost estimates.*
 
 Reasoned from the commit shape of [ownership and fencing](ownership-and-fencing.md#why-the-check-costs-a-round-trip)
 (two round trips per PostgreSQL commit with the fence in the batch); none of it is measured.
@@ -320,6 +666,8 @@ spike the sketch asks for measures submit, claim, complete and result delivered 
 
 ## Not verified
 
+*Open verification from the November candidate.*
+
 - The whole remote design: no job actor, queue actor, gateway, lease or protocol exists in the prototype.
 - The completion-against-timer rule and the takeover grace, against the simulation's invariants.
 - That the grant reaches the job actor before any completion for it, which rests on the reply being released after the
@@ -329,8 +677,9 @@ spike the sketch asks for measures submit, claim, complete and result delivered 
 
 ## Decisions (owner, 16–17 November 2026)
 
-The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them
-with the rest of the kernel's. Rejected options are kept for the record.
+The [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists the original decisions.
+The [20 December amendment](#workflow-jobs-for-40-ga) supersedes decision 1's deferral of remote execution for
+workflow jobs. The remaining entries record the November standalone design and its candidate mechanisms.
 
 1. **Standalone Elsa.Jobs ships in 1.x, together with the remote worker protocol (B).** Release 1 ships workflow
    background jobs only; 1.x ships the job actor, the queue actor, local handlers and the remote protocol together. The

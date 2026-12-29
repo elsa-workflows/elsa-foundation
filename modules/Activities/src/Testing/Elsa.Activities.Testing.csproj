@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
+  </ItemGroup>
+
+</Project>

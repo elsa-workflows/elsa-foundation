@@ -64,7 +64,7 @@ The reverse direction is kept in step by this repository instead. A shared assem
 the host's copy, whatever version the feed package was built against within the entry's major, so each host's
 `appsettings.json` also declares, under `Nuplane:HostProvidedPackages`, the package of every assembly it
 lists in `Nuplane:Loading:SharedAssemblies` — restating Nuplane's two defaults, because a configured list
-replaces them. `HostProvidedPackagesGuardTests` (`essentials/tests/Architecture`) fails the build when a
+replaces them. `HostProvidedPackagesGuardTests` (`tests/Architecture`) fails the build when a
 shared assembly's package is neither declared nor exempted by name. The declaration is what makes the
 version check apply: a feed package that needs a newer version of a declared package than the host's
 `deps.json` carries is refused at reconciliation (see [What fails loudly](failure-modes.md#what-fails-loudly)) instead of
@@ -75,7 +75,7 @@ An entry takes effect only when Nuplane's matcher takes it, on the assembly's na
 assembly's `AssemblyVersion` is its line's major, `4.0.0.0` in a source build and a computed one alike
 ([ADR 0067](../adr/0067-package-versioning-uses-two-lines-with-computed-patch.md),
 [#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)), so every Elsa entry declares
-`"MajorVersion": 4`. `SharedAssemblyMajorVersionGuardTests` (`essentials/tests/Architecture`) binds each host's
+`"MajorVersion": 4`. `SharedAssemblyMajorVersionGuardTests` (`tests/Architecture`) binds each host's
 entries with Nuplane's own code and fails the build when one would not take the reference a package built
 against either build carries. A feed package that carries its own copy of a shared assembly, in its own files
 or acquired into its graph, then binds the host's copy (since Nuplane `0.0.11-preview.94`,
@@ -90,17 +90,17 @@ builds their images
 [#2126](https://github.com/elsa-workflows/elsa-foundation/issues/2126)). Such a build records each Elsa package
 in its `deps.json` at the version the feed carries, and ships `ComputedVersions/appsettings.Production.json` as
 its `appsettings.Production.json`: the committed file plus a `Nuplane:HostProvidedPackages` list naming every
-share. `Elsa.Foundation.Host` shares Line A's ten contracts (`Elsa.Primitives`, `Elsa.Events.Core` and the rest),
+share. `Elsa.Foundation.Host` shares Line A's contracts (`Elsa.Primitives`, `Elsa.Events.Core` and the rest),
 the two host-composed ones, `Elsa.Cluster.Core` and `Elsa.Persistence.Schema`, and what it carries for its EF cluster
-membership provider, `Elsa.Persistence.EntityFramework` and EF Core's `Microsoft.EntityFrameworkCore`, `.Abstractions`
-and `.Relational` (see [Cluster membership and EF module packages](#cluster-membership-and-ef-module-packages)),
-beside its three `CShells.*.Abstractions` ones; `Elsa.Workbench` shares the ten and the two plus the domain `.Core`
+membership provider, `Elsa.Persistence.EntityFrameworkCore`, EF Core's `Microsoft.EntityFrameworkCore`, `.Abstractions`
+and `.Relational`, and the four provider engines (see [Cluster membership and EF module packages](#cluster-membership-and-ef-module-packages)),
+beside its three `CShells.*.Abstractions` ones; `Elsa.Workbench` shares those and the two plus the domain `.Core`
 packages its own features need, `Elsa.Workflows.Runtime.Core` among them. So each image refuses a feed
 package that needs a newer shared Elsa package than it carries. A host built from source records its Elsa
 packages at their line's dev version (`4.0.0-dev` today), which every Elsa feed package's range excludes, so
 declaring them would refuse every Elsa feed package that depends on one. A source build therefore keeps the
 committed `appsettings.Production.json`, declares only its CShells/Nuplane shares (and, on `Elsa.Foundation.Host`, EF
-Core's, whose versions are real in any build), and carries a named exemption for the Elsa ones, which it leaves
+Core's and the engines', whose versions are real in any build), and carries a named exemption for the Elsa ones, which it leaves
 unchecked: the late-failure shape this section describes. That covers
 `dotnet run`, the Docker image built locally and the source-built compose stack alike. The exemption lives in the
 guard with its reason beside each entry, and applies to source builds only; the guard fails if an exempted assembly
@@ -110,13 +110,13 @@ the computed production file differs from the committed one in anything but that
 Sharing is also closed under Elsa project dependencies. A shared assembly's dependencies are not shared
 with it. A feed-loaded feature gets its own private copy of any Elsa dependency the host does not also
 share, so the types it exchanges with the shared assembly do not match the host's, and it fails at runtime.
-`SharedAssemblyClosureGuardTests` (`essentials/tests/Architecture`) fails the build when a host shares an
+`SharedAssemblyClosureGuardTests` (`tests/Architecture`) fails the build when a host shares an
 assembly built from a project under `src/` without sharing every Elsa project it references, directly or
 transitively. That is why `Elsa.Workbench` shares `Elsa.Events.Core`, `Elsa.Pipelines.Core` and
 `Elsa.Workflows.Design.Validations.Core`, and it shares `Elsa.Attention.Core` because that assembly is a
 Line A contract features exchange with one another. All four are declared and exempted like its other
 Elsa shares. `Elsa.Foundation.Host`'s closure holds by construction: Line A depends only on Line A
-(ADR 0067), the two host-composed shares reach only Line A, and `Elsa.Persistence.EntityFramework` reaches only
+(ADR 0067), the two host-composed shares reach only Line A, and `Elsa.Persistence.EntityFrameworkCore` reaches only
 `Elsa.Primitives` and `Elsa.Persistence.Schema`, so sharing those thirteen leaves nothing unshared to flag.
 
 Neither case is caught by the version range or the lock file, because nothing was resolved to check.
@@ -131,8 +131,8 @@ the host's own `deps.json` (rule 2) or the host explicitly adds the `Microsoft.E
 `Nuplane:HostProvidedPackages` (rule 1). `Microsoft.EntityFrameworkCore.*` and `Npgsql.*` were never
 covered by the old prefix rule either way, so EF and its provider have always arrived through the feed
 normally — until `Elsa.Foundation.Host` began carrying them for its cluster membership
-([#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151)). On that host EF Core, Abstractions and
-Relational are declared (rule 1) and the engines' closures are in its `deps.json` (rule 2), so a module's
+([#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151)). On that host EF Core, Abstractions,
+Relational and the four engines are declared (rule 1) and the engines' closures are in its `deps.json` (rule 2), so a module's
 dependency on any of them is never acquired, and binds the host's copy.
 
 ### Cluster membership and EF module packages
@@ -152,17 +152,17 @@ is refused as not observed. `SharedAssemblyClosureGuardTests` fails the build wh
 
 **`Elsa.Foundation.Host` carries EF Core for its membership provider, and its modules bind that copy.** It carries
 `Elsa.Cluster.EntityFrameworkCore`, the Data Protection key store `Elsa.Foundation.DataProtection.EntityFrameworkCore`,
-`Elsa.Persistence.EntityFramework`, EF Core and the four engines, and nothing else of EF
+`Elsa.Persistence.EntityFrameworkCore`, EF Core and the four engines, and nothing else of EF
 ([ADR 0076](../adr/0076-persistence-tooling-runs-inside-the-host-closure.md), amended 2026-09-29 and 2026-10-01). It shares
-`Elsa.Persistence.EntityFramework` and EF Core's three assemblies, and declares EF Core's host-provided in every build
-and `Elsa.Persistence.EntityFramework` in a build with computed versions. So a feed-loaded EF module's dependency on any
+`Elsa.Persistence.EntityFrameworkCore`, EF Core's three assemblies and the four engines. It declares all
+but the first host-provided in every build, and `Elsa.Persistence.EntityFrameworkCore` in a build with computed versions. So a feed-loaded EF module's dependency on any
 of them is never acquired, and the module binds the host's copy: the one `dotnet elsa persistence` discovers modules
-through, since it runs through the host's own `Elsa.Persistence.EntityFramework` and matches `[EfModule]` by type. A
-module that needs a newer EF Core than the host carries is refused (`host-version-unsatisfied`); on a computed build
-the same holds for `Elsa.Persistence.EntityFramework`. A source build leaves that one undeclared, so it is not refused
-there for being newer: a feed module built against a computed-version `Elsa.Persistence.EntityFramework` binds the host's
+through, since it runs through the host's own `Elsa.Persistence.EntityFrameworkCore` and matches `[EfModule]` by type. A
+module that needs a newer EF Core or engine than the host carries is refused (`host-version-unsatisfied`); on a computed build
+the same holds for `Elsa.Persistence.EntityFrameworkCore`. A source build leaves that one undeclared, so it is not refused
+there for being newer: a feed module built against a computed-version `Elsa.Persistence.EntityFrameworkCore` binds the host's
 copy, its own being skipped as a shared assembly whenever the major matches, and the host's is the dev build (see the
-builds that work, below). `Elsa.Workbench` carries `Elsa.Persistence.EntityFramework`
+builds that work, below). `Elsa.Workbench` carries `Elsa.Persistence.EntityFrameworkCore`
 too and does not share it, so an EF module loaded there from a feed keeps a copy of its own.
 
 **Which builds work together.** Build the host and the EF module packages from one commit. Two combinations work:
@@ -171,7 +171,7 @@ too and does not share it, so an EF module loaded there from a feed keeps a copy
 - a computed-version host with modules from the matching computed feed.
 
 The mix is the one to avoid. A source-built host fed a computed-version EF module binds the host's copy of
-`Elsa.Persistence.EntityFramework` (since Nuplane `0.0.11-preview.94` the module's own is skipped, the major being the
+`Elsa.Persistence.EntityFrameworkCore` (since Nuplane `0.0.11-preview.94` the module's own is skipped, the major being the
 same in both builds, [#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)), but that copy is the dev
 build, and the host's undeclared Elsa shares are exempt from the version check
 ([ADR 0067](../adr/0067-package-versioning-uses-two-lines-with-computed-patch.md)). A module that needs something newer
@@ -179,15 +179,15 @@ than the dev build carries fails late, at a missing member, instead of being ref
 
 **Naming a shared assembly as a feed root is harmless; naming a driver is not.** A root is always acquired. Since
 Nuplane `0.0.11-preview.94` ([#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)) the copy of
-`Elsa.Persistence.EntityFramework` or EF Core (`Microsoft.EntityFrameworkCore`, `.Abstractions`, `.Relational`) a root
-brings is skipped, and the module binds the host's, so those need not be kept out of your roots, though nothing is gained
+`Elsa.Persistence.EntityFrameworkCore`, EF Core (`Microsoft.EntityFrameworkCore`, `.Abstractions`, `.Relational`) or a provider
+engine that a root brings is skipped, and the module binds the host's, so those need not be kept out of your roots, though nothing is gained
 by naming them. The engines' driver closures (`Microsoft.Data.Sqlite*`, `SQLitePCLRaw.*`, `Npgsql`, `MySql.Data`,
 `MySqlConnector`, `Microsoft.Data.SqlClient*`) are carried by the host but not shared, so a root for one brings a second copy of it: leave
 them out of your roots; see [Generating the closure](#generating-the-closure). The engine package itself may stay, since
 the `ef-provider` selection injects it as a root anyway.
 
-`FeedLoadedEfModuleTests` (`essentials/tests/Cluster/EntityFrameworkCore/Tests`) proves each direction on both hosts'
-configured shares, as Nuplane binds and matches them, a module carrying its own copy of `Elsa.Persistence.EntityFramework`
+`FeedLoadedEfModuleTests` (`foundation/Cluster/tests/EntityFrameworkCore/Tests`) proves each direction on both hosts'
+configured shares, as Nuplane binds and matches them, a module carrying its own copy of `Elsa.Persistence.EntityFrameworkCore`
 included. `FoundationHostBootTests` (same project) boots the built `Elsa.Foundation.Host` as a child process over a
 directory feed of the packed fixture, plus a second, resolve-only `closure` feed holding EF Core and the Sqlite engine's
 closure, showing finalization at activation and dormancy ending once a hold is released. It also boots the host over the
@@ -196,8 +196,8 @@ module binds the host's copies and finalizes, and with the `Elsa.Cluster.Core` e
 own, admits, and its feature cannot reach the host's dormancy check (#2150). And it boots the host with an added share for an assembly the host does not
 carry, which refuses the package that carries it and stops the host. `FoundationHostClusterBootTests` boots
 two hosts over one database with the EF provider enabled, and shows that neither acquired any of what it carries from
-the closure feed that offers it. Its PostgreSQL twin also shows that the host maps one copy of Npgsql, EF Core and
-`Elsa.Persistence.EntityFramework`, and two of the engine assembly (the host's and the one Nuplane injected).
+the closure feed that offers it. Its PostgreSQL twin also shows that the host maps one copy of Npgsql, its EF engine,
+EF Core and `Elsa.Persistence.EntityFrameworkCore`.
 
 An EF module upgraded in place leaves its previous release loaded: Nuplane loads each host-integrated package graph
 into a load context it never unloads. `AddEfSchemaReadability` therefore also composes the host's superseded-generation
@@ -217,7 +217,7 @@ once a second, and publishes again once a refresh has lifted the pin. Until then
 refresh the feature catalog after a reconcile then: with `Elsa:Boot:EagerShellActivation:Enabled` set to `false` and no
 request yet, the catalog is not initialized, and the previous release counts until the first request initializes it
 from the upgrade; after an eager activation that failed once it had initialized the catalog, the first request builds
-the previous release, which then counts until a reload - the next reconcile, or `/_module-management/reload` -
+the previous release, which then counts until a reload - after the next package change, or `/_module-management/reload` -
 refreshes the catalog and drains that shell. `FoundationHostBootTests` upgrades the fixture in place on a running host
 both with eager activation and without it.
 
@@ -226,7 +226,7 @@ both with eager activation and without it.
 NuGet's dependency closure does not infer CShells feature IDs named by `DependsOn`. Include the packages
 that provide those features among the roots too. For example, `Primitives` is in
 `Elsa.Primitives.Hosting`, while `Elsa.Primitives` supplies contracts; the aggregate workflow Runtime EF
-feature also needs `Elsa.Workflows.Runtime.Resumption`. The [FR-2 acceptance fixture](../reports/feature-delivery-1145/README.md)
+feature also needs `Elsa.Workflows.Runtime.Resumption`. The [FR-2 acceptance fixture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/feature-delivery-1145/README.md)
 records a complete file-reconciliation, publishing and durable-runtime composition, including the recurring
 schedule projection feature needed by that publishing/persistence combination.
 
@@ -262,16 +262,16 @@ tens of entries.
    `Microsoft.EntityFrameworkCore*`, `Microsoft.Data.Sqlite*`, `SQLitePCLRaw.*`, `Npgsql`, `MySql.*` and
    `Microsoft.Data.SqlClient*` with what they pull in — but check, do not assume.
 
-   **Then put every `Elsa.*` id back, except `Elsa.Persistence.EntityFramework`.** `Elsa.Api.AspNetCore` is in
+   **Then put every `Elsa.*` id back, except `Elsa.Persistence.EntityFrameworkCore`.** `Elsa.Api.AspNetCore` is in
    the host's `deps.json`, so a drop-list derived mechanically would prune the one Elsa package that is in there
    — the rule 2 shape again, and it surfaces as a `FeatureNotFoundException` naming a *feature* rather than the
-   missing package. `Elsa.Persistence.EntityFramework` is the opposite case: the host carries it for its cluster
+   missing package. `Elsa.Persistence.EntityFrameworkCore` is the opposite case: the host carries it for its cluster
    membership and shares it, and naming it as a root gives every EF module a copy of its own (see
    [Cluster membership and EF module packages](#cluster-membership-and-ef-module-packages)).
 
 ### Loading NativeEndpoints API packages
 
-The [FR-2 acceptance fixture](../reports/feature-delivery-1145/README.md) explicitly selects
+The [FR-2 acceptance fixture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/feature-delivery-1145/README.md) explicitly selects
 `Nuplane:Loading:DefaultLoadMode=HostIntegrated`. NativeEndpoints rejects response metadata containing
 types from a collectible load context, so the default collectible package load mode cannot activate that
 fixture's API composition with endpoint metadata validation enabled. Select the existing host-integrated
@@ -290,9 +290,9 @@ The fixture leaves endpoint metadata validation enabled.
 
 ### Selecting the EF provider engine
 
-No Elsa package depends on an EF Core provider engine: `EfRelationalProviderBinding` binds it
-reflectively by assembly-qualified type name, so no nuspec edge names it and the dependency walk never
-acquires it. Every EF persistence module package therefore declares the choice instead, as a capability
+No EF persistence module depends on an EF Core provider engine: `EfRelationalProviderBinding` binds it
+reflectively by assembly-qualified type name, so no nuspec edge of the module names it. Every EF persistence
+module package therefore declares the choice instead, as a capability
 in its package-root `nuplane.json` — one option per engine it can bind, each carrying that engine's
 package id and the exact version Elsa built against. The host makes the choice with one key:
 
@@ -330,11 +330,10 @@ is what says the selection is where it came from. Changing the selection changes
 cycle reconciles the previous engine out of the desired set and the new one in.
 
 **On `Elsa.Foundation.Host` the engine is also the host's.** The host carries all four engines for its cluster
-membership, and a module binds its engine by name through the host's `Elsa.Persistence.EntityFramework`, so it binds
-the host's copy. The selection still has to be made, because a module that declares the capability is refused without
-one. The package it injects is still acquired as a root: `Microsoft.EntityFrameworkCore.Sqlite` carries no assembly of
-its own, and for the other three the engine assembly is loaded into the module's graph unused, while everything each
-depends on is the host's.
+membership. A module binds its engine by name through the host's `Elsa.Persistence.EntityFrameworkCore`, and the workflow
+engine's packages also reference the engines directly. Both have to reach the same copy, so the host shares its engines.
+The selection still has to be made, because a module that declares the capability is refused without one. The package it
+injects is still acquired as a root, but its copy of the engine assembly is skipped.
 
 **`--provider` stays authoritative** (ADR 0076 D4). `dotnet elsa persistence` reads this key out of the
 host's own `appsettings.json` plus its `--environment` overlay, and when the selection does not contain
@@ -344,23 +343,46 @@ that contains `--provider` agrees.
 
 ### Finding the root package for a feature
 
-Roots do not need a hand-maintained feature-to-package table. Every package carries an
-`elsa-package.json` manifest at its root, with `package: { id, version }` and a `features` array whose
+Roots do not need a hand-maintained feature-to-package table. Packages that expose features carry an
+`elsa-package.json` manifest at the archive root, with `package: { id, version }` and a `features` array whose
 entries carry settings, dependencies and required capabilities. A feature id is
 `<PackageId>.<FeatureName>`, so the name you write in `shells.json` is the id with the package prefix
-removed. `Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore` declares eight, including the umbrella
-`WorkflowsRuntimeEntityFrameworkCore`:
+removed. For example:
 
 ```
-Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.WorkflowsRuntimeEntityFrameworkCore
-Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.WorkflowsRuntimeBookmarksEntityFrameworkCorePersistence
-…
+Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence
 ```
 
 So "which package provides feature X" is answerable from the feed itself, and a generator can keep
 `shells.json` as the only hand-edited file: feature names resolve to root packages through the
 manifests, and the closure follows from the roots. The same manifests back the module-management
 surface (`Elsa.Modularity.Nuplane`).
+
+**When authoring a module**, put `[ManifestFeatureCategory("Activities")]` (or another appropriate category)
+and `[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]` on each server feature. Use `ElsaRuntimeKinds.Studio`
+for features installed in the Studio process. A server feature that supplies authoring metadata to a
+designer still runs on the server. Repeat the attributes for additional categories or supported hosts.
+The pack step checks each feature in the generated manifest, including overrides and files reused by
+`dotnet pack --no-build`. Fix the declaration and rebuild if a category or runtime kind is missing.
+Libraries with no features may have an empty `features` array.
+
+**Grouping related features for discovery.** Put the same optional hint on each feature class
+that belongs to one behavior, even when its server and Studio parts ship in different packages.
+
+```csharp
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
+```
+
+For example, the User Tasks runtime, API, archive persistence and Studio inbox all declare
+`elsa.user-tasks`. The generator emits the string at `features[].extensions.capabilityGroupId`
+in each package’s `elsa-package.json`. Use a stable, lowercase, publisher-prefixed ID and declare
+it once per feature. An assembly-level attribute would describe the package as a whole.
+
+[**Rivetline Studio**](https://github.com/valence-works/rivetline/blob/main/docs/studio-discovery.md#declare-related-features-in-a-package-manifest)
+uses the ID to suggest a capability for review. Keep dependencies and runtime requirements in
+their usual declarations. Grouping does not activate a feature. Leave the hint off shared features
+without a single owner and keep the affected mappings on name-based discovery until the group
+is clear. A partially tagged mapping is shown separately for manual review.
 
 **Keep the exclusions honest.** A declared dependency must be resolvable even when it does nothing at
 runtime. Pruning `Microsoft.EntityFrameworkCore.Analyzers` from a *directory* feed — on the reasoning that

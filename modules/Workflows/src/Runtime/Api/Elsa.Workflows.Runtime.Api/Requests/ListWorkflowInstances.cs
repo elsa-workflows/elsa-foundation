@@ -1,0 +1,27 @@
+
+namespace Elsa.Workflows.Runtime.Api.Requests;
+
+internal sealed record ListWorkflowInstances(
+    string? Status,
+    string? DefinitionId,
+    string? CorrelationId,
+    int? Take,
+    string? Cursor = null,
+    string? WorkflowExecutionId = null,
+    string? ArtifactId = null,
+    DateTimeOffset? From = null,
+    DateTimeOffset? To = null,
+    string? RunKind = null,
+    bool? NeedsAttention = null)
+{
+    internal bool IsLegacyArray { get; init; }
+
+    /// <summary>The runs the page holds at most.</summary>
+    internal int PageSize => IsLegacyArray ? Math.Clamp(Take ?? 100, 1, 500) : Math.Clamp(Take ?? 25, 1, 100);
+
+    /// <summary>
+    /// Selects the historical array route's paging bounds without adding an HTTP-bound request field. The legacy
+    /// route calls this before calling the list service; the additive page route uses the bounded default contract.
+    /// </summary>
+    public ListWorkflowInstances ForLegacyArray() => this with { IsLegacyArray = true };
+}

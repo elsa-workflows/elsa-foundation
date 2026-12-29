@@ -5,11 +5,15 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type Node, type State, resolvedFeatureClosure, optionalBackendFeatures, type FeatureFact } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { actionMessage, chooseActivityCommand, closeSidePanels, expectSaved, inspectorTab, issueList, issuesToggle, reviewPublication } from "../workflowEditor";
 
 type Execution = { authoredActivityId: string; activityExecutionId: string; status: string };
 type CopyReceipt = { definitionId: string; operation: string; before: unknown; after: unknown; producerId?: string; consumerId: string };
 type CopyNavigation = { definitionId: string; role: "whole" | "member"; stage: "copied" | "reopened";
   consumerId: string; producerId: string; selectedNodeId: string | null };
+
+/** A run can also own a host that serves only a part of the API. That host has a store of its own. */
+const mainHostData = () => resolve(process.env.UX_ACCEPTANCE_OWNED_ROOT!, "workbench");
 
 /** Copy operations use the product's native actions. Setup is disposable; API reads are independent identity/runtime oracles. */
 export async function activityDataCopyJourney(page: Page, info: TestInfo, capture: Capture,
@@ -85,7 +89,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await s.select(consumerId);
     expect((await s.saved(created)).state).toEqual(before);
   }
-  // The kernel host keeps no activity input values (#5647). Before publishing, follow each consumer with a Set Output that
+  // The engine host keeps no activity input values (#5647). Before publishing, follow each consumer with a Set Output that
   // hands its result to a workflow output, as an author would, and reopen the editor on that document.
   async function observe(created: Created, consumers: Record<string, string>) {
     await s.settleContext();
@@ -112,8 +116,8 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     // editor waits for the top-level activity that holds the first observed consumer.
     const [first] = Object.keys(consumers);
     const top = state.rootActivity.structure!.payload.activities!.find(child => nodes(child).some(item => item.nodeId === first))!;
-    await page.reload(); await expect(node(top.nodeId)).toBeAttached();
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await s.settleContext(); await page.reload(); await expect(node(top.nodeId)).toBeAttached();
+    await expectSaved(page);
   }
   async function outputs(instance: string) {
     return (await s.api<{ outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(instance)).outputs;
@@ -121,7 +125,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   async function publishRun(created: Created, consumerId: string, producerId: string | undefined, expected: string, originalNeverRuns = false, more: Record<string, string> = {}) {
     await observe(created, { [consumerId]: "Observed", ...more });
     const before = (await s.saved(created)).state;
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();
@@ -162,8 +166,11 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     }
     // Right click preserves the real Flowchart multi-selection and opens the existing native action.
     await node("producer").click({ button: "right" });
-    const menu = page.getByRole("menu", { name: "Activity actions", exact: true });
+    const menu = page.getByRole("menu", { name: "Actions for 2 activities", exact: true });
     await expect(menu).toBeVisible(); await menu.getByRole("menuitem", { name: /Duplicate/ }).click();
+    // The copies are what the user goes on with.
+    for (const original of ["producer", "consumer"]) await expect(node(original)).not.toHaveClass(/(^|\s)selected(\s|$)/);
+    await expect(page.locator(".wf-canvas .react-flow__node.selected")).toHaveCount(2);
   }
   async function selectPair() {
     await s.canvas();
@@ -184,7 +191,6 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const selected = page.locator('.wf-sequence-step[aria-pressed="true"]');
     await expect(selected).toHaveCount(1);
     await expect(selected).toHaveAttribute("data-id", producerId);
-    await expect(page.locator(".wf-inspector-context")).toContainText(producerId);
     navigations.push({ definitionId: created.definition.id, role, stage, consumerId, producerId, selectedNodeId: await selected.getAttribute("data-id") });
   }
 
@@ -207,7 +213,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const producer: Node = role === "whole" ? echo() : { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] };
       const created = await s.seed(`copy ${sequencePairs ? "sequence" : "flowchart"} ${role}`,
         s.root(sequencePairs ? [canonicalLeaf(producer), canonicalLeaf(consumerLeaf())] : [producer, consumerLeaf()], sequencePairs ? "sequence" : "flowchart"));
-      await s.settleContext(); await s.open(created); await s.trigger().click();
+      await s.open(created); await s.openChooser();
       const projection = role === "whole" ? "Result" : "Customer";
       await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: new RegExp(`› ${projection}$`) }) }).click();
       if (role === "member") await s.commit(created, member, () => s.chooser().getByRole("option", { name: /^customerId/ }).click());
@@ -233,7 +239,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       expect((await savedNodes(created)).find(item => item.nodeId === duplicatedConsumer.nodeId)).toEqual(duplicatedConsumer);
       const beforePaste = (await s.saved(created)).state;
       await selectPair(); await node("consumer").press("ControlOrMeta+c");
-      if (sequencePairs) await expect(page.locator(".wf-editor-save-status")).toContainText("Copied 2 activities.");
+      if (sequencePairs) await expect(actionMessage(page)).toContainText("Copied 2 activities.");
       await node("consumer").press("ControlOrMeta+v");
       await waitCount(created, 7);
       const pasted = (await savedNodes(created)).slice(5);
@@ -247,7 +253,25 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 5);
       expect((await s.saved(created)).state).toEqual(beforePaste); await capture(page, info, `${role}-paste-undo`);
       await page.getByRole("button", { name: "Redo", exact: true }).click(); await waitCount(created, 7);
+      expect((await s.saved(created)).state).toEqual(afterPaste);
+      // Two pastes in quick succession are two Undo steps.
+      await node("consumer").focus(); await page.keyboard.down("ControlOrMeta");
+      await page.keyboard.press("v"); await page.keyboard.press("v"); await page.keyboard.up("ControlOrMeta"); await waitCount(created, 11);
+      await capture(page, info, `${role}-two-pastes`);
+      await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 9);
+      await capture(page, info, `${role}-two-pastes-undo-one`);
+      await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 7);
       expect((await s.saved(created)).state).toEqual(afterPaste); await s.select(pastedConsumer.nodeId);
+      if (!sequencePairs) {
+        // So are two deletions. The canvas selects the next activity after the first one.
+        await node(pastedConsumer.nodeId).focus();
+        await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace"); await waitCount(created, 5);
+        await capture(page, info, `${role}-two-deletes`);
+        await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 6);
+        await capture(page, info, `${role}-two-deletes-undo-one`);
+        await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 7);
+        expect((await s.saved(created)).state).toEqual(afterPaste); await s.select(pastedConsumer.nodeId);
+      }
       await captureReference(role, `${role}-paste-redo`);
       if (sequencePairs) {
         await navigateSequenceSource(created, role, "copied", pastedConsumer.nodeId, pastedProducer.nodeId);
@@ -265,7 +289,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         continue;
       }
       await page.locator(".wf-data-reference").getByRole("button", role === "whole" ? { name: /^Go to / } : { name: "Go to", exact: true }).click();
-      await expect(page.locator(".wf-inspector-context")).toContainText(pastedProducer.nodeId);
+      await expect(page.locator(".react-flow__node.selected")).toHaveAttribute("data-id", pastedProducer.nodeId);
       // Keep the original and duplicate pairs structurally reachable inside an untaken branch.
       // Only control-flow containment/connections change; the six saved leaf objects stay identical.
       const ifVersion = await s.version("Elsa.If");
@@ -295,7 +319,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await expect.poll(async () => leafDigest((await s.saved(created)).state)).toBe(beforeRouting);
       await expect.poll(async () => (await s.saved(created)).state.rootActivity.structure!.payload.startNodeId).toBe(guard.nodeId);
       await s.select(pastedProducer.nodeId);
-      await page.getByRole("button", { name: "Set as start node", exact: true }).click();
+      await chooseActivityCommand(page, "Set as start");
       await expect.poll(async () => (await s.saved(created)).state.rootActivity.structure!.payload.startNodeId).toBe(pastedProducer.nodeId);
       await capture(page, info, `${role}-copied-start`);
       await codeReopen(created, pastedConsumer.nodeId, pastedProducer.nodeId); await captureReference(role, `${role}-reopened`);
@@ -310,9 +334,8 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   }
 
   if (mode === "scopes") {
-    // The kernel does not map container-declared variables in 4.0 (owner decision on #4929, post-GA #6684), so Payload is
-    // a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
-    // member names hold no dot and none is empty: the kernel's Native paths split on '.' and refuse such a member. Owner
+    // Payload is a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
+    // member names hold no dot and none is empty: the engine's Native paths split on '.' and refuse such a member. Owner
     // decision: https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004
     const variable = { referenceKey: "payload", name: "Payload", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: "elsa.json",
       default: { expressionType: "Object", value: JSON.stringify({ customer: { id: "scope-copy-id" }, enabled: true }) } };
@@ -369,25 +392,26 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("Payload (Workflow) › customer › id");
     await capture(page, info, "scope-copied-reference");
     // The case condition lives in the Slots tab; the Inputs tab only points there.
-    const sections = page.getByLabel("Activity inspector sections", { exact: true });
-    await s.select(copiedSwitch.nodeId); await sections.getByRole("tab", { name: "Slots", exact: true }).click();
+    await s.select(copiedSwitch.nodeId); await inspectorTab(page, "Slots").click();
     const condition = page.locator(".wf-slot-list .wf-data-reference-source");
     await expect(condition).toContainText("Payload"); await expect(condition).toContainText("enabled");
     // The copied condition still reads the workflow's Payload, named with its scope.
     await expect(condition).toContainText("Payload (Workflow)");
     await condition.scrollIntoViewIfNeeded(); await capture(page, info, "switch-copied-condition");
-    await sections.getByRole("tab", { name: "Inputs", exact: true }).click();
-    // The preserved body reads args.customer. Beside a canvas, keep its remapped producer, the copied Get Customer,
-    // in view; narrow layouts cannot show the canvas beside the inspector, so give the inspector the full width.
+    await inspectorTab(page, "Inputs").click();
+    // The preserved body reads args.customer. Beside a canvas, widen the inspector until it fits and keep its remapped
+    // producer, the copied Get Customer, in view; narrow layouts show the inspector over the full width.
     await s.select(copiedPortable.nodeId);
-    const source = page.locator(".wf-inspector-content .studio-code-editor-preview code");
+    const source = page.getByRole("complementary", { name: "Inspector" }).locator(".studio-code-editor-preview code");
     await expect(source).toHaveText("args.customer.customerId");
     const narrow = page.viewportSize()!.width <= 600;
-    if (narrow) await page.getByRole("button", { name: "Maximize inspector panel", exact: true }).click();
-    else { await node(copiedProducer.nodeId).scrollIntoViewIfNeeded(); await expect(node(copiedProducer.nodeId)).toBeInViewport(); }
+    if (!narrow) {
+      await page.getByRole("separator", { name: "Resize inspector panel" }).press("End");
+      await node(copiedProducer.nodeId).scrollIntoViewIfNeeded();
+      await expect(node(copiedProducer.nodeId)).toBeInViewport();
+    }
     await expect.poll(() => source.evaluate(code => code.scrollWidth <= code.clientWidth), { message: "Portable source is not truncated" }).toBe(true);
     await capture(page, info, "portable-copied-preserved");
-    if (narrow) await page.getByRole("button", { name: "Restore inspector panel", exact: true }).click();
     const minimal = process.env.UX_ACTIVITY_DATA_COMPOSITION === "minimal";
     if (minimal) {
       const descriptors = await s.api<{ items: { type: string }[] }>("/expressions/descriptors");
@@ -417,7 +441,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     consumer.inputs = [{ referenceKey: "text", value: selected }];
     const root = s.root(valid ? [echo(), consumer] : [consumer]); root.nodeId = `external-${info.project.name}-${Date.now()}`;
     const created = await s.seed(`consumer-only ${valid}`, root);
-    await s.settleContext(); await s.open(created); await capture(page, info, valid ? "external-valid-original" : "external-invalid-original");
+    await s.open(created); await capture(page, info, valid ? "external-valid-original" : "external-invalid-original");
     await s.canvas(); await node("consumer").press("ControlOrMeta+d");
     await waitCount(created, valid ? 4 : 3);
     const copiedConsumer = (await s.saved(created)).state.rootActivity.structure!.payload.activities.at(-1)!;
@@ -428,22 +452,21 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     if (valid) {
       // Copy while the source is still editable, and observe the native clipboard status.
       await s.select("consumer"); await s.canvas(); await node("consumer").press("ControlOrMeta+c");
-      await expect(page.locator(".wf-editor-save-status")).toContainText("Copied 1 activity.");
+      await expect(actionMessage(page)).toContainText("Copied 1 activity.");
       const sourceUrl = page.url();
       await publishRun(created, copiedConsumer.nodeId, "producer", "00:00:01");
       const publishedStores = JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
-        process.env.UX_ACCEPTANCE_OWNED_ROOT!, created.definition.id, root.nodeId, "--require-published"], { encoding: "utf8" }));
+        mainHostData(), created.definition.id, root.nodeId, "--require-published"], { encoding: "utf8" }));
       boundaries.push({ kind: "published-store-positive-control", definitionId: created.definition.id, rootNodeId: root.nodeId, stores: publishedStores });
       const destination = await s.seed("resource-local same IDs", s.root([echo(), consumerLeaf()]));
-      await s.settleContext(); await s.open(destination); const before = (await s.saved(destination)).state;
+      await s.open(destination); const before = (await s.saved(destination)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
       expect((await s.saved(destination)).state).toEqual(before);
       await expect(page.locator(".wf-sequence-step")).toHaveCount(2);
-      // The refusal is announced in the editor's polite status region as a warning, whole at every width (#4694).
-      const refusal = page.locator(".wf-editor-save-status[role=status]");
+      // The refusal is announced in a polite status region above the canvas, whole at every width (#4694).
+      const refusal = actionMessage(page);
       await expect(refusal).toHaveText("Can't paste an activity from another workflow yet.");
-      await expect(refusal).toHaveAttribute("data-attention", "true");
-      await expect.poll(() => refusal.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+      await expect.poll(() => refusal.evaluate(text => text.scrollWidth <= text.clientWidth),
         { message: "The refusal is not truncated" }).toBe(true);
       boundaries.push({ kind: "resource-local", source: created.definition.id, destination: destination.definition.id,
         sameIds: ["producer", "consumer"], clipboardCleared: true, crossResourceTransfer: "future T034/T035 obligation" });
@@ -453,7 +476,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       if (viewport.width > 1100) {
         for (const width of [1280, 1150, 1024, 768]) {
           await page.setViewportSize({ width, height: viewport.height });
-          await expect.poll(() => refusal.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+          await expect.poll(() => refusal.evaluate(text => text.scrollWidth <= text.clientWidth),
             { message: `The refusal is not truncated at ${width}px` }).toBe(true);
           await expect(page.getByRole("button", { name: "More workflow actions", exact: true })).toBeInViewport({ ratio: 1 });
           await capture(page, info, `foreign-resource-refusal-${width}`);
@@ -472,17 +495,13 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
           await tab.goto(url);
           const consumer = tab.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
           await expect(consumer).toBeAttached();
-          await expect(tab.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-          if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-            const collapse = tab.getByRole("button", { name: label, exact: true });
-            if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-          }
+          await expectSaved(tab);
+          if (viewport.width <= 600) await closeSidePanels(tab);
           const unchanged = (await s.saved(target)).state;
           await consumer.press("ControlOrMeta+v");
-          const refused = tab.locator(".wf-editor-save-status[role=status]");
+          const refused = actionMessage(tab);
           await expect(refused).toHaveText(expected);
-          await expect(refused).toHaveAttribute("data-attention", "true");
-          await expect.poll(() => refused.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+          await expect.poll(() => refused.evaluate(text => text.scrollWidth <= text.clientWidth),
             { message: `${name}: the refusal is not truncated` }).toBe(true);
           expect((await s.saved(target)).state).toEqual(unchanged);
           await capture(tab, info, name);
@@ -512,35 +531,31 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         await duplicate.goto(sourceUrl);
         const duplicateConsumer = duplicate.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
         await expect(duplicateConsumer).toBeAttached();
-        await expect(duplicate.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+        await expectSaved(duplicate);
         await expect.poll(() => duplicate.evaluate(key => sessionStorage.getItem(key), tabIdKey), { message: "the duplicate takes its own tab ID" })
           .not.toBe(sharedTabId);
-        if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-          const collapse = duplicate.getByRole("button", { name: label, exact: true });
-          if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-        }
+        if (viewport.width <= 600) await closeSidePanels(duplicate);
         await duplicateConsumer.press("Enter");
         await duplicateConsumer.press("ControlOrMeta+c");
-        await expect(duplicate.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+        await expect(actionMessage(duplicate)).toHaveText("Copied 1 activity.");
       } finally {
         await duplicate.close();
       }
       expect(duplicateErrors, "page errors in the duplicated tab").toEqual([]);
       await s.settleContext(); await page.goto(sourceUrl);
       await expect(node("consumer")).toBeAttached();
-      await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+      await expectSaved(page);
       expect(await page.evaluate(key => sessionStorage.getItem(key), tabIdKey), "a reload keeps this tab's ID").toBe(sharedTabId);
       const sourceBefore = (await s.saved(created)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
-      const duplicateRefusal = page.locator(".wf-editor-save-status[role=status]");
+      const duplicateRefusal = actionMessage(page);
       await expect(duplicateRefusal).toHaveText("Can't paste across browser tabs. Copy the activity here.");
-      await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
       expect((await s.saved(created)).state).toEqual(sourceBefore);
       await capture(page, info, "duplicate-tab-refusal");
       // The latest copy wins (#6404): this tab copies here, another tab then copies in another workflow, and this tab's
       // older copy no longer pastes; the refusal names the newer copy's workflow.
       await s.select("consumer"); await s.canvas(); await node("consumer").press("ControlOrMeta+c");
-      await expect(page.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+      await expect(actionMessage(page)).toHaveText("Copied 1 activity.");
       const newer = await page.context().newPage();
       const newerErrors: string[] = [];
       newer.on("pageerror", error => newerErrors.push(error.message));
@@ -549,14 +564,11 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         await newer.goto(destinationUrl);
         const newerConsumer = newer.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
         await expect(newerConsumer).toBeAttached();
-        await expect(newer.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-        if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-          const collapse = newer.getByRole("button", { name: label, exact: true });
-          if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-        }
+        await expectSaved(newer);
+        if (viewport.width <= 600) await closeSidePanels(newer);
         await newerConsumer.press("Enter");
         await newerConsumer.press("ControlOrMeta+c");
-        await expect(newer.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+        await expect(actionMessage(newer)).toHaveText("Copied 1 activity.");
       } finally {
         await newer.close();
       }
@@ -564,17 +576,17 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const sourceBeforeLatest = (await s.saved(created)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
       await expect(duplicateRefusal).toHaveText("Can't paste an activity from another workflow yet.");
-      await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
       expect((await s.saved(created)).state).toEqual(sourceBeforeLatest);
       await capture(page, info, "latest-copy-wins-refusal");
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
-        process.env.UX_ACCEPTANCE_OWNED_ROOT!, created.definition.id, root.nodeId], { encoding: "utf8" }));
+        mainHostData(), created.definition.id, root.nodeId], { encoding: "utf8" }));
       const before = snapshot();
-      await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-      await expect(page.getByRole("alert").filter({ hasText: "Could not prepare a trustworthy publication review" }))
-        .toContainText("No version was promoted or published");
+      // Until the check of the saved draft is in, the editor would open a review; after it, it leads to the issue.
+      await expect(issuesToggle(page)).toHaveText(/^\d+ issue/);
+      await reviewPublication(page);
+      await expect(issueList(page).getByRole("button", { name: /missing-producer/ }).first()).toBeFocused();
       await expect(page.getByRole("dialog", { name: "Publish workflow", exact: true })).toHaveCount(0);
       const current = await s.saved(created);
       const refused = await page.request.post(process.env.ELSA_WORKBENCH_URL + "/publishing/workflows/preflight", {
@@ -584,7 +596,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       expect(refused.ok(), refusal.body).toBe(false); expect(refusal.body).toMatch(/producer|ValueFlow/i);
       const after = snapshot(); expect(after).toEqual(before);
       boundaries.push({ kind: "invalid-publication-no-write", definitionId: created.definition.id, before, after,
-        reference: input(copiedConsumer), refusal, gate: "actual publication review refuses before opening a dialog or promotion/publication" });
+        reference: input(copiedConsumer), refusal, gate: "the editor leads to the known issue before a publication review, and the server refuses the same draft" });
       await capture(page, info, "invalid-publication-refused");
       const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.select(copiedConsumer.nodeId);
       await capture(page, info, "invalid-reference-320"); await page.setViewportSize(viewport);

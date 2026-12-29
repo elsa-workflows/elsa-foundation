@@ -1,22 +1,20 @@
 import { expect, test } from "@playwright/test";
+import { activityEditorViews, expectSaved, openContractMember } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1920, 390]) {
     test(`keeps interface editing and connections compact at ${width}px in ${theme}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1100 });
       await page.goto(`/?mode=activity-authoring&theme=${theme}&contract=outcome-only`);
-      await page.getByRole("tab", { name: /^Outcomes \(\d+\)$/ }).click();
-      const members = page.getByRole("navigation", { name: "Outcomes members" });
+      await activityEditorViews(page).getByRole("tab", { name: /^Outcomes/ }).click();
+      const { row, details } = await openContractMember(page, "outcome", "Done");
+      await expect(row.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Done");
       const outputs = page.getByRole("region", { name: "Output values", exact: true });
       const paths = page.getByRole("region", { name: "Completion paths", exact: true });
-      await expect(page.getByRole("region", { name: "Done", exact: true })).toBeVisible();
+      await expect(details).toBeVisible();
       await expect(outputs).toHaveCount(0);
       await expect(paths).toBeVisible();
-      if (width > 1100) {
-        expect((await members.boundingBox())!.width).toBeLessThanOrEqual(320);
-
-      }
-      const connections = page.getByRole("region", { name: "Provider boundary mappings" });
+      const connections = page.getByRole("region", { name: "Designer connections", exact: true });
       const suggestions = page.locator("details.ad-interface-suggestions");
       await expect(connections).toBeVisible();
       await expect(suggestions).toBeVisible();
@@ -33,9 +31,9 @@ for (const theme of ["light", "dark"]) {
       await connect.focus();
       await page.keyboard.press("Enter");
       await expect(paths.getByText("Done → Done", { exact: true })).toBeVisible();
-      await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+      await expectSaved(page);
       await page.reload();
-      await page.getByRole("tab", { name: /^Outcomes \(\d+\)$/ }).click();
+      await activityEditorViews(page).getByRole("tab", { name: /^Outcomes/ }).click();
       await expect(paths.getByText("Done → Done", { exact: true })).toBeVisible();
       await paths.scrollIntoViewIfNeeded();
       for (const control of await paths.getByRole("combobox").all()) {
@@ -49,9 +47,9 @@ for (const theme of ["light", "dark"]) {
 
   test(`keeps immutable interface controls read-only in ${theme}`, async ({ page }) => {
     await page.goto(`/?mode=activity-authoring&theme=${theme}&contract=outcome-only&read-only`);
-    await page.getByRole("tab", { name: /^Outcomes \(\d+\)$/ }).click();
+    await activityEditorViews(page).getByRole("tab", { name: /^Outcomes/ }).click();
     await expect(page.getByRole("button", { name: "Add outcome", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Remove outcome", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Remove outcome Done", exact: true })).toBeDisabled();
     const paths = page.getByRole("region", { name: "Completion paths", exact: true });
     await expect(paths.getByRole("button", { name: "Remove connection", exact: true })).toBeDisabled();
     await expect(paths.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();

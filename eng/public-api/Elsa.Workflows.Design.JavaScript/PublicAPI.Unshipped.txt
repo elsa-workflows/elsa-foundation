@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature
+Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature.JavaScriptWorkflowsDesignFeature() -> void

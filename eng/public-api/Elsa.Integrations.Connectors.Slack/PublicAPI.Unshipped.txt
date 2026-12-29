@@ -1,0 +1,152 @@
+#nullable enable
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.AddReaction(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.Channel.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.EmojiName.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.EmojiName.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.Ts.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.AddReaction.Ts.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ExcludeArchived.get -> bool
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ExcludeArchived.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Limit.get -> int?
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Limit.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.ListChannels(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.MaxPages.get -> int?
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.MaxPages.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Types.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.ListChannels.Types.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.LookupChannel
+Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.ChannelId.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.ChannelId.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.LookupChannel.LookupChannel(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail
+Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.Email.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.Email.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail.LookupUserByEmail(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Blocks.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Blocks.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Channel.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyBroadcast.get -> bool?
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyBroadcast.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ReplyInThread(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Text.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.Text.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ThreadTs.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread.ThreadTs.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Blocks.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Blocks.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Channel.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.SendMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Text.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.Text.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.UnfurlLinks.get -> bool?
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.UnfurlLinks.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.UnfurlMedia.get -> bool?
+Elsa.Integrations.Connectors.Slack.Activities.SendMessage.UnfurlMedia.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Blocks.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Blocks.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Channel.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Text.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Text.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Ts.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.Ts.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage.UpdateMessage(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Channel.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Channel.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Content.get -> byte[]?
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Content.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Filename.get -> string!
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Filename.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.InitialComment.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.InitialComment.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.ThreadTs.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.ThreadTs.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Title.get -> string?
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.Title.set -> void
+Elsa.Integrations.Connectors.Slack.Activities.UploadFile.UploadFile(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>
+Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.Connection.get -> Elsa.Activities.ConnectionReference?
+Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.Connection.set -> void
+Elsa.Integrations.Connectors.Slack.SlackActivity<TResult>.SlackActivity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator, Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Integrations.Connectors.Slack.SlackChannel
+Elsa.Integrations.Connectors.Slack.SlackChannel.<Clone>$() -> Elsa.Integrations.Connectors.Slack.SlackChannel!
+Elsa.Integrations.Connectors.Slack.SlackChannel.Equals(Elsa.Integrations.Connectors.Slack.SlackChannel? other) -> bool
+Elsa.Integrations.Connectors.Slack.SlackChannel.Id.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackChannel.Id.init -> void
+Elsa.Integrations.Connectors.Slack.SlackChannel.IsArchived.get -> bool
+Elsa.Integrations.Connectors.Slack.SlackChannel.IsArchived.init -> void
+Elsa.Integrations.Connectors.Slack.SlackChannel.IsPrivate.get -> bool
+Elsa.Integrations.Connectors.Slack.SlackChannel.IsPrivate.init -> void
+Elsa.Integrations.Connectors.Slack.SlackChannel.Name.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackChannel.Name.init -> void
+Elsa.Integrations.Connectors.Slack.SlackChannel.SlackChannel() -> void
+Elsa.Integrations.Connectors.Slack.SlackConnectorExtensions
+Elsa.Integrations.Connectors.Slack.SlackFileUploadResult
+Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.<Clone>$() -> Elsa.Integrations.Connectors.Slack.SlackFileUploadResult!
+Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.Equals(Elsa.Integrations.Connectors.Slack.SlackFileUploadResult? other) -> bool
+Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.FileIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.FileIds.init -> void
+Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.SlackFileUploadResult() -> void
+Elsa.Integrations.Connectors.Slack.SlackMessageResult
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.<Clone>$() -> Elsa.Integrations.Connectors.Slack.SlackMessageResult!
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.Channel.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.Channel.init -> void
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.Equals(Elsa.Integrations.Connectors.Slack.SlackMessageResult? other) -> bool
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.SlackMessageResult() -> void
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.Ts.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackMessageResult.Ts.init -> void
+Elsa.Integrations.Connectors.Slack.SlackUser
+Elsa.Integrations.Connectors.Slack.SlackUser.<Clone>$() -> Elsa.Integrations.Connectors.Slack.SlackUser!
+Elsa.Integrations.Connectors.Slack.SlackUser.Equals(Elsa.Integrations.Connectors.Slack.SlackUser? other) -> bool
+Elsa.Integrations.Connectors.Slack.SlackUser.Id.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackUser.Id.init -> void
+Elsa.Integrations.Connectors.Slack.SlackUser.Name.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackUser.Name.init -> void
+Elsa.Integrations.Connectors.Slack.SlackUser.RealName.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackUser.RealName.init -> void
+Elsa.Integrations.Connectors.Slack.SlackUser.SlackUser() -> void
+Elsa.Integrations.Connectors.Slack.SlackUser.Tz.get -> string?
+Elsa.Integrations.Connectors.Slack.SlackUser.Tz.init -> void
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.<Clone>$() -> Elsa.Integrations.Connectors.Slack.SlackUserLookupResult!
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.Equals(Elsa.Integrations.Connectors.Slack.SlackUserLookupResult? other) -> bool
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.Found.get -> bool
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.Found.init -> void
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.SlackUserLookupResult() -> void
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.User.get -> Elsa.Integrations.Connectors.Slack.SlackUser?
+Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.User.init -> void
+override Elsa.Integrations.Connectors.Slack.SlackChannel.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Slack.SlackChannel.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Slack.SlackChannel.ToString() -> string!
+override Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.ToString() -> string!
+override Elsa.Integrations.Connectors.Slack.SlackMessageResult.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Slack.SlackMessageResult.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Slack.SlackMessageResult.ToString() -> string!
+override Elsa.Integrations.Connectors.Slack.SlackUser.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Slack.SlackUser.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Slack.SlackUser.ToString() -> string!
+override Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.Equals(object? obj) -> bool
+override Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.GetHashCode() -> int
+override Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.ToString() -> string!
+static Elsa.Integrations.Connectors.Slack.SlackChannel.operator !=(Elsa.Integrations.Connectors.Slack.SlackChannel? left, Elsa.Integrations.Connectors.Slack.SlackChannel? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackChannel.operator ==(Elsa.Integrations.Connectors.Slack.SlackChannel? left, Elsa.Integrations.Connectors.Slack.SlackChannel? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackConnectorExtensions.AddSlackConnector(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.operator !=(Elsa.Integrations.Connectors.Slack.SlackFileUploadResult? left, Elsa.Integrations.Connectors.Slack.SlackFileUploadResult? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.operator ==(Elsa.Integrations.Connectors.Slack.SlackFileUploadResult? left, Elsa.Integrations.Connectors.Slack.SlackFileUploadResult? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackMessageResult.operator !=(Elsa.Integrations.Connectors.Slack.SlackMessageResult? left, Elsa.Integrations.Connectors.Slack.SlackMessageResult? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackMessageResult.operator ==(Elsa.Integrations.Connectors.Slack.SlackMessageResult? left, Elsa.Integrations.Connectors.Slack.SlackMessageResult? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackUser.operator !=(Elsa.Integrations.Connectors.Slack.SlackUser? left, Elsa.Integrations.Connectors.Slack.SlackUser? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackUser.operator ==(Elsa.Integrations.Connectors.Slack.SlackUser? left, Elsa.Integrations.Connectors.Slack.SlackUser? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.operator !=(Elsa.Integrations.Connectors.Slack.SlackUserLookupResult? left, Elsa.Integrations.Connectors.Slack.SlackUserLookupResult? right) -> bool
+static Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.operator ==(Elsa.Integrations.Connectors.Slack.SlackUserLookupResult? left, Elsa.Integrations.Connectors.Slack.SlackUserLookupResult? right) -> bool

@@ -1,0 +1,295 @@
+import { useQuery } from "@tanstack/react-query";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type {
+  ActivityExecutionInspection,
+  WorkflowExecutableDetails,
+  WorkflowExecutableInputSources,
+  WorkflowExecutableListScope,
+  WorkflowExecutableRunResponse,
+  WorkflowExecutableSummary,
+  WorkflowExecutionInputs,
+  WorkflowInstanceDetails,
+  WorkflowInstanceSummary
+} from "../workflow-model/workflowTypes";
+import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "../shared/capabilities";
+import { createWorkflowExecutionRequestInit } from "../run-workflow/workflowRunInputs";
+import { mapWorkflowInstanceDetails } from "./workflowInstanceInspection";
+
+export const runtimeKeys = {
+  executables: ["workflow-runtime", "executables"] as const,
+  instances: ["workflow-runtime", "instances"] as const,
+  instance: (workflowExecutionId: string) => ["workflow-runtime", "instances", workflowExecutionId] as const,
+  activityExecution: (workflowExecutionId: string, activityExecutionId: string) =>
+    ["workflow-runtime", "instances", workflowExecutionId, "activity-executions", activityExecutionId] as const
+};
+
+export function useWorkflowExecutables(context: StudioEndpointContext) {
+  return useQuery({
+    queryKey: runtimeKeys.executables,
+    queryFn: () => listExecutables(context),
+    placeholderData: previous => previous
+  });
+}
+
+export interface ListExecutablesOptions {
+  scope?: WorkflowExecutableListScope;
+  includeRetired?: boolean;
+}
+
+function executableListQuery(options: ListExecutablesOptions) {
+  const parameters = new URLSearchParams();
+  if (options.scope) parameters.set("scope", {
+    published: "Published",
+    "test-runs": "TestRuns",
+    all: "All"
+  }[options.scope]);
+  if (options.includeRetired) parameters.set("includeRetired", "true");
+  const query = parameters.toString();
+  return query ? `?${query}` : "";
+}
+
+export async function listExecutables(context: StudioEndpointContext, options: ListExecutablesOptions = {}) {
+  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "workflow-executables");
+  const response = await context.http.getJson<
+    { items?: WorkflowExecutableSummary[]; executables?: WorkflowExecutableSummary[] } | WorkflowExecutableSummary[]
+  >(`${path}${executableListQuery(options)}`);
+  if (Array.isArray(response)) return response;
+  return response.items ?? response.executables ?? [];
+}
+
+export async function getExecutable(
+  context: StudioEndpointContext,
+  artifactId: string,
+  sourceReferenceId?: string | null
+) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-executable",
+    { artifactId });
+  const query = sourceReferenceId ? `?ref=${encodeURIComponent(sourceReferenceId)}` : "";
+  return context.http.getJson<WorkflowExecutableDetails>(`${path}${query}`);
+}
+
+export async function getExecutableInputSources(
+  context: StudioEndpointContext,
+  artifactId: string,
+  sourceReferenceId: string
+) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-executable-input-sources",
+    { artifactId, sourceReferenceId });
+  return context.http.getJson<WorkflowExecutableInputSources>(path);
+}
+
+export async function getExecutableProvenance(context: StudioEndpointContext, artifactId: string) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-executable-provenance",
+    { artifactId });
+  return context.http.getJson<unknown>(path);
+}
+
+export async function runExecutable(
+  context: StudioEndpointContext,
+  artifactId: string,
+  inputs: WorkflowExecutionInputs = {},
+  sourceReferenceId?: string | null,
+  correlationId?: string
+) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-execute",
+    { artifactId });
+  return context.http.requestJson<WorkflowExecutableRunResponse>(path, createWorkflowExecutionRequestInit({
+    inputs,
+    ...(sourceReferenceId ? { sourceReferenceId } : {}),
+    ...(correlationId ? { correlationId } : {})
+  }));
+}
+
+/** The source kind Runtime records for an activation owned by the Publishing pipeline. */
+export const publishingActivationSourceKind = "publishing";
+
+/**
+ * The Runtime-owned state of one named workflow activation slot (`WorkflowActivationSlotView`; the slot
+ * ledger is Runtime's per the ADR 0043 ownership amendment). The view is deliberately unjoined:
+ * `activeActivationId` names a publication only when `sourceKind` is `publishing`; other sources, such as
+ * `artifact-reconciliation`, occupy the slot with activations that have no publication record.
+ */
+export interface WorkflowActivationSlot {
+  slotId: string;
+  definitionId: string;
+  slotName: string;
+  activeActivationId: string | null;
+  sourceKind: string | null;
+  sourceId: string | null;
+  revision: number;
+  updatedAt: string;
+}
+
+export async function listWorkflowActivationSlots(context: StudioEndpointContext, definitionId: string) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-activation-slots",
+    { definitionId });
+  const response = await context.http.getJson<{ items?: WorkflowActivationSlot[] }>(path);
+  return response.items ?? [];
+}
+
+export async function getWorkflowActivationSlot(context: StudioEndpointContext, definitionId: string, slotName: string) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-activation-slot",
+    { definitionId, slotName });
+  return context.http.getJson<WorkflowActivationSlot>(path);
+}
+
+export interface ListWorkflowInstancesRequest {
+  status?: string;
+  runKind?: string;
+  definitionId?: string;
+  correlationId?: string;
+  workflowExecutionId?: string;
+  artifactId?: string;
+  from?: string;
+  to?: string;
+  needsAttention?: string;
+  take?: number;
+  cursor?: string;
+}
+
+export interface WorkflowInstanceListPage {
+  items: WorkflowInstanceSummary[];
+  nextCursor?: string | null;
+}
+
+export interface DeleteWorkflowInstanceResponse {
+  workflowExecutionId: string;
+  status: "Deleted";
+}
+
+export function supportsWorkflowInstanceDeletion(context: StudioEndpointContext) {
+  return hasCapabilityLink(context, capabilityIds.runtime, "workflow-instance-delete");
+}
+
+export async function deleteWorkflowInstance(context: StudioEndpointContext, workflowExecutionId: string, signal?: AbortSignal) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-instance-delete",
+    { workflowExecutionId });
+
+  try {
+    const response = signal
+      ? await context.http.deleteJson<DeleteWorkflowInstanceResponse>(path, { signal })
+      : await context.http.deleteJson<DeleteWorkflowInstanceResponse>(path);
+    if (response?.workflowExecutionId !== workflowExecutionId || response.status !== "Deleted") {
+      throw new Error("Runtime returned an invalid workflow instance deletion response.");
+    }
+    return response;
+  } catch (error) {
+    // A 404 can also mean resource authorization denied deletion. Keep that distinction private without
+    // claiming success: the run may still be visible to an operator who can inspect but cannot manage it.
+    if (getHttpStatus(error) === 404) throw new Error("The run is unavailable or you do not have permission to delete it. Refresh the list.");
+    throw error;
+  }
+}
+
+function getHttpStatus(error: unknown) {
+  if (typeof error !== "object" || error === null || !("status" in error)) return undefined;
+  const status = error.status;
+  return typeof status === "number" ? status : undefined;
+}
+
+export function workflowInstanceListQuery(request: ListWorkflowInstancesRequest = {}) {
+  const parameters = new URLSearchParams();
+  if (request.status) parameters.set("status", request.status);
+  if (request.runKind) parameters.set("runKind", request.runKind);
+  if (request.definitionId) parameters.set("definitionId", request.definitionId);
+  if (request.correlationId) parameters.set("correlationId", request.correlationId);
+  if (request.workflowExecutionId) parameters.set("workflowExecutionId", request.workflowExecutionId);
+  if (request.artifactId) parameters.set("artifactId", request.artifactId);
+  if (request.from) parameters.set("from", request.from);
+  if (request.to) parameters.set("to", request.to);
+  if (request.needsAttention) parameters.set("needsAttention", request.needsAttention);
+  if (request.take) parameters.set("take", String(request.take));
+  if (request.cursor) parameters.set("cursor", request.cursor);
+  return parameters.toString();
+}
+
+export async function listWorkflowInstances(context: StudioEndpointContext, request: ListWorkflowInstancesRequest = {}, signal?: AbortSignal) {
+  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "workflow-instances-page");
+  const query = workflowInstanceListQuery(request);
+  return context.http.getJson<WorkflowInstanceListPage>(`${path}${query ? `?${query}` : ""}`, { signal });
+}
+
+export async function getWorkflowInstance(context: StudioEndpointContext, workflowExecutionId: string, signal?: AbortSignal) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "workflow-instance",
+    { workflowExecutionId });
+  return mapWorkflowInstanceDetails(await (signal ? context.http.getJson<WorkflowInstanceDetails>(path, { signal }) : context.http.getJson<WorkflowInstanceDetails>(path)));
+}
+
+export async function getActivityExecutionInspection(
+  context: StudioEndpointContext,
+  workflowExecutionId: string,
+  activityExecutionId: string,
+  signal?: AbortSignal
+) {
+  const path = await resolveCapabilityLink(
+    context,
+    capabilityIds.runtime,
+    "activity-execution",
+    { workflowExecutionId, activityExecutionId });
+  return signal
+    ? context.http.getJson<ActivityExecutionInspection>(path, { signal })
+    : context.http.getJson<ActivityExecutionInspection>(path);
+}
+
+export function supportsActivityExecutionInspection(context: StudioEndpointContext) {
+  return hasCapabilityLink(context, capabilityIds.runtime, "activity-execution");
+}
+
+export interface ActivityExecutionBrowseEntry {
+  execution: import("../workflow-model/workflowTypes").ActivityExecutionStateSummary & { executionSequence: number };
+  position: number;
+  previousActivityExecutionId: string | null;
+  nextActivityExecutionId: string | null;
+}
+
+export interface ActivityExecutionBrowsePage {
+  items: ActivityExecutionBrowseEntry[];
+  totalCount: number;
+  previousCursor: string | null;
+  nextCursor: string | null;
+}
+
+export interface ActivityExecutionBrowseRequest {
+  executableNodeId?: string;
+  parentActivityExecutionId?: string;
+  ancestorActivityExecutionId?: string;
+  anchorActivityExecutionId?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export function supportsActivityExecutionBrowsing(context: StudioEndpointContext) {
+  return hasCapabilityLink(context, capabilityIds.runtime, "activity-executions");
+}
+
+export async function browseActivityExecutions(context: StudioEndpointContext, workflowExecutionId: string,
+  request: ActivityExecutionBrowseRequest = {}, signal?: AbortSignal): Promise<ActivityExecutionBrowsePage> {
+  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "activity-executions", { workflowExecutionId });
+  const parameters = new URLSearchParams({ limit: String(request.limit ?? 50) });
+  for (const [key, value] of Object.entries(request)) if (value !== undefined) parameters.set(key, String(value));
+  return context.http.getJson<ActivityExecutionBrowsePage>(`${path}?${parameters}`, { signal });
+}

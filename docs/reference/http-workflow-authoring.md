@@ -1,6 +1,6 @@
 # HTTP workflow authoring
 
-Use this guide for published Native and Flowchart endpoints served by Actor Foundation.
+Use this guide for published Native and Flowchart endpoints served by the workflow engine.
 
 In Studio, create a workflow and choose **HTTP request and response** as its starting point. It contains a `POST /hello` endpoint connected to a JSON response. Change the route or response body in the inspector if needed, then publish. **Test HTTP request** calls the published endpoint and shows its actual status, content type and body. It executes a real workflow, so use appropriate test data.
 
@@ -20,10 +20,12 @@ once the start is admitted, with the run's `x-elsa-workflow-instance-id` header 
 runs on its own, and a response it writes goes to no caller. Publication refuses `Async` on an endpoint that
 waits in the middle of a workflow.
 
-Bind a request output when a later activity reads it. The Actor HTTP edge reads JSON, supported text and
+Bind a request output when a later activity reads it. The HTTP endpoint reads JSON, supported text and
 `multipart/form-data` bodies and captures the decoded template values. For a multipart body, `ParsedContent`
-holds the form fields, and `Files` and `File` hold the uploaded files (spec 1247). Select one HTTP method in the
-activity.
+holds the form fields, `Request.form` holds each field as a list of its values when the form has fields, and `Files`
+and `File` hold the uploaded files (spec 1247). A Test Run reads and refuses a request as the live endpoint does.
+An endpoint accepts every HTTP method you select, and GET when you select none.
+Two endpoints that start a workflow can share a path when they have no method in common.
 
 **Request timeout** shortens the route's deadline below the synchronous request timeout; it cannot lengthen it.
 **Request size limit** lowers the largest body the route reads below `HttpEndpointOptions.MaxRequestBodyBytes`;
@@ -31,19 +33,16 @@ a larger body returns `413`. A request is also refused `413` when, as the workfl
 uploaded files count a third larger, as they are held in Base64. The upload limits (**File size limit**, **Allowed file extensions**, **Blocked file
 extensions** and **Allowed MIME types**) are checked before the workflow starts or resumes, and a failed check
 returns `413` or `415` with a JSON `message`. Each of these settings is a literal; publication refuses an expression.
-Publication refuses enabled `Authorize` and a configured `Policy`.
-Use a [standalone HTTP resource](../standalone-triggers.md) for authenticated source access.
+**Authorize** and **Policy** decide who may call the endpoint. They are checked before the body is read. See
+[Protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md).
 
 ## Synchronous request deadline
 
-`KernelActivitiesHttp` exposes the shell-wide **Synchronous request timeout**
+`ActivitiesHttp` exposes the shell-wide **Synchronous request timeout**
 (`HttpEndpointOptions.SyncRequestTimeout`), which defaults to 30 seconds. After matching the route, the
-Actor edge applies this deadline to reading the body, waiting for the Actor reply, and writing the response.
+endpoint applies this deadline to reading the body, waiting for the workflow's reply, and writing the response.
 The timeout handler returns `408 Request Timeout` by default when the request deadline expires before
 anything has been written. If the deadline interrupts an already-started response, the host aborts the exchange.
 
 Studio's test-request dialog has a 35-second client timeout. Use another HTTP client if you configure
 a longer server deadline and need to observe the full interval.
-
-The [classic HTTP compatibility guide](../contributing/workbench-compatibility-tests.md#classic-executable-import-and-http-response-replay)
-points to the pinned source for the earlier async response modes and durable endpoint bookmarks.

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Optional Studio package and feature administration with protected package-store access.</Description>
   </PropertyGroup>
@@ -13,14 +12,11 @@
     <PackageReference Include="Nuplane" />
     <PackageReference Include="Nuplane.Admin" />
     <PackageReference Include="Nuplane.Loading" />
-    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
-    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
-    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
     <ProjectReference Include="../Elsa.Studio.Hosting/Elsa.Studio.Hosting.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Modularity/Nuplane/Elsa.Modularity.Nuplane.csproj" />
+    <ProjectReference Include="../../../../foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../../essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,6 @@
 import { expect, type Dialog, type Page, type TestInfo } from "@playwright/test";
+import { readActiveTab, switchToTab } from "../areaNavigation";
+import { closeSidePanels, openInspector, setAutosave } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Teardown has its own timeout budget (see test.afterEach in journeys.spec.ts); each call is bounded
@@ -7,10 +9,7 @@ const cleanupRequestTimeout = 15_000;
 export async function templateToastJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   async function revealCanvas() {
     if (!info.project.name.startsWith("narrow")) return;
-    for (const name of ["Collapse activities panel", "Collapse inspector panel"]) {
-      const collapse = page.getByRole("button", { name, exact: true });
-      if (await collapse.isVisible()) await collapse.click();
-    }
+    await closeSidePanels(page);
   }
   const base = process.env.ELSA_WORKBENCH_URL!;
   expect(base, "Owned Workbench URL").toBeTruthy();
@@ -54,16 +53,12 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await page.goto(`/workflows/definitions?definition=${submitted.definition.id}&backend=default`);
   const actions = page.getByRole("button", { name: "More workflow actions", exact: true });
   await expect(page.locator('.wf-sequence-step[data-id="message"]')).toBeVisible();
-  await actions.click();
-  const autosave = page.getByRole("menuitemcheckbox", { name: /Autosave/ });
-  if (await autosave.getAttribute("aria-checked") === "true") await autosave.click();
-  await page.keyboard.press("Escape");
+  await setAutosave(page, false);
   await page.locator('.wf-sequence-step[data-id="message"]').press("Enter");
-  const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-  if (info.project.name.startsWith("narrow") && await expandInspector.isVisible()) await expandInspector.press("Enter");
+  if (info.project.name.startsWith("narrow")) await openInspector(page);
   const text = page.getByRole("textbox", { name: "Text", exact: true });
   await expect(text).toBeVisible(); await text.fill("Unsaved template text"); await text.press("Tab");
-  await actions.click(); await page.getByRole("menuitem", { name: "Save as template", exact: true }).click();
+  await actions.click(); await page.getByRole("menuitem", { name: "Save as template…", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "Save as template", exact: true });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0); await expect(actions).toBeFocused();
@@ -74,7 +69,7 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await actions.press("Enter");
   await expect(page.getByRole("menu", { name: "More workflow actions", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitemcheckbox", { name: /Autosave/ })).toBeFocused();
-  const saveAsTemplate = page.getByRole("menuitem", { name: "Save as template", exact: true });
+  const saveAsTemplate = page.getByRole("menuitem", { name: "Save as template…", exact: true });
   await page.keyboard.press("ArrowDown");
   await expect(saveAsTemplate).toBeFocused();
   await page.keyboard.press("Enter");
@@ -101,26 +96,29 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await toast.getByRole("button", { name: "View templates", exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/workflows\/templates\?backend=default/);
   await expect(page.getByRole("heading", { name: "Workflow templates", exact: true })).toBeVisible();
-  const savedTemplate = page.getByRole("button", { name, exact: true });
+  const savedTemplate = page.getByRole("link", { name, exact: true });
   await expect(savedTemplate).toBeVisible();
   await savedTemplate.scrollIntoViewIfNeeded();
   await expect(savedTemplate).toBeInViewport();
   await capture(page, info, "template-list");
-  const templateTabLabel = await page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { selected: true }).getAttribute("aria-label");
-  expect(templateTabLabel, "The Templates workspace tab has an accessible name").toBeTruthy();
+  const templateTab = await readActiveTab(page);
   // The toast opens another workspace tab so the source workflow keeps its unsaved edits.
-  await page.getByRole("tab", { name: new RegExp(`^${workflowName}`) }).click();
+  await switchToTab(page, new RegExp(`^${workflowName}`));
   await expect(page.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("Unsaved template text");
   await revealCanvas();
   await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();
-  await page.getByRole("tab", { name: templateTabLabel!, exact: true }).click();
+  // Only the real host shows whether the breadcrumb asks: it leads to another address of the same page.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Definitions", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();
+  await switchToTab(page, templateTab);
   // The original workflow deliberately retains unsaved edits. Its template copy is persisted;
   // accept only the native reload guard for this owned disposable journey.
   const allowOwnedReload = async (dialog: Dialog) => { expect(dialog.type()).toBe("beforeunload"); await dialog.accept(); };
   page.on("dialog", allowOwnedReload);
   await page.reload();
   page.off("dialog", allowOwnedReload);
-  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("link", { name, exact: true }).click();
   await expect(page.locator('.wf-sequence-step[data-id="message"]')).toBeVisible();
   await revealCanvas();
   await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();

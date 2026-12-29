@@ -1,0 +1,69 @@
+#nullable enable
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.DashboardResourceDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceModelBuilderExtensions
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.ConnectionName.get -> string?
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.ConnectionName.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.ConnectionString.get -> string?
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.ConnectionString.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.DashboardResourcePersistenceOptions() -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.Provider.get -> string!
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.Provider.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.Schema.get -> string?
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.Schema.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceRegistration
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.DashboardResourcesEntityFrameworkCoreFeature() -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesMySqlDbContext
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesMySqlDbContext.DashboardResourcesMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesMySqlDbContext!>! options) -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesPostgreSqlDbContext
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesPostgreSqlDbContext.DashboardResourcesPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesPostgreSqlDbContext!>! options) -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqlServerDbContext
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqlServerDbContext.DashboardResourcesSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqlServerDbContext!>! options) -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqliteDbContext
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqliteDbContext.DashboardResourcesSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqliteDbContext!>! options) -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.MySql.Initial
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.MySql.Initial.Initial() -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.PostgreSql.Initial
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.PostgreSql.Initial.Initial() -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.SqlServer.Initial
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.SqlServer.Initial.Initial() -> void
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.Sqlite.Initial
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.Sqlite.Initial.Initial() -> void
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.HistoryModuleName = "ElsaStudioDashboard" -> string!
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.SchemaFamily = "StudioDashboard" -> string!
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceModelBuilderExtensions.AddDashboardResourcesModel(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceRegistration.AddDashboardResourcesEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceRegistration.AddDashboardResourcesEntityFrameworkCore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.HistoryTableName.get -> string!
+static readonly Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+virtual Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+virtual Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

@@ -1,4 +1,4 @@
-import { createNotificationController } from "../sdk";
+import { createNotificationController } from "@elsa-workflows/studio-sdk";
 import { createLocalNotificationStorage } from "./notificationStorage";
 
 /**

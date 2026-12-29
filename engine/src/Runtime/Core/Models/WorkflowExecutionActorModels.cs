@@ -1,0 +1,121 @@
+using System.Diagnostics;
+using System.Globalization;
+using Elsa.Workflows.Runtime.Core.Constants;
+
+namespace Elsa.Workflows.Runtime.Core.Models;
+
+/// <summary>The storage partition a run belongs to.</summary>
+public sealed record WorkflowExecutionPartition
+{
+    public const string DefaultValue = "default";
+
+    public WorkflowExecutionPartition(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        if (!string.Equals(value, value.Trim(), StringComparison.Ordinal))
+            throw new ArgumentException("Workflow execution partition values cannot have leading or trailing whitespace.", nameof(value));
+
+        Value = value;
+    }
+
+    public string Value { get; }
+}
+
+public sealed class WorkflowExecutionCommandDispatchResult
+{
+    public WorkflowExecutionCommandDispatchResult(
+        string envelopeId,
+        string workflowExecutionId,
+        WorkflowExecutionCommandDispatchStatus status,
+        DateTimeOffset recordedAt,
+        string? reason = null,
+        IReadOnlyDictionary<string, string>? metadata = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(envelopeId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
+
+        if (reason is not null && string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Command dispatch reason cannot be blank when provided.", nameof(reason));
+
+        if (status is WorkflowExecutionCommandDispatchStatus.Rejected or WorkflowExecutionCommandDispatchStatus.Deferred or WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted)
+            ArgumentNullException.ThrowIfNull(reason);
+
+        if (status == WorkflowExecutionCommandDispatchStatus.Accepted && reason is not null)
+            throw new ArgumentException("Accepted command dispatch results cannot carry a reason.", nameof(reason));
+
+        EnvelopeId = envelopeId;
+        WorkflowExecutionId = workflowExecutionId;
+        Status = status;
+        RecordedAt = recordedAt;
+        Reason = reason;
+        Metadata = RuntimeModelMetadata.Snapshot(metadata);
+    }
+
+    public string EnvelopeId { get; }
+    public string WorkflowExecutionId { get; }
+    public WorkflowExecutionCommandDispatchStatus Status { get; }
+    public DateTimeOffset RecordedAt { get; }
+    public string? Reason { get; }
+    public IReadOnlyDictionary<string, string> Metadata { get; }
+
+    /// <summary>
+    /// Whether runtime admission refused the command at capacity (RB1, #1235). A shed start wrote nothing and left its
+    /// idempotency key unconsumed, so the caller must retry it rather than treat it as started (#2548). <c>Deferred</c>
+    /// alone does not identify a shed: the distributed leaf also returns it for "forwarded to the owning node".
+    /// </summary>
+    public bool IsShed =>
+        Metadata.TryGetValue(RuntimeMetadataKeys.DispatchShed, out var shed) &&
+        string.Equals(shed, "true", StringComparison.Ordinal);
+
+    /// <summary>The Retry-After hint accompanying a shed result, or <c>null</c> when none was given.</summary>
+    public TimeSpan? ShedRetryAfter =>
+        IsShed &&
+        Metadata.TryGetValue(RuntimeMetadataKeys.DispatchRetryAfterSeconds, out var seconds) &&
+        int.TryParse(seconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+        parsed > 0
+            ? TimeSpan.FromSeconds(parsed)
+            : null;
+}
+
+public sealed class WorkflowExecutionCommandDispatchOptions
+{
+    public static readonly WorkflowExecutionCommandDispatchOptions Default = new();
+
+    public WorkflowExecutionCommandDispatchOptions(
+        IServiceProvider? ambientServices = null,
+        IReadOnlyDictionary<string, string>? metadata = null)
+    {
+        AmbientServices = ambientServices;
+        Metadata = RuntimeModelMetadata.Snapshot(metadata);
+    }
+
+    public IServiceProvider? AmbientServices { get; }
+    public IReadOnlyDictionary<string, string> Metadata { get; }
+    public WorkflowTestRunReplyBudget? TestRunReplyBudget { get; init; }
+
+}
+
+/// <summary>Elapsed-time budget for the selected test request, including preparation and reply delivery.</summary>
+public sealed class WorkflowTestRunReplyBudget(long startedAtTimestamp, TimeSpan timeout)
+{
+    public long StartedAtTimestamp { get; } = startedAtTimestamp;
+    public TimeSpan Timeout { get; } = timeout;
+    public TimeSpan Remaining => Timeout - Stopwatch.GetElapsedTime(StartedAtTimestamp);
+}
+
+public enum WorkflowExecutionCommandDispatchStatus
+{
+    Accepted,
+
+    /// <summary>
+    /// The command was accepted and its drain ran, but the workflow ended the turn faulted — a handler faulted or the
+    /// post-commit outbox failed to deliver. Dispatch + drain succeeded mechanically; the workflow did not. This is a
+    /// deliberately non-success status so callers that pattern-match success do not silently treat a faulted turn as
+    /// healthy. The accompanying <see cref="WorkflowExecutionCommandDispatchResult.Reason"/> describes the fault.
+    /// </summary>
+    AcceptedButFaulted,
+
+    Duplicate,
+    Rejected,
+    Deferred
+}

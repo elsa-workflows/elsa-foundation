@@ -71,8 +71,7 @@ profiles. Anonymous development uses origin/host/session-scoped browser metadata
 The default module store is in memory and survives browser reloads within the running host, **not a host restart**.
 For durable profiles, replace IStudioPreferenceStore with the existing Preferences persistence adapter in the root
 container; for example, reference Elsa.Studio.Preferences.Persistence.EntityFrameworkCore and a selected EF provider,
-register StudioPreferencesSqliteDbContext as StudioPreferencesDbContext and EfStudioPreferenceStore as a scoped
-IStudioPreferenceStore. The host owns connection strings, schema initialization and migrations. The Backends package requires Preferences.Core; base Hosting does not. BackendProfilesTests exercises the public feature API across a real SQLite host restart.
+and call AddStudioPreferencesEntityFrameworkCore. The host owns connection strings, schema initialization and migrations. The Backends package requires Preferences.Core; base Hosting does not. BackendProfilesTests exercises the public feature API across a real SQLite host restart.
 
 Selection is tab-local and resource links carry backend=<profile-id>. A resource URL without that reference resolves
 to the configured default, never another tab's last choice. Studio validates a candidate before leaving the current
@@ -86,4 +85,4 @@ and caches discovery per immutable endpoint context. Unsupported contributions a
 they are unavailable. Permission policies still run independently. Optional actions inside a supported page must check
 their own required relations, as the workflow Publish and Test Run controls do. After Server feature Apply, emit
 studioBackendCapabilitiesChangedEvent with the exact backendSession.key to refresh discovery for that lifetime.
-See [API capability composition](../../../../essentials/src/Api/Capabilities/Elsa.Api.Capabilities/README.md) for server declarations.
+See [API capability composition](../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/README.md) for server declarations.

@@ -76,21 +76,21 @@ export async function tabbedSecretsJourney(page: Page, info: TestInfo, capture: 
   await capture(page, info, "persisted-list");
 
   await row.getByRole("link", { name: displayName, exact: true }).click();
-  const edit = page.getByRole("region", { name: "Edit secret", exact: true });
+  const edit = page.locator(".studio-detail-page");
+  const returnToSecrets = () => page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "Secrets", exact: true }).click();
   await expect(page.getByRole("table", { name: "Secrets", exact: true })).toHaveCount(0);
   await expect(edit.getByLabel("Description", { exact: true })).toHaveValue(description);
   await expect(edit).toContainText("acceptance, tabbed");
-  await section(edit, "Storage & lifetime");
   await expect(edit.getByRole("textbox", { name: "Scope", exact: true })).toHaveValue(customScope);
   await expect(edit.getByRole("textbox", { name: "Scope", exact: true })).toHaveAttribute("readonly", "");
-  await section(edit, "Secret"); await expect(edit).toContainText("The existing value stays hidden.");
+  await expect(edit).toContainText("The existing value stays hidden.");
   await expect(edit.locator("input[type=password]")).toHaveCount(0);
   await expect(edit).not.toContainText(value);
-  await section(edit, "Details");
   await edit.getByLabel("Display name", { exact: true }).fill(`${displayName} updated`);
   await edit.getByLabel("Description", { exact: true }).fill("");
   await edit.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(edit).toHaveCount(0);
+  await expect(edit.getByRole("heading", { name: `${displayName} updated`, exact: true })).toBeVisible();
+  await returnToSecrets();
   await expect(row.locator(`a[data-secret-open="${name}"]`)).toBeFocused();
   await page.reload(); await row.locator(`a[data-secret-open="${name}"]`).click();
   await expect(edit.getByLabel("Display name", { exact: true })).toHaveValue(`${displayName} updated`);
@@ -99,9 +99,8 @@ export async function tabbedSecretsJourney(page: Page, info: TestInfo, capture: 
   const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
   await capture(page, info, "metadata-390");
-  await section(edit, "Storage & lifetime"); await capture(page, info, "storage-390");
   await page.setViewportSize(viewport);
-  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+  await returnToSecrets();
   await expect(row.locator(`a[data-secret-open="${name}"]`)).toBeFocused();
 
   // Exercise the other advertised store without resolving or exposing any existing material.
@@ -120,9 +119,8 @@ export async function tabbedSecretsJourney(page: Page, info: TestInfo, capture: 
   const configurationLink = configurationRow.getByRole("link", { name: `Configuration-${stamp}`, exact: true });
   await configurationLink.click();
   await expect(edit).not.toContainText("Logging:LogLevel:Default");
-  await section(edit, "Storage & lifetime");
-  await expect(edit.locator(".secrets-metadata-grid div").filter({ has: page.locator("dt", { hasText: /^Store$/ }) }).locator("dd")).toHaveText(/Configuration/i);
+  await expect(edit.locator(".studio-fact-list div").filter({ has: page.locator("dt", { hasText: /^Store$/ }) }).locator("dd")).toHaveText(/Configuration/i);
   await capture(page, info, "configuration-metadata");
-  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+  await returnToSecrets();
   await expect(configurationLink).toBeFocused();
 }

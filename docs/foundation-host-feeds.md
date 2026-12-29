@@ -21,28 +21,27 @@ activated through module management.
 
 ### Foundation source host workflow runtime
 
-The default source shell serves Native and Flowchart on Actor Foundation. Its SQLite database path
-defaults to `elsa-kernel.db` and resolves against the process working directory. The
-`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__` settings select the provider,
+The default source shell serves Native and Flowchart on the workflow engine. Its SQLite database path
+defaults to `elsa-engine.db` and resolves against the process working directory. The
+`CShells__Shells__default__Features__WorkflowsRuntimeHosting__` settings select the provider,
 database and tenant. To use PostgreSQL, set `Provider` to `PostgreSQL`, clear `SqlitePath`, and
-provide `PostgresConnectionString`. The shell's EF control-plane connection remains separately configured.
+provide `ConnectionString`. The shell's EF control-plane connection remains separately configured.
+
+The published `elsaworkflows/elsa-foundation-host` image downloads the packages of this shell at startup. Its build
+resolves [`docker/profiles/foundation/packages.txt`](../docker/profiles/foundation/packages.txt) and writes the exact
+versions into the feeds of `/app/appsettings.json`. A host that you build from source names no packages, because a commit
+can't know the versions that are published after it. Give it a feed with packages of the same commit.
+The shell is a demo: it signs in with a known password, so it starts only with `ASPNETCORE_ENVIRONMENT=Development`.
 
 For a shell that enables Runtime artifact persistence, supply the recovery continuation signing key in operator
 configuration. The default shell's environment key is
 `CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey`.
 Use at least 32 UTF-8 bytes and share the key with nodes that consume the same durable runtime pages.
 
-For fresh authoring, point
-`CShells__Shells__default__Features__ClrActivityReconciliation__Options__FolderPath`
-to a directory of CLR activity assemblies. For a public-feed deployment, use the managed `net10.0`
-runtime DLLs selected by the [locked package restore](host-feeds/pinning-and-closures.md#generating-the-closure),
-with one copy of each assembly name. The CLR source scans that directory. The Docker profiles already stage it.
-
 The Studio dashboard and saved-question APIs stay available. The `elsa.workflows.runs` dataset
-counts authorized runs retained by Actor Foundation, including eligible isolated Test Runs. Earlier
+counts authorized runs retained by the workflow engine, including eligible isolated Test Runs. Earlier
 execution rows from a legacy runtime are outside that dataset's totals. The retained Runtime History
-endpoint provides committed activity evidence. The legacy execution evidence buffer and phase trace
-contributions belong to shells that select the legacy engine.
+endpoint provides committed activity evidence.
 
 ## Pages
 
@@ -116,7 +115,7 @@ Moved to [Running several hosts as a cluster](host-feeds/clustering.md).
 
 ## Where this lives in the code
 
-- `server/apps/Elsa.Foundation.Host/` — the host, its `appsettings.json` and the module-management endpoints.
+- `hosts/src/Elsa.Foundation.Host/` — the host, its `appsettings.json` and the module-management endpoints.
 - `Nuplane:*` configuration — feeds, capabilities, lock file (Nuplane package).
 - `Elsa:Shells:*` configuration — shell reload behaviour (CShells).
 

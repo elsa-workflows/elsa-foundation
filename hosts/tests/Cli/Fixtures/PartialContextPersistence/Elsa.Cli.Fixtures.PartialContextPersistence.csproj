@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Elsa.Persistence.EntityFrameworkCore</AssemblyName>
+    <Description>A persistence tooling surface with a factory but no context operation.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../ContextApiShared/ToolingBase.cs" Link="ToolingBase.cs" />
+  </ItemGroup>
+
+</Project>

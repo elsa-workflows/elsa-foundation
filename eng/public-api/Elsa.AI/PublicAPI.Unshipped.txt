@@ -1,0 +1,9 @@
+#nullable enable
+Elsa.AI.AssistantFeature
+Elsa.AI.AssistantFeature.AssistantFeature() -> void
+Elsa.AI.AssistantPersistenceSelection
+Elsa.AI.AssistantServiceCollectionExtensions
+static Elsa.AI.AssistantPersistenceSelection.SelectAssistantAuditStore<TStore>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, TStore!>! factory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.AssistantPersistenceSelection.SelectAssistantSessionRecordStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Elsa.AI.Core.Storage.IAssistantSessionRecordStore!>! factory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.AssistantServiceCollectionExtensions.AddAssistant(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.AI.AssistantFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

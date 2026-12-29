@@ -5,7 +5,7 @@ This is the operator-facing configuration reference for the Elsa Foundation iden
 the settings each one takes, the development defaults, and the **go-live checklist** you must complete before
 running outside `Development`.
 
-For the design rationale see [`docs/plans/studio-bearer-token-issuance.md`](../plans/studio-bearer-token-issuance.md).
+For the design rationale see [`docs/plans/studio-bearer-token-issuance.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/studio-bearer-token-issuance.md).
 
 ## Upgrade: issuer-qualified external tokens
 
@@ -31,7 +31,7 @@ unauthenticated API call is rejected with `401`. A host-chosen `DefaultScheme` a
 
 ## Development / demo defaults
 
-The checked-in `server/apps/Elsa.Workbench.Host/shells.json` enables the stack with `IsDevelopmentOrDemo: true`, which is
+The checked-in `hosts/src/Elsa.Workbench.Host/shells.json` enables the stack with `IsDevelopmentOrDemo: true`, which is
 intended **only** for local development and demos:
 
 ```jsonc
@@ -53,7 +53,7 @@ Under `IsDevelopmentOrDemo`:
   roles, external identities, and tenant memberships survive a restart.
 - **Signing/encryption keys are ephemeral per process** — issued tokens do not survive a restart.
 - **An admin account is seeded** from the `SeedAdmin*` settings above — the committed dev defaults are
-  username `admin`, password `Password123!` (logged prominently at startup). There are no credential
+  username `admin`, password `Password123!` (startup logs the sign-in route and username, never the password). There are no credential
   constants in code; the values come entirely from configuration. The administrator role is granted the
   all-access permission (`*`), so it can reach every `ConfigurePermissions()`-secured endpoint.
 
@@ -79,7 +79,8 @@ etc.). Secrets should come from a secret store, not source control.
 | `SeedAdminRoleName` | Role granted to the seeded administrator. | Optional; defaults to `administrator`. |
 
 The EF Core module owns the identity tables and their migrations; set its `Provider` and `ConnectionString`
-(or let it fall back to `ConnectionStrings:Elsa`) to configure the storage connection. The seed account
+(or let it use the host's `Elsa:Persistence:EntityFramework:Provider` and `ConnectionStrings:Elsa`) to configure the storage
+connection. The seed account
 is defined **entirely by the `SeedAdmin*` settings** on both the dev/demo and production
 paths — there are no credential constants in code. The committed `admin` / `Password123!` values apply only
 under `IsDevelopmentOrDemo`. In production, either provision users through your own onboarding, or seed a first
@@ -125,8 +126,8 @@ The store moves off SQLite only when `Provider` is set, so an existing store nev
 the default shell's EF consumers are on another engine, the host warns once it has started that the token store is still a
 per-node SQLite file, and names the setting to change (or, when that engine is MySQL, says the store needs a SQL Server or
 PostgreSQL database to be shared). The engine is the one the platform resolves for those consumers: the root
-`Elsa:Persistence:DefaultResource`, the shell's own default resource, a feature's `Bindings` entry, or a feature's own `Provider`
-setting. The warning reads the default shell's consumers at the host's start only; a consumer a shell enables later, or a setting
+`Elsa:Persistence:DefaultResource`, the shell's own default resource, a feature's `Bindings` entry, a feature's own `Provider`
+setting, or the host's `Elsa:Persistence:EntityFramework:Provider`. The warning reads the default shell's consumers at the host's start only; a consumer a shell enables later, or a setting
 changed after the start, is not seen.
 
 A node also needs the **same Data Protection keys** as the others, so a token or cookie one node protects the others can read. That
@@ -181,6 +182,12 @@ secret store), `RequireHttpsMetadata` and `IsDefault`. With no `ClientId` the in
 registered and the provider only validates bearer tokens. For what each setting means and per-IdP recipes, see
 [authentication-architecture §8](authentication-architecture.md#8-per-idp-recipes-for-the-oidc-module).
 
+### `FoundationIdentityAbstractions`
+
+| Setting | Default | Notes |
+|---|---|---|
+| `AuthorizationPolicies` | none | Named ASP.NET Core authorization policies for HTTP endpoints. Each has a `Name`, and the `Roles` or `Claims` that a caller needs. See [protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md#policies-in-the-settings-of-the-host). |
+
 ### `FoundationIdentityOptions` (shared, bound from the `Elsa:Identity` section if you surface it)
 
 | Setting | Default | Notes |
@@ -211,7 +218,7 @@ deployment still read each other's payloads when they share a key ring, wherever
 |---|---|---|
 | `ApplicationName` | `Elsa` | The name every protected payload is bound to. Give every host of one deployment the same name, and each deployment that must not read another's payloads a name of its own; see below. |
 | `EntityFrameworkCore:Enabled` | `false` | Keeps the key ring in the platform database, in the `DataProtection.Keys` EF module's `elsa_data_protection_keys` table, so every host on that database shares it and a recreated host keeps it. `false` leaves it where ASP.NET Core keeps it by default, on this machine. |
-| `EntityFrameworkCore:Provider` | `Sqlite` | `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. SQLite serves several processes on one machine only. |
+| `EntityFrameworkCore:Provider` | `Elsa:Persistence:EntityFramework:Provider`, else `Sqlite` | `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. SQLite serves several processes on one machine only. |
 | `EntityFrameworkCore:ConnectionString`, `ConnectionName` | `ConnectionStrings:Elsa` | As for every other EF module. `Schema` and `Pooling` are accepted too. |
 | `Certificate:Path`, `Certificate:Password` | — | A PKCS#12 certificate with its private key, the same on every host, that encrypts every key at rest. A relative path is read from the content root. |
 
@@ -240,14 +247,14 @@ deployment still read each other's payloads when they share a key ring, wherever
   every user signs in again, and a form open across the upgrade is posted again. Changing `ApplicationName` later has
   the same effect.
 
-`essentials/src/Foundation/DataProtection/EntityFrameworkCore/EXTENSION_POINTS.md` is the reference; Docker deployments
+`foundation/DataProtection/src/EntityFrameworkCore/EXTENSION_POINTS.md` is the reference; Docker deployments
 are covered in [Docker: Data Protection keys](../docker.md#data-protection-keys).
 
 ### No API kill-switch
 
 The former `ApiSecurity.AllowAnonymous` setting has been removed, and no configuration disables authentication for a
 shell's API routes. Workflow-defined HTTP endpoints are anonymous unless their `HttpEndpoint` activity sets
-`Authorize`; see [Security posture](authentication-architecture.md#7-security-posture).
+`Authorize` or a `Policy`; see [Security posture](authentication-architecture.md#7-security-posture).
 
 ## Same-origin hosting
 
@@ -283,7 +290,7 @@ same-origin as the server for the session cookie to flow. Cross-origin setups re
     ```bash
     dotnet ef database update \
       --context OpenIddictIdentityPostgreSqlDbContext \
-      --project essentials/src/Foundation/Identity/OpenIddict/EntityFrameworkCore \
+      --project modules/Identity/src/OpenIddict/EntityFrameworkCore \
       -- --connectionString "<connection string>"
     ```
 
@@ -321,8 +328,8 @@ a throwaway local demo, run the container with `ASPNETCORE_ENVIRONMENT=Developme
 ## Optional managed external connections
 
 For deployment-baseline/explicit-override connection settings, Secrets references and programmable provisioning,
-use the [managed Identity module](../../extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/README.md).
-Its optional [HTTP API](../../extensions/Identity/src/Api/README.md) documents the
+use the [managed Identity module](../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/README.md).
+Its optional [HTTP API](../../modules/Identity/src/ExternalAuthentication/Api/README.md) documents the
 feature composition, trusted public callback base, existing themed chooser, correlation/antiforgery protocol and
 administrator preview. Its artifact store and Data Protection keys must be shared for the corresponding deployment
 mode. The reference Workbench registers the optional `FoundationIdentityExternalAuthentication`,
@@ -331,10 +338,16 @@ mode. The reference Workbench registers the optional `FoundationIdentityExternal
 in shell configuration and configure their IAM, Secrets, persistence and public callback settings as documented
 by the owning API; registration alone does not enable managed sign-in.
 
+Recovery and session limits:
+
+- An external sign-in path counts as administrator recovery only if a normal administrator sign-in through it succeeded within `RecoveryEvidenceLifetime` (default 1 day, allowed 1 minute to 30 days).
+- The local-account recovery scan reads at most `RecoveryScanLimit` accounts (default 1000, allowed 1 to 10000).
+- A durable session lasts `SessionLifetime` (ASP.NET Core Identity options, default 8 hours, allowed 1 minute to 30 days). Outside that range sign-in returns nothing.
+
 Durable selected-session and exact-link validation applies across ordinary cookies, access and refresh tokens.
 The [qualification runners](../../tools/identity/ExternalAuthentication.Probe/README.md) distinguish controlled
 provider, Keycloak, full studio/reference Workbench and separate-process native SQLite/PostgreSQL evidence.
 Managed and deployment-only backend modes share their configured Data Protection ring/application name and
 first-party signing key across nodes; the SQLite profile runs on one machine. See the
-[profile evidence](../../specs/1212-external-authentication/evidence.md) for historical modes and limits; the prepared split has no current-source qualification.
+[profile evidence](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/evidence.md) for historical modes and limits; the prepared split has no current-source qualification.
 Receipts for one configuration do not establish another deployment mode.

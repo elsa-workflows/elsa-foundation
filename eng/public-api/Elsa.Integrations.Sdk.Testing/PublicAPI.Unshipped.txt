@@ -1,0 +1,84 @@
+#nullable enable
+Elsa.Integrations.Sdk.Testing.ActivityRuns
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.CannedHttpResponse() -> void
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Content.get -> string!
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Content.init -> void
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.ContentBytes.get -> byte[]?
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.ContentBytes.init -> void
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Headers.init -> void
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Status.get -> System.Net.HttpStatusCode
+Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Status.init -> void
+Elsa.Integrations.Sdk.Testing.ConnectorHarness
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.ConnectionApplicator.get -> Elsa.Activities.Http.Connections.IHttpConnectionApplicator!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.Connections.get -> Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.Http.get -> Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.HttpClient.get -> System.Net.Http.HttpClient!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.HttpClientFactory.get -> System.Net.Http.IHttpClientFactory!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.LogMessages.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.Secrets.get -> Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.Services.get -> System.IServiceProvider!
+Elsa.Integrations.Sdk.Testing.ConnectorHarness.TenantId.get -> string!
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.Add(string! name, System.Net.Http.Headers.AuthenticationHeaderValue! authorization) -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.Add(string! name, string! scheme, string! parameter) -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.Applied.get -> System.Collections.Generic.IReadOnlyList<Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection!>!
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.<Clone>$() -> Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection!
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.AppliedConnection(Elsa.Activities.ConnectionReference! Connection, System.Net.Http.Headers.AuthenticationHeaderValue! Authorization) -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Authorization.get -> System.Net.Http.Headers.AuthenticationHeaderValue!
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Authorization.init -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Connection.get -> Elsa.Activities.ConnectionReference!
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Connection.init -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Deconstruct(out Elsa.Activities.ConnectionReference! Connection, out System.Net.Http.Headers.AuthenticationHeaderValue! Authorization) -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Equals(Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection? other) -> bool
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.ApplyAsync(System.Net.Http.HttpRequestMessage! request, Elsa.Activities.ConnectionReference? connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.InMemoryHttpConnectionApplicator() -> void
+Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.LastApplied.get -> Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection?
+Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver
+Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.Add(string! tenantId, string! name, string! value) -> void
+Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.InMemorySecretValueResolver() -> void
+Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.ResolveAsync(string! tenantId, Elsa.Secrets.Core.SecretReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Resolution.ResolvedSecret!>
+Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.ResolveCount.get -> int
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Authorization.get -> System.Net.Http.Headers.AuthenticationHeaderValue?
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Authorization.init -> void
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Body.get -> string?
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Body.init -> void
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Headers.init -> void
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Method.get -> System.Net.Http.HttpMethod!
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Method.init -> void
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.RecordedHttpRequest() -> void
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.RequestUri.get -> System.Uri?
+Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.RequestUri.init -> void
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.Enqueue(Elsa.Integrations.Sdk.Testing.CannedHttpResponse! response) -> void
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.EnqueueJson(string! json, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK) -> void
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.LastRecorded.get -> Elsa.Integrations.Sdk.Testing.RecordedHttpRequest?
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.LastRequest.get -> System.Net.Http.HttpRequestMessage?
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.Recorded.get -> System.Collections.Generic.IReadOnlyList<Elsa.Integrations.Sdk.Testing.RecordedHttpRequest!>!
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.RecordingHttpMessageHandler() -> void
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.Requests.get -> System.Collections.Generic.IReadOnlyList<System.Net.Http.HttpRequestMessage!>!
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.Respond.get -> System.Func<System.Net.Http.HttpRequestMessage!, string?, Elsa.Integrations.Sdk.Testing.CannedHttpResponse!>?
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.Respond.set -> void
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.ResponseContent.get -> string!
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.ResponseContent.set -> void
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.ResponseHeaders.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.ResponseStatus.get -> System.Net.HttpStatusCode
+Elsa.Integrations.Sdk.Testing.RecordingHttpMessageHandler.ResponseStatus.set -> void
+override Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.Equals(object? obj) -> bool
+override Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.GetHashCode() -> int
+override Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.ToString() -> string!
+static Elsa.Integrations.Sdk.Testing.ActivityRuns.CompleteAsync<TResult>(this Elsa.Activities.Activity<TResult>! activity) -> System.Threading.Tasks.Task<TResult>!
+static Elsa.Integrations.Sdk.Testing.ActivityRuns.FaultAsync(this Elsa.Activities.IActivity! activity) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityFault!>!
+static Elsa.Integrations.Sdk.Testing.ActivityRuns.RunAsync(this Elsa.Activities.IActivity! activity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityTransition!>!
+static Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Bytes(byte[]! content, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? headers = null) -> Elsa.Integrations.Sdk.Testing.CannedHttpResponse!
+static Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Json(string! json, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK) -> Elsa.Integrations.Sdk.Testing.CannedHttpResponse!
+static Elsa.Integrations.Sdk.Testing.CannedHttpResponse.Json(string! json, System.Net.HttpStatusCode status, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers) -> Elsa.Integrations.Sdk.Testing.CannedHttpResponse!
+static Elsa.Integrations.Sdk.Testing.CannedHttpResponse.WithStatus(System.Net.HttpStatusCode status, string! content = "", System.Collections.Generic.IReadOnlyDictionary<string!, string!>? headers = null) -> Elsa.Integrations.Sdk.Testing.CannedHttpResponse!
+static Elsa.Integrations.Sdk.Testing.ConnectorHarness.Create(string! tenantId = "tenant-1", System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? configure = null) -> Elsa.Integrations.Sdk.Testing.ConnectorHarness!
+static Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.operator !=(Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection? left, Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection? right) -> bool
+static Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection.operator ==(Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection? left, Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.AppliedConnection? right) -> bool

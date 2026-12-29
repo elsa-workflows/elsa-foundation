@@ -5,7 +5,7 @@
 - **Steward:** Sipke. The valid claim on each issue records execution ownership.
 - **Canonical request/program:** [#3608](https://github.com/elsa-workflows/elsa-foundation/issues/3608).
 - **Owner receipt:** [6 November](https://github.com/elsa-workflows/elsa-foundation/issues/3608#issuecomment-6671902429).
-- **Assessment and critical path:** [delivery plan](../plans/entity-aware-integrations.md).
+- **Assessment and critical path:** [delivery plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/entity-aware-integrations.md).
 
 ## Purpose and boundaries
 
@@ -32,7 +32,7 @@ registry/goal/plan and refreshed assessment. [M1 #3907](https://github.com/elsa-
 proves the real-source boundary; [M2 #3908](https://github.com/elsa-workflows/elsa-foundation/issues/3908)
 reviews spec → plan → tasks before production; M3 delivers metadata/read/operation
 authoring; M4 delivers shared-ingress events and explicit projections; M5 qualifies the integrated result.
-The [plan](../plans/entity-aware-integrations.md#staged-critical-path) owns exit criteria. One implementation
+The [plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/entity-aware-integrations.md#staged-critical-path) owns exit criteria. One implementation
 leaf and one integration lane remain active at a time. Concrete leaves are refined from evidence and
 enter needs-triage, not automatically Ready. #3608 owns state transitions and remaining design choices.
 Narrow prerequisite [#3917](https://github.com/elsa-workflows/elsa-foundation/issues/3917) repairs the reproduced

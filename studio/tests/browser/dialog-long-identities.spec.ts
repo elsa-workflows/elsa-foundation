@@ -6,7 +6,7 @@ for (const width of [1440, 390]) for (const mode of ["light", "dark"]) {
     await page.addInitScript(mode => {
       localStorage.setItem("elsa-studio-theme-mode", mode);
     }, mode);
-    await page.goto("/workspace-appearance.html?screen=dialogs");
+    await page.goto("/studio-shell.html?screen=dialogs");
     await page.getByRole("button", { name: "Remove external link", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Remove external link", exact: true });
     await expect(dialog).toBeVisible();

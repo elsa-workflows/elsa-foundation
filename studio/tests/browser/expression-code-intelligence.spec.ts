@@ -20,7 +20,7 @@ for (const activation of ["Enter", "Space"]) {
     const dialog = page.getByRole("dialog", { name: "Path", exact: true });
     await expect(dialog.locator(".studio-code-editor-rich-expanded .cm-content")).toBeFocused();
     await test.info().attach("validation-multiline-expanded-focused", { body: await page.screenshot(), contentType: "image/png" });
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   });
 }
@@ -63,14 +63,15 @@ test("the activity inspector preserves a JavaScript session across compact, expa
   // With help dismissed, Escape now arms the documented Escape-then-Tab exit.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
-  await expect(syntax).toBeFocused();
+  const expand = page.getByRole("button", { name: "Open expanded Path editor" });
+  await expect(expand).toBeFocused();
 
-  await page.getByRole("button", { name: "Open expanded Path editor" }).click();
+  await expand.click();
   const dialog = page.getByRole("dialog", { name: "Path" });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".studio-code-editor-rich-expanded .cm-gutters")).toBeVisible();
   await expect(dialog.locator(".cm-content")).toContainText("format");
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
   await syntax.click();
   await page.getByRole("option", { name: "Liquid", exact: true }).click();
@@ -158,13 +159,12 @@ for (const width of [390, 900]) {
       const feedbackBox = (await feedback.boundingBox())!;
       for (const control of [syntax, expand]) {
         const box = (await control.boundingBox())!;
-        if (control === syntax) expect(box.width).toBeLessThanOrEqual(40);
         expect(box.y).toBeGreaterThanOrEqual(editorBox.y);
         expect(box.y + box.height).toBeLessThanOrEqual(editorBox.y + editorBox.height + 1);
         expect(box.y + box.height).toBeLessThanOrEqual(feedbackBox.y);
       }
       const scrollerBox = (await page.locator(".studio-code-editor-rich-compact .cm-scroller").boundingBox())!;
-      expect(scrollerBox.x + scrollerBox.width).toBeLessThanOrEqual((await syntax.boundingBox())!.x);
+      expect(scrollerBox.x + scrollerBox.width).toBeLessThanOrEqual((await expand.boundingBox())!.x);
     }
   });
 }

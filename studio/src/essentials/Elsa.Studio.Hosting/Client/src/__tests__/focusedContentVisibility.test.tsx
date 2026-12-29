@@ -3,9 +3,9 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createNotificationController, type StudioNotificationController } from "../sdk";
-import { useCompactNavigation } from "../app/navigation/useCompactNavigation";
-import { StudioField } from "../app/ui/forms/Field";
-import { ToastHost } from "../app/ui/feedback/ToastHost";
+import { observeFocusedContent } from "../app/focusedContentVisibility";
+import { StudioField } from "@elsa-workflows/studio-ui";
+import { ToastHost } from "../app/feedback/ToastHost";
 
 let container: HTMLDivElement, root: Root;
 async function update(action: () => void) {
@@ -13,8 +13,10 @@ async function update(action: () => void) {
   for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0));
 }
 function Content({ children }: { children: React.ReactNode }) {
-  const { contentRef } = useCompactNavigation();
-  return <div ref={contentRef}>{children}</div>;
+  return <div ref={observeContent}>{children}</div>;
+}
+function observeContent(element: HTMLDivElement | null) {
+  return element ? observeFocusedContent(element) : undefined;
 }
 function Fixture({ controller, nested, supporting }: { controller: StudioNotificationController; nested?: boolean; supporting?: "hint" | "error" | "child" }) {
   const fields = <Content><Content><StudioField label="Primary" description={supporting === "hint" ? "Keep this instruction readable." : undefined}
@@ -73,7 +75,7 @@ async function mount(nested?: "start" | "end", supporting?: "hint" | "error" | "
     if (this.matches(".studio-form-field")) return new DOMRect(20, fieldTop, 350, fieldHeight + (supporting ? 36 : 0));
     if (this.matches(".studio-form-control")) return new DOMRect(20, fieldTop, 350, fieldHeight);
     if (this.matches("small")) return new DOMRect(20, fieldTop + fieldHeight + 4, 350, 32);
-    if (this.matches(".studio-form-legend, .studio-field-label")) return new DOMRect(35, fieldTop, 100, 16);
+    if (this.matches(".studio-form-header, .studio-form-legend, .studio-field-label")) return new DOMRect(35, fieldTop, 100, 16);
     if (this.matches("input")) return new DOMRect(30, fieldTop + 20, 330, controlHeight);
     return new DOMRect(0, 180, 390, 380);
   });

@@ -70,7 +70,7 @@ call `AddNormalizedAuthenticationType(...)` only after implementing the same str
 
 Permissions are named `{resource}:{verb}`, Elsa 3.9's shape: `:` separates the resource from the verb, `/`
 separates a parent resource from a child (`workflows/runtime`), and `-` joins words inside one segment
-(`execution-evidence`). Permissions are compared as Unicode NFC plus invariant uppercase using ordinal equality.
+(`activity-executions`). Permissions are compared as Unicode NFC plus invariant uppercase using ordinal equality.
 A grant's trailing `*` resource segment covers the named resource and every resource beneath it
 (`identity/*:read`), a `*` verb covers every verb, and a bare `*` grant is the superuser, while requesting `*` itself
 requires that explicit grant. `manage` satisfies `read` on the same resource; the catalog carries no other
@@ -143,7 +143,7 @@ Two token shapes are in play, owned by two different modules:
   `sub`, `elsa.identity.tenant_id`, `elsa.identity.provider`, and `elsa.identity.permission` claims,
   plus an opaque single-use refresh token. Both are backed by OpenIddict token-store entries so they
   can be revoked and rotated. Validation runs the full local pipeline (signature, issuer, lifetime,
-  and token-entry status, so revocation is immediate).
+  token-entry status and the user's current status, so revoking a token or disabling a user is immediate).
 
 The **cookie→bearer exchange** bridges them. `GET /_elsa/identity/token` runs under the *interactive*
 schemes (cookie / external-OIDC), reads the already-authenticated principal, and calls
@@ -190,6 +190,11 @@ request it forwards to the right concrete handler:
 Forward targets from the cookie and OIDC modules are referenced **by name only** and checked against
 the scheme provider before use, so the OpenIddict module composes with — but never depends on — them.
 
+The cookie scheme answers refused callers with `401` or `403` too, so no Elsa route redirects a script to an
+HTML page. Only a route that starts a sign-in redirects to the login page: `_elsa/identity/challenge/{provider}`
+declares that with `AllowCookieRedirect()`. A page of your own that relies on the Elsa cookie needs the same. A
+signed-in caller without permission gets `403` there too.
+
 ---
 
 ## 5. The composition matrix
@@ -210,7 +215,7 @@ Enable these feature sets per shell. All scenarios also require `FoundationIdent
 Local users and roles, the backend login page, a seeded dev admin (`admin` / `Password123!`, sourced from the
 `SeedAdmin*` settings in `shells.json` under `IsDevelopmentOrDemo` only — no credential constants in code),
 cookie sign-in, and first-party JWT issuance. This is exactly what the
-checked-in `server/apps/Elsa.Workbench.Host/shells.json` enables. **`FoundationIdentityOidc` is also enabled in
+checked-in `hosts/src/Elsa.Workbench.Host/shells.json` enables. **`FoundationIdentityOidc` is also enabled in
 the default shell but is inert until you configure an `Authority`/`ClientId`** — with no provider
 configured, its interactive OpenID Connect handler is not even registered, and bearer validation
 stays the default so unauthenticated API calls return `401`.
@@ -237,7 +242,7 @@ The OIDC module registers a `JwtBearer` scheme (for API bearer validation agains
 a `ClientId` is present — an interactive `OpenIdConnect` scheme (for the browser redirect flow).
 See §8 for per-IdP recipes.
 
-External claims still need mapping into Elsa permissions. For a fixed-host API bearer layout, opt in through `NormalizeBearerClaims`, independent `Audience`, `ProviderId` and `TenantId`. The host supplies a matching ordinary persistence scope and explicit IAM mapping backend; the adapter validates the token, filters internal claims and loads current rules before normalization. It does not provision a local user. Without opt-in, the legacy external path remains unchanged. Interactive login/provisioning still requires its own bridge. See the [owning OIDC README](../../essentials/src/Foundation/Identity/Oidc/README.md) and [canonical contract](../../specs/190-worker-oidc-normalization/contracts/bearer-normalization.md); implementation proof is tracked separately under #2308.
+External claims still need mapping into Elsa permissions. For a fixed-host API bearer layout, opt in through `NormalizeBearerClaims`, independent `Audience`, `ProviderId` and `TenantId`. The host supplies a matching ordinary persistence scope and explicit IAM mapping backend; the adapter validates the token, filters internal claims and loads current rules before normalization. It does not provision a local user. Without opt-in, the legacy external path remains unchanged. Interactive login/provisioning still requires its own bridge. See the [owning OIDC README](../../modules/Identity/src/Oidc/README.md) and [canonical contract](oidc-bearer-normalization.md); implementation proof is tracked separately under #2308.
 
 ### (c) Custom token issuer
 
@@ -277,8 +282,8 @@ sequenceDiagram
     API-->>SPA: authenticated session
     SPA->>API: GET /_elsa/identity/token (credentials: include)
     API-->>SPA: 200 { accessToken, expiresAt }
-    SPA->>SPA: attach Authorization: Bearer <token> on HTTP + SignalR
-    Note over SPA,API: on 401 → re-probe session → re-fetch token → retry once
+    SPA->>SPA: attach Authorization: Bearer <token> on HTTP + SignalR, until a minute before it expires
+    Note over SPA,API: on 401 → re-probe session → re-fetch token → retry a read once (a write is not sent again)
 ```
 
 The `/_elsa/identity/*` surface (`FoundationIdentityApi`):
@@ -297,7 +302,9 @@ The `/_elsa/identity/*` surface (`FoundationIdentityApi`):
 The Studio cookie-refresh loop **re-probes `GET /_elsa/identity/session`** and, on a live cookie,
 re-fetches `GET /_elsa/identity/token`; it does not use the token-based `POST /refresh` (that endpoint
 serves API/first-party token clients). The same bearer is attached to both HTTP requests and the
-ConsoleStream SignalR hub via an access-token factory.
+ConsoleStream SignalR hub via an access-token factory, which refreshes first because a hub connection can't report a refused token. A browser can't set headers on a WebSocket, so
+the hub's connection has the token in the `access_token` query parameter, and the selector scheme prefers a
+first-party token there to the cookie, as it does for the header.
 
 ---
 
@@ -317,11 +324,12 @@ from their own credential check (an endpoint filter or the handler) instead.
 **There is no auth off-switch for API routes.** The `ApiSecurity.AllowAnonymous` kill-switch was removed with the
 FastEndpoints surface ([#1405](https://github.com/elsa-workflows/elsa-foundation/pull/1405)), and no setting
 replaces it. An `ApiSecurity` entry left in a shell's feature list names a feature that no longer exists; CShells
-logs a warning and activates the shell without it. The Actor authored HTTP endpoint checks its supported shape at publication and refuses enabled
-`Authorize` and configured `Policy`. Its supported published workflow routes are anonymous. Standalone HTTP
-resources have a separate `sourceAccess` setting and require a saved invocation grant. The
-`WorkflowsRuntimeStandaloneHttp` feature supplies the standalone and TestRun authorization handler.
-See [standalone HTTP management and authorization](../standalone-triggers.md).
+logs a warning and activates the shell without it.
+**Workflow HTTP routes.** The route that serves HTTP Endpoints is public, because each endpoint decides who may call it.
+An endpoint with `Authorize` or a `Policy` uses the shell's default scheme and policies, as `RequireAuthorization` does.
+See [protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md). Standalone HTTP resources have their own
+`sourceAccess` setting and require a saved invocation grant. See
+[standalone HTTP management and authorization](../standalone-triggers.md).
 
 **Antiforgery on the login form.** The backend login page embeds an antiforgery token (form field
 `__csrf`) and the paired cookie; the `POST /_elsa/identity/login` HTML-form flow validates it before
@@ -448,7 +456,7 @@ yet options on the module** — do not expect them to work from configuration al
 ## Related docs
 
 - [`identity-configuration.md`](identity-configuration.md) — operator settings, keys, cookie/CSRF hardening, dev defaults, and the production go-live checklist.
-- [`../plans/studio-bearer-token-issuance.md`](../plans/studio-bearer-token-issuance.md) — the design rationale for the bearer-issuance stack (now implemented).
+- [`../plans/studio-bearer-token-issuance.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/studio-bearer-token-issuance.md) — the design rationale for the bearer-issuance stack (now implemented).
 - [`../glossary/elsa.md`](../glossary/elsa.md) — canonical short definitions.
 
 ## Optional managed external admission
@@ -471,11 +479,11 @@ The runtime checks current user and selected-session eligibility before refresh 
 sessions bind the exact admitted link revision; historical content lacking that authority fails closed.
 These are prepared source behaviors, not current-source execution results.
 
-The [managed runtime](../../extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/README.md)
-and [HTTP API](../../extensions/Identity/src/Api/README.md) own composition,
+The [managed runtime](../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/README.md)
+and [HTTP API](../../modules/Identity/src/ExternalAuthentication/Api/README.md) own composition,
 full deployment overrides, callbacks, preview and guarded link/session administration. The optional API connects
 admission to the canonical cookie/token pipeline; upstream role names grant no Elsa permissions automatically.
 The [owned qualification sources](../../tools/identity/ExternalAuthentication.Probe/README.md) cover controlled
 providers, Keycloak, composed studio/Workbench and separate-process stores. Their new split remains unrun.
-[Historical evidence](../../specs/1212-external-authentication/evidence.md) is attributed to its original source;
+[Historical evidence](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/evidence.md) is attributed to its original source;
 it does not establish acceptance of these candidates or universal cross-site/deployment compatibility.

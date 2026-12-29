@@ -1,14 +1,14 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { attachDashboardJson, dashboardBackend, observeNativeWeaverBoundary, type Capture } from "./dashboardJourneySupport";
+import { attachDashboardJson, dashboardBackend, observeNativeAssistantBoundary, type Capture } from "./dashboardJourneySupport";
 import { captureDashboardAppearances } from "./nativeDashboardsJourney";
 
 type Layout = { source: string; revision?: string; schemaVersion: number; value: { widgets: { id: string; size: string; visible: boolean; options?: unknown }[] } };
 const canonicalAuthenticatedHome = ["home.get-started", "home.quick-actions", "home.recent-workflows", "home.recent-runs", "home.needs-attention", "home.tasks"];
 const homeOwners = {
-  authenticatedDefault: "essentials/src/Preferences/Core/StudioHomeLayout.cs",
+  authenticatedDefault: "foundation/Preferences/src/Core/StudioHomeLayout.cs",
   page: "studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage.tsx",
   anonymousFallback: "studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout.ts",
-  moduleRegistration: "extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/module.tsx"
+  moduleRegistration: "modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/module.tsx"
 };
 
 /** Existing module-contributed Home widgets and preference/default authorities remain the native Home. */
@@ -16,7 +16,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
   const viewport = info.project.use.viewport;
   if (viewport && viewport.width < 700) await page.setViewportSize({ width: 320, height: viewport.height });
   const backend = await dashboardBackend(page.request);
-  const boundary = observeNativeWeaverBoundary(page);
+  const boundary = observeNativeAssistantBoundary(page);
   const initialRead = page.waitForResponse(response => response.request().method() === "GET" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
   await page.goto("/dashboard");
   const initialResponse = await initialRead; expect(initialResponse.ok()).toBe(true);
@@ -43,12 +43,13 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     expect(previousDefault.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(expectedBuiltIn);
     await attachDashboardJson(info, "home-default-baseline.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", owners: homeOwners, documentation: "studio/src/essentials/Elsa.Studio.Hosting/README.md#home", authenticatedDefault: original.value, anonymousFallback: "The client fallback is a separate source and is not exercised by this authenticated server-default journey. Main-source comparison belongs to the review evidence, not this runtime result." });
     await capture(page, info, "home-widgets");
-    await page.getByRole("combobox", { name: "Refresh", exact: true }).selectOption("0");
+    await page.getByRole("button", { name: "Refresh Home: refresh interval", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Off", exact: true }).click();
     await page.getByRole("button", { name: "Edit home", exact: true }).press("Enter");
     for (const [index, title] of ["Workflow run health", "Workflow portfolio"].entries()) {
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click();
       const modulePicker = page.getByRole("dialog", { name: "Add widget", exact: true });
-      await modulePicker.getByRole("textbox", { name: "Search widgets", exact: true }).fill(title);
+      await modulePicker.getByRole("searchbox", { name: "Search widgets", exact: true }).fill(title);
       await expect(modulePicker.getByRole("heading", { name: "From modules", exact: true })).toBeVisible();
       await expect(modulePicker.getByRole("button", { name: title, exact: true })).toBeVisible();
       await capture(page, info, `home-module-picker-${index + 1}`);
@@ -121,7 +122,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     await expect(page.locator(`[data-widget-id="${hiddenId}"]`)).toHaveCount(0);
     await page.getByRole("button", { name: "Add widget", exact: true }).first().click();
     const picker = page.getByRole("dialog", { name: "Add widget", exact: true });
-    await expect(picker).toBeVisible(); await picker.getByRole("textbox", { name: "Search widgets", exact: true }).fill(targetTitle);
+    await expect(picker).toBeVisible(); await picker.getByRole("searchbox", { name: "Search widgets", exact: true }).fill(targetTitle);
     await capture(page, info, "home-widget-picker");
     const restoredWrite = page.waitForResponse(response => response.request().method() === "PUT" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
     await picker.getByRole("button", { name: `${targetTitle} Dismissed`, exact: true }).click();
@@ -139,7 +140,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     const inherited = await backend.api<Layout>("/_elsa/studio/home-layout", "GET", undefined, scope); expect(inherited.source).toBe("default"); expect(inherited.value).toEqual(savedDefault.value);
     await waitForSettledHome(inherited.value);
     await capture(page, info, "home-server-default");
-    await page.getByRole("button", { name: "Refresh all", exact: true }).click(); await waitForSettledHome(inherited.value);
+    await page.getByRole("button", { name: "Refresh Home", exact: true }).click(); await waitForSettledHome(inherited.value);
     for (const alias of ["/", "/overview"]) { await page.goto(alias); await waitForSettledHome(inherited.value); }
     await capture(page, info, "home-existing-aliases"); await boundary.verify(info);
   } finally {

@@ -7,7 +7,6 @@
           "Primitives": {},
           "Serialization": {},
           "Mediator": {},
-          "MemoryCache": {},
           "Events": {},
           "Tasks": {},
           "FileSystemDistributedLocking": {},
@@ -23,20 +22,16 @@
           "ActivitiesDesignApi": {},
           "ActivitiesDesignEntityFrameworkCore": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": "/app/profile-activities"
-            }
-          },
+          "ClrActivityReconciliation": {},
           "WorkflowsDesignApi": {},
           "WorkflowsDesignEntityFrameworkCore": {},
           "WorkflowDesignValidations": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
-          "WorkflowsRuntimeKernelHosting": {
+          "WorkflowsRuntimeHosting": {
             "Provider": "SQLite",
-            "SqlitePath": "/app/data/elsa-kernel.db",
+            "SqlitePath": "/app/data/elsa-engine.db",
             "Tenant": "default",
             "PreparedStandaloneStarts": true
           },
@@ -54,8 +49,9 @@
           },
           "IdentityIamEntityFrameworkCore": {},
           "Http": {},
+          "ActivitiesHttp": {},
           "StandaloneHttpTriggerAuthoring": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "StandaloneScheduleTriggerAuthoring": {},
           "PreparedStandaloneScheduleTriggers": {},
           "ExpressionsApi": {},
@@ -126,7 +122,6 @@
           "JavaScriptJintEngine": {},
           "JavaScriptActivities": {},
           "JavaScriptWorkflowsDesign": {},
-          "HttpJavaScript": {},
           "Liquid": {},
           "ActivitiesDispatchWorkflowDesign": {},
           "Elsa3Mapping": {},

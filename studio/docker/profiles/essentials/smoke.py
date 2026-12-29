@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify a Studio Essentials or Core profile through its isolated HTTP and add-on APIs."""
+"""Qualify the Studio Essentials image through its isolated HTTP and add-on APIs."""
 
 import argparse
 from contextlib import contextmanager
@@ -19,16 +19,11 @@ MODULES = "/_elsa/studio/modules"
 REGISTRY = "/_elsa/module-management/registry"
 UPLOAD = "/_elsa/module-management/packages/upload"
 FEATURES = "/modularity/features"
-ETL_MODULE = "Elsa.Studio.Etl"
-ETL_FEATURE = "EtlStudio"
+ADD_ON_MODULE = "Elsa.Studio.Decisions"
+ADD_ON_FEATURE = "DecisionsStudio"
 BUILT_INS = {"Elsa.Studio.Backends", "Elsa.Studio.FeatureManagement"}
 LOCAL_FEED = "studio-local-packages"
-# The baked feed each profile's prepare.py writes into the lock (its PROFILE_FEEDS). This file ships without prepare.py.
-PROFILE_FEEDS = {"essentials": "studio-essentials-packages", "core": "studio-core-packages"}
-CORE_MODULE = "Elsa.Studio.ExpressionEditors.JavaScript"
-# Essentials modules and their features that Core must neither load nor offer.
-CORE_EXCLUDED = {"Elsa.Studio.UserTasks": "UserTasksStudio", "Elsa.Studio.Secrets": "SecretsStudio",
-                 "Elsa.Studio.Attention": "AttentionStudio", ETL_MODULE: ETL_FEATURE}
+BAKED_FEED = "studio-essentials-packages"
 
 
 def docker(*args, data=None):
@@ -173,30 +168,30 @@ def enabled_features(catalog):
     return {feature["id"] for feature in catalog["features"] if feature["enabled"]}
 
 
-def upload_etl(container, package):
+def upload_add_on(container, package):
     boundary = uuid4().hex
     prefix = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"package\"; filename=\"{package.name}\"\r\n"
               "Content-Type: application/octet-stream\r\n\r\n")
     body = prefix.encode("ascii") + package.read_bytes() + f"\r\n--{boundary}--\r\n".encode("ascii")
     expect(container, UPLOAD, method="POST", body=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     staged = docker("exec", container, "cat", f"/app/packages/{package.name}")
-    require(staged == package.read_bytes(), "Studio did not stage the official ETL archive in its writable feed")
+    require(staged == package.read_bytes(), "Studio did not stage the official add-on archive in its writable feed")
 
 
-def enable_etl(container, catalog, timeout):
+def enable_add_on(container, catalog, timeout):
     for attempt in range(3):
         update = {"revision": catalog["revision"], "features": []}
         for feature in catalog["features"]:
             if feature["sourceKind"] == "manifest-error":
                 continue
-            enabled = feature["enabled"] or feature["id"] == ETL_FEATURE
+            enabled = feature["enabled"] or feature["id"] == ADD_ON_FEATURE
             update["features"].append({"id": feature["id"], "enabled": enabled,
                                        "configuration": feature.get("configuration") or {} if enabled else {}})
         status, _, body = request(container, f"{FEATURES}/apply", method="POST", body=json.dumps(update).encode(),
                                   headers={"Content-Type": "application/json"})
         if 200 <= status < 300:
             return
-        require(status in {409, 503} and attempt < 2, f"ETL enable returned HTTP {status}. {body[:240]!r}")
+        require(status in {409, 503} and attempt < 2, f"Add-on enable returned HTTP {status}. {body[:240]!r}")
         time.sleep(1)
         catalog = wait_json(container, FEATURES, lambda result: True, timeout)
 
@@ -206,99 +201,72 @@ def verify_first_boot(container, expected, timeout):
     manifest = wait_modules(container, expected["modules"], timeout)
     catalog = wait_json(container, FEATURES, lambda result: True, timeout)
     require(enabled_features(catalog) == expected["features"], f"Unexpected enabled Studio features: {sorted(enabled_features(catalog))}")
-    require(ETL_FEATURE not in {feature["id"] for feature in catalog["features"]}, "The ETL add-on was present before upload")
+    require(ADD_ON_FEATURE not in {feature["id"] for feature in catalog["features"]}, "The add-on was present before upload")
     registry = wait_json(container, REGISTRY, lambda result: True, timeout)
     admitted = {package["id"]: (package["version"], package["feedName"]) for package in registry["packages"]}
     require(admitted == expected["curated"] and not registry["dropFolderPackages"], f"Unexpected first-boot package registry: {admitted}")
     feeds = {feed["name"]: (feed["directoryPath"], feed["directory"]["watch"]) for feed in registry["feeds"]}
-    require(feeds == {expected["feed"]: ("/studio-profile/packages", False),
+    require(feeds == {BAKED_FEED: ("/studio-profile/packages", False),
                       LOCAL_FEED: ("packages", True)}, f"Unexpected Studio feeds: {feeds}")
     return manifest, catalog
 
 
-def check_core_modules(modules, features):
-    """Core loads the JavaScript expression editor, and neither loads nor offers User Tasks, Secrets, Attention or ETL."""
-    require(CORE_MODULE in modules, f"Core Studio did not load {CORE_MODULE}")
-    loaded = sorted(set(CORE_EXCLUDED).intersection(modules))
-    offered = sorted(set(CORE_EXCLUDED.values()).intersection(features))
-    require(not loaded and not offered, f"Core Studio carries Essentials modules {loaded} or features {offered}")
-    return {"javaScriptEditor": CORE_MODULE, "excludedModules": sorted(CORE_EXCLUDED),
-            "excludedFeatures": sorted(CORE_EXCLUDED.values())}
-
-
-def verify_core(container, expected, timeout):
-    manifest, catalog = verify_first_boot(container, expected, timeout)
-    checks = check_core_modules(set(module_ids(manifest)), {feature["id"] for feature in catalog["features"]})
-    return {"enabledFeatures": sorted(enabled_features(catalog)), "packages": expected["curated"], "core": checks}
-
-
-def verify_demo(container, expected, etl, timeout):
+def verify_demo(container, expected, add_on, timeout):
     expected_modules, expected_features, curated = expected["modules"], expected["features"], expected["curated"]
     verify_first_boot(container, expected, timeout)
-    upload_etl(container, etl)
-    catalog = wait_json(container, FEATURES, lambda result: any(feature["id"] == ETL_FEATURE for feature in result["features"]), timeout)
-    require(enabled_features(catalog) == expected_features, "ETL became enabled before the explicit feature apply")
+    upload_add_on(container, add_on)
+    catalog = wait_json(container, FEATURES, lambda result: any(feature["id"] == ADD_ON_FEATURE for feature in result["features"]), timeout)
+    require(enabled_features(catalog) == expected_features, "The add-on became enabled before the explicit feature apply")
     wait_modules(container, expected_modules, timeout)
-    enable_etl(container, catalog, timeout)
-    manifest = wait_modules(container, expected_modules | {ETL_MODULE}, timeout)
-    catalog = wait_json(container, FEATURES, lambda result: enabled_features(result) == expected_features | {ETL_FEATURE}, timeout)
+    enable_add_on(container, catalog, timeout)
+    manifest = wait_modules(container, expected_modules | {ADD_ON_MODULE}, timeout)
+    catalog = wait_json(container, FEATURES, lambda result: enabled_features(result) == expected_features | {ADD_ON_FEATURE}, timeout)
     registry = wait_json(container, REGISTRY, lambda result: True, timeout)
     loaded = {package["id"]: (package["version"], package["feedName"]) for package in registry["packages"]}
     version = next(iter(curated.values()))[0]
-    require(loaded == {**curated, ETL_MODULE: (version, LOCAL_FEED)}, f"Unexpected ETL package registry: {loaded}")
-    with ZipFile(etl) as archive:
-        assets = verify_assets(container, next(module for module in manifest["modules"] if module["id"] == ETL_MODULE), archive)
+    require(loaded == {**curated, ADD_ON_MODULE: (version, LOCAL_FEED)}, f"Unexpected add-on package registry: {loaded}")
+    with ZipFile(add_on) as archive:
+        assets = verify_assets(container, next(module for module in manifest["modules"] if module["id"] == ADD_ON_MODULE), archive)
     return {"enabledFeatures": sorted(enabled_features(catalog)), "packages": loaded,
-            "etlArchiveSha256": sha256(etl.read_bytes()).hexdigest(), "etlAssets": assets}
+            "addOnArchiveSha256": sha256(add_on.read_bytes()).hexdigest(), "addOnAssets": assets}
 
 
-def profile_expectations(profile, context):
-    """What an image built from CONTEXT, the build context prepare.py wrote for PROFILE, must serve."""
-    host_id = read_json(context / "appsettings.json").get("Studio", {}).get("HostId")
-    require(host_id == f"studio-{profile}", f"The context belongs to Studio host {host_id!r}, not the {profile} profile")
+def profile_expectations(context):
+    """What an image built from CONTEXT, the build context prepare.py wrote, must serve."""
     package_data = read_json(context / "profile" / "nuplane.lock.json")["packages"]
     curated = {row["id"]: (row["version"], row["feed"]) for row in package_data}
-    feed = PROFILE_FEEDS[profile]
-    require(curated and {row_feed for _, row_feed in curated.values()} == {feed},
-            f"The {profile} lock must pin every package to {feed}")
+    require(curated and {feed for _, feed in curated.values()} == {BAKED_FEED},
+            f"The lock must pin every package to {BAKED_FEED}")
     archives = {package_id: context / "profile" / "packages" / f"{package_id}.{version}.nupkg".lower()
                 for package_id, (version, _) in curated.items()}
     features = set(read_json(context / "shells.json")["CShells"]["Shells"]["Default"]["Features"])
     features.add("Events")  # Foundation enables this infrastructure feature in the shell.
-    return {"curated": curated, "archives": archives, "modules": set(curated) | BUILT_INS, "features": features,
-            "feed": feed}
+    return {"curated": curated, "archives": archives, "modules": set(curated) | BUILT_INS, "features": features}
 
 
 def qualify(args):
     image_id, platform = docker("image", "inspect", "--format", "{{.Id}} {{.Os}}/{{.Architecture}}", args.image).decode().split()
-    expected = profile_expectations(args.profile, args.context)
+    expected = profile_expectations(args.context)
     docker("run", "--rm", "--platform", platform, "--pull", "never", "--network", "none",
            "--entrypoint", "sh", image_id, "-ec",
            'test ! -w /studio-profile && test ! -w /studio-profile/packages && test -w /app/packages && '
            '{ test ! -d /app/.nuplane || test -z "$(find /app/.nuplane -type f -print -quit)"; }')
     with run_isolated(image_id, platform, args.output / "default-auth.log") as container:
         default = verify_default_auth(container, expected["modules"], expected["archives"], args.timeout)
-    if args.profile == "core":
-        with run_isolated(image_id, platform, args.output / "demo.log", demo=True) as container:
-            demo = verify_core(container, expected, args.timeout)
-    else:
-        with run_isolated(image_id, platform, args.output / "etl.log", demo=True) as container:
-            demo = verify_demo(container, expected, args.etl, args.timeout)
-    return {"imageId": image_id, "platform": platform, "profile": args.profile, "network": "none",
+    with run_isolated(image_id, platform, args.output / "add-on.log", demo=True) as container:
+        demo = verify_demo(container, expected, args.add_on, args.timeout)
+    return {"imageId": image_id, "platform": platform, "network": "none",
             "defaultAuth": default, "demo": demo}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image")
-    parser.add_argument("--profile", choices=sorted(PROFILE_FEEDS), default="essentials")
     parser.add_argument("--context", type=Path, required=True, help="the build context prepare.py wrote for the image")
-    parser.add_argument("--etl", type=Path, help="official ETL add-on archive; Essentials only")
+    parser.add_argument("--add-on", type=Path, required=True, help="official Decisions add-on archive")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=90)
     args = parser.parse_args()
-    if (args.profile == "essentials") != (args.etl is not None):
-        parser.error("--etl is required for the essentials profile and not accepted for core")
     args.output.mkdir(parents=True, exist_ok=True)
     try:
         result = qualify(args)

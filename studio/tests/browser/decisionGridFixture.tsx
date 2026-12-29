@@ -1,10 +1,10 @@
 import React, { useRef, useState } from "react";
-import { TableEditor } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/TableEditor";
-import { DecisionsPage } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionsPage";
-import type { DecisionAsset, DecisionVersion, Diagnostic } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi";
-import { editTable, newDecisionXml, parseTable } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionXml";
+import { TableEditor } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/TableEditor";
+import { DecisionsPage } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionsPage";
+import type { DecisionAsset, DecisionVersion, Diagnostic } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi";
+import { editTable, newDecisionXml, parseTable } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionXml";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
+import "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
 
 const initialXml = `<?xml version="1.0" encoding="utf-8"?><definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definitions" name="Approval" namespace="urn:elsa:decisions"><decision id="decision" name="Approval"><decisionTable id="table" hitPolicy="UNIQUE"><input id="amount"><inputExpression id="amount-expression" typeRef="number"><text>amount</text></inputExpression></input><input id="category"><inputExpression id="category-expression" typeRef="string"><text>customerCategory</text></inputExpression></input><output id="result" label="result" typeRef="string"/><rule id="rule_1"><inputEntry id="cell_age_1"><text>&lt;= 40</text></inputEntry><inputEntry id="cell_category_1"><text>"Child"</text></inputEntry><outputEntry id="cell_result_1"><text>"Manual review"</text></outputEntry></rule><rule id="rule_2"><inputEntry id="cell_age_2"><text>&gt; 40</text></inputEntry><inputEntry id="cell_category_2"><text>"Adult"</text></inputEntry><outputEntry id="cell_result_2"><text>"Automatic"</text></outputEntry></rule><rule id="rule_3"><inputEntry id="cell_age_3"><text>-</text></inputEntry><inputEntry id="cell_category_3"><text>"VIP"</text></inputEntry><outputEntry id="cell_result_3"><text>"Fast track"</text></outputEntry></rule></decisionTable></decision></definitions>`;
 const diagnostics: Diagnostic[] = [{ code: "ReviewCell", message: "Review the age boundary before publishing.", severity: "warning", ruleId: "rule_1", clauseId: "amount" }];

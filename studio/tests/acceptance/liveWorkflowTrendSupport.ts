@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { QuestionDefinition, QueryPredicate, QueryResult, QueryValue } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import type { QuestionDefinition, QueryPredicate, QueryResult, QueryValue } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import type { Backend } from "./dashboardJourneySupport";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
@@ -17,7 +17,7 @@ export async function seedWorkflowTrend(backend: Backend, suffix: string): Promi
   const seed: TrendSeed = { definitions: [], facts: [], currentFrom: week.toISOString(), baselineFrom: new Date(week.getTime() - 7 * 86_400_000).toISOString() };
   const activities = new Map<string, string>();
   for (const name of ["WriteLine", "Fault"]) {
-    const key = `Elsa.Activities.Primitives.Activities.${name}`;
+    const key = `Elsa.${name}`;
     const catalog = await backend.api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
     const activity = catalog.items.find(item => item.definition.activityTypeKey === key); expect(activity).toBeTruthy();
     activities.set(name, activity!.definition.headVersionId);

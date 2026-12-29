@@ -6,7 +6,7 @@ using Elsa.Studio.Hosting;
 using Elsa.Studio.Backends;
 using Elsa.Studio.Preferences.Core.Contracts;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
-using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
@@ -46,11 +46,7 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         if (profilesOnly) builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?>
         { ["Studio:BackendBaseUrl"] = null, ["Studio:BackendServerBaseUrl"] = null, ["Studio:Backends:DefaultId"] = "managed" });
         if (database is not null)
-        {
-            builder.Services.AddDbContext<StudioPreferencesSqliteDbContext>(options => options.UseSqlite($"Data Source={database}"));
-            builder.Services.AddScoped<StudioPreferencesDbContext>(services => services.GetRequiredService<StudioPreferencesSqliteDbContext>());
-            builder.Services.AddScoped<IStudioPreferenceStore, EfStudioPreferenceStore>();
-        }
+            builder.Services.AddStudioPreferencesEntityFrameworkCore(new() { Provider = "Sqlite", ConnectionString = $"Data Source={database}" });
         var studio = builder.AddElsaStudio(options => options.ShellsFile = null);
         builder.Services.AddStudioBackendsHostConfiguration(builder.Configuration);
         studio.ConfigureShells(shells => shells.WithAssemblies(typeof(BackendsStudioFeature).Assembly));

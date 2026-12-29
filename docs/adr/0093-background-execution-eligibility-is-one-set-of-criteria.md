@@ -3,20 +3,24 @@
 Status: accepted (2026-11-12). It follows from analysis A-2.
 
 It records the eligibility rules of spec 241
-([native durable background activities](../../specs/241-native-durable-offload/spec.md)) as an architecture
+([native durable background activities](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/241-native-durable-offload/spec.md)) as an architecture
 decision, adds four criteria, and requires the rules to live in one place. It depends on
 [ADR 0092](0092-variable-reads-and-writes-share-one-versioned-lifecycle.md) for how a background step's
 reads and writes are protected.
 
 ## Context
 
-### How background steps work today
+### How background steps worked when this was decided
+
+The attribute is `[Background]` (renamed here; decided as `[BackgroundExecutionSafe]`). The feature flag, error code and
+validator named below belonged to the removed runtime; `BackgroundEligibility` enforces the criteria, except
+C7 and C8, which the activity author declares.
 
 Spec 241 (approved) built background execution. In short:
 
 1. **Who turns it on.** Three parties must agree:
    - the **host** enables the `BackgroundActivities` feature (otherwise admission fails with BG-ACT-001);
-   - the **activity author** marks the activity type `[BackgroundExecutionSafe]`, which is pinned into its contract as
+   - the **activity author** marks the activity type `[Background]`, which is pinned into its contract as
      `SupportsBackgroundExecution`;
    - the **workflow author** sets `ExecutionPlacement = Background` on the node. The default is `Inline`.
 2. **Inputs are read on the coordinator.** The step's inputs are materialized and committed in its `StartActivity` work
@@ -42,12 +46,12 @@ Spec 241 (approved) built background execution. In short:
   be added twice.
 - **Some requirements are stated only in spec 241.** Its contract says the body can run again after a lease is lost
   and must use the invocation identity for idempotency, that parallel workers get no permission to write shared
-  variables, and (FR-008) that cancellation is cooperative. None of this is on `[BackgroundExecutionSafe]`, where an
+  variables, and (FR-008) that cancellation is cooperative. None of this is on `[Background]`, where an
   activity author makes the promise, and none of it is a marking criterion.
-- **No shipped activity is marked.** Only test fixtures carry `[BackgroundExecutionSafe]`. Which built-in activities
+- **No shipped activity is marked.** Only test fixtures carry `[Background]`. Which built-in activities
   qualify has never been decided. No Studio control for placement was found either.
 - **Variable access is not enforced.** The body sees no variables because the worker has no variable scope. A leaf
-  that is `[BackgroundExecutionSafe]` and also reads variables by name (`IRuntimeScopedVariableReader`) passes both
+  that is `[Background]` and also reads variables by name (`IRuntimeScopedVariableReader`) passes both
   checks, and on the worker its reads silently return nothing (`RuntimeContainerScopeService.cs:425-439`). ADR 0090
   (proposed) would add a variable session, and A-3 asks whether scripts may write variables.
 
@@ -56,14 +60,14 @@ Spec 241 (approved) built background execution. In short:
 ### 1. Eligibility is a set of criteria, not a list of activities
 
 Architects decide the criteria. Activity authors declare that their activity type meets them with
-`[BackgroundExecutionSafe]`. Which activities are background-safe follows from applying the criteria; nobody maintains
+`[Background]`. Which activities are background-safe follows from applying the criteria; nobody maintains
 a list.
 
 *Why.* A list has to be updated for every new activity and module. Criteria are decided once and applied everywhere.
 
 ### 2. The criteria
 
-An activity type may be marked `[BackgroundExecutionSafe]`, and a node placed in the background, only when all of these
+An activity type may be marked `[Background]`, and a node placed in the background, only when all of these
 hold. The **Check** column says who must guarantee it under this ADR; the **Today** column says what the code does now:
 - **E**: the engine enforces it at publish and again at run time;
 - **R**: the engine can only check it at run time, after the body ran;
@@ -111,11 +115,11 @@ needed.
 **When a placement cannot see the CLR type.** Some checks need the activity's CLR type: the handler interfaces of
 C1, C2, C9, and the CLR parts of C3 and C4. A shell can place a node without that type, for example a template
 placement in a shell that composes an activity's design features but not its runtime. It then checks everything the
-pinned contract shows, takes the `[BackgroundExecutionSafe]` declaration from the contract, and leaves the type-only
+pinned contract shows, takes the `[Background]` declaration from the contract, and leaves the type-only
 checks to background admission and the worker. Those always re-check every enforced criterion against the resolved
 type, so no node runs in the background without passing all of them; the refusal moves from placement to admission.
 
-The declared criteria (C7, C8) are documented on `[BackgroundExecutionSafe]` itself, so an activity author reads the
+The declared criteria (C7, C8) are documented on `[Background]` itself, so an activity author reads the
 promise where they make it.
 
 ### 4. Which built-in activities are marked follows from the criteria
@@ -126,7 +130,7 @@ because of how it is implemented gets an issue, not an exception.
 
 ### 5. Placement stays the workflow author's choice
 
-`[BackgroundExecutionSafe]` says an activity *may* run in the background; the workflow author decides per node whether
+`[Background]` says an activity *may* run in the background; the workflow author decides per node whether
 it does. Publication refuses a background placement that breaks an enforced criterion, with VF-BG-001 naming the
 criterion.
 
@@ -145,14 +149,12 @@ can be seen.
 ## Consequences
 
 - **Spec 241's contract** (`contracts/background-activity.md`) points to this ADR for eligibility.
-- **`[BackgroundExecutionSafe]`** gets documentation stating C7 and C8.
+- **`[Background]`** gets documentation stating C7 and C8.
 - **ADR 0092** covers what happens when a background step's inputs were read before another branch changed them: the
   same lost-update rule as for inline steps, with a refresh before admission when the base is already stale.
 - **Studio** needs a way to set placement on eligible nodes. Not part of this ADR.
-- **ADR 0090's variable signals** (`[AccessesUndeclaredVariables]` and a writable `VariableReference<T>` input) do not
-  exist in code yet, so C9 enforces only `IRuntimeScopedVariableReader` today. The spec that introduces them extends
-  C9's check in the eligibility component in the same change, with a test that refuses a background placement for
-  each signal.
+- **ADR 0090's variable signals** are not in 4.0 (ADR 0090 decision 4). If they are added, C9 covers them in the same
+  change.
 
 ## Required evidence for the implementing spec
 
@@ -160,7 +162,7 @@ can be seen.
   at run time.
 - A background placement of an `IRuntimeScopedVariableReader` activity is refused (C9).
 - VF-BG-001 names the failed criterion.
-- `[BackgroundExecutionSafe]` documents C7 and C8.
+- `[Background]` documents C7 and C8.
 - A worker-bound input is refused before background admission, naming C10, when it has no supported durable
   representation, cannot be materialized on the worker, or would lose its required protection in storage, transport or
   diagnostics. A secret reference resolves at worker activation, and no raw secret material appears in a persisted

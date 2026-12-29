@@ -12,13 +12,16 @@ When a new or updated package arrives on a feed, the host **reconciles** (downlo
 
 `Elsa.Foundation.Host` picks up a newly reconciled package without a restart. `Elsa.Workbench` refreshes its feature
 catalog when a package arrives and switches at the next shell reload (below).
-`CShells.Nuplane` is configured through the host-local `NuplaneIntegrationOptionsSetup` and registered
-with `WithNuplaneFeatureDiscovery()` after Nuplane's auto-loader. When an eligible reconciliation cycle
-completes — not when packages land on disk, which is before their assemblies are loaded — the integration
-refreshes the CShells runtime feature catalog and reloads active shells. It is on unless
-`Elsa:Shells:ReloadOnPackageChange` is set to `false`. Before any shell is active, it records catalog freshness for
-the next shell build and does not schedule an automatic reload. A reload failure is logged and retained work is retried
-at the next eligible package completion. The integration performs no compatibility check of its own: it reloads whatever the
+Both hosts configure `CShells.Nuplane` with `AddFoundationNuplane()`, and register it with
+`WithNuplaneFeatureDiscovery()` after Nuplane's auto-loader. When a reconciliation cycle that added, updated or removed a
+package completes — not when packages land on disk, which is before their assemblies are loaded — the integration
+refreshes the CShells runtime feature catalog, and reloads the active shells unless
+`Elsa:Shells:ReloadOnPackageChange` is `false`. Before any shell is active, it records catalog freshness for
+the next shell build and does not schedule an automatic reload. A cycle that changed nothing is skipped, so an edited
+shell configuration waits for an explicit reload or a restart. A change the integration could not act on (the refresh
+failed, or a shell stayed on its previous generation) is retried after every cycle until it succeeds. A shell that needs
+a host restart, as every shell with the workflow engine does, refuses each retry, so the host logs that error after every
+cycle until it is restarted. The integration performs no compatibility check of its own: it reloads whatever the
 cycle applied, which is why the refusal above has to happen at reconciliation — a refused package is
 never applied, so there is nothing for the reload to pick up.
 
@@ -50,7 +53,7 @@ Each entry of `shells`:
 | `error` | What went wrong. For a refusal, the module's own message; otherwise the exception's type name and a pointer to the host log. |
 | `code` | For a refusal, one of the codes below; `null` otherwise. |
 | `module` | For a refusal, the EF module; `null` otherwise. |
-| `pendingMigrations` | For a refusal, the ids of the migrations it concerns (empty for `schema-activation-refused`); `null` otherwise. |
+| `pendingMigrations` | For a refusal, the ids of the migrations it concerns (empty for `schema-activation-refused` and `incompatible-store`); `null` otherwise. |
 | `command` | For a refusal, the exact command that resolves it, when there is one; `null` otherwise. |
 
 `code` values:
@@ -60,6 +63,8 @@ Each entry of `shells`:
   says which and what it waits for; there is no `command`.
 - `schema-activation-refused`: the schema finalization gate refuses to activate the module. `error` names the remedy;
   there is no `command`.
+- `incompatible-store`: another version of the module created the database, and its migrations cannot continue from it.
+  `error` says what to use instead; there is no `command`.
 
 For `pending-migrations` the command is runnable as it stands, with `--host` the directory of the running host (the one
 holding its build output and its `.nuplane` state, not its content root), which is where the tool reads the package set
@@ -70,39 +75,33 @@ dotnet elsa persistence apply --host "<host directory>" --modules <module> --pro
 ```
 
 The host recognises the refusal by `IEfModuleRefusal` (`Elsa.Persistence.Schema`, a shared assembly) and names no EF
-type: it carries and shares `Elsa.Persistence.EntityFramework`, which the module binds, so the tool finds the module
+type: it carries and shares `Elsa.Persistence.EntityFrameworkCore`, which the module binds, so the tool finds the module
 through the host's own copy in the deployed directory. A module whose exception was built against a private copy of `Elsa.Persistence.Schema` too is
 recognised by the full name of the interface it implements. Once the command has run, the same `POST` answers `200`
 and the shell's generation advances, with no restart.
 
 `Elsa.Workbench` refreshes its feature catalog when a package arrives, and its shells switch at the next shell reload.
-The same `CShells.Nuplane` integration uses the host-local Workbench `NuplaneIntegrationOptionsSetup` and is registered
-after Nuplane's auto-loader so that it runs once the cycle's assemblies are loaded. After an eligible cycle that added,
-updated or removed a package, it refreshes the CShells runtime feature catalog when a shell is active; before the first
-activation it records the catalog work for the next shell build. A cycle that changed nothing is skipped, and a change it
-could not act on (the refresh failed, or a reload it started left a shell on its previous generation) is retried at
-the next eligible package completion. The running shells keep the feature set they were built with until a shell is reloaded, which composes the
-refreshed catalog:
+It uses the same integration, with automatic reload off. The running shells keep the feature set they were built with until a
+shell is reloaded, which composes the refreshed catalog:
 
 - by hand, with `POST /_admin/shells/reload/{name}` or `POST /_admin/shells/reload-all` and the
   `X-Elsa-Module-Management-Key` header;
 - by the observer itself, after the cycle, when `Elsa:Shells:ReloadOnPackageChange` is `true`. The Workbench's
-  `appsettings.json` sets it to `false`, which is also the Workbench fallback when it is unset; on
-  `Elsa.Foundation.Host` the option defaults to `true`. Changing the key alone schedules nothing: the profile is captured
-  on the next eligible package completion. A shell whose reload failed keeps its previous generation, and the
+  `appsettings.json` sets it to `false`; the option defaults to `true`. Changing the key alone schedules nothing: a package
+  that changed while it was `false` reaches the shells at the next package change or explicit reload. A shell whose reload failed keeps its previous generation, and the
   integration logs it as Foundation.Host's does: at `Warning` for an EF module's refusal, with its command and the
   Workbench's directory as `--host`, and at `Error` for anything else.
 
 The `/_elsa/module-management` upload and reconcile endpoints answer `"RequiresReload": true` for the same reason: the
 package is reconciled and loaded and the catalog refreshed, but no shell has switched yet. The host-level
-`IShellReloader` is `NullShellReloader` (`essentials/src/Modularity/Api/ModuleManagement/ModuleManagementApiServiceCollectionExtensions.cs`, registered by `AddElsaModuleManagement`), a no-op that
+`IShellReloader` is `NullShellReloader` (`foundation/Modularity/src/Api/ModuleManagement/ModuleManagementApiServiceCollectionExtensions.cs`, registered by `AddElsaModuleManagement`), a no-op that
 reports zero shells reloaded. The one exception is a shell that enables the `ModularityApi` feature: it replaces
 `NullShellReloader` inside that shell with a reloader that does reload it, so a feature change applied through that
 shell's module API also refreshes the feature catalog and rebuilds that one shell. That is a side effect of applying
 feature configuration, not a response to reconciliation.
 
 After an in-place upgrade, the previous release of a package-loaded activity stays loaded. A reloaded shell registers
-[the aliases from its selected packages](../../essentials/src/Activities/Runtime/Hosting/Tasks/RegisterActivityTypesStartupTask.cs).
+[the aliases from its selected packages](../../modules/Activities/src/Runtime/Hosting/Tasks/RegisterActivityTypesStartupTask.cs).
 The [classic activity versioning guide](https://github.com/elsa-workflows/elsa-foundation/blob/aea76c0b38f18e8037050ea53cef20995ec69a03/essentials/src/Activities/Runtime/Elsa.Activities.Runtime/README.md#activity-versions-after-an-in-place-upgrade) describes how its activator handles workflows pinned
 to an earlier activity version.
 ## Reconciling on demand

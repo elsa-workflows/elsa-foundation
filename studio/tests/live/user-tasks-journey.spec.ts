@@ -1,6 +1,7 @@
-import { confirmNewResource } from "../newResourceDialog";
+import { createForm } from "../taskFormEditor";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { reviewPublication, saveWorkflow } from "../workflowEditor";
 import { signIn, expectAccessible } from "./support/journey";
 
 // The caller owns both hosts and creates an open task with e2e-tests/user-tasks/Test-UserTasks.ps1 -LeaveOpen.
@@ -11,7 +12,7 @@ test.setTimeout(120_000);
 type Receipt = { taskId: string; title: string; executionId: string; definitionId: string; baseUrl: string; artifactId: string; sourceReferenceId: string };
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`real Studio inbox validates and completes the selected action once (${width}px ${theme})`, async ({ page }, testInfo) => {
-  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); localStorage.setItem("elsa-studio-workspace-style", "linen"); }, theme);
+  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); }, theme);
   const receipt = JSON.parse(readFileSync(receiptPath!, "utf8")) as Receipt;
   await page.setViewportSize({ width, height: 1000 }); await signIn(page);
   let taskId = receipt.taskId; let executionId = receipt.executionId;
@@ -29,7 +30,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`re
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", theme);
   const search = page.getByRole("searchbox", { name: "Search tasks", exact: true });
   await search.fill("no matching task for this acceptance run");
-  await expect(page.getByRole("heading", { name: "No matching tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No tasks match your search", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("no-matches.png") });
   await page.getByRole("button", { name: "Clear search", exact: true }).last().click();
   await expect(row).toBeVisible();
@@ -83,20 +84,16 @@ test("authors reusable forms, assignment and connected action paths in the norma
   await page.goto("/user-tasks/forms?backend=legacy");
   await expect(page.getByRole("table", { name: "Task forms", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("forms-list.png") });
-  await page.getByRole("button", { name: "New form", exact: true }).first().click();
-  await confirmNewResource(page, "form", "New form");
-  await page.getByLabel("Form ID", { exact: true }).fill(formId); await page.getByLabel("Name", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Add field", exact: true }).click();
+  await createForm(page, title, formId);
+  await page.getByRole("button", { name: "Text input", exact: true }).click();
   await page.getByLabel("Key", { exact: true }).fill("Reason"); await page.getByLabel("Label", { exact: true }).fill("Reason");
   await page.getByLabel("Required", { exact: true }).check();
   await page.screenshot({ path: testInfo.outputPath("form-editor.png") });
   await page.setViewportSize({ width: 390, height: 1000 });
   await page.screenshot({ path: testInfo.outputPath("form-editor-narrow.png") });
-  await page.getByRole("button", { name: "Cancel", exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("form-actions-narrow.png") });
   await page.setViewportSize({ width: 1600, height: 1100 });
-  await page.getByRole("button", { name: "Publish form version", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: `Published ${title} version 1. New tasks can use it.` })).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Version 1 is live", { exact: true })).toBeVisible();
   await page.goto("/workflows/definitions?backend=legacy");
   await page.getByRole("button", { name: "New workflow" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New workflow", exact: true });
@@ -125,11 +122,10 @@ test("authors reusable forms, assignment and connected action paths in the norma
     await taskNode.locator(`.source[data-handleid="${action}"]`).dragTo(page.locator(`.react-flow__node[data-id="${branchIds[index]}"] .target`));
   }
   await expect(page.locator(".react-flow__edge")).toHaveCount(3);
-  const saved = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/"));
-  await page.getByRole("button", { name: "Save", exact: true }).click(); expect((await saved).ok()).toBe(true); await page.reload();
+  await saveWorkflow(page); await page.reload();
   await expect(taskNode.locator('.source[data-handleid="Request More Info"]')).toBeVisible(); await expect(page.locator(".react-flow__edge")).toHaveCount(3);
   const publication = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/publish"));
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true }); await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
   await review.getByRole("button", { name: "Publish", exact: true }).click(); const published = await (await publication).json();
   await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();

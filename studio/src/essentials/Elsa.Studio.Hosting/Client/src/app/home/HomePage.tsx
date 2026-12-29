@@ -1,6 +1,6 @@
-import { StudioPageHeader, StudioButton, StudioDialog, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioPageHeader, StudioButton, StudioDialog, StudioSearchInput } from "@elsa-workflows/studio-ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { House, Plus, RefreshCw } from "lucide-react";
+import { House, Plus } from "lucide-react";
 import {
   isHomeWidgetFeatureEnabled,
   useAuthSession,
@@ -19,6 +19,14 @@ import {
 import { WidgetFrame } from "./WidgetFrame";
 import { clearDashboardWidgetCache, retainDashboardWidgetCache } from "./useHomeWidget";
 import "./home.css";
+
+const homeRefreshIntervals = [
+  { label: "Off", delay: 0 },
+  { label: "1 minute", delay: 60_000 },
+  { label: "5 minutes", delay: 300_000 },
+  { label: "15 minutes", delay: 900_000 },
+  { label: "30 minutes", delay: 1_800_000 }
+] as const;
 
 /** The shell's Home at `/`: module sections above a user-arranged grid of the widgets modules contribute. */
 export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
@@ -45,7 +53,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   const cacheScopeKey = useMemo(() => JSON.stringify(scope), [scope]);
   const store = useMemo(() => new HomeLayoutStore(api, scope), [api, scope]);
   const pinnedWidgetIds = useMemo(() => api.runtime.dashboard?.pinnedWidgetIds ?? [], [api]);
-  const canSaveDefault = permissions.has(homeLayoutPermissions.manageDefaults) || permissions.has("*");
+  const canSaveDefault = permissions.has(homeLayoutPermissions.manageDefaults);
   const [document, setDocument] = useState<HomeLayoutDocument | null>(null);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -59,6 +67,8 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState(api.runtime.dashboard?.defaultRefreshIntervalMs ?? 300_000);
   const [active, setActive] = useState(!globalThis.document.hidden);
+  const [loadingWidgets, setLoadingWidgets] = useState(0);
+  const trackWidgetLoading = useCallback(() => { setLoadingWidgets(count => count + 1); return () => setLoadingWidgets(count => count - 1); }, []);
   const [completedWidgetIds, setCompletedWidgetIds] = useState<ReadonlySet<string>>(() => new Set());
   const markComplete = useCallback((id: string) => setCompletedWidgetIds(current => current.has(id) ? current : new Set([...current, id])), []);
   const widgetSettings = useMemo(() => {
@@ -187,21 +197,27 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
 
   return (
     <section ref={pageRef} className={`studio-page dashboard-page home-page${editing ? " home-page--editing" : ""}`}>
-      <StudioPageHeader headingLevel={2} title="Home" description={editing ? "Add, remove and reorder widgets. Changes save as you go." : "What to know and do next."} actions={available.length || editing ? <>
-          <StudioField label="Refresh interval"><select value={refreshIntervalMs} onChange={event => setRefreshIntervalMs(Number(event.target.value))}>
-            {([[0, "Off"], [60_000, "1 minute"], [300_000, "5 minutes"], [900_000, "15 minutes"], [1_800_000, "30 minutes"]] as const)
-              .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></StudioField>
-          <StudioButton type="button" onClick={() => setRefreshVersion(value => value + 1)}><RefreshCw size={15} /> Refresh all</StudioButton>
-          {editing ? (
+      <StudioPageHeader headingLevel={2} title="Home" description={editing ? "Add, remove and reorder widgets. Changes save as you go." : "What to know and do next."}
+        refresh={available.length || editing ? {
+          id: "home",
+          label: "Refresh Home",
+          onRefresh: () => setRefreshVersion(value => value + 1),
+          refreshing: loadingWidgets > 0,
+          autoRefresh: true,
+          intervalMs: refreshIntervalMs,
+          onIntervalChange: setRefreshIntervalMs,
+          intervals: homeRefreshIntervals
+        } : undefined}
+        actions={available.length || editing ? (
+          editing ? (
             <>
               <StudioButton type="button" onClick={() => { setPickerOpen(true); setPickerQuery(""); }}><Plus size={15} /> Add widget</StudioButton>
               <StudioButton type="button" onClick={reset}>Reset to default</StudioButton>
               {canSaveDefault && !store.anonymous ? <StudioButton type="button" onClick={saveDefault}>Save as server default</StudioButton> : null}
               <StudioButton type="button" onClick={() => { setEditing(false); closePicker(); }}>Done</StudioButton>
             </>
-          ) : <StudioButton type="button" onClick={() => setEditing(true)}>Edit home</StudioButton>}
-        </> : undefined} />
+          ) : <StudioButton type="button" onClick={() => setEditing(true)}>Edit home</StudioButton>
+        ) : undefined} />
       <HomeSections api={api} />
       <div className="visually-hidden" aria-live="polite">{liveMessage}</div>
       {preferenceError ? <div role="status">{preferenceError}</div> : null}
@@ -217,6 +233,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
               settings={widgetSettings.get(entry.id)}
               refreshIntervalMs={refreshIntervalMs}
               globalRefreshVersion={refreshVersion}
+              trackLoading={trackWidgetLoading}
               active={active}
               cacheScopeKey={cacheScopeKey}
               pinned={pinnedWidgetIds.includes(entry.id)}
@@ -247,7 +264,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
       </div>
       {pickerOpen ? (
         <StudioDialog open title="Add widget" onClose={closePicker} dismissOnOutsideClick={false} initialFocusRef={pickerSearchRef}>
-            <StudioField label="Search"><input ref={pickerSearchRef} aria-label="Search widgets" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} /></StudioField>
+            <StudioSearchInput ref={pickerSearchRef} aria-label="Search widgets" placeholder="Search widgets" value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} />
             <AddWidgetGroup title="Core" widgets={filteredAddable.filter(widget => widget.core)} hidden={hidden} onAdd={addWidget} />
             <AddWidgetGroup title="From modules" widgets={filteredAddable.filter(widget => !widget.core)} hidden={hidden} onAdd={addWidget} />
             {!filteredAddable.length ? <p>No widgets match.</p> : null}

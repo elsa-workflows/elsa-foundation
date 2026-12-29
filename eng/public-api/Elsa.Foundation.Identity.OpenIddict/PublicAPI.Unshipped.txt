@@ -1,0 +1,18 @@
+#nullable enable
+Elsa.Foundation.Identity.OpenIddict.Extensions.OpenIddictIdentityServiceCollectionExtensions
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.AutoMigrate.get -> bool
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.AutoMigrate.set -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.ConnectionString.get -> string?
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.ConnectionString.set -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.EncryptionKey.get -> string?
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.EncryptionKey.set -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.IsDevelopmentOrDemo.get -> bool
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.IsDevelopmentOrDemo.set -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.Issuer.get -> string?
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.Issuer.set -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.OpenIddictIdentityFeature() -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.SigningKey.get -> string?
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityFeature.SigningKey.set -> void
+static Elsa.Foundation.Identity.OpenIddict.Extensions.OpenIddictIdentityServiceCollectionExtensions.AddFoundationIdentityOpenIddict(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

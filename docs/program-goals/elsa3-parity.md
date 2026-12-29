@@ -52,7 +52,7 @@ Phase 1, users and roles:
 Phase 2 external authentication/OIDC is active under the owner's 4 November 2026 scoped authorization:
 
 - #3579 end-to-end external connection management and sign-in, adapted to Elsa 4; design/specification
-  [1212](../../specs/1212-external-authentication/spec.md).
+  [1212](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/spec.md).
 - #2848 identity/token scope isolation was delivered separately through [PR #4018](https://github.com/elsa-workflows/elsa-foundation/pull/4018); preserve its current-main behavior while adapting the remaining feature integration.
 
 Phase 1's remaining user/role administration work retains its existing issues and priorities. This feature adds
@@ -74,7 +74,7 @@ planning or token-isolation tests alone do not close the external-authentication
 The User Tasks portion of Phase 5 was delivered separately under owner-authorized
 [Program #3688](https://github.com/elsa-workflows/elsa-foundation/issues/3688) and
 [implementation #3577 / PR #3691](https://github.com/elsa-workflows/elsa-foundation/pull/3691).
-Its [resulting-main qualification](../../specs/1196-user-tasks/resulting-main-qualification.md)
+Its [resulting-main qualification](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1196-user-tasks/resulting-main-qualification.md)
 records the general task/forms/API/Studio capability. This changes no other parity phase or priority.
 
 StateMachine was revisited on owner demand on 4 November and routed to [Program #3815](state-machine.md),

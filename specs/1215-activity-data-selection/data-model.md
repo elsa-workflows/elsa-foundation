@@ -3,7 +3,7 @@
 **Status:** Reviewed M2 design; approval takes effect on M2 merge. The semantic model is specified here;
 API declarations and implementation still require normal code review and production acceptance.
 **Baseline:** `46b1a830dfb9c218e8388252d2a81baba53ef070`; source findings carried from `e8476790` and
-the merged [M1 report](../../docs/reports/activity-data-selection-m1.md).
+the merged [M1 report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/activity-data-selection-m1.md).
 
 This model implements [spec 1215](spec.md). Wire rules and execution ordering are in the
 [binding contract](contracts/binding-contract.md). Canonical value roles remain those of
@@ -78,7 +78,7 @@ this metadata model and require their separately authorized future increment.
 M1 proves that reflecting `PropertyInfo.Name` is insufficient: `CustomerId` becomes `customerId`, while
 `[JsonPropertyName("display_name")]` overrides default naming. The current activity-value profile is
 defined by internal
-[ActivityValueJson](../../Essentials/src/Activities/Runtime/Elsa.Activities.Runtime/Services/ActivityValueJson.cs):
+[ActivityValueJson](https://github.com/elsa-workflows/elsa-foundation/blob/385008d6459580ecf0c4566f0e8412bf9b10cf8c/essentials/src/Activities/Runtime/Elsa.Activities.Runtime/Services/ActivityValueJson.cs):
 Web JSON defaults, camelCase property naming and strict number handling. Completion and hydration both
 use it. It is not the general `IPayloadSerializer` profile, whose null omission/converters differ.
 

@@ -1,16 +1,13 @@
 # Building a module UI
 
 For route navigation, render `StudioShellBreadcrumbs` with the ancestor items and current label.
-The active workspace tab supplies its trail to the shell header. Routes without a trail retain the
-shell's section label. In a standalone host the same component renders inline. Use
-`StudioPageHeader.breadcrumbs` for embedded layouts that own their navigation and
-`StudioBreadcrumbs` for local navigation such as moving between graph scopes.
-
+Pass it as the `breadcrumbs` of the page, which shows the trail above its title. Use `StudioBreadcrumbs` for local
+navigation such as moving between graph scopes.
 
 Use `@elsa-workflows/studio-ui` for page composition and controls. The package has
 no router, query client, SDK provider or host-service requirement. Keep your data,
 permissions, navigation and mutations in your module. The visual rules are in the
-[UX design spec](ux/design-spec.md); the theme contract is [design tokens](design-tokens.md).
+[UX design spec](ux/design-spec.md); colors, type and spacing come from the [design tokens](design-tokens.md).
 
 ## Imports and styles
 
@@ -19,31 +16,20 @@ Declare `@elsa-workflows/studio-ui` and React as dependencies following the exis
 package through the host import map. The Studio host loads its styles once; modules
 must not copy host CSS or import a sibling module's private stylesheet.
 
-A standalone host loads the public stylesheet once, before its theme overrides:
+A standalone host loads the public stylesheet once:
 
 ```tsx
 import "@elsa-workflows/studio-ui/styles.css";
-import "./theme.css";
 ```
 
-`styles.css` includes token defaults, component styles and disclosure styles. Use
-`tokens.css` alone only when building your own controls. The published files include
-a light-theme fallback; setting a dark attribute alone does not provide a complete
-dark palette. Supply your dark theme variables after the defaults, as the
-[React host example](../examples/react-host/README.md) does. Code editor and workflow
-consumers additionally load those packages' public `style.css` exports.
+`styles.css` includes the design tokens, component styles and disclosure styles. Use `tokens.css` alone only
+when building your own controls. [Outside Studio](design-tokens.md#outside-studio) describes how to set the mode
+and the brand color. Code editor and workflow consumers additionally load those packages' public `style.css`
+exports.
 
-The public stylesheet includes the opt-in Minimal treatment. A standalone host can set
-`data-workspace-style="minimal"` on `<html>` and supply its complete palette. Public controls,
-collections and status chips then share the same density and fine dividers as Studio. Module-owned
-tables should consume the [collection and action roles](design-tokens.md#collection-and-action-roles)
-instead of overriding row borders, selection fills or primary actions with literal recipes.
-Keep owner-specific graph geometry, runtime state and permissions in the module; a presentation
-change must preserve those behaviors. Do not select behavior using palette IDs.
+## Form fields
 
-## Outlined form fields
-
-Scalar form editors use `StudioField`. Its caption stays on the top border in every theme;
+Scalar form editors use `StudioField`. Its caption stands above the control in every mode;
 help and validation stay below the control and out of its accessible name. Keep native value,
 change, blur, ref, required and disabled properties on the control:
 
@@ -81,20 +67,21 @@ When a host supplies actions around an opaque scalar editor that owns one shared
 adornment area. This keeps them beside the value when captions wrap or validation appears.
 Editor-owned trailing actions are retained; the supplied actions do not propagate into nested
 fields or popovers. Collection editors and contributors without field ownership retain their
-existing host action placement.
+existing host action placement. With `labelHidden` the host shows the label itself, and the field
+keeps it for assistive technology only.
 Registered host editors also import their field from `@elsa-workflows/studio-ui`, externalized
 through the host import map, so host and module editors share the same action context at runtime.
 
-Do not override field borders with module card styles. The Outlined width and gap roles are
-`--studio-outlined-field-width` and `--studio-outlined-field-gap`; colour, radius and typography
-continue to use semantic theme tokens. A real legend gap supports transparent surfaces without
-painting an opaque patch behind the label.
+Do not override field borders with module card styles; colour, radius and typography
+continue to use the design tokens.
 
 ## Contextual refresh
 
 The shared `StudioPageHeader` owns the `studio.page-header.refresh` Slot. Supply a
 `StudioRefreshContribution` through its `refresh` prop; omit it on views that cannot
-refresh. Do not add a separate refresh button or reload the workspace.
+refresh. The header shows it as an icon button before the page's other actions. A page
+with its own toolbar instead of the header renders `StudioRefreshControl` first in it.
+Do not add a separate refresh button or reload the workspace.
 
 ```tsx
 <StudioPageHeader title="Orders" refresh={{
@@ -109,7 +96,8 @@ refresh. Do not add a separate refresh button or reload the workspace.
 ```
 
 The Contribution's `id` identifies the view/backend: changing it resets the control
-to Manual. `label` names the refresh target accessibly. Return the complete request
+to Manual. `label` is the button's accessible name and tooltip, so name
+the target: "Refresh orders". Return the complete request
 promise from `onRefresh`, or report its lifetime through `refreshing` for effect-driven
 requests. Preserve local filters, paging, selection and edits in that callback, and
 retain existing results during refresh where safe. Authorization failures must still
@@ -120,7 +108,8 @@ The initial mode is Manual, with 15-second, 30-second, 1-minute and 5-minute opt
 The shared control prevents repeated clicks/overlapping refreshes and pauses polling
 while the document is hidden, `active` is false, or the Contribution is disabled or
 refreshing. Pass workspace-tab activity explicitly; this UI package does not require
-an SDK provider. Intervals are view-local and not persisted.
+an SDK provider. Intervals are view-local and not persisted. A page that polls by itself passes `intervalMs` and
+`onIntervalChange`, and owns the timer; `intervals` replaces the choices in the menu.
 
 ## Module stylesheet loading
 
@@ -144,65 +133,191 @@ stylesheet URL contains an immutable content hash; names alone do not establish 
 
 ## A collection page
 
-This example searches an already loaded collection. A server-paged module should
-retain its server search, permissions, continuation tokens and truthful counts.
-The primitives deliberately do not invent those semantics.
+A page that lists one kind of resource uses `StudioCollectionPage`. The module supplies the data
+and the actions. The page supplies the layout, the button and state texts, the loading, empty,
+no-match and error states, and the phone layout, so every module's list looks and behaves the same.
+
+```tsx
+import { Server } from "lucide-react";
+import { useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StatusChip, StudioCollectionPage, useStudioListSearch } from "@elsa-workflows/studio-ui";
+
+type Service = { id: string; name: string; endpoint: string; healthy: boolean };
+
+export function ServicesPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
+  const [search, setSearch] = useStudioListSearch();
+  const services = useStudioPagedCollection(["services", context.baseUrl, search], (cursor, signal) =>
+    context.http.getJson<{ items: Service[]; next?: string }>(`/services?${new URLSearchParams({ search, after: cursor ?? "" })}`, { signal }));
+
+  return <StudioCollectionPage title="Services" description="The services your workflows call."
+    resource={{ singular: "service", plural: "services" }} getKey={service => service.id} {...services}
+    search={{ value: search, onChange: setSearch }}
+    create={{ onCreate: () => navigate("/services/new") }} onOpen={service => navigate(`/services/${service.id}`)}
+    empty={{ icon: <Server size={20} />, description: "Add a service to call it from a workflow." }}
+    columns={[
+      { id: "name", header: "Name", render: service => service.name },
+      { id: "status", header: "Status", kind: "status", render: service =>
+        <StatusChip tone={service.healthy ? "success" : "danger"}>{service.healthy ? "Healthy" : "Down"}</StatusChip> },
+      { id: "endpoint", header: "Endpoint", priority: "low", render: service => service.endpoint }
+    ]} />;
+}
+```
+
+`useStudioPagedCollection` loads the list, also when the server returns it in one part. It supplies `items`,
+`loading`, `error`, `onRefresh` and `paging`, ignores the answer to an earlier request, and hides the items once the
+user lost access to them. A user who opens an item and comes back sees every part they had loaded, and the page puts
+the focus on that item again. `useStudioListSearch` keeps the search in the address, as `search`, so Back returns to
+it too. A breadcrumb does as well, if its item has an `href` and `renderLink` follows it. Put everything that selects
+items in its key, the search and filters together as the last part: the items stay while a new search loads. A change
+to another part, such as a folder or view, starts with an empty list. The page itself doesn't depend on
+`useStudioPagedCollection`: a module that loads its data in another way passes the same props.
+
+| Prop | Use it for |
+|---|---|
+| `kind: "status"` on a column | The state of the item. It stands below the name on a phone. |
+| `kind: "number"` on a column | Amounts, aligned right. |
+| `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
+| `detail` on the first column | A quieter second line under the name, such as a description. |
+| `optional` on a column | A column that only some users need. The page lists it in a Columns menu beside the filters; keep the choice yourself, for example in the address. |
+| `filters` | Exact choices such as a type or status, as `options` (rendered with `StudioToolbarSelect`; single-option empty dropdowns hide automatically while unfiltered). Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to place them behind the inline `Filters` trigger button (with active-count badge when set). Active `options` and `input` filters automatically appear in `StudioActiveFiltersBar` as removable chips; supply human-readable chips for custom `control` filters via `activeChips`. Let the server apply them, so that they cover every item and not only the loaded ones. |
+| `activeChips` | Additional removable filter chips rendered alongside auto-derived `options`/`input` filter chips in `StudioActiveFiltersBar` (for example custom `control` pickers, tag rules or sidebar selections). Clearing from `StudioActiveFiltersBar` resets filters and chips while preserving search text. |
+| `toolbarEnd` | Presentation and persistence controls (such as Sort or a `StudioToolbarMenu` for Saved views) placed at the trailing end of the toolbar, separated from narrowing filters. |
+| `secondaryActions`, `manageItems` | Header actions placed to the left of the rightmost primary CTA (`create`): use `secondaryActions` for secondary buttons (e.g. Import) and `manageItems` for a `Manage` overflow menu (`Manage tags`, `Manage saved views`). |
+| `breadcrumbs` | Optional inline breadcrumb trail rendered inside `StudioPageHeader` above the title. |
+| `advancedFilterLabel`, `advancedOpen`, `onAdvancedOpenChange` | Customize the inline advanced-filters trigger label (default `"Filters"`) or control its open state. |
+| `views` | Two to five named parts of the list, such as "Mine" and "All", rendered as underline tabs above the toolbar (or `variant: "segmented"` when needed). Start with the first one, and keep the search and filters when the view changes. Give a view an `empty` text when having no items means something, such as "No runs need your attention right now." |
+| `aside` | A part of the list chosen from a tree or a longer list, such as a folder or tag sidebar built with `StudioOrganizeSidebar` and `StudioOrganizeSection`. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |
+| `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
+| `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
+| `empty` | What the user sees when nothing exists yet. The title defaults to "No … yet"; give your own only when the list is empty for another reason, such as a server that is not connected. |
+| `errorState` | A failure that needs its own words or its own way out, such as an expired page of results. Without it, `error` shows the standard message. |
+| `getRowLabel` | The accessible name of a row that opens, when its cells don't name the item. |
+| `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
+| `truncated` | The server returned only the first items and has no next part. |
+| `incomplete` | Something beside the items could not be loaded, such as the tags to filter by or what the user may do. The list still works. Don't use `notice` for this: a failed action would replace the message without scrolling to it. |
+| `notice` | Feedback on the last action on an item, above the list. The page scrolls to it when it appears, so name the item and leave `notice` out while there is none. Clear it when the next action starts, or a second failure stays out of view, and when the search, filters or view change. |
+| `create.disabled` | Creating is allowed, but can't start yet. |
+| `search.inputRef` | Moving the focus to the search, for example after a dialog closes. |
+
+Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
+Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
+Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Offer only what the user may do. `useMay` from the SDK tells it with the permission that the server asks for, wildcards included:
+`const may = useMay();` and `create={may("services:manage") ? { onCreate } : undefined}`. Leave out row actions and `selection`
+in the same way: a row without actions has no menu. Let the empty text say which access is missing. When the server decides per item, follow its answer instead.
+The server still checks every request.
+The [Weather sample](../../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
+is the smallest complete module, and Connections adds search, creation and details.
+
+The page has no sorting yet.
+
+## A detail or settings page
+
+A page about one item, or about one group of settings, uses `StudioDetailPage` with one
+`StudioPageSection` for each topic. Sections stand below each other, so everything can be found by scrolling.
 
 ```tsx
 import { useState } from "react";
-import {
-  SkeletonRows, StudioButton, StudioCollectionFooter, StudioCollectionToolbar,
-  StudioPage, StudioPageHeader, StudioResultState, StudioSearchInput,
-  StudioTableContainer
-} from "@elsa-workflows/studio-ui";
+import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 
-type Service = { id: string; name: string; endpoint: string };
-type Props = {
-  services: Service[];
-  loading: boolean;
-  error?: string;
-  canCreate: boolean;
-  onCreate(): void;
-  onRefresh(): void;
-};
-
-export function ServicesPage(props: Props) {
-  const [search, setSearch] = useState("");
-  const visible = props.services.filter(service =>
-    service.name.toLowerCase().includes(search.trim().toLowerCase()));
-
-  return <StudioPage aria-labelledby="services-title">
-    <StudioPageHeader title="Services" titleId="services-title"
-      description="Manage configured service connections."
-      actions={<>
-        {props.canCreate && <StudioButton variant="primary" onClick={props.onCreate}>Create service</StudioButton>}
-        <StudioButton onClick={props.onRefresh} disabled={props.loading}>Refresh</StudioButton>
-      </>} />
-    <StudioCollectionToolbar>
-      <StudioSearchInput aria-label="Search loaded services"
-        placeholder="Search loaded services" value={search}
-        onChange={event => setSearch(event.currentTarget.value)} />
-    </StudioCollectionToolbar>
-    {props.loading ? <SkeletonRows label="Loading services" /> : props.error ?
-      <StudioResultState tone="danger" title="Could not load services"
-        description={props.error} actions={<StudioButton onClick={props.onRefresh}>Retry</StudioButton>} /> :
-      visible.length === 0 ? <StudioResultState
-        title={search ? "No matching services" : "No services yet"}
-        description={search ? "Change your search to see other services." : "Create a service to get started."} /> :
-      <StudioTableContainer role="region" aria-label="Services table" tabIndex={0}>
-        <table className="studio-table" aria-label="Services">
-          <thead><tr><th scope="col">Name</th><th scope="col">Endpoint</th></tr></thead>
-          <tbody>{visible.map(service => <tr key={service.id}>
-            <td>{service.name}</td><td>{service.endpoint}</td>
-          </tr>)}</tbody>
-        </table>
-      </StudioTableContainer>}
-    {!props.loading && !props.error && <StudioCollectionFooter>
-      {visible.length} of {props.services.length} loaded services
-    </StudioCollectionFooter>}
-  </StudioPage>;
+export function RetentionPage({ savedDays, onSave }: { savedDays: string; onSave(days: string): Promise<void> }) {
+  const [days, setDays] = useState(savedDays);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try { await onSave(days); }
+    catch { setError("The retention could not be saved. Check your connection and try again."); }
+    finally { setSaving(false); }
+  }
+  function discard() {
+    setDays(savedDays);
+    setError(null);
+  }
+  return <StudioDetailPage title="Retention" subject="retention settings" description="How long finished runs are kept."
+    save={{ dirty: days !== savedDays, saving, error, onSave: save, onDiscard: discard }}>
+    <StudioPageSection title="Finished runs">
+      <StudioField label="Days to keep"><input value={days} onChange={event => setDays(event.target.value)} /></StudioField>
+    </StudioPageSection>
+  </StudioDetailPage>;
 }
 ```
+
+| Prop | Use it for |
+|---|---|
+| `save` | A page with fields that are saved together. Omit it for a page that only shows data, or whose choices apply at once, such as Appearance. |
+| `loading`, `error`, `onRefresh` | The same as on a collection page. Pass the sections as soon as there is something to show. Save waits until `loading` ends. |
+| `status` | The state of the item, as a `StatusChip`. |
+| `actions` | Actions on the whole item, beside the title. A section has its own `actions` and `description`. |
+| `breadcrumbs` | The way back to the list, as `StudioShellBreadcrumbs`. |
+| `notice` | Feedback on an action that isn't a save. The page scrolls to it when it appears. |
+
+A section that lists entries, such as package feeds, shows them in a `StudioSectionTable`. It takes the `items`,
+`getKey`, `columns` and `rowActions` of a collection page, and its rows stack on a phone in the same way.
+
+Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
+On a page with `save`, when a value prevents the save, pass that field's `error` to its `StudioField`: the page then moves the focus to the first such field.
+The breadcrumb leads back to the list. Call `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })`
+of the SDK in the page: every way out, the breadcrumb included, then asks before it discards changes. The [secret page](../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
+shows the parts together.
+
+## An editor page
+
+A screen on which the user builds something, such as a form, uses `StudioEditorPage`. It fills the window and keeps the
+name, the save status and the primary action at the same place in every editor. `StudioEditorWorkspace` lays out a
+canvas between two side panels, which the user can resize, collapse and maximize.
+
+```tsx
+import { useState } from "react";
+import { StudioButton, StudioEditorPage, StudioEditorWorkspace, StudioField } from "@elsa-workflows/studio-ui";
+
+export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string; savedSteps: string[]; onPublish(steps: string[]): Promise<void> }) {
+  const [steps, setSteps] = useState(savedSteps);
+  const [selected, setSelected] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const publish = async () => { setBusy(true); try { await onPublish(steps); } finally { setBusy(false); } };
+
+  return <StudioEditorPage title={name} subject="checklist" activeView="designer"
+    primaryAction={{ label: "Publish", busyLabel: "Publishing…", busy, onAction: publish }}
+    issues={steps.flatMap((step, index) => step ? [] : [{ id: `${index}`, message: `Step ${index + 1} needs a text.`, onSelect: () => setSelected(index) }])}
+    views={[{ id: "designer", label: "Designer", content: <StudioEditorWorkspace storageId="checklist" canvasLabel="Checklist"
+      palette={{ title: "Add", content: <StudioButton onClick={() => { setSteps([...steps, ""]); setSelected(steps.length); }}>Step</StudioButton> }}
+      inspector={{ title: "Step properties", content: steps.length ? <StudioField label="Text"><input value={steps[selected]}
+        onChange={event => setSteps(steps.map((step, index) => index === selected ? event.target.value : step))} /></StudioField> : null }}>
+      <ol>{steps.map((step, index) => <li key={index}><StudioButton aria-pressed={index === selected} onClick={() => setSelected(index)}>{step || "New step"}</StudioButton></li>)}</ol>
+    </StudioEditorWorkspace> }]} />;
+}
+```
+
+| Prop | Use it for |
+|---|---|
+| `subject` | What is being edited, in lower case. The page words its messages with it. |
+| `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. A failure can show more below its message through `detail`, such as a trace id. |
+| `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
+| `primaryAction` | Publishing. `disabledReason` says why there is nothing to do. `options` turn it into a split button with other ways to do the same. While there are errors in `issues`, the button and its options open the list of issues instead. A `disabledReason` stops only the button: set `disabled` on options that can't run either. |
+| `secondaryAction` | Trying the item out, such as a test run. It has the same fields as the primary action, but errors don't stop it. |
+| `history` | Undo and Redo. |
+| `issues`, `checking` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view; leave it out when there is no such place. `detail` adds a line on where it is and what to try, and `fix` a button that corrects it at once. After the server refused something, open the list with `showIssues()` on the `ref` of the page. Pass an empty list when all is well: without it there is no status bar. An issue with `tone: "warning"` doesn't stop the primary action. Set `checking` while the server still looks, or to a text that says what the check waits for, such as "Save to check for issues"; the primary action stays available, so the server has to check again. |
+| `views` | The tabs. `count` shows how many items a view holds, also when there are none. A view is mounted when it is first opened and keeps its state while another one is shown. |
+| `menu` | The less used actions on the whole item. |
+| `loading`, `error`, `onRetry` | Loading the item. Leave the other props out until it is there. |
+| `notice` | Feedback on an action that isn't a save, such as a failed publish. |
+
+On a phone, buttons below the canvas open the panels as a sheet. Give the workspace a `ref`: call `revealInspector()` when the
+user selects something with the pointer, and `focusInspector()` when they do so with the keyboard or through an issue. `showCanvas()`
+closes the sheet and restores a maximized panel. For news that the user did not ask for, such as a test run that started, call
+`openInspector()`: it opens the right panel and leaves the focus where it is.
+
+The right panel can have `tabs`, `activeTab` and `onSelectTab` instead of `content`. Their content is mounted when the user first
+opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. A
+tab's `count` shows how many items it has, also when there are none. `subject` puts the name of the selection at the top of the panel,
+`menu` holds the less used actions on it, and `notice` shows what matters on every tab. Leave the
+`palette` out when the item can't be changed. The
+[task form editor](../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
+
+## Page parts
+
+Build a page from these parts only when no template fits.
 
 The host owns the main landmark and outer content gutter. `StudioPage` is a section,
 not a second main landmark or a whole-page card. Use a page title, short description
@@ -213,7 +328,12 @@ they should add information rather than repeat navigation.
 
 `StudioCollectionToolbar` wraps controls and retains native Tab order. Put search
 first, followed by domain filters. Collection search updates results as the user types,
-without a Search submit button. Label every control. For an exclusive filter, use
+without a Search submit button. Label every control. For compact single-row toolbar dropdowns
+and menus bound to `--studio-control-height` and `--studio-radius`, use `StudioToolbarSelect`
+(`Label: Value ▾`) and `StudioToolbarMenu` (`Label ▾` or `Label: Value ▾`, with `align="end"`
+on right-aligned triggers) instead of stacked `StudioField` wrappers. Render removable filter
+pills with `StudioActiveFiltersBar`, and compose left-hand organization panels (such as Folders
+and Tags) with `StudioOrganizeSidebar` and `StudioOrganizeSection`. For an exclusive filter, use
 `studio-filter-group` on a named `role="group"` container with native buttons and
 `aria-pressed` for the current choice. A native table plus
 `StudioTableContainer` and `studio-table` is the smallest collection recipe. Give
@@ -221,15 +341,32 @@ scrolling regions an accessible name and keyboard focus. `StudioDataGrid` provid
 selectable rows; existing ARIA tables can use `studio-collection-table` for the same
 visual recipe while retaining their column geometry and interaction code.
 
+For parts of a page that aren't a list or a field:
+
+- `StudioActionCard` in a `StudioActionCardGrid` leads to a page or a task. Say in its `description` why it is `disabled`.
+- `StudioChoiceCardGroup` offers a few exclusive choices that need a description or a picture. Use a select for plain names.
+- `StudioFileDropzone` takes files by dropping or browsing. It reports files of the wrong type or size to you instead of adding them.
+- `StudioCodeChip` shows a short technical value, with a copy button when you give it `copyValue`.
+- `StudioStickyActionBar` shows Discard and Save while a page has unsaved changes. `StudioDetailPage` already has it.
+
+To let users make columns wider, keep the widths with `useStudioColumnWidths("my-table", { time: 86 })`, set its
+`style` on the table, use `var(--column-time)` in `grid-template-columns`, and render the header with
+`StudioResizableColumnHeader`. It handles the pointer and the keyboard, and the browser remembers the widths. Leave one column
+flexible and the gap 10px or wider, because the handle stands in it.
+
 Use `studioRowInteraction` on rows that open or select a resource. It provides
 whole-row hover, keyboard focus and activation with Enter or Space. Keep native
 links and buttons for distinct actions. Once the whole row opens with a pointer and
 with Enter or Space, remove name and Details buttons that duplicate that action. Tables used for display and rows with no default
 destination can keep their existing controls.
 
+Show a menu for a right-click with `ContextMenu`, rendered only while it is open. Give it the
+element or the place of the pointer. Listen to `contextmenu`, which a browser also sends for
+the Menu key and Shift+F10, and offer each action in a visible place too.
+
 ## States and behavior
 
-- Use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
+- On pages without a template, use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
   no matches or initial request failure, and `StudioAlert` above retained results for
   refresh failures. Do not present stale rows as fresh or actionable if their scope changed.
 - Keep denied access, unsupported capability, empty data and failed requests distinct.
@@ -245,14 +382,14 @@ destination can keep their existing controls.
 - Label creation entry points and dialog titles “New …”, for example “New workflow”.
   Use “Create” for the confirm button and the verb “Create” for version actions.
 - Label a save action “Save”, including when publication is a separate step.
-- Label the action that repeats a failed request “Retry”.
+- Label the action that repeats a failed request “Try again”.
 - Add “(required)” to each required field label. Leave optional field labels unmarked.
 - Use `StudioButton` with `variant="danger"` for destructive actions: “Delete” destroys a record; “Remove” detaches an item from a list or parent.
-- Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form.
+- Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form. The default width fits a question or a short form. Use `size="wide"` for a form in columns, a table or a review. Do not set another width.
 - Use `StudioIconButton` for an icon-only action. Pass one decorative 16px lucide icon and a sentence-case `aria-label`; the label also supplies the default tooltip. Use `variant="danger"` for a destructive icon action.
 - Keep embedded editors, diagnostic streams, dashboards and graph workspaces shaped
   for their task. Use the same typography, controls, semantic colors and feedback.
-  A compact page header is available through `studio-page-header--compact` for docked panels.
+  A docked panel uses `<StudioPageHeader compact>`; the dock gives that header its padding.
 
 Collection layouts should follow Connections and Workflow Definitions: keep the header,
 filter toolbar, bordered results and footer separated by the shared page gap. Size the
@@ -289,9 +426,38 @@ Publish transient confirmations through the injected `api.notifications` at acti
 
 ## Verify a new module
 
-Render the module independently as well as inside the host. Check light and dark
-themes, material themes when supported, 320px width, keyboard-only operation,
-visible focus, loading/empty/failure/denied states and long labels or identifiers.
+Lint the module with the rules that Studio uses for its own. They refuse raw colors, unknown `--studio-*` variables,
+styles on a `.studio-*` class, which is internal to the package, and a raw `<button>`, `<table>` or `<dialog>`.
+
+```js
+// stylelint.config.mjs
+export default { extends: "@elsa-workflows/studio-ui/stylelint" };
+
+// eslint.config.mjs, after the setup of your TypeScript parser
+import studio from "@elsa-workflows/studio-ui/eslint";
+export default [/* your parser and rules */ studio];
+```
+
+A control that no shared component covers, such as a node on a canvas, disables the rule on its line and says why.
+
+Check each page in a Playwright test. `checkStudioPage` looks at the open page in light, dark and high contrast, at
+desktop and phone width, and fails on serious accessibility problems and on a page that scrolls sideways. It needs
+`@playwright/test` and `axe-core`:
+
+```ts
+import { checkStudioPage } from "@elsa-workflows/studio-ui/testing";
+
+test("the forecasts page follows the design rules", async ({ page }) => {
+  await page.goto("/weather");
+  await expect(page.getByRole("table")).toBeVisible();
+  await checkStudioPage(page);
+});
+```
+
+Open the state you want to check first: a dialog, an empty list or a failed load is a separate check.
+
+By hand, check 320px width, keyboard-only operation, visible focus, and the
+loading, empty, failure and denied states with long labels or identifiers.
 Horizontal overflow belongs inside the table or canvas, never on the page.
 Validate actual interactions and rendered styles; checking class names alone does
 not establish consistency. The Weather sample uses this public recipe without a
@@ -338,22 +504,43 @@ prop to show the corresponding output or outcome mappings.
 
 ## Navigation
 
-Declare a purposeful `placement` for every top-level destination: `build`, `operate` or `integrations`. `main` is reserved for direct shell destinations such as Home. There is no default catch-all: an undeclared top-level workspace contribution is route-only. Children may omit placement to inherit their parent; explicit placement in a different group lifts the child into that group. Feature-area navigation forwards `parentId`, `childDisplay` and `viewLabel`.
+Studio has five areas: Home, Build, Operate, Library and Settings. The user picks an area, then one of its pages.
+An extra module adds a page to one area, so the other areas stay as short as they were. Give every top-level entry
+the `placement` of its area. There is no default: an entry without a placement has a route but isn't in the
+navigation, and an unknown placement stops the module from loading.
 
-Migrating from earlier Studio builds: the `more` placement and `defaultStudioNavigationPlacement` are removed. A contribution that still declares `placement: "more"`, or none, is route-only and no longer appears in navigation; give it `build`, `operate` or `integrations`.
+| Placement | Area | What belongs there |
+|---|---|---|
+| `home` | Home | The shell's Home. |
+| `build` | Build | Making things: workflows, agents, decisions. |
+| `operate` | Operate | What is running, and who works with it: runs, user tasks, triggers, dashboards, diagnostics, sign-in. |
+| `library` | Library | What workflows are made from: activity definitions, templates, connections, secrets. |
+| `settings`, `authoring`, `runtime`, `admin` | Settings | Settings, under the headings Studio, Workflow authoring, Runtime and Administration. Only `admin` also requires host-control read. |
 
-Use `parentId` to join an existing resource surface. A parent with `childDisplay: "views"` presents its children as local route links instead of nested sidebar entries. Its optional `viewLabel` includes the parent's own route, such as Diagnostics' Overview. A parent without `viewLabel` links to its first accessible child and disappears when it has none. Modules still own their routes, components and backend requirements; navigation is discoverability, not an authorization boundary.
+Use `parentId` to join an existing page. Pages nest one level deep. A child inherits its parent's placement; with a
+placement of its own it is listed in that area instead. Settings is flat: a child is a page of its own there.
 
-The built-in homes are:
+| `childDisplay` | Children | The parent |
+|---|---|---|
+| not set | Listed below it. | Keeps its own page. |
+| `"links"` | Listed below it. | A group: opens its first accessible child, and is left out when it has none. |
+| `"views"` | Shown by the page itself as links. | The same group. |
 
-- Build: Workflows (Definitions, Executables and available BPMN authoring), Agents, Decisions, Library (Activity definitions, Templates), and installed authoring modules such as ETL.
-- Operate: Runs, User tasks, Diagnostics (Overview, Console, Structured logs, OpenTelemetry), and installed operational modules such as saved Dashboards and Questions when their Dashboard API is available.
-- Integrations: Connections and Secrets.
-- Settings: `settings` for Studio preferences, `authoring` for Workflow authoring, `runtime` for Runtime, and `admin` for Administration. Only `admin` adds the host-control read gate; preserve each module's existing permission/backend gates.
+With `viewLabel` a `"links"` or `"views"` parent keeps its own page too, and `"views"` lists it under that label,
+such as Overview in Diagnostics. Feature-area navigation forwards the same fields.
 
-Sidebar groups start open and remember explicit choices in `elsa-studio.ui.nav.groups`; Appearance Reset clears them. Active destinations and search results reveal their group. Search can expose local view links without permanently duplicating them in the sidebar. Icon rail and top navigation use the same authorized contributions; top menus close on Escape, focus leaving, outside clicks and navigation. Keep links backend-qualified and preserve native/workspace new-tab intent.
+`requiresFeature` needs every listed feature. `requiresRole` and `requiresPermission` need one of the listed values,
+so list every permission that gives the page a use, such as read and manage.
 
-Use the shared page spacing tokens and restrained navigation surfaces in every theme. The default page gap is 24px; collection row density and domain workbench canvases retain their existing layout contracts. Do not introduce competing palette literals or module-local chrome scales.
+Declare an `icon` for every page in a list. It sits in front of the page's name and on its workspace tab.
+A page under Diagnostics also needs a `description`: one sentence that the Diagnostics overview shows with its link.
+
+An area without accessible pages isn't shown, and an area with one page opens that page directly. On a screen of up
+to 1024px, or when the user hides the page list, an area opens its pages over the content. On a phone the areas are
+the one fixed bar, at the bottom. Search in the top bar (Ctrl+K or ⌘K) finds every accessible page and view by name.
+Navigation helps people find a page; it does not protect it. Routes keep their own gates.
+
+Use the shared page spacing tokens. The page gap is 24px; collection row density and domain workbench canvases retain their existing layout contracts. Do not introduce competing palette literals or module-local chrome scales.
 
 ## Expression preservation contributions
 
@@ -363,7 +550,7 @@ The JavaScript module currently admits the same finite direct `args.<declared pa
 
 ## Standalone trigger configuration editors
 
-The Workflows module provides the [standalone trigger collection and association surfaces](../../specs/1217-standalone-triggers/ux-acceptance.md).
+The Workflows module provides the [standalone trigger collection and association surfaces](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/ux-acceptance.md).
 They discover routes and supported types through the selected backend's `elsa.api.standalone-triggers` capability.
 The backend continues to own permissions, protected configuration, revisions, invocation grants and delivery authority.
 
@@ -375,4 +562,4 @@ It supplies configuration authoring only. The normal backend preview/apply flow 
 
 Without one matching editor, or if an editor throws, Studio uses the backend's generic configuration fields and
 preserves saved values. The registry is optional so modules also work with older hosts. Use the public SDK and
-shared UI components; see the existing [configuration form](../src/essentials/Elsa.Studio.Workflows/Client/src/standalone-triggers/ConfigurationForm.tsx).
+shared UI components; see the existing [configuration form](../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/ConfigurationForm.tsx).

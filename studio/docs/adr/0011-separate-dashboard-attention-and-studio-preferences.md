@@ -20,8 +20,6 @@ Attention integrations are dedicated satellite modules named `Elsa.<Domain>[.<Su
 
 Studio Preferences is a governed shared capability rather than duplicated Dashboard and Attention storage. `Elsa.Studio.Preferences.Core` and `Elsa.Studio.Preferences.Api` store bounded, versioned documents in registered namespaces scoped by user, tenant, and Studio host identity. Owning domains define defaults, validation, migration, and semantics; Preferences owns durable storage, quotas, optimistic concurrency, timestamps, and transport. The backend is the canonical persistence authority, with device-local fallback only when backend preferences are unavailable or authentication is disabled.
 
-This does not supersede [ADR 0008](0008-keep-theme-store-ownership-in-studio-host.md). Theme definitions, publication state, and material assets remain Studio-host presentation data; a user's selected theme is personal preference state and may use Studio Preferences.
-
 Domain-specific Dashboard data remains outside domain core modules. A backend satellite such as `Elsa.Workflows.Dashboard` produces complete bounded snapshots, while `Elsa.Studio.Workflows.Dashboard` contributes their widgets. The first Workflow widgets are Workflow Portfolio and Workflow Run Health.
 
 ## Considered Options

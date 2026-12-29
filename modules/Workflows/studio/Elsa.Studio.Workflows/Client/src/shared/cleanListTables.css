@@ -1,0 +1,15 @@
+/* Keep list rows scanable. Exact identities and secondary details stay available on demand. */
+.ad-page.ad-designed-collection .ad-collection-state {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  white-space: normal;
+}
+
+.ad-page.ad-designed-collection .ad-collection-state small {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

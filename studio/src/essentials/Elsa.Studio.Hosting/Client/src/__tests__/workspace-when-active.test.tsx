@@ -26,7 +26,7 @@ afterEach(async () => {
 describe("useStudioWorkspaceWhenActive", () => {
   it("holds navigation from a background tab until it returns, after the screen's listeners are back", async () => {
     let active = true;
-    const handle: StudioWorkspaceTabHandle = { id: "a", active: true, location: "/a", isActive: () => active, markPendingWork: vi.fn(), setTitle: () => {} };
+    const handle: StudioWorkspaceTabHandle = { id: "a", active: true, location: "/a", isActive: () => active, holdWork: vi.fn(() => () => {}), setTitle: () => {} };
     const heard = vi.fn();
     let whenActive: (action: () => void) => void = () => {};
     function Screen() {
@@ -53,7 +53,7 @@ describe("useStudioWorkspaceWhenActive", () => {
     whenActive(first);
     whenActive(latest);
     expect(latest).not.toHaveBeenCalled();
-    expect(handle.markPendingWork).toHaveBeenCalled();
+    expect(handle.holdWork).toHaveBeenCalled();
 
     active = true;
     await update(() => root.render(tab("visible")));
@@ -72,5 +72,15 @@ describe("useStudioWorkspaceWhenActive", () => {
     const ran = vi.fn();
     whenActive(ran);
     expect(ran).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs nothing once the user left the screen", async () => {
+    let whenActive: (action: () => void) => void = () => {};
+    function Screen() { whenActive = useStudioWorkspaceWhenActive(); return null; }
+    await update(() => root.render(<Screen />));
+    await update(() => root.render(null));
+    const ran = vi.fn();
+    whenActive(ran);
+    expect(ran).not.toHaveBeenCalled();
   });
 });

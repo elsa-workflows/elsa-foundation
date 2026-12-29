@@ -1,45 +1,36 @@
+// The host loads the shared styles before any module, so that a module's own rules win. Keep these two first.
+import "@elsa-workflows/studio-ui/styles.css";
+import "@elsa-workflows/studio-ui";
 import { ActivityIconsFixture } from "./activityIconsFixture";
 import { ActivityInputEvidenceFixture } from "./activityInputEvidenceFixture";
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ActivityPropertiesPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityPropertiesPanel";
-import { ActivityDefinitionsPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionsPage";
-import { ActivityUpgradeWorkbenchPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityUpgradeWorkbenchPage";
-import { Elsa3ReusableImportPage } from "../../../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/Elsa3ReusableImportPage";
+import { ActivityPropertiesPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
+import { ActivityDefinitionsPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionsPage";
+import { ActivityUpgradesPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/ActivityUpgradesPage";
+import { Elsa3ReusableImportPage } from "../../../modules/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/Elsa3ReusableImportPage";
 import {
   activityGraphImplementationEditorContribution,
   activityGraphSchema2ImplementationEditorContribution
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphContribution";
-import { ActivityDefinitionCreateDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionCreateDialog";
-import { ActivityDefinitionDraftCodeView } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionDraftCodeView";
-import { ActivityDefinitionDiagnosticsPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionDiagnosticsPanel";
-import { ActivityDefinitionTestRunDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionTestRunDialog";
-import { ActivityDefinitionAuthoringTabsHostContext } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionAuthoringTabsHost";
-import { WorkflowLazyBoundary } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/WorkflowLazyBoundary";
-import { WorkflowRuntimePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorPanels";
-import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbar, WorkflowEditorToolbarFrame } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditorToolbar";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphContribution";
+import { ActivityDefinitionCreateDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionCreateDialog";
+import { ActivityDefinitionDraftCodeView } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDraftCodeView";
+import { ActivityDefinitionTestRunDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionTestRunDialog";
+import { WorkflowLazyBoundary } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowLazyBoundary";
+import { ActivityGraphEditorPage } from "./ActivityGraphEditorPage";
 import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { Download, ListTree, Package, PackageOpen, Play, Sparkles, Upload } from "lucide-react";
-import { PanelTabList } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PanelTabList";
-import { WorkflowDefinitions } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowDefinitions";
-import { useWorkflowDefinitionBrowseSession } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowDefinitionBrowseSession";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
-import { setNotifications } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/notifications";
+import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
+import { setNotifications } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
-import { createLocalNotificationStorage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/notificationStorage";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
-import { NotificationCenter } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/NotificationCenter";
-import { useRunDetailLayout } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useRunDetailLayout";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
+import { useRunDetailLayout } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/useRunDetailLayout";
 import {
   createEndpointContext,
   createNotificationController,
   type StudioActivityDescriptor,
-  type StudioAiContributionApi,
-  type StudioEndpointContext,
   type StudioExpressionDescriptor,
   type StudioExpressionEditorContribution,
   type StudioExpressionToolingClient
@@ -48,49 +39,43 @@ import type {
   ActivityCatalogItem,
   ActivityExecutionStateSummary,
   ActivityNode,
-  WorkflowDraft,
-  WorkflowTestRunView
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import { listActivities, listRecommendedActivityDefinitions, useFullActivityDefinitionVersion } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/activityDesign";
-import { runExecutable } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/runtime";
-import { flowchartStructureKind } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/flowchartStartNode";
-import { canonicalizeStateForWire, expandStateFromWire } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityInputWire";
-import { getDraft, updateDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowDesign";
-import { createActivityNode, getActivityDisplay, sequenceStructureKind, type ChildSlot } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
-import { decorateReusableCatalog, projectRecommendedPalette } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowEditorData";
-import { ActivityPalettePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ActivityPalettePanel";
-import { InspectorPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/InspectorPanel";
-import { ActivityVersionChangeDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ActivityVersionChangeDialog";
-import { PublicationReviewDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PublicationReviewDialog";
-import { createPublicationReview, type PublicationReviewState, type PublicationVersionSelection } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/publicationReview";
-import type { PublicationIntent } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/publishing";
-import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
-import { LiquidExpandedEditor, LiquidInlineEditor } from "../../../extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client/src/module";
-import { ConnectionPickerEditor } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
-import { SecretPickerEditor } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretPickerEditor";
+  WorkflowDraft
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { listActivities, listRecommendedActivityDefinitions, useFullActivityDefinitionVersion } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDesignApi";
+import { runExecutable } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/runtimeApi";
+import { flowchartStructureKind } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
+import { canonicalizeStateForWire, expandStateFromWire } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/activityInputWire";
+import { getDraft, updateDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
+import { createActivityNode, getActivityDisplay, sequenceStructureKind } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import { decorateReusableCatalog, projectRecommendedPalette } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
+import { ActivityPalettePanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ActivityPalettePanel";
+import { InspectorPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/__tests__/InspectorPanel";
+import { ActivityVersionChangeDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/version-change/ActivityVersionChangeDialog";
+import { PublicationReviewDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
+import { createPublicationReview, type PublicationReviewState, type PublicationVersionSelection } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publicationReview";
+import type { PublicationIntent } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
+import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
+import { LiquidExpandedEditor, LiquidInlineEditor } from "../../../modules/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client/src/module";
+import { ConnectionPickerEditor } from "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
+import { SecretPickerEditor } from "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretPickerEditor";
 import {
   applyActivityVersionChange,
   findActivityOccurrence,
   validateActivityVersionChangePrecondition
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/activityVersionChangeModel";
-import { WorkflowActivityExecutionDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/version-change/activityVersionChangeModel";
+import { WorkflowActivityExecutionDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import type {
   ActivityDefinitionDraftView,
   ActivityDefinitionVersionView
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import { applyMaterialVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/tokens.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/forms/Field.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/disclosure/disclosure.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
-import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
-import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
+import { setAppearanceMode, startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
+import "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 import "./fixture.css";
 
 const searchParams = new URLSearchParams(window.location.search);
-const ActivityGraphImplementationEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphImplementationEditor })));
-const ActivityGraphPublicInterfaceEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphPublicInterfaceEditor })));
+const ActivityGraphPublicInterfaceEditor = lazy(() => import("../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphPublicInterfaceEditor })));
 const scrollingFixture = searchParams.get("mode") === "scroll";
 const dictionaryFixture = searchParams.get("mode") === "dictionary";
 const scalarInputsFixture = searchParams.get("mode") === "scalar-inputs";
@@ -100,30 +85,21 @@ const referenceFixture = secretReferenceFixture || connectionReferenceFixture;
 const lazyBoundaryFixture = searchParams.get("mode") === "lazy-boundary";
 const inputEvidenceFixture = searchParams.get("mode") === "input-evidence";
 const runDetailFixture = searchParams.get("mode") === "run-detail" || inputEvidenceFixture;
-const moveDefinitionsFixture = searchParams.get("mode") === "move-definitions";
-const folderRestructureFixture = searchParams.get("mode") === "folder-restructure";
-const moveDefinitionsFailureFixture = moveDefinitionsFixture && searchParams.get("move") === "failure";
-const moveDefinitionsFolderSourceFixture = moveDefinitionsFixture && searchParams.get("source") === "folder";
 const elsa3ReusableImportFixture = window.location.pathname.startsWith("/workflows/activity-definitions/import-elsa3");
 const activityUpgradeFixture = window.location.pathname.startsWith("/workflows/activity-definitions/upgrades");
 const activityDefinitionsFixture = searchParams.get("mode") === "activity-definitions" ||
   (window.location.pathname.startsWith("/workflows/activity-definitions") && !elsa3ReusableImportFixture && !activityUpgradeFixture);
-const reusableBoundaryFixture = searchParams.get("mode") === "reusable-boundary";
+const reusableActivityFixture = searchParams.get("mode") === "reusable-activity";
 const versionChangeFixture = searchParams.get("mode") === "version-change";
-const activityInspectorTabsFixture = searchParams.get("mode") === "activity-inspector-tabs";
-const validationLabelsFixture = searchParams.get("mode") === "validation-labels"
-  || searchParams.get("mode") === "validation-labels-before";
+const validationLabelsFixture = searchParams.get("mode") === "validation-labels";
 const publicationReviewFixture = searchParams.get("mode") === "publication-review";
 const workflowPublishChoiceFixture = searchParams.get("mode") === "workflow-publish-choice";
 const activityGraphAuthoringFixture = searchParams.get("mode") === "activity-definition-graph-authoring";
 const activityIconsFixture = searchParams.get("mode") === "activity-icons";
-const activityDuplicateFixture = searchParams.get("mode") === "activity-duplicate";
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
-const navBeforeFixture = searchParams.get("mode") === "nav-before";
 const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
-const homeFixture = searchParams.get("mode") === "home" || searchParams.get("mode") === "home-before";
-const settingsBeforeFixture = searchParams.get("mode") === "settings-before";
+const homeFixture = searchParams.get("mode") === "home";
 const settingsFixture = searchParams.get("mode") === "settings";
 const userMenuFixture = searchParams.get("mode") === "user-menu";
 const expressionCodeIntelligenceFixture = searchParams.get("mode") === "expression-code-intelligence";
@@ -132,78 +108,11 @@ const expressionFieldCount = Math.max(1, Math.min(50, Number(searchParams.get("f
 const referenceJavaScriptExpression = `formatTotal(total)${" + total".repeat(248)}`;
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-function DirectWorkflowDefinitions({ context, ai }: { context: StudioEndpointContext; ai: StudioAiContributionApi }) {
-  const session = useWorkflowDefinitionBrowseSession(context);
-  return <WorkflowDefinitions context={context} ai={ai} onOpen={() => undefined} session={session} />;
-}
 const endpointContext = createEndpointContext(window.location.origin);
 
 const DeferredWorkflowPanel = lazy(() => new Promise<{ default: React.ComponentType }>(resolve => {
   window.setTimeout(() => resolve({ default: () => <section aria-label="Deferred workflow designer">Workflow designer ready</section> }), 3_000);
 }));
-
-function WorkflowToolbarFixture() {
-  const [status, setStatus] = useState("");
-  const [autosave, setAutosave] = useState(true);
-  const [runStatus, setRunStatus] = useState("");
-  const [selectedAction, setSelectedAction] = useState("");
-  const selectAction = (label: string) => () => setSelectedAction(label);
-  return (
-    <main className="wf-editor browser-toolbar-workbench">
-      <WorkflowEditorToolbar
-        name={searchParams.get("name") ?? "Policy Renewal"}
-        status={status}
-        saving={status.startsWith("Autosaving")}
-        busy={false}
-        autosaveEnabled={autosave}
-        onAutosaveChange={setAutosave}
-        canUndo
-        canRedo={false}
-        canAutoLayout
-        onUndo={selectAction("Undo")}
-        onRedo={selectAction("Redo")}
-        onAutoLayout={selectAction("Auto-layout")}
-        onBack={selectAction("Definitions")}
-        onSave={selectAction("Save")}
-        onPublish={mode => selectAction(mode === "publish" ? "Publish" : "Review & publish")()}
-        onRun={selectAction("Test Run")}
-        canRun
-        runTitle="Run a transient test of the current design"
-        moreActions={[
-          { label: "Weaver", actions: [
-            { label: "Review risks", icon: <Sparkles size={15} />, disabled: true, title: "Weaver is unavailable", onSelect: selectAction("Review risks") },
-            { label: "Propose update", icon: <Sparkles size={15} />, onSelect: selectAction("Propose update") }
-          ] },
-          { label: "Import & export", actions: [
-            { label: "Export JSON", icon: <Download size={15} />, onSelect: selectAction("Export JSON") },
-            { label: "Export artifact", icon: <PackageOpen size={15} />, disabled: true, title: "Publish this workflow first", onSelect: selectAction("Export artifact") },
-            { label: "Import BPMN", icon: <Upload size={15} />, onSelect: selectAction("Import BPMN") },
-            { label: "Export BPMN", icon: <Download size={15} />, onSelect: selectAction("Export BPMN") }
-          ] }
-        ]}
-      />
-      {runStatus ? <WorkflowRuntimePanel testRun={toolbarTestRun(runStatus)} onOpenRun={selectAction("Open run")} /> : null}
-      <section className="browser-toolbar-controls" aria-label="Toolbar test controls">
-        <label>Save status<select aria-label="Save status" value={status} onChange={event => setStatus(event.target.value)}>
-          {["", "Autosaving...", "Autosaved", "Saving before review...", "Workflow organization updated", "Published to an unusually long publication channel"].map(value => <option key={value} value={value}>{value || "Empty"}</option>)}
-        </select></label>
-        <label>Test Run status<select aria-label="Test Run status" value={runStatus} onChange={event => setRunStatus(event.target.value)}>
-          {["", "accepted", "rejected", "incidents", "runtime-issue", "stale"].map(value => <option key={value} value={value}>{value || "None"}</option>)}
-        </select></label>
-        <p>Selected action: {selectedAction || "None"}</p>
-      </section>
-    </main>
-  );
-}
-
-function toolbarTestRun(state: string): WorkflowTestRunView {
-  return {
-    testRunId: "toolbar-test-run", definitionId: "toolbar-definition", definitionVersionId: "draft:1",
-    status: state === "rejected" ? "Rejected" : "DispatchAccepted",
-    commandDispatchStatus: state === "runtime-issue" ? "AcceptedButFaulted" : "Accepted",
-    incidentCount: state === "incidents" ? 2 : 0
-  };
-}
 
 function ActivityDefinitionRoutesFixture() {
   setDialogs(dialogs);
@@ -223,10 +132,10 @@ function ActivityDefinitionRoutesFixture() {
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
   const route = path.startsWith("/workflows/activity-definitions/upgrades")
-    ? <ActivityUpgradeWorkbenchPage context={endpointContext} navigateToStudioPath={navigate} />
-    : <QueryClientProvider client={queryClient}><ActivityDefinitionsPage context={endpointContext} activityEditors={() => [activityGraphImplementationEditorContribution]} runtime={{ identity: { tenantId: "browser-tenant", subject: "browser-author" }, activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } } }} navigateToStudioPath={navigate} /></QueryClientProvider>;
+    ? <ActivityUpgradesPage context={endpointContext} navigate={navigate} />
+    : <div className="activity-definitions-host"><ActivityDefinitionsPage context={endpointContext} activityEditors={() => [activityGraphImplementationEditorContribution]} runtime={{ identity: { tenantId: "browser-tenant", subject: "browser-author" }, activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } } }} navigateToStudioPath={navigate} /></div>;
   return <>
-    {route}
+    <QueryClientProvider client={queryClient}>{route}</QueryClientProvider>
     <ToastHost controller={notifications} navigate={navigate} />
     <DialogHost />
   </>;
@@ -234,10 +143,6 @@ function ActivityDefinitionRoutesFixture() {
 
 function ActivityDefinitionGraphAuthoringFixture() {
   const [draft, setDraft] = useState<ActivityDefinitionDraftView>(browserGraphAuthoringDraft());
-  const [activeView, setActiveView] = useState<"designer" | "public-interface" | "code">("designer");
-  const [authoringTabsHost, setAuthoringTabsHost] = useState<HTMLDivElement | null>(null);
-  const [authoringViewHost, setAuthoringViewHost] = useState<HTMLDivElement | null>(null);
-  const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLElement | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [testRunOpen, setTestRunOpen] = useState(false);
   const [createdMessage, setCreatedMessage] = useState("");
@@ -260,135 +165,29 @@ function ActivityDefinitionGraphAuthoringFixture() {
     propertyEditors: [],
     expressionEditors: expressionCodeEditors,
     graphAuthoringPanels: [],
-    historyResetKey: `${draft.draftId}:${draft.provider.schemaVersion}`,
     value: { payload: draft.provider.payload, layout: draft.layout },
     readOnly: false,
     onChange: updateImplementation
   };
-  const validation = {
-    draftId: draft.draftId,
-    revision: draft.revision,
-    isValid: false,
-    validatedAt: "2026-07-28T00:00:00Z",
-    diagnostics: [
-      browserGraphDiagnostic("activity.contract.outcome-required", "Error", "/contract/outcomes"),
-      browserGraphDiagnostic("activity.graph.outcome-mapping-required", "Error", "/outcomeMappings"),
-      browserGraphDiagnostic("activity.graph.node-incomplete", "Warning", "/rootActivity/structure"),
-      browserGraphDiagnostic("activity.graph.provider-note", "Info", "/provider", "elsa.activity-graph")
-    ]
-  } satisfies NonNullable<ActivityDefinitionDraftView["validation"]>;
-  const authoringTabsHostContext = useMemo(() => ({
-    activeView,
-    designerPanelId: "browser-graph-designer-panel",
-    designerTabId: "browser-graph-designer-tab",
-    setTablistHost: setAuthoringTabsHost,
-    setCenterViewHost: setAuthoringViewHost
-  }), [activeView]);
-  const authoringTabs = authoringTabsHost ? createPortal(
-    <nav className="ad-authoring-view-tabs" role="tablist" aria-label="Activity Definition authoring views">
-      {([
-        ["designer", "Designer", "browser-graph-designer-panel"],
-        ["public-interface", "Public Interface", "browser-graph-public-interface-panel"],
-        ["code", "Code", "browser-graph-code-panel"]
-      ] as const).map(([id, label, panelId]) => (
-        <button
-          key={id}
-          id={id === "designer" ? "browser-graph-designer-tab" : `browser-graph-${id}-tab`}
-          type="button"
-          role="tab"
-          aria-controls={panelId}
-          aria-selected={activeView === id}
-          onClick={() => setActiveView(id)}
-        >
-          {label}
-        </button>
-      ))}
-    </nav>,
-    authoringTabsHost
-  ) : null;
-  const authoringViewPanels = authoringViewHost ? createPortal(<>
-    <section
-      id="browser-graph-public-interface-panel"
-      role="tabpanel"
-      aria-label="Public Interface"
-      aria-labelledby="browser-graph-public-interface-tab"
-      hidden={activeView !== "public-interface"}
-    >
-      <Suspense fallback={<p role="status">Loading public interface…</p>}><ActivityGraphPublicInterfaceEditor {...implementationProps} /></Suspense>
-    </section>
-    <section
-      id="browser-graph-code-panel"
-      role="tabpanel"
-      aria-label="Code"
-      aria-labelledby="browser-graph-code-tab"
-      hidden={activeView !== "code"}
-    >
-      <ActivityDefinitionDraftCodeView
-        draft={draft}
-        readOnly={false}
-        canUndo={false}
-        canRedo={false}
-        onApply={setDraft}
-        onUndo={() => {}}
-        onRedo={() => {}}
-        onBufferStateChange={() => {}}
-      />
-    </section>
-  </>, authoringViewHost) : null;
-
+  const usesSchema2 = draft.provider.schemaVersion === "2";
   return (
     <QueryClientProvider client={queryClient}>
-      <main className={`ad-page ad-draft-editor is-graph-designer wf-editor${activeView !== "designer" ? " is-interface-workspace" : ""}`} aria-label="Activity Definition graph authoring fixture">
-        <div className="ad-draft-editor-toolbar">
-          <WorkflowEditorToolbarFrame
-            className="ad-workbench-header"
-            identity={<StudioBreadcrumbs
-              items={[{ href: "/workflows/activity-definitions", label: "Activity Definitions" }]}
-              current={<span className="wf-editor-title"><strong role="heading" aria-level={1}>Browser graph activity</strong><span className="wf-chip">Draft</span></span>}
-            />}
-            metadata={<span>Unsaved changes</span>}
-            actions={<div className="ad-header-actions ad-authoring-toolbar-actions">
-              <span ref={setCanvasToolsHost} className="wf-canvas-command-host" />
-              <button type="button" onClick={() => setCreateOpen(true)}>New activity definition</button>
-              <button type="button" onClick={() => setTestRunOpen(true)}>Test Run</button>
-              <button type="button">Save now</button>
-              <details className="ad-authoring-history"><summary>History</summary></details>
-              <details className="ad-authoring-advanced"><summary>Advanced</summary></details>
-              <button
-                type="button"
-                onClick={() => setDraft(current => ({
-                  ...current,
-                  provider: {
-                    ...current.provider,
-                    schemaVersion: current.provider.schemaVersion === "2" ? "1" : "2"
-                  }
-                }))}
-              >
-                {draft.provider.schemaVersion === "2" ? "Preview legacy schema" : "Return to schema 2"}
-              </button>
-            </div>}
-          />
-        </div>
-        {createdMessage ? <p role="status">{createdMessage}</p> : null}
-        <section className="ad-designer-view">
-          <section className="ad-implementation-shell" aria-label="Provider implementation editor">
-            <WorkflowCanvasToolsHostContext.Provider value={canvasToolsHost}>
-              <ActivityDefinitionAuthoringTabsHostContext.Provider value={authoringTabsHostContext}>
-                <Suspense fallback={<p role="status">Loading graph designer…</p>}><ActivityGraphImplementationEditor {...implementationProps} /></Suspense>
-              </ActivityDefinitionAuthoringTabsHostContext.Provider>
-            </WorkflowCanvasToolsHostContext.Provider>
-          </section>
-        </section>
-        {authoringTabs}
-        {authoringViewPanels}
-        <ActivityDefinitionDiagnosticsPanel
-          validation={validation}
-          canReturn={false}
-          onFocus={async diagnostic => ({
-            kind: "focused",
-            announcement: `Focused ${diagnostic.code}.`
-          })}
-          onReturn={() => {}}
+      <div className="activity-duplicate-editor">
+        <ActivityGraphEditorPage
+          editor={implementationProps}
+          notice={createdMessage ? <p role="status">{createdMessage}</p> : undefined}
+          secondaryAction={{ label: "Test run", busyLabel: "Starting…", busy: false, onAction: () => setTestRunOpen(true) }}
+          menu={[
+            { id: "create", label: "New activity definition", onSelect: () => setCreateOpen(true) },
+            { id: "schema", label: usesSchema2 ? "Preview legacy schema" : "Return to schema 2", onSelect: () => setDraft(current => ({
+              ...current,
+              provider: { ...current.provider, schemaVersion: usesSchema2 ? "1" : "2" }
+            })) }
+          ]}
+          views={[
+            { id: "connections", label: "Connections", content: <Suspense fallback={<p role="status">Loading connections…</p>}><ActivityGraphPublicInterfaceEditor {...implementationProps} /></Suspense> },
+            { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={false} onApply={setDraft} onBufferStateChange={() => {}} /> }
+          ]}
         />
         {createOpen ? <ActivityDefinitionCreateDialog
           context={endpointContext}
@@ -408,14 +207,14 @@ function ActivityDefinitionGraphAuthoringFixture() {
             onPhase("validating");
             return {
               revision: draft.revision,
-              validation: { ...validation, isValid: true, diagnostics: [] }
+              validation: { draftId: draft.draftId, revision: draft.revision, isValid: true, validatedAt: "2026-07-28T00:00:00Z", diagnostics: [] }
             };
           }}
           onFocusDiagnostic={async () => ({ kind: "unsupported", announcement: "No diagnostic location." })}
           onClose={() => setTestRunOpen(false)}
           onOpenRun={() => {}}
         /> : null}
-      </main>
+      </div>
     </QueryClientProvider>
   );
 }
@@ -438,12 +237,14 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
         referenceKey: "customer-id",
         name: "CustomerId",
         displayName: "Customer ID",
-        type: { alias: "String", collectionKind: "Single" }
+        type: { alias: "String", collectionKind: "Single" },
+        storageDriverKey: "elsa.json"
       }, {
         referenceKey: "order-id",
         name: "OrderId",
         displayName: "Order ID",
-        type: { alias: "String", collectionKind: "Single" }
+        type: { alias: "String", collectionKind: "Single" },
+        storageDriverKey: "elsa.json"
       }] : [],
       outputs: [],
       outcomes: [
@@ -500,26 +301,6 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
     createdAt: "2026-07-28T00:00:00Z",
     updatedAt: "2026-07-28T00:00:00Z",
     presentationLabel: "Browser graph"
-  };
-}
-
-function browserGraphDiagnostic(
-  code: string,
-  severity: "Error" | "Warning" | "Info",
-  jsonPointer: string,
-  providerKey?: string
-) {
-  return {
-    code,
-    severity,
-    message: `${code} browser diagnostic`,
-    subject: {
-      kind: "ActivityDefinitionDraft",
-      id: "activity-graph-authoring-draft",
-      revision: 3
-    },
-    location: { jsonPointer, providerKey },
-    metadata: {}
   };
 }
 
@@ -929,130 +710,6 @@ function ExpressionCodeIntelligenceFixture() {
   );
 }
 
-const activityInspectorTabDescriptor: StudioActivityDescriptor = {
-  typeName: "Contoso.Browser.LongRunningActivity",
-  displayName: "Long running browser activity",
-  inputs: Array.from({ length: 18 }, (_, index) => ({
-    name: `Input${index + 1}`,
-    displayName: `Long input ${index + 1}`,
-    typeName: "System.String",
-    description: "A representative configurable input that makes the Inputs panel independently scrollable.",
-    order: index,
-    category: "Inputs",
-    isBrowsable: true,
-    isWrapped: true,
-    defaultSyntax: "Literal"
-  })),
-  outputs: [
-    { name: "Status", displayName: "Status", typeName: "System.Int32", isBrowsable: true },
-    { name: "Response", displayName: "Response", typeName: "System.String", isBrowsable: true }
-  ],
-  ports: []
-};
-
-const activityInspectorTabNode: ActivityNode = {
-  nodeId: "browser-long-running-activity",
-  activityVersionId: "browser-long-running-v1",
-  inputs: activityInspectorTabDescriptor.inputs.map(input => ({
-    referenceKey: input.name,
-    value: { value: `Browser value for ${input.displayName}`, expressionType: "Literal" }
-  })),
-  outputs: [],
-  structure: {
-    kind: "elsa.sequence.structure",
-    schemaVersion: "1.0.0",
-    payload: {
-      variables: [{
-        referenceKey: "browserVariable",
-        name: "Browser variable",
-        type: { typeName: "System.String", isCollection: false }
-      }]
-    }
-  }
-};
-
-const activityInspectorTabSlots: ChildSlot[] = [{
-  id: "browser-long-running.structure:body",
-  label: "Body",
-  property: "body",
-  cardinality: "single",
-  mode: "sequence",
-  activities: []
-}];
-
-function ActivityInspectorTabsFixture() {
-  const [activeOuterPanel, setActiveOuterPanel] = useState<"inspector" | "runtime" | "artifacts">("inspector");
-  const [activeTabId, setActiveTabId] = useState<React.ComponentProps<typeof InspectorPanel>["activeTabId"]>("inputs");
-  const [activity, setActivity] = useState(activityInspectorTabNode);
-  const [presentation, setPresentation] = useState({
-    nodeId: activityInspectorTabNode.nodeId,
-    displayName: "",
-    description: ""
-  });
-
-  return (
-    <main className="wf-editor browser-fixture">
-      <h1>Activity inspector tabs</h1>
-      <aside
-        className="wf-inspector browser-inspector"
-        aria-label="Activity inspector"
-        style={{ width: "264px", height: "510px", padding: 0 }}
-      >
-        <div className="wf-panel-title">
-          <PanelTabList
-            label="Inspector panel tabs"
-            tabs={[
-              { id: "inspector", title: "Inspector", order: 0, icon: <ListTree size={15} />, render: () => null },
-              { id: "runtime", title: "Runtime", order: 5, icon: <Play size={15} />, render: () => null },
-              { id: "artifacts", title: "Artifacts", order: 10, icon: <Package size={15} />, render: () => null }
-            ]}
-            activeTabId={activeOuterPanel}
-            onSelect={tabId => setActiveOuterPanel(tabId as "inspector" | "runtime" | "artifacts")}
-          />
-        </div>
-        {activeOuterPanel === "inspector" ? (
-          <InspectorPanel
-            context={endpointContext}
-            selectedNode={activity}
-            selectedNodeLabel="Long running browser activity"
-            selectedActivityType={activityInspectorTabDescriptor.typeName}
-            selectedPresentation={presentation}
-            selectedDescriptor={activityInspectorTabDescriptor}
-            selectedNodeAvailability={{
-              state: "RemovedFromCatalog",
-              layer: "Catalog",
-              referenceKind: "ActivityType",
-              reason: "This fixture activity is intentionally unavailable."
-            }}
-            selectedReusableDefinitionId="browser-definition"
-            selectedSlots={activityInspectorTabSlots}
-            inspectingScopeOwner
-            catalog={[]}
-            selectedSupportsScopedVariables
-            propertyEditors={[]}
-            expressionEditors={[]}
-            expressionDescriptors={expressionDescriptors}
-            expressionDescriptorStatus="ready"
-            descriptorStatus="ready"
-            onRetryExpressionDescriptors={() => undefined}
-            scopedVariableAnalysis={{ visibleVariables: [], shadowingWarnings: [], status: "ready" }}
-            activeTabId={activeTabId}
-            onActiveTabChange={setActiveTabId}
-            onSelectedActivityChange={setActivity}
-            onSelectedPresentationChange={value => setPresentation(current => ({ ...current, ...value }))}
-            onEnterSlot={() => undefined}
-            onReplaceSlotActivity={() => undefined}
-          />
-        ) : (
-          <section aria-label={`${activeOuterPanel} panel`} style={{ padding: "12px" }}>
-            {activeOuterPanel === "runtime" ? "Runtime inspector panel" : "Artifacts inspector panel"}
-          </section>
-        )}
-      </aside>
-    </main>
-  );
-}
-
 function LazyBoundaryFixture() {
   return (
     <main className="browser-fixture">
@@ -1062,250 +719,6 @@ function LazyBoundaryFixture() {
       </WorkflowLazyBoundary>
     </main>
   );
-}
-
-function MoveDefinitionsFixture() {
-  const [moved, setMoved] = useState(false);
-  // The host owns notifications at runtime; the fixture stands in for it with a localStorage-backed
-  // controller so results survive a page reload the way they do in the real shell.
-  const [notifications] = useState(() => {
-    const controller = createNotificationController({ storage: createLocalNotificationStorage() });
-    controller.setScope("fixture");
-    setNotifications(controller.api);
-    return controller;
-  });
-  const navigateFixture = useCallback((path: string) => window.history.pushState({}, "", path), []);
-  const movedRef = useRef(false);
-  const destinationRef = useRef<string | null | undefined>(undefined);
-  const movedDefinitionIdRef = useRef<string | undefined>(undefined);
-  const folder = useMemo(() => ({ id: "folder-operations", parentId: null, name: "Operations", normalizedName: "operations", createdAt: "", lastModifiedAt: "" }), []);
-  const definition = (id: string, name: string, folderId: string | null = null) => ({
-    id, name, description: "Browser workflow", createdAt: "2026-07-19T00:00:00Z", lastModifiedAt: movedRef.current ? "2026-07-19T00:01:00Z" : "2026-07-19T00:00:00Z",
-    latestVersion: "1.0.0", versionCount: 1, draftId: null, deletedAt: null, folderId
-  });
-  const context = useMemo(() => ({
-    baseUrl: "browser-move-definitions",
-    http: {
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return { capabilities: [{
-          id: "elsa.api.workflow-design", contractVersion: "1", links: [
-            { rel: "workflow-definitions-page", href: "browser/definition-pages" },
-            { rel: "workflow-folders", href: "browser/folders" },
-            { rel: "workflow-definition-folder-move", href: "browser/definition-placement" }
-          ]
-        }] };
-        if (url.startsWith("/browser/folders/folder-operations")) return { folder, ancestors: [] };
-        if (url.startsWith("/browser/folders")) return { items: [folder], nextContinuationToken: null };
-        if (url.startsWith("/browser/definition-pages")) {
-          (window as Window & { capabilityRequests?: string[] }).capabilityRequests = [
-            ...((window as Window & { capabilityRequests?: string[] }).capabilityRequests ?? []),
-            url
-          ];
-          const query = new URL(url, window.location.origin).searchParams;
-          const folderId = query.get("folderId");
-          const unfiled = query.get("unfiled") === "true";
-          const next = query.get("continuationToken");
-          const movedId = movedDefinitionIdRef.current ?? "definition-browser";
-          const movedName = movedId === "folder-definition-2" ? "Moved folder workflow" : "Moved workflow";
-          if (folderId && moveDefinitionsFolderSourceFixture) {
-            if (movedRef.current) return {
-              items: [
-                definition("folder-definition-1", "Folder remaining workflow", folder.id),
-                ...(destinationRef.current === folderId ? [definition(movedId, movedName, folder.id)] : [])
-              ],
-              nextContinuationToken: null
-            };
-            return next
-              ? { items: [definition("folder-definition-2", "Folder page 2 workflow", folder.id)], nextContinuationToken: null }
-              : { items: [definition("folder-definition-1", "Folder page 1 workflow", folder.id)], nextContinuationToken: "folder-page-2" };
-          }
-          if (folderId) return { items: destinationRef.current === folderId ? [definition(movedId, movedName, folderId)] : [], nextContinuationToken: null };
-          if (unfiled) return { items: destinationRef.current === null ? [definition(movedId, movedName)] : [], nextContinuationToken: null };
-          if (movedRef.current) return { items: [definition(movedId, movedName)], nextContinuationToken: null };
-          return next ? { items: [definition("definition-2", "Second page workflow")], nextContinuationToken: null } : { items: [definition("definition-1", "First page workflow")], nextContinuationToken: "page-2" };
-        }
-        throw new Error(`Unexpected browser fixture request: ${url}`);
-      },
-      postJson: async (url: string, body: unknown) => {
-        (window as Window & { moveRequests?: unknown[] }).moveRequests = [...((window as Window & { moveRequests?: unknown[] }).moveRequests ?? []), { url, body }];
-        if (moveDefinitionsFailureFixture) throw new Error("Destination is currently unavailable.");
-        const placement = body as { definitionIds: string[]; folderId: string | null };
-        movedDefinitionIdRef.current = placement.definitionIds[0];
-        destinationRef.current = placement.folderId;
-        movedRef.current = true;
-        setMoved(true);
-        return {};
-      }
-    }
-  }) as unknown as StudioEndpointContext, [folder]);
-  const ai = useMemo(() => ({ promptActions: { list: () => [] }, dispatchPrompt: () => undefined }) as unknown as StudioAiContributionApi, []);
-
-  return <main className="wf-editor browser-fixture" data-moved={moved}>
-    <h1>Workflow definitions</h1>
-    <NotificationCenter controller={notifications} navigate={navigateFixture} />
-    <DirectWorkflowDefinitions context={context} ai={ai} />
-    <ToastHost controller={notifications} navigate={navigateFixture} />
-  </main>;
-}
-
-function FolderRestructureFixture() {
-  const [notifications] = useState(() => {
-    const controller = createNotificationController();
-    setNotifications(controller.api);
-    return controller;
-  });
-  const [, setRevision] = useState(0);
-  const foldersRef = useRef([
-    { id: "folder-platform", parentId: null as string | null, name: "Platform", normalizedName: "platform", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-operations", parentId: "folder-platform" as string | null, name: "Operations", normalizedName: "operations", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-descendant", parentId: "folder-operations" as string | null, name: "Private descendant", normalizedName: "private descendant", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-archive", parentId: null as string | null, name: "Archive", normalizedName: "archive", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-empty", parentId: "folder-archive" as string | null, name: "Empty folder", normalizedName: "empty folder", createdAt: "", lastModifiedAt: "" }
-  ]);
-  const capabilityAbsent = searchParams.get("capabilities") === "absent";
-  const folderCapabilityAbsent = searchParams.get("capabilities") === "folders-absent";
-  const continuationPaging = searchParams.get("paging") === "continuation";
-  const rejectedOperation = searchParams.get("failure");
-  const definition = useCallback((id: string, name: string, folderId: string | null = null, folderBreadcrumb?: { id: string; name: string }[]) => ({
-    id, name, description: "Browser workflow", createdAt: "2026-07-19T00:00:00Z", lastModifiedAt: "2026-07-19T00:00:00Z",
-    latestVersion: "1.0.0", versionCount: 1, draftId: null, deletedAt: null, folderId, ...(folderBreadcrumb ? { folderBreadcrumb } : {})
-  }), []);
-  const findFolder = useCallback((id: string) => foldersRef.current.find(folder => folder.id === id), []);
-  const ancestorsOf = useCallback((folder: NonNullable<ReturnType<typeof findFolder>>) => {
-    const result: typeof foldersRef.current = [];
-    let parentId = folder.parentId;
-    while (parentId) {
-      const parent = findFolder(parentId);
-      if (!parent) break;
-      result.unshift(parent);
-      parentId = parent.parentId;
-    }
-    return result;
-  }, [findFolder]);
-
-  setDialogs({
-    confirm: async options => {
-      (window as Window & { folderConfirmations?: unknown[] }).folderConfirmations = [
-        ...((window as Window & { folderConfirmations?: unknown[] }).folderConfirmations ?? []),
-        options
-      ];
-      return true;
-    },
-    prompt: async options => {
-      (window as Window & { folderPrompts?: unknown[] }).folderPrompts = [
-        ...((window as Window & { folderPrompts?: unknown[] }).folderPrompts ?? []),
-        options
-      ];
-      return null;
-    },
-    alert: async () => undefined
-  });
-
-  const context = useMemo(() => ({
-    baseUrl: "browser-folder-restructure",
-    http: {
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return { capabilities: [{
-          id: "elsa.api.workflow-design", contractVersion: "1", links: [
-            { rel: "workflow-definitions-page", href: "browser/restructure/definition-pages" },
-            ...(folderCapabilityAbsent ? [] : [
-              { rel: "workflow-folders", href: "browser/restructure/folders" }
-            ]),
-            ...(capabilityAbsent ? [] : [
-              { rel: "workflow-folder-rename", href: "browser/restructure/folders/{folderId}/rename", templated: true },
-              { rel: "workflow-folder-move", href: "browser/restructure/folders/{folderId}/move", templated: true },
-              { rel: "workflow-folder-delete-empty", href: "browser/restructure/folders/{folderId}", templated: true }
-            ])
-          ]
-        }] };
-        if (url.startsWith("/browser/restructure/folders?")) {
-          const query = new URL(url, window.location.origin).searchParams;
-          const parentId = query.get("parentId");
-          if (continuationPaging && !parentId) {
-            return query.get("continuationToken") === "root-next"
-              ? { items: foldersRef.current.filter(folder => folder.id === "folder-archive"), nextContinuationToken: null }
-              : { items: foldersRef.current.filter(folder => folder.id === "folder-platform"), nextContinuationToken: "root-next" };
-          }
-          return { items: foldersRef.current.filter(folder => folder.parentId === parentId), nextContinuationToken: null };
-        }
-        if (url.startsWith("/browser/restructure/folders/")) {
-          const id = decodeURIComponent(url.slice("/browser/restructure/folders/".length));
-          const folder = findFolder(id);
-          return folder ? { folder, ancestors: ancestorsOf(folder) } : null;
-        }
-        if (url.startsWith("/browser/restructure/definition-pages")) {
-          (window as Window & { browseRequests?: string[] }).browseRequests = [
-            ...((window as Window & { browseRequests?: string[] }).browseRequests ?? []),
-            url
-          ];
-          const query = new URL(url, window.location.origin).searchParams;
-          const folderId = query.get("folderId");
-          const searchTerm = (query.get("searchTerm") ?? "").trim().toLowerCase();
-          const items = folderId === "folder-operations"
-            ? [definition("definition-operations", "Operations workflow", folderId)]
-            : folderId === "folder-platform"
-              ? [definition("definition-platform", "Platform workflow", folderId)]
-              : folderId === "folder-archive"
-                ? [definition("definition-archive", "Archive workflow", folderId)]
-                : folderId === "folder-empty"
-                  ? []
-                  : [definition("definition-all", "All workflow", "folder-operations", [
-                    { id: "folder-platform", name: "Platform" },
-                    { id: "folder-operations", name: "Operations" }
-                  ])];
-          const filtered = searchTerm
-            ? items.filter(item => item.name.toLowerCase().includes(searchTerm))
-            : items;
-          return { items: filtered, nextContinuationToken: null };
-        }
-        throw new Error(`Unexpected browser fixture request: ${url}`);
-      },
-      postJson: async (url: string, body: unknown) => {
-        (window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests = [
-          ...((window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests ?? []),
-          { method: "POST", url, body }
-        ];
-        const rename = url.match(/^\/browser\/restructure\/folders\/([^/]+)\/rename$/);
-        if (rename) {
-          if (rejectedOperation === "rename") throw new Error("Rename rejected by the server.");
-          const folder = findFolder(decodeURIComponent(rename[1]));
-          if (folder) {
-            folder.name = (body as { name: string }).name;
-            folder.normalizedName = folder.name.toLocaleLowerCase();
-          }
-          setRevision(current => current + 1);
-          return {};
-        }
-        const move = url.match(/^\/browser\/restructure\/folders\/([^/]+)\/move$/);
-        if (move) {
-          if (rejectedOperation === "move") throw new Error("Move rejected by the server.");
-          const folder = findFolder(decodeURIComponent(move[1]));
-          if (folder) folder.parentId = (body as { parentId: string | null }).parentId;
-          setRevision(current => current + 1);
-          return {};
-        }
-        throw new Error(`Unexpected browser fixture POST: ${url}`);
-      },
-      deleteJson: async (url: string) => {
-        (window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests = [
-          ...((window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests ?? []),
-          { method: "DELETE", url }
-        ];
-        if (rejectedOperation === "delete") throw new Error("Folder is not empty.");
-        const id = decodeURIComponent(url.slice("/browser/restructure/folders/".length));
-        foldersRef.current = foldersRef.current.filter(folder => folder.id !== id);
-        setRevision(current => current + 1);
-        return {};
-      }
-    }
-  }) as unknown as StudioEndpointContext, [ancestorsOf, capabilityAbsent, continuationPaging, definition, findFolder, folderCapabilityAbsent, rejectedOperation]);
-  const ai = useMemo(() => ({ promptActions: { list: () => [] }, dispatchPrompt: () => undefined }) as unknown as StudioAiContributionApi, []);
-
-  return <main className="wf-editor browser-fixture">
-    <h1>Workflow folders</h1>
-    <DirectWorkflowDefinitions context={context} ai={ai} />
-    <ToastHost controller={notifications} navigate={() => {}} />
-  </main>;
 }
 
 function RunDetailFixture() {
@@ -1338,10 +751,13 @@ function RunDetailFixture() {
             data-testid="run-workbench"
             data-layout-mode={layout.mode}
           >
-            <section className="wf-instance-canvas-shell" aria-label="Workflow run canvas">
-              <header><h3>Canvas</h3></header>
-              <div className="wf-instance-canvas">Activity graph</div>
-            </section>
+            <div className="wf-run-history-view" hidden={!layout.timelineDocked}>Timeline</div>
+            <div className="wf-run-diagram-view">
+              <section className="wf-instance-canvas-shell" aria-label="Workflow run canvas">
+                <header><h3>Canvas</h3></header>
+                <div className="wf-instance-canvas">Activity graph</div>
+              </section>
+            </div>
             <div className="wf-side-resize-spacer" />
             <aside className="wf-instance-inspector" aria-label="Run details">
               <header>
@@ -1366,7 +782,7 @@ function RunDetailFixture() {
   );
 }
 
-function ReusableBoundaryFixture() {
+function ReusableActivityFixture() {
   const [palette, setPalette] = useState<ActivityCatalogItem[]>([]);
   const [recommendations, setRecommendations] = useState<Awaited<ReturnType<typeof listRecommendedActivityDefinitions>>>([]);
   const [selected, setSelected] = useState<ActivityNode | null>(null);
@@ -1403,7 +819,7 @@ function ReusableBoundaryFixture() {
       await updateDraft(endpointContext, {
         id: "workflow-draft-1",
         definitionId: "workflow-definition-1",
-        state: { rootActivity: createActivityNode(activity, "invoice-boundary") },
+        state: { rootActivity: createActivityNode(activity, "invoice-evaluator") },
         layout: [],
         validationErrors: []
       });
@@ -1424,10 +840,10 @@ function ReusableBoundaryFixture() {
       const workflowExecutionId = response.workflowExecutionId ?? response.runId ?? response.executionId;
       if (!workflowExecutionId) throw new Error("No workflow execution identity was returned.");
       setRunActivity({
-        activityExecutionId: "boundary-execution-1",
+        activityExecutionId: "reusable-execution-1",
         workflowExecutionId,
-        executableNodeId: "invoice-boundary",
-        authoredActivityId: "invoice-boundary",
+        executableNodeId: "invoice-evaluator",
+        authoredActivityId: "invoice-evaluator",
         activityType: selectedCatalogItem?.activityTypeKey ?? "",
         activityTypeVersion: selectedCatalogItem?.version ?? "",
         status: "Completed",
@@ -1435,7 +851,6 @@ function ReusableBoundaryFixture() {
         scheduledAt: "2026-07-17T10:00:00Z",
         startedAt: "2026-07-17T10:00:01Z",
         completedAt: "2026-07-17T10:00:02Z",
-        bookmarkIds: [],
         incidentIds: [],
         faultCount: 0,
         aggregateFaultCount: 0,
@@ -1577,7 +992,7 @@ function VersionChangeFixture() {
           descriptorStatus="ready"
           onRetryExpressionDescriptors={() => undefined}
           scopedVariableAnalysis={{ visibleVariables: [], shadowingWarnings: [], status: "unavailable" }}
-          activeTabId="version"
+          activeTabId="settings"
           onActiveTabChange={() => undefined}
           onSelectedActivityChange={() => undefined}
           onChangeReusableVersion={() => {
@@ -1666,7 +1081,7 @@ function PublicationReviewFixture() {
         versionSelection,
         proposedVersion: versionSelection.mode === "exact" ? versionSelection.requestedVersion : "2.0.0",
         promotedVersionId: "version-2",
-        failureMessage: "The activation request timed out. The promoted version was retained and can be retried without another promotion."
+        failureMessage: "The activation request timed out. The version was retained and can be retried without another promotion."
       }));
       return;
     }
@@ -1911,34 +1326,9 @@ function browserVersion(
   };
 }
 
-// `?theme=dark` is the second visual variant the specs cover. The fixture has no ThemeProvider, so it
-// writes the chosen theme palette onto <html> itself, the way the provider does at runtime.
-// Activity-icon shots default to Classic light — Studio 4's default theme.
-const darkVariant = searchParams.get("theme") === "dark";
-const materialVariant = searchParams.get("theme") === "material";
-const classicVariant = searchParams.get("theme") === "classic";
-const fixtureTheme = classicVariant || activityIconsFixture || activityDuplicateFixture || activityDuplicateEditorFixture || activityInspectorTabsFixture || validationLabelsFixture ? "classic" : "meridian";
-if (searchParams.get("mode") !== "activity-authoring" && !navPlacementFixture && !navBeforeFixture && !settingsBeforeFixture && !settingsFixture && !homeFixture && !homeDashboardFixture && searchParams.get("mode") !== "definition-versions" && !userMenuFixture) {
-  document.documentElement.dataset.theme = fixtureTheme;
-  document.documentElement.dataset.themeLayout = "classic";
-  document.documentElement.dataset.themeMode = darkVariant ? "dark" : "light";
-  if (darkVariant || classicVariant || searchParams.get("mode") === "compensation-scope" || scalarInputsFixture || searchParams.get("mode") === "connections" || searchParams.get("mode") === "decision-inputs" || searchParams.get("mode") === "decision-grid" || activityIconsFixture || activityDuplicateFixture || activityDuplicateEditorFixture || activityInspectorTabsFixture || validationLabelsFixture || publicationReviewFixture) {
-    const palette = getTheme(fixtureTheme)![darkVariant ? "dark" : "light"];
-    for (const token of themeTokenNames) {
-      document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
-    }
-  }
-}
-if (materialVariant) {
-  document.documentElement.dataset.themeMaterial = "browser-fixture";
-  applyMaterialVariables(document.documentElement, {
-    cssVariables: {
-      "--studio-material-send-bg": "rgb(31, 87, 123)",
-      "--studio-material-send-text": "rgb(255, 255, 255)",
-      "--studio-material-edge": "rgb(16, 48, 68)"
-    }
-  });
-}
+// `?theme=dark` is the second visual variant the specs cover; without it the stored mode or the OS decides.
+if (searchParams.get("theme") === "dark") setAppearanceMode("dark");
+else startAppearance();
 if (activityIconsFixture && searchParams.get("host-override") === "1") {
   document.documentElement.style.setProperty("--studio-wf-activity-terminal", "rgb(255, 17, 0)");
   document.documentElement.style.setProperty("--studio-wf-activity-composite", "rgb(124, 58, 237)");
@@ -1949,8 +1339,6 @@ if (activityIconsFixture && searchParams.get("host-override") === "1") {
 const root = createRoot(document.getElementById("root")!);
 
 async function renderRequestedFixture() {
-  // Toast, bell and sheet styles live in the shared primitives sheet; load it only where they render.
-  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || moveDefinitionsFixture || dictionaryFixture || folderRestructureFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
   if (searchParams.get("mode") === "intrinsic-labels") {
     const { IntrinsicLabelsFixture } = await import("./intrinsicLabelsFixture");
     root.render(<IntrinsicLabelsFixture />);
@@ -1962,13 +1350,11 @@ async function renderRequestedFixture() {
     return;
   }
   if (searchParams.get("mode") === "decision-inputs") {
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
     const { DecisionInputsFixture } = await import("./decisionInputsFixture");
     root.render(<DecisionInputsFixture />);
     return;
   }
   if (searchParams.get("mode") === "decision-grid") {
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
     const { DecisionGridFixture } = await import("./decisionGridFixture");
     root.render(<DecisionGridFixture />);
     return;
@@ -2006,9 +1392,7 @@ async function renderRequestedFixture() {
   }
   if (searchParams.get("mode") === "compensation-scope") {
     const { CompensationScopeFixture } = await import("./compensationScopeFixture");
-    const view = searchParams.get("view");
-    const views = ["run", "waiting", "retry", "nested", "confirmed", "loop", "actions", "resolved", "abandoned", "readonly", "derived", "step", "incident"] as const;
-    root.render(<CompensationScopeFixture view={views.find(candidate => candidate === view) ?? "author"} outcome={searchParams.get("outcome") ?? undefined} />);
+    root.render(<CompensationScopeFixture readOnly={searchParams.get("view") === "readonly"} />);
     return;
   }
   if (searchParams.get("mode") === "incident-diagnostics") {
@@ -2016,29 +1400,9 @@ async function renderRequestedFixture() {
     root.render(<IncidentDiagnosticsFixture />);
     return;
   }
-  if (searchParams.get("mode") === "definition-versions") {
-    const { DefinitionVersionsFixture } = await import("./definitionVersionsFixture");
-    root.render(<DefinitionVersionsFixture />);
-    return;
-  }
-  if (searchParams.get("mode") === "workflow-definition-browse") {
-    const { WorkflowDefinitionBrowseFixture } = await import("./workflowDefinitionBrowseFixture");
-    root.render(<WorkflowDefinitionBrowseFixture />);
-    return;
-  }
   if (searchParams.get("mode") === "workflow-library") {
     const { WorkflowLibraryFixture } = await import("./workflowLibraryFixture");
     root.render(<WorkflowLibraryFixture />);
-    return;
-  }
-  if (navBeforeFixture) {
-    const { NavBeforeFixture } = await import("./navBeforeFixture");
-    root.render(<NavBeforeFixture />);
-    return;
-  }
-  if (settingsBeforeFixture) {
-    const { SettingsBeforeFixture } = await import("./settingsBeforeFixture");
-    root.render(<SettingsBeforeFixture />);
     return;
   }
   if (settingsFixture) {
@@ -2066,11 +1430,6 @@ async function renderRequestedFixture() {
     root.render(<HomeDashboardFixture />);
     return;
   }
-  if (activityDuplicateFixture) {
-    const { ActivityDuplicateFixture } = await import("./activityDuplicateFixture");
-    root.render(<ActivityDuplicateFixture />);
-    return;
-  }
   if (searchParams.get("mode") === "workflow-templates") {
     const { WorkflowTemplatesFixture } = await import("./workflowTemplatesFixture");
     root.render(<WorkflowTemplatesFixture />);
@@ -2087,14 +1446,12 @@ async function renderRequestedFixture() {
     return;
   }
 
-  if (activityDefinitionsFixture || activityGraphAuthoringFixture) {
+  if (activityDefinitionsFixture || activityGraphAuthoringFixture || searchParams.get("app-styles") === "1") {
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css");
   }
 
   root.render(
-    searchParams.get("mode") === "workflow-toolbar"
-    ? <WorkflowToolbarFixture />
-    : activityIconsFixture
+    activityIconsFixture
     ? <ActivityIconsFixture />
     : publicationReviewFixture
     ? <PublicationReviewFixture />
@@ -2106,20 +1463,14 @@ async function renderRequestedFixture() {
       ? <Elsa3ReusableImportPage context={endpointContext} navigate={path => window.history.pushState({}, "", path)} />
     : activityUpgradeFixture || activityDefinitionsFixture
     ? <ActivityDefinitionRoutesFixture />
-    : reusableBoundaryFixture
-      ? <QueryClientProvider client={queryClient}><ReusableBoundaryFixture /></QueryClientProvider>
-      : activityInspectorTabsFixture
-        ? <ActivityInspectorTabsFixture />
-        : expressionCodeIntelligenceFixture
-          ? <ExpressionCodeIntelligenceFixture />
+    : reusableActivityFixture
+      ? <QueryClientProvider client={queryClient}><ReusableActivityFixture /></QueryClientProvider>
+      : expressionCodeIntelligenceFixture
+        ? <ExpressionCodeIntelligenceFixture />
           : runDetailFixture
         ? <RunDetailFixture />
         : lazyBoundaryFixture
           ? <LazyBoundaryFixture />
-          : folderRestructureFixture
-            ? <FolderRestructureFixture />
-            : moveDefinitionsFixture
-              ? <MoveDefinitionsFixture />
               : <Fixture />
   );
 }

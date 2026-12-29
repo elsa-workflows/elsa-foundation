@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { WorkflowInstanceDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { runRow } from "./runRow";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -23,7 +24,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
     `/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const delay = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
-  expect(delay, "The stock Workbench registers the kernel Delay activity").toBeTruthy();
+  expect(delay, "The stock Workbench registers the engine Delay activity").toBeTruthy();
   const submitted = await api<{ definition: { id: string }; version: { id: string } }>("/design/workflows/definitions/submit", "POST", {
     name: `Cancel runs ${info.project.name} ${crypto.randomUUID().slice(0, 8)}`,
     state: { variables: [], inputs: [], outputs: [], strategyOptions: { persistenceMode: "Durable" },
@@ -76,6 +77,14 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await page.goto(`/workflows/instances/${encodeURIComponent(headerRun)}`);
   const header = page.getByRole("group", { name: "Run workspace actions", exact: true });
   await expect(header.locator(".wf-detail-header__identity")).toContainText("Running");
+  // The running step stays readable while its row is selected; a phone opens the step's details over the list.
+  const waiting = page.getByRole("region", { name: "Executed activities", exact: true }).locator(".wf-activity-timeline-row");
+  await expect(waiting).toContainText("Running");
+  await waiting.click();
+  const activities = page.getByRole("tab", { name: "Timeline", exact: true });
+  if (await activities.count()) await activities.click();
+  await expect(waiting).toHaveAttribute("aria-pressed", "true");
+  await capture(page, info, "run-selected-running-step");
   const more = header.getByRole("button", { name: "More run actions", exact: true });
   await more.click();
   const headerMenu = page.getByRole("menu", { name: "More run actions", exact: true });
@@ -97,16 +106,47 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   }
   await capture(page, info, "run-cancelled");
 
+  // On a touch screen the same header actions grow to 44px.
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await expect.poll(() => page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  for (const name of ["Playback", "Refresh execution", "Open definition", "More run actions"]) {
+    // The size change is animated, so wait for it to settle.
+    await expect.poll(async () => {
+      const box = await header.getByRole("button", { name, exact: true }).boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }, { message: `${name} is easy to tap` }).toBeGreaterThanOrEqual(44);
+  }
+  await capture(page, info, "run-touch-actions");
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await devtools.detach();
+  // In the event filter, Search is as tall as the field beside it.
+  const timelineTab = page.getByRole("tab", { name: "Timeline", exact: true });
+  if (await timelineTab.count()) await timelineTab.click();
+  await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Run history events", exact: true }).getByRole("listitem").last()).toContainText("Run cancelled");
+  await capture(page, info, "run-cancelled-events");
+  const openFilter = page.getByRole("region", { name: "Run timeline", exact: true }).getByRole("button", { name: "Filter events", exact: true });
+  await openFilter.click();
+  const eventFilter = page.getByRole("dialog", { name: "Filter events", exact: true });
+  const submitSearch = eventFilter.getByRole("button", { name: "Search", exact: true });
+  await expect(submitSearch).toBeInViewport({ ratio: 1 });
+  const searchField = eventFilter.getByRole("searchbox", { name: "Search recorded events", exact: true }).locator("..");
+  const heights = [(await submitSearch.boundingBox())!.height, (await searchField.boundingBox())!.height];
+  expect(Math.abs(heights[0] - heights[1]), `Search and its field are equally tall: ${heights.join(" and ")}`).toBeLessThanOrEqual(1);
+  await capture(page, info, "run-event-filter");
+  await page.keyboard.press("Escape");
+  await expect(eventFilter).toHaveCount(0); await expect(openFilter).toBeFocused();
+
   // From Runs: the row's ⋯ menu, scoped to this journey's workflow.
   const definitionId = (await api<WorkflowInstanceDetails>(runPath(rowRun))).instance.definitionId;
   await page.goto(`/workflows/instances?definitionId=${encodeURIComponent(definitionId)}`);
-  const rows = page.getByRole("row", { name: /^Inspect workflow run / });
-  const row = (id: string) => page.getByRole("row", { name: new RegExp(`^Inspect workflow run ${id} · `) });
+  const rows = page.getByRole("table", { name: "Runs", exact: true }).locator("tbody").getByRole("row");
+  const row = (id: string) => runRow(page, id);
   await expect(rows).toHaveCount(3);
-  await expect(row(headerRun)).toHaveAccessibleName(/ · Cancelled · /);
-  const rowActions = page.getByRole("button", { name: `Actions for workflow run ${rowRun}`, exact: true });
-  await rowActions.click();
-  const rowMenu = page.getByRole("menu", { name: `Actions for workflow run ${rowRun}`, exact: true });
+  await expect(row(headerRun)).toContainText("Cancelled");
+  await row(rowRun).getByRole("button", { name: /^Actions for / }).click();
+  const rowMenu = page.getByRole("menu", { name: `(${rowRun})` });
   const rowCancel = rowMenu.getByRole("menuitem", { name: "Cancel run", exact: true });
   await expect(rowCancel).toHaveAttribute("data-destructive", "true");
   await capture(page, info, "run-cancel-row-menu");
@@ -115,13 +155,11 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const rowNotice = page.getByRole("status").filter({ hasText: `Workflow run ${rowRun} was cancelled.` });
   await expect(rowNotice).toBeVisible();
   await expectWithinViewport(page, rowNotice, "The Runs list's cancel notice");
-  await expect(row(rowRun)).toHaveAccessibleName(/ · Cancelled · /);
-  await expect(row(keptRun)).toHaveAccessibleName(/ · Running · /);
+  await expect(row(rowRun)).toContainText("Cancelled");
+  await expect(row(keptRun)).toContainText("Running");
 
   // Status › Cancelled lists exactly the two cancelled runs.
-  await page.getByRole("button", { name: /^More filters/ }).click();
-  await page.getByRole("combobox", { name: "Workflow run status", exact: true }).selectOption("Cancelled");
-  await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("Cancelled");
   await expect(page).toHaveURL(/[?&]status=Cancelled(&|$)/);
   await expect(rows).toHaveCount(2);
   await expect(row(headerRun)).toBeVisible();

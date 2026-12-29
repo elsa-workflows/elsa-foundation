@@ -1,3 +1,4 @@
+import { createForm, showFormCanvas, showFormControls } from "../taskFormEditor";
 import { expect, test } from "@playwright/test";
 
 const scalarSelector = 'input[type="text"], textarea, input[type="number"], input[type="date"]';
@@ -30,14 +31,14 @@ test("built-in and contributed scalar controls use one full-width outline in can
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme });
       await page.goto("/form-designer.html?custom-control");
-      await page.getByRole("button", { name: "Create form", exact: true }).click();
+      await createForm(page, "Outlines");
 
-      if (size === "narrow") await page.getByRole("button", { name: "Expand controls panel" }).click();
-      const palette = page.getByRole("complementary", { name: "Field palette", exact: true });
+      if (size === "narrow") await showFormControls(page);
+      const palette = page.getByRole("complementary", { name: "Controls", exact: true });
       for (const name of ["Text input", "Long text", "Number", "Date", "Rating"]) {
         await palette.getByRole("button", { name, exact: true }).click();
       }
-      if (size === "narrow") await page.getByRole("button", { name: "Collapse controls panel" }).click();
+      if (size === "narrow") await showFormCanvas(page);
 
       const canvas = page.getByRole("region", { name: "Form canvas", exact: true });
       await expectSharedOutline(canvas);
@@ -49,8 +50,12 @@ test("built-in and contributed scalar controls use one full-width outline in can
       const text = preview.locator('input[type="text"]');
       const outline = text.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' studio-field ')]").locator(":scope > .studio-form-control");
       const expectedFocus = await outline.evaluate(element => {
-        const styles = getComputedStyle(element);
-        return styles.getPropertyValue("--studio-focus-ring-solid").trim() || styles.getPropertyValue("--studio-accent").trim();
+        const probe = element.ownerDocument.createElement("span");
+        probe.style.color = "var(--studio-accent)";
+        element.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
       });
       await text.focus();
       await expect.poll(() => outline.evaluate(element => element.matches(":focus-within"))).toBe(true);

@@ -10,7 +10,7 @@ own or persist a parallel publication-slot authority.
 Standalone ingress amendment (2026-11-06, #3582). **Status: accepted for scoped implementation after bounded M0 design review under the owner's delivery authorization.**
 The owner authorized standalone trigger delivery on 5 November and selected serving-slot following,
 retained accepted work, configurable async HTTP admission and resource-owned invocation grants in
-the feature's [decision record](../../specs/1217-standalone-triggers/spec.md). This amendment records
+the feature's [decision record](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/spec.md). This amendment records
 the necessary authority extension; it does not accept the separate October convergence amendment below.
 
 - An independently authored trigger resource may own one normalized HTTP ingress reservation in the
@@ -40,7 +40,7 @@ contracts. In particular it does not change the agreed expression/binding/serial
 the meaning of existing saved workflow-source authority. Unknown source/model profiles refuse before
 effects, and a composition unable to commit/retain the promised work cannot advertise durable intake.
 Concrete source, recipient, cancellation and model protocols are defined by
-[spec 1217's contracts](../../specs/1217-standalone-triggers/contracts/). Implementation and acceptance
+[spec 1217's contracts](https://github.com/elsa-workflows/elsa-foundation/tree/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/contracts). Implementation and acceptance
 evidence must be recorded on #3582 and its PR; this design acceptance is not delivery evidence or
 multi-architect ratification of provisional constitution sections. The separate October amendment
 keeps its stated proposed status.
@@ -57,11 +57,11 @@ the start. The start authority of fresh starts and of literal-target dispatches 
 version 3 and commits; version 4 is published before the child start is delivered; the child starts on version 3,
 and the next run of the step selects version 4. This applies to a dispatch the rule the 2026-11-06 amendment gave to
 accepted trigger work: authority captured while it holds, kept for exactly the admitted work. Requirements are in
-[spec 1255](../../specs/1255-dispatch-computed-target/spec.md) FR-004 to FR-008.
+[spec 1255](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1255-dispatch-computed-target/spec.md) FR-004 to FR-008.
 
 Convergence amendment (2026-10-01, #2193; revised for #2230). **Status: proposed, awaiting owner acceptance.** The
 durable projection intents described under "Projection intent makes cross-store activation durable" were never wired
-into the coordinator-based activation path, and their reconciler was removed. Projections follow the slot through
+into the coordinator-based activation path, and their reconciler, contract and table were removed. Projections follow the slot through
 `IWorkflowActivationCoordinator` instead, which moves a slot only through `IWorkflowActivationSwitch`. Each switch
 operation is one commit of the backend that owns the slot and its serving projections: one `RuntimeDbContext`
 transaction, or the in-memory stores' locks held together. Activation moves the slot by compare-and-swap, switches the
@@ -74,12 +74,10 @@ observer's failure reverts it, in one commit that undoes the caller's own transi
 stands where that transition left it. A call that stops short of its own switch discards its activation, which is
 refused while the activation serves. Candidates that share an activation id, as two nodes reconciling one mounted set do
 (#2251), share its projections, so Invariant 6 holds for the one that loses: it keeps the winner's projections and
-reports `AlreadyActive`. Unpublish empties the slot in one commit with the projections of every activation that serves
-it, whatever the slot's history. A slot that a version before #2230 left on its way to serving, naming an activation
-prepared in every projection store, or switched on in some and prepared in the others, while the one it replaced still
-serves, is repaired in one commit by the first activation, publish or serving check that meets it, and the trigger
-observers are told. A slot whose activation is missing or replaced, which only a fault or a manual change leaves, is
-reported with how to clear it. Publishing's publication records follow the slot (#2223), outside that commit:
+reports `AlreadyActive`. Unpublish empties the slot in one commit with the projections of the activation that serves
+it. A slot whose activation does not serve (its projection is missing, replaced or not switched on), which only a fault
+or a manual change leaves, is reported with how to clear it. Slots that a version before #2230 left on its way to
+serving are not repaired: no such slot exists in a 4.0 database. Publishing's publication records follow the slot (#2223), outside that commit:
 `IPublicationActivator.CompleteAsync` marks the publication the slot names active once it serves, and retires the
 publications whose references the runtime retired. It runs before every publication, on a same-version republish that
 finds the record behind, and in its own shell-start pass, so Invariant 2 holds in the records eventually too, and the
@@ -286,10 +284,10 @@ long-requested side-by-side scenario. Studio and other supported clients must pr
 show the resolved slot/action, require a name for coexistence, and surface Pending or Failed states.
 
 Runtime gains the durable activation-slot model and compare-and-swap persistence. Publishing gains
-publication, policy, trigger-claim, and projection-intent models. Trigger and schedule stores gain
+publication, policy, and trigger-claim models. Trigger and schedule stores gain
 publication-scoped operations, and providers must declare cardinality. Runtime persistence providers
 need unique slot identities and revisioned writes; Publishing persistence providers need versioned,
-restart-safe publication and intent processing.
+restart-safe publication processing.
 
 The activation path is more involved than append-only indexing, and temporarily prepared artifacts or
 projections may require reconciliation cleanup. In return, there is one auditable source of truth for

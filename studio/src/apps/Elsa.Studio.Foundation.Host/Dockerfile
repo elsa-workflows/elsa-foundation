@@ -3,7 +3,7 @@
 # =============================================================================
 # Elsa.Studio.Foundation.Host production image (published as elsaworkflows/elsa-studio-foundation)
 #
-# The bare Studio shell: the Studio API, backend profiles, the Theme Store and module administration.
+# The bare Studio shell: the Studio API, backend profiles and module administration.
 # Every other module is a Nuplane add-on installed from the feed.
 #
 # Build context MUST be the Elsa Foundation repository root so the Studio host can
@@ -29,16 +29,18 @@ COPY studio/Directory.Build.props studio/Directory.Packages.props studio/NuGet.c
 # Hosting and its optional administration package use these lightweight Foundation libraries.
 # Their shared build/version inputs and compile-only naming analyzer are required in this context too.
 COPY Directory.Build.props Directory.Packages.props VersionLines.props PackageVersioning.props PackageRanges.targets .editorconfig ./
-COPY essentials/build/Analyzers/ ./essentials/build/Analyzers/
-COPY essentials/src/Modularity/Core/ ./essentials/src/Modularity/Core/
-COPY essentials/src/Modularity/Nuplane/ ./essentials/src/Modularity/Nuplane/
-COPY essentials/src/Preferences/Core/ ./essentials/src/Preferences/Core/
-COPY essentials/src/Events/ ./essentials/src/Events/
-COPY essentials/src/Pipelines/Core/ ./essentials/src/Pipelines/Core/
-COPY essentials/src/Primitives/Primitives/ ./essentials/src/Primitives/Primitives/
-COPY essentials/src/Tasks/Core/ ./essentials/src/Tasks/Core/
-COPY essentials/src/Serialization/Core/ ./essentials/src/Serialization/Core/
-COPY essentials/src/Api/AspNetCore/ ./essentials/src/Api/AspNetCore/
+COPY eng/public-api/ ./eng/public-api/
+COPY tools/Analyzers/ ./tools/Analyzers/
+COPY foundation/Modularity/src/Core/ ./foundation/Modularity/src/Core/
+COPY foundation/Modularity/src/Nuplane/ ./foundation/Modularity/src/Nuplane/
+COPY foundation/Preferences/src/Core/ ./foundation/Preferences/src/Core/
+COPY foundation/Events/src/ ./foundation/Events/src/
+COPY foundation/Identity/src/Core/ ./foundation/Identity/src/Core/
+COPY foundation/Pipelines/src/Core/ ./foundation/Pipelines/src/Core/
+COPY foundation/Primitives/src/Primitives/ ./foundation/Primitives/src/Primitives/
+COPY foundation/Tasks/src/Core/ ./foundation/Tasks/src/Core/
+COPY foundation/Serialization/src/Core/ ./foundation/Serialization/src/Core/
+COPY foundation/Api/src/AspNetCore/ ./foundation/Api/src/AspNetCore/
 
 # Copy the Studio host and the shared Studio projects in its project closure.
 COPY studio/src/apps/Elsa.Studio.Foundation.Host/ ./studio/src/apps/Elsa.Studio.Foundation.Host/
@@ -48,10 +50,9 @@ COPY studio/src/essentials/Elsa.Studio.Core/ ./studio/src/essentials/Elsa.Studio
 COPY studio/src/essentials/Elsa.Studio.Hosting/ ./studio/src/essentials/Elsa.Studio.Hosting/
 COPY studio/src/essentials/Elsa.Studio.Hosting.Distribution/ ./studio/src/essentials/Elsa.Studio.Hosting.Distribution/
 COPY studio/src/essentials/Elsa.Studio.Hosting.Nuplane/ ./studio/src/essentials/Elsa.Studio.Hosting.Nuplane/
-COPY studio/src/essentials/Elsa.Studio.Hosting.Themes/ ./studio/src/essentials/Elsa.Studio.Hosting.Themes/
 
 # Copy the one optional Studio module the app compiles in: the module admin UI that installs add-ons from the feed.
-COPY extensions/FeatureManagement/studio/ ./extensions/FeatureManagement/studio/
+COPY modules/FeatureManagement/studio/ ./modules/FeatureManagement/studio/
 
 # Fail the image build clearly if the frontend build was skipped. The generated
 # wwwroot files are intentionally ignored by Git, so this protects both CI and

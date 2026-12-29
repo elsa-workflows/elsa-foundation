@@ -28,6 +28,7 @@ class DefaultAuthProviderManager implements AuthProviderManager {
   private activeAdapter: AuthProviderAdapter | null = null;
   private pendingLoginProviderId: string | null = null;
   private session: AuthSession = unknownAuthSession;
+  private readonly listeners = new Set<() => void>();
 
   constructor(private readonly options: AuthProviderManagerOptions) {
     for (const adapter of options.adapters ?? []) {
@@ -42,6 +43,11 @@ class DefaultAuthProviderManager implements AuthProviderManager {
   getSession() {
     return this.session;
   }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
 
   getCapabilities() {
     return this.options.capabilities();
@@ -99,7 +105,7 @@ class DefaultAuthProviderManager implements AuthProviderManager {
   async logout() {
     const adapter = await this.resolveActiveAdapter();
     await adapter.logout();
-    this.session = anonymousAuthSession;
+    this.setSession(anonymousAuthSession);
   }
 
   async getAccessToken() {
@@ -182,8 +188,13 @@ class DefaultAuthProviderManager implements AuthProviderManager {
     const nextAdapter = session.provider?.id
       ? await this.getProviderAdapter(session.provider.id)
       : fallbackAdapter;
-    this.session = session;
     this.activeAdapter = nextAdapter;
+    this.setSession(session);
+  }
+
+  private setSession(session: AuthSession) {
+    this.session = session;
+    for (const listener of this.listeners) listener();
   }
 }
 

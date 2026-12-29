@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Workflows.WorkflowsStudioFeature
+Elsa.Studio.Workflows.WorkflowsStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Workflows.WorkflowsStudioFeature.WorkflowsStudioFeature() -> void

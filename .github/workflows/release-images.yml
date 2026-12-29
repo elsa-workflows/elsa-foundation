@@ -1,0 +1,250 @@
+name: Release images
+
+# Builds and checks the four product images of one commit from its package runs (docs/contributing/releasing.md).
+#   - from release/*  the images of a release candidate. Nothing is pushed: the release-images artifact is qualified, and
+#                     the Release workflow publishes those same files.
+#   - from main       a preview, from packages that are already on Feedz. When the images have passed the checks, the
+#                     last job waits for the owner's approval and pushes them under the preview's version, never latest.
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages_run_id:
+        description: 'The Packages run: a candidate on a release branch, a published one on main.'
+        type: string
+        required: true
+      studio_run_id:
+        description: 'The Studio Packages run of the same commit: target none on a release branch, feedz-preview on main.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  source:
+    name: Check the package runs and pin the .NET images
+    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.runs.outputs.commit }}
+      sdk: ${{ steps.dotnet.outputs.sdk }}
+      aspnet: ${{ steps.dotnet.outputs.aspnet }}
+    steps:
+      # Main moves on while a preview's packages are published, so its images are built from the commit of the packages.
+      - name: Require successful package runs of one commit
+        id: runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_RUN: ${{ inputs.packages_run_id }}
+          STUDIO_RUN: ${{ inputs.studio_run_id }}
+        run: |
+          commit=$GITHUB_SHA
+          if [[ "$GITHUB_REF_NAME" == main ]]; then
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PACKAGES_RUN" --jq .head_sha)
+          fi
+          require() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg path ".github/workflows/$2" --arg commit "$commit" \
+              '(.path | split("@")[0]) == $path and .event == "workflow_dispatch" and .head_branch == env.GITHUB_REF_NAME
+                and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
+              { echo "::error::Run $1 is not a successful $2 run of $commit on $GITHUB_REF_NAME."; exit 1; }
+            [[ "$GITHUB_REF_NAME" != main ]] ||
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" | jq -e \
+                'any(.jobs[]; .name == "Publish to feedz.io" and .conclusion == "success")' > /dev/null ||
+              { echo "::error::Run $1 published nothing to Feedz. If no package had changed, see releasing.md, Preview for customers."; exit 1; }
+          }
+          require "$PACKAGES_RUN" packages.yml
+          require "$STUDIO_RUN" studio-packages.yml
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Pin the .NET images once for both platforms
+        id: dotnet
+        run: |
+          for image in sdk aspnet; do
+            digest=$(docker buildx imagetools inspect "mcr.microsoft.com/dotnet/$image:10.0" --format '{{json .Manifest}}' | jq -er .digest)
+            echo "$image=mcr.microsoft.com/dotnet/$image@$digest" >> "$GITHUB_OUTPUT"
+          done
+
+  build:
+    name: Build and check the images (${{ matrix.arch }})
+    needs: source
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      BUILDX_BUILDER: release
+      IMAGES: /tmp/release-images-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: elsa-foundation-nuget-packages
+          path: ${{ runner.temp }}/packages
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.packages_run_id }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: studio-signed-release
+          path: ${{ runner.temp }}/studio
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.studio_run_id }}
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: studio/package.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: studio/pnpm-lock.yaml
+
+      - name: Generate the Studio browser assets
+        run: |
+          pnpm --dir studio install --frozen-lockfile
+          pnpm --dir studio build
+          python3 tools/ci/verify-studio-assets.py
+
+      # The docker-container builder has the OCI exporter.
+      - name: Build the images
+        env:
+          BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          SDK_IMAGE: ${{ needs.source.outputs.sdk }}
+          ASPNET_IMAGE: ${{ needs.source.outputs.aspnet }}
+          PLATFORM: linux/${{ matrix.arch }}
+        run: |
+          docker buildx create --name "$BUILDX_BUILDER" --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+          python3 tools/docker-profiles/release_images.py build --packages "$RUNNER_TEMP/packages" --studio "$RUNNER_TEMP/studio" \
+            --platform "$PLATFORM" --sdk-image "$SDK_IMAGE" --aspnet-image "$ASPNET_IMAGE" --output "$IMAGES"
+
+      # A preview packs only what changed. The tool is then still the one on Feedz.
+      - name: Install the migration tool of these packages
+        env:
+          SDK_IMAGE: ${{ needs.source.outputs.sdk }}
+        run: |
+          version=$(grep -A1 "== 'Elsa.Cli'" "$RUNNER_TEMP/packages/package-versions.props" |
+            sed -nE 's:.*<ElsaComputedPackageVersion>(.+)</.*:\1:p')
+          docker run --rm -v "$RUNNER_TEMP/packages/nuget:/feed:ro" -v "$RUNNER_TEMP/elsa-cli:/cli" "$SDK_IMAGE" \
+            dotnet tool install dotnet-elsa --tool-path /cli --version "$version" --add-source /feed \
+            --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
+
+      # An image is named by what docker load reports: a tag on the classic image store, an id on the containerd store.
+      - name: Smoke the images
+        id: smoke
+        run: |
+          load() {
+            python3 tools/docker-profiles/oci_layout.py loadable --tag "$1:smoke" "$IMAGES/$1.oci.tar" "$RUNNER_TEMP/$1.tar" > /dev/null
+            docker load --input "$RUNNER_TEMP/$1.tar" | sed -E 's/^Loaded image( ID)?: //'
+          }
+          # Downloads its packages. A candidate's are not published yet; a preview's are on Feedz.
+          packages=()
+          [[ "$GITHUB_REF_NAME" == main ]] || packages=(--packages "$RUNNER_TEMP/packages/nuget")
+          foundation=$(load elsa-foundation-host)
+          python3 tools/docker-profiles/smoke.py "$foundation" --variant foundation --timeout 300 "${packages[@]}"
+
+          server=$(load elsa-essentials-host)
+          python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300 \
+            --migration-tool "$RUNNER_TEMP/elsa-cli"
+          studio=$(load elsa-studio)
+          python3 studio/docker/profiles/essentials/smoke.py "$studio" --context "$IMAGES/inputs/studio" \
+            --add-on "$RUNNER_TEMP/studio/nuget"/Elsa.Studio.Decisions.*.nupkg --output "$RUNNER_TEMP/studio-smoke"
+          printf 'server=%s\nstudio=%s\n' "$server" "$studio" >> "$GITHUB_OUTPUT"
+
+      - name: Install the locked Playwright harness
+        working-directory: tools/contributor-pair-proof
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/install-chromium
+        with:
+          working-directory: tools/contributor-pair-proof
+      - name: Exercise the pair in a browser
+        env:
+          SERVER_IMAGE: ${{ steps.smoke.outputs.server }}
+          STUDIO_IMAGE: ${{ steps.smoke.outputs.studio }}
+        run: python3 tools/docker-profiles/essentials_evidence.py "$SERVER_IMAGE" "$STUDIO_IMAGE" "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          name: evidence-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-images-${{ matrix.arch }}
+          path: |
+            ${{ env.IMAGES }}/*.oci.tar
+            ${{ env.IMAGES }}/release.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  join:
+    name: Join the platforms
+    needs: [source, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-images-*
+          path: ${{ runner.temp }}/platforms
+
+      - name: Write one archive per image
+        run: |
+          python3 tools/docker-profiles/release_images.py join --output "$RUNNER_TEMP/release-images" "$RUNNER_TEMP"/platforms/*
+          jq -r '.[] | "- `\(.repository)@\(.digest)` as \(.tags | join(", "))"' "$RUNNER_TEMP/release-images/images.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/release-images/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish_preview:
+    name: Publish the preview images
+    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: [source, join]
+    # The owner is this environment's required reviewer.
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/release-images
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Push the checked images
+        run: python3 tools/releasing/promote.py preview "$RUNNER_TEMP/release-images/images.json" "$RUNNER_TEMP/release-images"

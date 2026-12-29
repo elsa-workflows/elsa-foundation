@@ -39,10 +39,9 @@ npm install @elsa-workflows/studio-ui @elsa-workflows/studio-code-editor \
 ### CSS imports
 
 ```ts
-// Public defaults/components first; consumer theme overrides afterward.
+// 1. Design tokens and components, 2. the code editor.
 import "@elsa-workflows/studio-ui/styles.css";
 import "@elsa-workflows/studio-code-editor/style.css";
-import "./theme.css";
 
 // 3. The workflow module's styles (only if you use @elsa-workflows/studio-workflows).
 import "@xyflow/react/dist/style.css";
@@ -50,8 +49,8 @@ import "@elsa-workflows/studio-workflows/style.css";
 ```
 
 The same CSS subpaths work in the workspace and from published packages. Import
-`@elsa-workflows/studio-ui/styles.css` once for token defaults and component styles,
-then your theme overrides. The editor stylesheet is exported as
+`@elsa-workflows/studio-ui/styles.css` once for the design tokens and component
+styles. The editor stylesheet is exported as
 `@elsa-workflows/studio-code-editor/style.css`. No copied component CSS is needed.
 
 ## The stub module API

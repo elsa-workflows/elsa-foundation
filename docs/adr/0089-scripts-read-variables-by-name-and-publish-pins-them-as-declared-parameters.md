@@ -1,6 +1,6 @@
 # Scripts Read Variables By Name And Publish Pins Them As Declared Parameters
 
-Status: accepted (2026-11-17), amended by the run-time fallback below. Decision 8 amendment proposed (2026-12-03):
+Status: accepted (2026-11-17), amended by the run-time fallback below. Decision 8 amended (accepted 2026-12-03):
 a declared variable without a declared default starts at null, whatever its type. It does not wait for a stricter reading of
 [ADR 0045 §5](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md#5-make-expressions-serialized-explicit-and-pure);
 this ADR changes with §5 if §5 is read more strictly.
@@ -21,7 +21,7 @@ expressions), [ADR 0027](0027-scoped-variable-references-include-declaring-scope
 [ADR 0048](0048-container-output-captures-resolve-through-producer-visible-variable-frames.md) (a variable is
 addressed by its declaring scope and key), [ADR 0083](0083-javascript-binding-grammar-is-pinned-at-publish.md)
 (expressions and statement bodies), and
-[spec 095's expression contract](../../specs/095-value-flow-redesign/contracts/expression-and-import-contract.md).
+[spec 095's expression contract](../reference/expression-and-import-contract.md).
 
 ## Context
 

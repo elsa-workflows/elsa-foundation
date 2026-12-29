@@ -1,0 +1,117 @@
+# =============================================================================
+# Elsa published-image stack: Elsa.Workbench + Elsa Studio — no clone, no build.
+#
+# Runs the images published to Docker Hub by CI (elsaworkflows/elsa-workbench and
+# elsaworkflows/elsa-studio). Download just this file and start it:
+#
+#   docker compose -f docker-compose.images.yml up
+#
+# URLs (host):
+#   Elsa.Workbench : http://localhost:13000   (root returns Healthy JSON)
+#   Elsa Studio : http://localhost:14000
+#
+# Persistence: the server image's baked-in default composition is SQLite, written
+# under the content root (/app). It is EPHEMERAL here — removing the elsa-workbench
+# container discards it. For durable, Postgres-backed persistence (or to build from
+# source), use the reference stack in docker-compose.yml instead.
+#
+# Pin for reproducible runs. Published tags are latest, 4.0.0-preview.<n> and
+# sha-<short-commit> — there are no 4 / 4.0 / 4.0.0 release tags yet, e.g.
+# elsaworkflows/elsa-workbench:4.0.0-preview.471 or :sha-2e7dbf0. The two images
+# are built by separate pipelines, so their run numbers do not line up.
+# =============================================================================
+
+name: elsa-stack
+
+services:
+  elsa-workbench:
+    image: elsaworkflows/elsa-workbench:latest
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Demo stacks have no migration step, so the host applies migrations on shell activation. The image's
+      # appsettings.Production.json validates instead, for deployments that apply them from CI/CD with
+      # tools/ef/module-migrate.sh (or `dotnet elsa persistence`) before the host starts.
+      Elsa__Persistence__EntityFramework__Migrate__Policy: AutoMigrate
+      # The Data Protection key ring that protects the sign-in cookie and the antiforgery tokens, kept in a SQLite file on the
+      # elsa-data volume below, as docker-compose.yml keeps it in PostgreSQL, so it survives a restart and a recreate for as
+      # long as the volume does. The rest of this stack's data stays in the container. See docs/docker.md, "Data Protection keys".
+      Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"
+      Elsa__DataProtection__EntityFrameworkCore__ConnectionString: "Data Source=/app/data/data-protection.db"
+      # Elsa host management key accepted on the server's module-management API.
+      # Server-side only. MUST match Studio's Studio__BackendModuleManagementApiKey.
+      Elsa__ModuleManagement__ApiKey: elsa-docker-demo-key
+      # CORS: allow the browser origin Studio is served from (its host-published port).
+      Cors__AllowedOrigins__0: "http://localhost:14000"
+      # Add the Studio origin to the identity login return allowlist. Index 2 preserves
+      # the Workbench shell's existing localhost:7030 and localhost:5089 entries.
+      CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__2: "http://localhost:14000"
+      # HMAC key for durable recovery continuations (at least 32 UTF-8 bytes, identical on every node). The
+      # default shell refuses to activate without it, and the image's shells.Production.json blanks the
+      # development value baked into shells.json. Demo-only; change it for anything beyond local use.
+      CShells__Shells__default__Features__WorkflowsRuntimeEntityFrameworkCore__RecoveryContinuationSigningKey: elsa-docker-demo-recovery-continuation-key
+      # HMAC key for activity-execution hierarchy cursors, supplied the same way and for the same reason.
+      CShells__Shells__default__Features__WorkflowsRuntimeEntityFrameworkCore__HierarchyCursorSigningKey: elsa-docker-demo-hierarchy-cursor-key
+      # Identity secrets. The image's shells.Production.json turns off development mode for both identity
+      # features and blanks the seed password, so these must be env vars. Without either one the default shell
+      # fails activation. Demo-only values; change both for anything beyond local use.
+      # Password for the seeded "admin" account (the overlay supplies the username) you sign in to Studio with.
+      CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword: "Password123!"
+      # Base64 PKCS#8 RSA private key that signs access tokens; line breaks are ignored. Generate your own with:
+      #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64
+      CShells__Shells__default__Features__FoundationIdentityOpenIddict__SigningKey: >-
+        MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC8C9xQXKNpZZXYWGx7bz1lw3cO
+        /zVPumTsAmXR4IWfaX3YZW86yUKVMZwwaL1AWNy6zIFEIbKQbtjJTZ6jdT13gVP9HKI7G94WZAkX
+        QSD3CKcRiii8pMVnqdRR0Xt3GwyQ1Fh9k8zAKQp0QBQrDiQsXWCex2bbqz/og0Ykybw0MyRUmpl1
+        kprX4/QpdL+odevdHvyoya4gcdRY4BEfB6Osa2KCNBDHl5CD/d1AHawgNZqHFIbkbiH9xT9VmdZL
+        sk0FyljUAwQAIOl5ETexYZG3mJNrBwVDsxQjRQZMBhqQLS/HfBYcOaTh4VFvsRLqn0eoB7zyDFTV
+        0Vq7MkvontRvAgMBAAECggEACjXrGnfA0Rom4nPkeBNYjx3nohTxsKw+4C+TXcgpw/C3AyqxgD5w
+        uhnS9Eyg+TDvYZBY9PmO/yXSIoeoUdj03Hg475rqwRRzS7NIaNzzsEgCVB9fX4/G22IEIFr5r9KC
+        gn61PSRczz1yXRgH3MOFQN2qeGn8gM2yAQBmAk7sJ8gGpUu5xUWxpnAPxPtqXfqw4rkVDo8I693v
+        TqRIljfYfRp0vT1W0VeUjxVWhnjckBoAIFuFIa0C9JSy9t6glMY+XF41wuFKwRX//n/iJqJQgcSX
+        WB6yH//UaIZfkKxR8QFZcODSMjaaCAxWkDETDccGHACA/HsbUJv6QchibiQLyQKBgQD6IFyucRVo
+        h078B1hyu3fKJPZEIzioe0cbSAcKgLWRUL8UBrercWxS54WsInfkVrG5+tHMScJL1gD3KnnShHdv
+        R5BUlk5EtvBhQfSk5+yZZIspVBEpTiiq57EKZDirDka7859LWa6aq923O8U3yH8ZdRzYi8qLUwrO
+        Di/EQfQQ/QKBgQDAdk2q/+xngBtH8VisIxImB6mMRd6gQf82CfJxpuoJXo37xilJLOEL4JyGf1hl
+        K0WoP+cNEo9NnKUd8GuEwq+3xWU+J1hW6izp0zBRYYDMQnmu2C+8m4go3IvEuYWUeAP+0mmvDYbD
+        Ck3pYLvMgiCKUb5OgMWcUkiPuwIE3A082wKBgBs+HxoY0v4Zjq7Alg+Y/4kS0YfGVktzceE0zR+F
+        uUDkjIs/2A1iQywcb2C6OFi0YJMjEGqxtenQmzZQeAhHyUJjhwLPhCLT0galymGTqR9j5gxQTbYz
+        /xXuOkgpdkqbOXULKdRpJi1Ofs2QQwC6Y62AJe4n+52FI+4heW5kyJJ5AoGBAJeECz0V4XzR46hN
+        nmtV6NG7soTV9J/hlRNr3UwQBat+nvSZWqNbC4iYOWHBG0v6Nwpv1Gv8Moj9Sxg4z8xioIdihYPa
+        4bb7AITMV/uZcRZdNwKo+1vWbekNR5OGIl1x5mNULxM66N7fW9rg5rfnscpy9AlFY0zfknRk2wAM
+        ZPeFAoGAI8ueMwrQDfJ6Q0fBj2ah0wdU84XZ9xdHajBIVrGuIsYBH0lSoq1wTPk1FvKwyZnnXESl
+        u+O+NLeJuPF2qjgTc2UX6Gt9cI1CVa++5IQIXqx45dKD1pIDskJGly6MD7Ez1Ps1iykBhYYDnsxS
+        rP6K4lXoYB89C+dKJAPF+CCPCH8=
+    ports:
+      - "13000:8080"
+    volumes:
+      # Nuplane directory feed: drop .nupkg activity/extension packages here to load them.
+      # (A subfolder mount — do NOT mount a volume over /app, that would shadow the app binaries.)
+      - server-packages:/app/packages
+      # The Data Protection key store's SQLite file (see above). An image built after #2191 creates /app/data owned by its
+      # runtime user ($APP_UID, 1654). With an older image the volume starts out owned by root and cannot be written: pull
+      # the newer image, or give the volume to that user once before the first start:
+      #   docker compose -f docker-compose.images.yml run --rm --no-deps --user root --entrypoint chown elsa-workbench 1654:1654 /app/data
+      # A recreate keeps the keys but still signs everyone out: the users live in the container's own SQLite files.
+      - elsa-data:/app/data
+
+  elsa-studio:
+    image: elsaworkflows/elsa-studio:latest
+    depends_on:
+      elsa-workbench:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Consumed by the Studio client IN THE BROWSER, so it must be the server's
+      # host-reachable URL — NOT the compose service name (http://elsa-workbench:8080),
+      # which only resolves inside the Docker network.
+      Studio__BackendBaseUrl: "http://localhost:13000"
+      # Elsa host management key used server-side by the Studio management bridge
+      # when calling elsa-workbench. Never sent to the browser.
+      # MUST match elsa-workbench's Elsa__ModuleManagement__ApiKey.
+      Studio__BackendModuleManagementApiKey: elsa-docker-demo-key
+    ports:
+      - "14000:8080"
+
+volumes:
+  server-packages:
+  elsa-data:

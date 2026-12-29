@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { editorViews, inspectorCloser, inspectorTab, issueList, issuesToggle, openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 const cleanupRequestTimeout = 15_000;
@@ -49,20 +50,17 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   await expect(page.locator('.wf-sequence-step[data-id="message"]')).toBeVisible();
   await page.locator('.wf-sequence-step[data-id="message"]').click();
   if (info.project.name.startsWith("narrow")) {
-    await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+    await openInspector(page);
   }
-  const inspectorSections = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
-  await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
-  await expect(inspectorSections.getByRole("tab", { name: "Outputs", exact: true })).toHaveAttribute("aria-selected", "true");
-  // At narrow widths the inspector covers the editor view tabs; the activities panel starts collapsed.
+  await inspectorTab(page, "Outputs").click();
+  await expect(inspectorTab(page, "Outputs")).toHaveAttribute("aria-selected", "true");
+  // A phone shows the inspector as a sheet over the canvas.
   if (info.project.name.startsWith("narrow")) {
-    const collapse = page.getByRole("button", { name: "Collapse inspector panel", exact: true });
+    const collapse = inspectorCloser(page);
     if (await collapse.isVisible()) await collapse.click();
   }
-  const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
-  // The compact inspector hides the canvas tabs while it brings the expression into focus.
-  const designerTab = page.getByRole("tablist", { name: "Editor view tabs", exact: true, includeHidden: true })
-    .getByRole("tab", { name: "Designer", exact: true, includeHidden: true });
+  const views = editorViews(page);
+  const designerTab = views.getByRole("tab", { name: "Designer", exact: true });
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
   const name = page.getByRole("textbox", { name: "Variable name", exact: true });
   await expect(name).toHaveValue("order");
@@ -75,11 +73,23 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   await expect(notice).toContainText("Renamed 'order' to 'purchase'. 1 script read was updated; 1 reference needs your attention.");
   await expect(notice).toContainText("reads variables by a computed name and could read 'order'");
   await capture(page, info, "rename-notice");
+  // A small phone leaves the editor less height than the notice needs, so the notice must scroll to its end.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 560 });
+  await capture(page, info, "rename-notice-short");
+  const lastReference = notice.getByRole("listitem").last();
+  await notice.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
+  await expect.poll(() => Promise.all([notice, lastReference].map(item => item.evaluate(element => {
+    const editor = element.closest(".wf-editor")!.getBoundingClientRect();
+    return element.getBoundingClientRect().bottom <= editor.bottom;
+  })))).toEqual([true, true]);
+  await capture(page, info, "rename-notice-short-end");
+  await page.setViewportSize(viewport);
+  await notice.evaluate(element => element.scrollTo({ top: 0 }));
 
   await notice.getByRole("button", { name: "Write Line · Text, go to input", exact: true }).click();
   await expect(designerTab).toHaveAttribute("aria-selected", "true");
-  await expect(inspectorSections.getByRole("tab", { name: "Inputs", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Copy Node ID", exact: true })).toBeVisible();
+  await expect(inspectorTab(page, "Inputs")).toHaveAttribute("aria-selected", "true");
   const text = page.getByRole("group", { name: "Text property", exact: true });
   await expect(text).toBeVisible();
   await expect(text).toContainText("variables.purchase.total");
@@ -98,39 +108,32 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
 
   // Keep validation navigation after rename's focus proof: a retained validation request must never supply rename focus.
   // Move to Outputs and focus the footer controls so this second action must itself reopen/focus Inputs.
-  await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
+  await inspectorTab(page, "Outputs").click();
   if (info.project.name.startsWith("narrow")) {
-    await page.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
+    await inspectorCloser(page).click();
   }
-  const validation = page.locator(".wf-validation");
-  const validationToggle = validation.locator(".wf-validation-toggle");
-  const validationDetails = validation.locator("#wf-validation-details");
-  await expect(validationToggle).toContainText("1 error · 1 warning");
-  await expect(validationToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(validationDetails).toBeHidden();
-  await validationToggle.focus();
-  await expect(validationToggle).toBeFocused();
+  await expect(issuesToggle(page)).toHaveText("1 issue, 1 warning");
+  await expect(issuesToggle(page)).toHaveAttribute("aria-expanded", "false");
+  await issuesToggle(page).focus();
   await capture(page, info, "validation-collapsed");
 
-  await validationToggle.press("Enter");
-  await expect(validationToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(validationDetails).toBeVisible();
-  const findings = validation.getByRole("list", { name: "Validation findings", exact: true }).getByRole("listitem");
+  await issuesToggle(page).press("Enter");
+  const findings = issueList(page).getByRole("listitem");
   await expect(findings).toHaveCount(2);
   const missingRead = findings.filter({ hasText: "VF-READ-002" });
   await expect(missingRead).toHaveCount(1);
-  await expect(missingRead.locator('.wf-validation-severity[data-severity="error"]')).toHaveText("Error");
-  await expect(missingRead.locator(".wf-validation-location")).toHaveText("Write Line → Inputs → Text");
+  await expect(missingRead).toHaveAttribute("data-tone", "danger");
+  await expect(missingRead).toContainText("Write Line, Text");
   await expect(missingRead).toContainText("reads variable 'missingForValidation'");
   await expect(findings.filter({ hasText: "VF-READ-004" })).toContainText("It could read: 'purchase'.");
-  const goToValidationInput = missingRead.getByRole("button", { name: "Go to input", exact: true });
+  const goToValidationInput = missingRead.getByRole("button");
   await goToValidationInput.scrollIntoViewIfNeeded();
   await capture(page, info, "validation-expanded");
 
   await goToValidationInput.focus();
   await goToValidationInput.press("Enter");
   await expect(designerTab).toHaveAttribute("aria-selected", "true");
-  await expect(inspectorSections.getByRole("tab", { name: "Inputs", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(inspectorTab(page, "Inputs")).toHaveAttribute("aria-selected", "true");
   const validationInput = page.getByRole("group", { name: "Text property", exact: true });
   await expect(validationInput).toBeVisible();
   const validationEditor = validationInput.locator('[data-studio-code-editor-surface="codemirror"] .cm-content');

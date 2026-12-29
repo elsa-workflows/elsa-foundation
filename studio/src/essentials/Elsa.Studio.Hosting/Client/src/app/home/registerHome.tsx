@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from "react";
-import type { ElsaStudioModuleApi } from "../../sdk";
+import { House } from "lucide-react";
+import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 
 const HomePage = lazy(() => import("./HomePage").then(module => ({ default: module.HomePage })));
 
@@ -16,6 +17,6 @@ export function registerHome(api: ElsaStudioModuleApi) {
       <HomePage api={api} />
     </Suspense>
   );
-  api.navigation.add({ id: "home", label: "Home", path: "/dashboard", order: 10, iconColor: "var(--studio-accent)", placement: "main" });
+  api.navigation.add({ id: "home", label: "Home", path: "/dashboard", order: 10, icon: House, placement: "home" });
   for (const path of homePaths) api.routes.add({ id: `home:${path}`, label: "Home", path, component });
 }
