@@ -7,9 +7,9 @@ namespace Elsa.Workflows.Engine.Tests.Durable;
 public sealed class ReadCursorTests
 {
     [Fact]
-    public void A_store_can_still_open_a_park_selection_issued_before_the_worker_move()
+    public void A_park_selection_works_across_host_builds_only_for_the_issuing_tenant()
     {
-        // Captured from the previous cursor factory with this test issuer, tenant and actor.
+        // Generating this selection with the reader would hide changes to key derivation between builds.
         const string selection = "OxoXXkzS07gFrrHIgt3RE8gUm4oAaTGbPCXDUj97SkzIMqX1fptHIALD/O0=";
         var cursor = new RootIssuer(new byte[32], 8).CreateReadCursor();
 

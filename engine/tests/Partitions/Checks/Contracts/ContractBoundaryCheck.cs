@@ -47,10 +47,10 @@ internal static class ContractBoundaryCheck
         if (typeof(IActorTerminalOutputReads).Assembly != model || typeof(ActorTerminalOutput).Assembly != model ||
             typeof(IActorPlaybackReads).Assembly != model || typeof(IActorRecordedValues).Assembly != model)
             faults.Add("Named terminal outputs, playback and recorded values must stay in the workflow engine");
-        // Providers see placement, ownership and store failures. Actor types and execution models must compile without the built-in runtime.
+        // Providers see inbox keys, placement, ownership and store failures. Actor types and execution models must compile without the built-in runtime.
         Type[] runtimeTypes =
         [
-            typeof(Failure), typeof(StoreException), typeof(StoreFormatException),
+            typeof(InboxKey), typeof(Failure), typeof(StoreException), typeof(StoreFormatException),
             typeof(InstanceRef), typeof(CreationAddress), typeof(IMembership), typeof(ClusterView), typeof(Lease),
             typeof(PartitionFence), typeof(OwnedLease), typeof(OwnedEpoch), typeof(NodeBeat), typeof(IActorOwnershipStore)
         ];

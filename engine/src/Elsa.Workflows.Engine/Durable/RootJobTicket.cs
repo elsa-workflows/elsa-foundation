@@ -1,3 +1,5 @@
+using Elsa.Actors.Storage;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed record RootJobCompletion(Message Original, Message Result, long? PublishedAt = null);

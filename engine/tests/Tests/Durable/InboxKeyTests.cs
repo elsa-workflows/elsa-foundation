@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Storage;
 using Xunit;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
@@ -18,5 +18,29 @@ public sealed class InboxKeyTests
         Assert.Equal(new InboxKey("c3_a!b_12!5_x!#g3", 10), InboxKey.Ticket("a!b", "x!#g3", 12));
         Assert.Equal(new InboxKey("c3_a!b_12!5_x!#g3#g4", 10), InboxKey.Ticket("a!b", "x!#g3", 12, 4));
         Assert.Equal(new InboxKey("c3_a!b_12!5_x!#g3#g4/result", 10), InboxKey.JobResult("a!b", "x!#g3", 12, 4));
+    }
+
+    [Fact]
+    public void The_same_wire_id_does_not_merge_different_sources_or_event_matches()
+    {
+        InboxKey outside = "same";
+        Assert.Equal(0L, outside.Scope);
+        Assert.Equal(new InboxKey("same", -1), InboxKey.Issued("same"));
+        Assert.Equal(new InboxKey("same", (long)int.MaxValue + 5), InboxKey.Custom("abc", "same"));
+        Assert.Equal(long.MaxValue, InboxKey.ChildCreatorScope);
+        Assert.Equal(-2L, InboxKey.EventDeliveryScope);
+        Assert.Equal(-3L, InboxKey.EventCreatorScope);
+        Assert.Equal(-4L, InboxKey.FoundationOccurrenceScope);
+        var first = new InboxKey("same", InboxKey.EventDeliveryScope, "first");
+        Assert.NotEqual(first, first with { Match = "second" });
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, -1)]
+    public void A_generation_requires_a_qualified_creation_and_cannot_be_negative(long creation, long generation)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => InboxKey.Ticket("a", "key", creation, generation));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InboxKey.JobResult("a", "key", creation, generation));
     }
 }

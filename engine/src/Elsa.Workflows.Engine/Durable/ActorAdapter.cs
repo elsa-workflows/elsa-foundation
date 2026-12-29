@@ -99,7 +99,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     {
         if (message.Kind != ActorCore.Kinds.Terminate) return false;
         if (row is null)
-            return creator is { BindFoundationChild: true, InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.ChildCreatorScope,
+            return creator is { BindFoundationChild: true, InboxScope: Elsa.Actors.Storage.InboxKey.ChildCreatorScope,
                    Start: { Parent: { } creatorParent, ParentCreation: > 0, Creation.Generation: var creation } start } &&
                 start.Model == actor.Type && creator.Target == message.Target && creator.TargetCreation == creation &&
                 message.TargetCreation == creation && message.Operator is null && message.InboxKey.HasIssuedOrigin &&
@@ -154,13 +154,13 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     // Keep unauthenticated input separate from the auxiliary actor's self timers and job results.
     private bool RefusesAuxiliaryInput(Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         row is not null && IsAuxiliary(row.Model) &&
-        delivery.Message is { InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope, Operator: null, FoundationScheduleControl: null };
+        delivery.Message is { InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, Operator: null, FoundationScheduleControl: null };
 
     private bool CanKeepRootParkArrival(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         roots is not null && IsRootParked(row) && delivery.Durable &&
         delivery.Message.Target.Id == row.Id && CapturesParkArrival(delivery) && !RefusesAuxiliaryInput(row, delivery) &&
         (delivery.Message is
-        { InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope, TargetCreation: 1, EventMatch: null, ActorAuthored: false,
+        { InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, TargetCreation: 1, EventMatch: null, ActorAuthored: false,
             Sender: null, Operator: null, StorageId: not null, ReplyTo: null } ||
         issueSelf is not null && Elsa.Workflows.Engine.Durable.FoundationSelfSend.IsSelfInput(delivery.Message, row.Id, row.Creation));
 
@@ -360,7 +360,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (Elsa.Workflows.Engine.Durable.JobRegistry.Generation(row, key) is not { } generation)
             return new(input.Actor) { Consumed = [.. input.Taken], Status = row.Status };
         var (ticket, attempts) = store.FoundationJob(row.Id, row.Creation, key, generation);
-        if (ticket is null && input.VolatileMessage(Elsa.Workflows.Engine.Durable.InboxKey.Ticket(row.Id, key, row.Creation, generation)) is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Job } local)
+        if (ticket is null && input.VolatileMessage(Elsa.Actors.Storage.InboxKey.Ticket(row.Id, key, row.Creation, generation)) is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Job } local)
             ticket = local.Read<Elsa.Workflows.Engine.Durable.JobTicket>();
         if (ticket is null || ticket.Timer != message.Id || ticket.Deadline != message.Due || attempts >= input.MaxAttempts)
             return new(input.Actor) { Consumed = [.. input.Taken], Status = row.Status };
@@ -374,7 +374,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var turn = new Elsa.Workflows.Engine.Durable.DurableTurn(input, foundation: true);
         if (cancel) turn.CancelJob(result.Key);
         else if (timer is not null && (root || store.HasStoredJobDeadline(row.Id, row.Creation, timer) ||
-            input.VolatileMessage(Elsa.Workflows.Engine.Durable.InboxKey.Issued(timer)) is { Kind: Elsa.Workflows.Engine.Durable.Kinds.JobDeadline })) turn.Recall(timer);
+            input.VolatileMessage(Elsa.Actors.Storage.InboxKey.Issued(timer)) is { Kind: Elsa.Workflows.Engine.Durable.Kinds.JobDeadline })) turn.Recall(timer);
         turn.ReportFoundationJobResult(result, generation);
         // The logical job remains pending until the actor applies or cancels this recorded result.
         var checkpoint = row with { Revision = turn.Revision };
@@ -531,8 +531,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             ? input.Ambient : null;
     }
 
-    private static Elsa.Workflows.Engine.Durable.InboxKey AmbientDelivery(Elsa.Workflows.Engine.Durable.Message message) => message.EventMatch is { } match
-        ? new(message.Target.Id, Elsa.Workflows.Engine.Durable.InboxKey.EventDeliveryScope,
+    private static Elsa.Actors.Storage.InboxKey AmbientDelivery(Elsa.Workflows.Engine.Durable.Message message) => message.EventMatch is { } match
+        ? new(message.Target.Id, Elsa.Actors.Storage.InboxKey.EventDeliveryScope,
             Elsa.Workflows.Engine.Durable.FoundationEventDelivery.HasDigest(message) ? message.EventStartAmbientKey ?? message.Id : match)
         : message.InboxKey;
 

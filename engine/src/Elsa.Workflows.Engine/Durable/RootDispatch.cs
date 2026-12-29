@@ -41,7 +41,7 @@ internal sealed partial class ActorAdapter
     private static bool IsRootControl(Elsa.Workflows.Engine.Durable.Message message) => message is
     {
         Kind: Elsa.Workflows.Engine.Durable.Kinds.Suspend or Elsa.Workflows.Engine.Durable.Kinds.Resume or Elsa.Workflows.Engine.Durable.Kinds.Terminate or Elsa.Workflows.Engine.Durable.Kinds.Delete,
-        InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1, KeepUntil: not null,
+        InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1, KeepUntil: not null,
         Operator: { Selection: null, RecoverMode: null, RecoverHandles: null },
         Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0, ActorAuthored: false, JobGeneration: 0
     } && (message.Kind == Elsa.Workflows.Engine.Durable.Kinds.Delete
@@ -56,7 +56,7 @@ internal sealed partial class ActorAdapter
 
     private bool IsRootRecover(Elsa.Workflows.Engine.Durable.Message message) => roots is not null && message is
     {
-        Kind: Contract.Kinds.Recover, InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1,
+        Kind: Contract.Kinds.Recover, InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1,
         KeepUntil: not null, ReplyTo: null, Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0,
         ActorAuthored: false, JobGeneration: 0,
         Operator: { Selection: null, RecoverMode: Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Resume or Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry, RecoverHandles: null, QualifiedTerminal: null,
@@ -410,7 +410,7 @@ internal sealed partial class ActorAdapter
             if (!auxiliary && roots?.SupportsInlineStarts == true && !delivery.Durable && input.Row is null &&
                 input.Taken.Count == 1 && message.Start?.FoundationInlineTenant is { } tenant &&
                 message.FoundationRootBinding is { } identity && tenant == identity.Tenant && identity.Actor == input.Actor &&
-                message.Target.Id == input.Actor && message.InboxKey == new Elsa.Workflows.Engine.Durable.InboxKey("root:" + input.Actor) &&
+                message.Target.Id == input.Actor && message.InboxKey == new Elsa.Actors.Storage.InboxKey("root:" + input.Actor) &&
                 message.Start is { Ephemeral: true, Parent: null, Creation: { Generation: 1, Previous: 0 } } &&
                 message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Start, TargetCreation: 1, Sender: null, Due: null, KeepUntil: null,
                     Operator: null, ActorAuthored: false, BindFoundationChild: false } &&
@@ -459,7 +459,7 @@ internal sealed partial class ActorAdapter
                     message.Start.Parent is not null && !childStart || message.InboxScope != 0 || message.Kind != Elsa.Workflows.Engine.Durable.Kinds.Start || message.StorageId != "root:" + input.Actor)
                     return "RootDispatchUnavailable";
             }
-            else if (message.InboxScope != Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope || message.StorageId is null ||
+            else if (message.InboxScope != Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope || message.StorageId is null ||
                 message.Kind.StartsWith("engine.", StringComparison.Ordinal))
                 return "RootDispatchUnavailable";
         }
@@ -471,7 +471,7 @@ internal sealed partial class ActorAdapter
         delivery.ReplyRoute is { Tenant: not null } route &&
         Elsa.Workflows.Engine.Durable.ReplyTo.Parse(route.Address) is { Node.Length: > 0, Request: var registration, Deadline: > 0 } &&
         Elsa.Workflows.Engine.Durable.Request.EventRecipientSeparatorIndex(registration, out _) >= 0 &&
-        (delivery.Message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Event, ProjectedEvent: not null, InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope } ||
+        (delivery.Message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Event, ProjectedEvent: not null, InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope } ||
             delivery.Message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Start, FoundationRootBinding: not null, Start: not null, InboxScope: 0 } creator &&
             creator.Id.StartsWith("event/", StringComparison.Ordinal) &&
             Elsa.Workflows.Engine.Durable.FoundationRootCreator.IsGeneratedReference(creator.Id["event/".Length..]));
@@ -593,7 +593,7 @@ internal sealed partial class ActorAdapter
         var ticket = original.Read<Elsa.Workflows.Engine.Durable.JobTicket>();
         return new(input.Actor)
         {
-            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Workflows.Engine.Durable.InboxKey.Issued(ticket.Timer!)],
+            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Actors.Storage.InboxKey.Issued(ticket.Timer!)],
             FoundationParkedJob = new(row.Revision,
                 new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt))
         };
