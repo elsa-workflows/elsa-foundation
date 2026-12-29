@@ -265,7 +265,7 @@ export function ActivityGraphPublicInterfaceEditor({
   );
 }
 
-export function ActivityGraphVariablesEditor({ context, value, readOnly, reveal, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "value" | "readOnly" | "onChange"> & { reveal?: { index: number } }) {
+export function ActivityGraphVariablesEditor({ context, contract, value, readOnly, reveal, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "contract" | "value" | "readOnly" | "onChange"> & { reveal?: { index: number } }) {
   const payload = normalizePayload(value.payload);
   const catalog = useWorkflowActivities(context).data?.activities;
   const catalogByVersion = useMemo(() => new Map(catalog?.map(item => [item.activityVersionId, item])), [catalog]);
@@ -275,7 +275,11 @@ export function ActivityGraphVariablesEditor({ context, value, readOnly, reveal,
     variables: toWorkflowVariables(normalizePayload(value.payload).variables),
     rootActivity: activityGraphDocumentAdapter.readRoot(value)
   }), [value]);
-  const uses = useVariableUses({ context, state, presentation: value.activityPresentation, catalog: catalogByVersion });
+  const results = useMemo(() => normalizePayload(value.payload).outputMappings.map(({ outputReferenceKey, source }) => ({
+    name: contract?.outputs?.find(output => output.referenceKey === outputReferenceKey)?.name ?? outputReferenceKey,
+    value: source
+  })), [contract?.outputs, value]);
+  const uses = useVariableUses({ context, state, results, presentation: value.activityPresentation, catalog: catalogByVersion });
   return <VariableScopeContext.Provider value={{ scopeId: workflowVariableScopeId, uses }}><ScopedVariablesEditor
     context={context}
     variables={toVariableEditorRecords(payload.variables)}

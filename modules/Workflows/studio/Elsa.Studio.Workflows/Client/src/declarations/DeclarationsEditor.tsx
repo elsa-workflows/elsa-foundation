@@ -18,7 +18,7 @@ const nounText = {
 
 /** The last change that the author may want back. */
 type Reversible =
-  | { kind: "removed"; item: Declaration; index: number; usedIn: UsedIn | null }
+  | { kind: "removed"; item: Declaration; index: number; copies: number; usedIn: UsedIn | null }
   | { kind: "default-cleared"; id: string; before: Declaration };
 
 interface UsedIn {
@@ -26,6 +26,8 @@ interface UsedIn {
   /** Undefined until the server has answered. */
   scriptsChecked?: boolean;
 }
+
+const countKey = (items: Declaration[], key: string) => items.filter(item => readKey(item) === key).length;
 
 /** Tells the declarations apart. A draft that was edited as code can repeat a reference key or leave it out. */
 function identify(items: Declaration[]): string[] {
@@ -83,6 +85,12 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
   const validateName = (name: string, own?: Declaration) => !name ? "Enter a name."
     : items.some(item => item !== own && readName(item).toLowerCase() === name.toLowerCase()) ? `There is already ${nounText[noun].a} with this name.` : undefined;
 
+  // Once the change is undone in another way, or a new default is given, there is nothing left to bring back.
+  const cleared = reversible?.kind !== "default-cleared" ? undefined : reversible.id === "new" ? draft : items[ids.indexOf(reversible.id)];
+  const isSettled = reversible !== null && (reversible.kind === "removed" ? countKey(items, readKey(reversible.item)) >= reversible.copies
+    : !cleared || (noun === "input" ? cleared.defaultValue !== undefined : cleared.default != null));
+  useEffect(() => { if (isSettled) setReversible(null); }, [isSettled]);
+
   const change = (id: string, before: Declaration): ChangeDeclaration => (patch, defaultCleared) => {
     const latestIds = identify(latestItems.current);
     onChange(latestItems.current.map((item, position) => latestIds[position] === id ? updateDeclaration(noun, item, patch) : item));
@@ -101,7 +109,7 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
   const remove = (item: Declaration) => {
     const key = readKey(item);
     const bound = scope?.uses.bound(scope.scopeId, key) ?? [];
-    const removal = { kind: "removed" as const, item, index, usedIn: scope && { names: scope.uses.describe(bound) } };
+    const removal = { kind: "removed" as const, item, index, copies: countKey(items, key), usedIn: scope && { names: scope.uses.describe(bound) } };
     // Asked for before the change, because the server looks the variable up in the draft.
     void scope?.uses.scripts(scope.scopeId, key, readName(item)).then(scripts => setReversible(current => current === removal
       ? { ...removal, usedIn: { names: scope.uses.describe([...bound, ...scripts ?? []]), scriptsChecked: scripts !== null } } : current));
@@ -148,7 +156,7 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
     </DeclarationPanel> : <DeclarationPanel key="new" title={`New ${noun}`} readOnly={false} onClose={close}>
       <NewDeclarationForm noun={noun} item={draft ?? newDraft()} options={options} validateName={validateName} onChange={changeDraft} onAdd={add} />
     </DeclarationPanel>}
-    <ReversibleNotice reversible={reversible} items={items} draft={open === "new" ? draft : null} readOnly={readOnly} onUndo={undo} onDismiss={() => setReversible(null)} />
+    {!reversible || isSettled || readOnly ? null : <ReversibleNotice reversible={reversible} onUndo={undo} onDismiss={() => setReversible(null)} />}
   </section>;
 }
 
@@ -201,36 +209,27 @@ function VariableUses({ scope: { scopeId, uses }, referenceKey, name }: { scope:
     return () => { cancelled = true; clearTimeout(timer); };
   }, [uses, scopeId, referenceKey, name]);
   const names = uses.describe([...uses.bound(scopeId, referenceKey), ...scripts ?? []]);
-  if (names.length === 0 && scripts === undefined) return null;
   return <div className="wf-declaration-uses">
     <h4>Used in</h4>
     {names.length > 0 ? <ul>{names.map(use => <li key={use}>{use}</li>)}</ul>
-      : <p className="wf-muted">{scripts ? "No step uses this variable yet." : "No input or output uses this variable."}</p>}
+      : <p className="wf-muted">{scripts === undefined ? "Checking the scripts…" : scripts ? "No step uses this variable yet." : "No input or output uses this variable."}</p>}
     {scripts === null ? <p className="wf-muted">{scriptsNotChecked}</p> : null}
   </div>;
 }
 
 const scriptsNotChecked = "Scripts were not checked.";
 
-function ReversibleNotice({ reversible, items, draft, readOnly, onUndo, onDismiss }: {
-  reversible: Reversible | null;
-  items: Declaration[];
-  /** The new declaration, while its form is open. */
-  draft: Declaration | null;
-  readOnly: boolean;
+function ReversibleNotice({ reversible, onUndo, onDismiss }: {
+  reversible: Reversible;
   onUndo(change: Reversible): void;
   onDismiss(): void;
 }) {
-  if (!reversible || readOnly) return null;
   if (reversible.kind === "default-cleared") {
-    if (reversible.id === "new" ? !draft : !identify(items).includes(reversible.id)) return null;
     const name = readName(reversible.before);
     return <StudioActionNotice key={reversible.id} message={`Cleared the default${name ? ` of ${name}` : ""}, because it doesn't fit the new type.`}
       actionLabel="Undo" onAction={() => onUndo(reversible)} onDismiss={onDismiss} />;
   }
-  const { item, index, usedIn } = reversible;
-  // The editor's own Undo can have brought it back.
-  if (items[index] && readKey(items[index]) === readKey(item) && readName(items[index]) === readName(item)) return null;
+  const { item, usedIn } = reversible;
   const uses = usedIn?.names ?? [];
   const message = [`Deleted ${readName(item)}.`, uses.length ? `Still used in: ${uses.join(", ")}.` : "", usedIn?.scriptsChecked === false ? scriptsNotChecked : ""].filter(Boolean).join(" ");
   // What still needs the variable is worth the time to read it, also when the server takes long to tell.

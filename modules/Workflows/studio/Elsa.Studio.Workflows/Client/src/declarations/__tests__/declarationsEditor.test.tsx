@@ -11,6 +11,7 @@ import { clickOn, edit, field, options, press } from "./declarationHarness";
 let root: Root | null = null;
 let container: HTMLElement;
 let latest: Declaration[];
+let setItems: (items: Declaration[]) => void;
 let setScope: (scope: VariableScope) => void;
 
 afterEach(() => {
@@ -27,12 +28,13 @@ type Props = Partial<ComponentProps<typeof DeclarationsEditor>>;
 
 function render(initial: Declaration[], props: Props = {}, initialScope: VariableScope | null = null) {
   function Host() {
-    const [items, setItems] = useState(initial);
+    const [items, changeItems] = useState(initial);
     const [scope, changeScope] = useState(initialScope);
     latest = items;
+    setItems = changeItems;
     setScope = changeScope;
     return <VariableScopeContext.Provider value={scope}>
-      <DeclarationsEditor noun="variable" description="Values." options={host} {...props} items={items} onChange={setItems} />
+      <DeclarationsEditor noun="variable" description="Values." options={host} {...props} items={items} onChange={changeItems} />
     </VariableScopeContext.Provider>;
   }
   container = document.createElement("div");
@@ -196,6 +198,17 @@ describe("editing", () => {
     expect(field(container, "Default").value).toBe("hello");
   });
 
+  it("doesn't offer the cleared default of an added variable for the next one", () => {
+    render([]);
+    clickOn(container, "Add variable");
+    edit(field(container, "Name"), "First");
+    edit(field(container, "Default"), "hello");
+    chooseType("Int32");
+    submit();
+    edit(field(container, "Name"), "Second");
+    expect(container.textContent).not.toContain("Cleared the default");
+  });
+
   it("changes only the chosen one of two declarations with the same key", () => {
     render([count, { ...title, referenceKey: "count" }]);
     open("count#1");
@@ -253,6 +266,15 @@ describe("what uses a variable", () => {
     await vi.waitFor(() => expect(container.querySelector("[role='status']")!.textContent).toContain("Deleted Count. Still used in: Text, Script."));
     clickOn(container, "Undo");
     expect(latest).toEqual([count, title]);
+  });
+
+  it("forgets a removal that was undone elsewhere", () => {
+    render([count, title]);
+    open("count");
+    clickOn(container, "Delete variable");
+    flushSync(() => setItems([count, title]));
+    flushSync(() => setItems([{ ...count, name: "Total" }, title]));
+    expect(container.textContent).not.toContain("Deleted");
   });
 
   it("follows the steps while the variable is open", async () => {

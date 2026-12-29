@@ -1135,7 +1135,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         { id: "outcomes", label: "Outcomes", count: draft.contract.outcomes.length, content: contractView("outcomes", "outcome") },
         ...(hasGraphVariables ? [{ id: "variables", label: "Variables", count: graphVariableCount(draft.provider.payload), content: <section ref={variablesEditorRef} className="wf-data-view">
           <WorkflowLazyBoundary label="the variables" onFailure={() => setProviderEditorFailed(true)}>
-            <ActivityGraphVariablesEditor context={context} value={implementationProps.value} readOnly={providerReadOnly} reveal={revealedVariable} onChange={updateImplementation} />
+            <ActivityGraphVariablesEditor context={context} contract={implementationProps.contract} value={implementationProps.value} readOnly={providerReadOnly} reveal={revealedVariable} onChange={updateImplementation} />
           </WorkflowLazyBoundary>
         </section> }] : []),
         { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={providerReadOnly} onApply={scheduleSave} onBufferStateChange={updateCodeBufferState} /> }

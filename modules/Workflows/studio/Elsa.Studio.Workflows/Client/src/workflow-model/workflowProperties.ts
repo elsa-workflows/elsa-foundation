@@ -226,19 +226,22 @@ function parseDateDefault(draft: string): { value?: unknown; error?: string } {
     : { error: "Invalid date." };
 }
 
+const integerRanges: Record<string, [bigint, bigint]> = {
+  byte: [0n, 255n], sbyte: [-128n, 127n],
+  int16: [-32768n, 32767n], short: [-32768n, 32767n],
+  uint16: [0n, 65535n], ushort: [0n, 65535n],
+  int32: [-2147483648n, 2147483647n], int: [-2147483648n, 2147483647n],
+  uint32: [0n, 4294967295n], uint: [0n, 4294967295n],
+  int64: [-9223372036854775808n, 9223372036854775807n], long: [-9223372036854775808n, 9223372036854775807n],
+  uint64: [0n, 18446744073709551615n], ulong: [0n, 18446744073709551615n]
+};
+
+const canonicalNumberAlias = (alias: string) => alias.trim().split(".").pop()?.toLowerCase() ?? "";
+
 /** Why the text is no number of the type. A number that JavaScript can't hold exactly is still one. */
 export function numberTextError(alias: string, draft: string): string | undefined {
-  const canonicalAlias = alias.trim().split(".").pop()?.toLowerCase() ?? "";
+  const canonicalAlias = canonicalNumberAlias(alias);
   const decimal = draft.trim();
-  const integerRanges: Record<string, [bigint, bigint]> = {
-    byte: [0n, 255n], sbyte: [-128n, 127n],
-    int16: [-32768n, 32767n], short: [-32768n, 32767n],
-    uint16: [0n, 65535n], ushort: [0n, 65535n],
-    int32: [-2147483648n, 2147483647n], int: [-2147483648n, 2147483647n],
-    uint32: [0n, 4294967295n], uint: [0n, 4294967295n],
-    int64: [-9223372036854775808n, 9223372036854775807n], long: [-9223372036854775808n, 9223372036854775807n],
-    uint64: [0n, 18446744073709551615n], ulong: [0n, 18446744073709551615n]
-  };
   const range = integerRanges[canonicalAlias];
   if (range) {
     if (!/^-?\d+$/.test(decimal)) return "Integer required.";
@@ -256,7 +259,7 @@ function parseNumericDefault(alias: string, draft: string): { value?: unknown; e
   if (error) return { error };
   const text = draft.trim();
   const number = Number(text);
-  if (/^-?\d+$/.test(text)) return Number.isSafeInteger(number) ? { value: number } : { error: "Integer exceeds safe range." };
+  if (canonicalNumberAlias(alias) in integerRanges) return Number.isSafeInteger(number) ? { value: number } : { error: "Integer exceeds safe range." };
   return hasSafeNumericPrecision(text) ? { value: number } : { error: "Number exceeds safe precision." };
 }
 

@@ -7,10 +7,20 @@ import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, Wor
 import { readVariableReference, WORKFLOW_SCOPE_ID } from "./scopedVariables";
 import { planVariableRename } from "./variableRenameApi";
 
-/** An activity's input or output that needs the variable. The key is empty for a place that is neither. */
+/** An activity's input or output that needs the variable. The key is empty for a place that is neither. An empty node is the graph itself. */
 export interface VariableUse {
   nodeId: string;
   key: string;
+}
+
+/** Whether the value holds a reference to the variable, at any depth outside the given activities. */
+function refersToVariable(value: unknown, scopeId: string, referenceKey: string, outside: ActivityNode[] = []): boolean {
+  if (Array.isArray(value)) return value.some(item => refersToVariable(item, scopeId, referenceKey, outside));
+  if (!isPlainRecord(value) || outside.some(activity => activity === value)) return false;
+  const reference = [value.type, value.expressionType, value.syntax].includes("Variable") ? readVariableReference(value.value)
+    : "declaringScopeId" in value ? readVariableReference(value) : null;
+  return reference?.referenceKey === referenceKey && (reference.declaringScopeId || WORKFLOW_SCOPE_ID) === scopeId
+    || Object.values(value).some(item => refersToVariable(item, scopeId, referenceKey, outside));
 }
 
 /** The inputs and outputs bound to the variable by its key. Scripts name a variable instead, so they are not here. */
@@ -18,14 +28,7 @@ export function findVariableReferences(root: ActivityNode | null | undefined, sc
   const uses: VariableUse[] = [];
   const visit = (node: ActivityNode) => {
     const children = getChildSlots(node, catalog).flatMap(slot => slot.activities);
-    const refers = (value: unknown): boolean => {
-      if (Array.isArray(value)) return value.some(refers);
-      if (!isPlainRecord(value) || children.some(child => child === value)) return false;
-      const reference = value.type === "Variable" || value.expressionType === "Variable" ? readVariableReference(value.value)
-        : "declaringScopeId" in value ? readVariableReference(value) : null;
-      return reference?.referenceKey === referenceKey && (reference.declaringScopeId || WORKFLOW_SCOPE_ID) === scopeId
-        || Object.values(value).some(refers);
-    };
+    const refers = (value: unknown) => refersToVariable(value, scopeId, referenceKey, children);
     const add = (key: string) => { if (!uses.some(use => use.nodeId === node.nodeId && use.key === key)) uses.push({ nodeId: node.nodeId, key }); };
     const { inputs, outputs, structure, intrinsic, ...authored } = node;
     for (const [key, value] of Object.entries(authored)) if (refers(value)) add(key);
@@ -41,6 +44,7 @@ export function findVariableReferences(root: ActivityNode | null | undefined, sc
 
 /** The activity and its input or output as the author knows them. */
 export function labelActivityMember({ nodeId, key }: VariableUse, root: ActivityNode | null | undefined, presentation: ActivityPresentationRecord[] | undefined, catalog: Map<string, ActivityCatalogItem>) {
+  if (!nodeId) return { activity: `Output ${key}`, input: "" };
   const node = findActivityNode(root, nodeId, catalog);
   if (!node) return { activity: nodeId, input: key };
   const item = catalog.get(node.activityVersionId);
@@ -63,14 +67,19 @@ export interface VariableUses {
 }
 
 /** A new object for every change of the graph, so that what it told before can be asked again. */
-export function useVariableUses({ context, state, presentation, catalog }: {
+export function useVariableUses({ context, state, presentation, catalog, results }: {
   context: StudioEndpointContext;
   state: WorkflowDefinitionState | undefined;
+  /** The values that the graph itself returns, by the name of the output. */
+  results?: { name: string; value: unknown }[];
   presentation: ActivityPresentationRecord[] | undefined;
   catalog: Map<string, ActivityCatalogItem>;
 }): VariableUses {
   return useMemo(() => ({
-    bound: (scopeId, referenceKey) => findVariableReferences(state?.rootActivity, scopeId, referenceKey, catalog),
+    bound: (scopeId, referenceKey) => [
+      ...findVariableReferences(state?.rootActivity, scopeId, referenceKey, catalog),
+      ...(results ?? []).filter(result => refersToVariable(result.value, scopeId, referenceKey)).map(result => ({ nodeId: "", key: result.name }))
+    ],
     scripts: async (scopeId, referenceKey, name) => {
       if (!state) return null;
       try {
@@ -92,5 +101,5 @@ export function useVariableUses({ context, state, presentation, catalog }: {
       }
       return [...counts].map(([label, count]) => count === 1 ? label : `${label} ×${count}`);
     }
-  }), [catalog, context, presentation, state]);
+  }), [catalog, context, presentation, results, state]);
 }

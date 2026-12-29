@@ -1,12 +1,29 @@
-import { describe, expect, it } from "vitest";
-import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
-import { findVariableReferences, labelActivityMember } from "../variableUses";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { ActivityCatalogItem, ActivityNode, WorkflowDefinitionState } from "../../workflow-model/workflowTypes";
+import { findVariableReferences, labelActivityMember, useVariableUses, type VariableUses } from "../variableUses";
+import { planVariableRename } from "../variableRenameApi";
+
+vi.mock("../variableRenameApi", () => ({ planVariableRename: vi.fn() }));
 
 const node = (nodeId: string, more: Partial<ActivityNode> = {}): ActivityNode => ({ nodeId, activityVersionId: "v1", inputs: [], outputs: [], structure: null, ...more });
 const reference = { referenceKey: "count", declaringScopeId: "workflow" };
 const box = (nodeId: string, ...activities: ActivityNode[]) => node(nodeId, { structure: { kind: "Sequence", schemaVersion: "1", payload: { activities } } });
 
 const activity = (inputs: object[]) => ({ activityVersionId: "v1", activityTypeKey: "WriteLine", displayName: "Write Line", inputs, outputs: [] }) as unknown as ActivityCatalogItem;
+
+function renderUses(more: Partial<Parameters<typeof useVariableUses>[0]>) {
+  let result!: VariableUses;
+  const Probe = () => {
+    result = useVariableUses({ context: {} as StudioEndpointContext, state: { variables: [], rootActivity: box("root", node("a"), node("b")) } as unknown as WorkflowDefinitionState,
+      presentation: undefined, catalog: new Map([["v1", activity([])]]), ...more });
+    return null;
+  };
+  renderToString(createElement(Probe));
+  return { result };
+}
 
 describe("naming what uses a variable", () => {
   it("uses the name of the input, and falls back to the key", () => {
@@ -32,6 +49,25 @@ describe("finding what uses a variable", () => {
   it("finds an input that is still in the saved form", () => {
     const saved = node("read", { inputs: [{ referenceKey: "Text", value: { value: reference, expressionType: "Variable" } }] });
     expect(findVariableReferences(saved, "workflow", "count")).toEqual([{ nodeId: "read", key: "Text" }]);
+  });
+
+  it("finds an output value of the graph itself", () => {
+    const results = [{ name: "Total", value: { syntax: "Variable", value: reference } }, { name: "Other", value: { syntax: "Literal", value: "count" } }];
+    const { result } = renderUses({ results });
+    expect(result.describe(result.bound("workflow", "count"))).toEqual(["Output Total"]);
+  });
+
+  it("tells unread scripts from scripts that don't read the variable", async () => {
+    vi.mocked(planVariableRename).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ oldName: "", newName: "", edits: [], flags: [] });
+    const { result } = renderUses({});
+    expect(await result.scripts("workflow", "count", "Count")).toBeNull();
+    expect(await result.scripts("workflow", "count", "Count")).toBeNull();
+    expect(await result.scripts("workflow", "count", "Count")).toEqual([]);
+  });
+
+  it("counts activities with the same name once each", () => {
+    const { result } = renderUses({});
+    expect(result.describe([{ nodeId: "a", key: "Text" }, { nodeId: "a", key: "Text" }, { nodeId: "b", key: "Text" }])).toEqual(["Write Line (Text) ×2"]);
   });
 
   it("leaves out a variable with the same key in another scope", () => {
