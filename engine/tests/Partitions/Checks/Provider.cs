@@ -91,7 +91,7 @@ internal sealed class BuiltInProvider : IRuntimeProvider
 
     private sealed class Cluster(RuntimeEnvironment environment) : IRuntimeCluster
     {
-        private readonly Dictionary<int, InProcessWakeSignal> _signals = [];
+        private readonly Dictionary<int, IWakeSignal> _signals = [];
         private readonly List<Node> _nodes = [];
         private int _started;
 
@@ -102,8 +102,8 @@ internal sealed class BuiltInProvider : IRuntimeProvider
             ObjectDisposedException.ThrowIf(_disposed, this);
             var name = $"builtin.{side}.{Interlocked.Increment(ref _started)}";
             var services = environment.Node(name);
-            InProcessWakeSignal signal;
-            lock (_signals) signal = _signals.TryGetValue(side, out var known) ? known : _signals[side] = new InProcessWakeSignal();
+            IWakeSignal signal;
+            lock (_signals) signal = _signals.TryGetValue(side, out var known) ? known : _signals[side] = IWakeSignal.InProcess();
             var lease = environment.Timing.Lease;
             var runtime = new RuntimeNode(name, services.Membership, environment.Partitions, new LoopOptions
             {

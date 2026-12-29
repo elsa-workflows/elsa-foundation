@@ -193,7 +193,7 @@ internal static class RootScheduleLineageChecks
         {
             // The owner would find the creator at its next poll. The hint makes it look now.
             var shared = ServerHosting.CreateRequests(open, "scheduled-occurrence-wake", pinned.Model);
-            var signal = new InProcessWakeSignal();
+            var signal = IWakeSignal.InProcess();
             List<int> woken = [];
             signal.Listen(target => woken.Add(target.Partition));
             (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).Attach(signal);

@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Ownership;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -24,7 +24,7 @@ internal sealed class NodeSignals(Func<EngineDb> create, string node, Concurrent
     private static readonly TimeSpan Slowest = TimeSpan.FromMilliseconds(400);
 
     private readonly NodeSignalStore _store = new(create, node);
-    private readonly InProcessWakeSignal _woken = new();
+    private readonly IWakeSignal _woken = IWakeSignal.InProcess();
     private readonly Channel<int> _wakes = Channel.CreateBounded<int>(new BoundedChannelOptions(256)
     {
         FullMode = BoundedChannelFullMode.DropWrite,

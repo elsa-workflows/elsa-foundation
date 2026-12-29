@@ -5,6 +5,9 @@ Store authors implement `IActorOwnershipStore` in the same provider that checks 
 See [ownership and membership](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Actors/EXTENSION_POINTS.md)
 for the operations and defaults. The provider interface is experimental in 4.0 (`ELSAEXP001`).
 
+A provider can use `IWakeSignal` to tell an owner that its partition may have work.
+Use `IWakeSignal.InProcess()` for listeners in one process. The owner still polls if a hint is lost.
+
 Inside the runtime, `InstanceRef` in `Elsa.Actors.Addressing` locates an actor by partition.
 `CreationAddress` pairs its id with a creation number. Zero denotes a legacy address without a specific creation.
 Actor types use the opaque `ActorRef` instead.

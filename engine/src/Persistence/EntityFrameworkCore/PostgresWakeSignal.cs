@@ -16,7 +16,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
     private readonly int _partitions;
     private readonly string _listener;
     private readonly string _sender;
-    private readonly InProcessWakeSignal _received = new();
+    private readonly IWakeSignal _received = IWakeSignal.InProcess();
     private readonly Channel<int> _pending = Channel.CreateBounded<int>(new BoundedChannelOptions(256)
     {
         FullMode = BoundedChannelFullMode.DropWrite,
