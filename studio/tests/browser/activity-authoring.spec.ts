@@ -130,6 +130,8 @@ for (const theme of ["light", "dark"]) {
   test(`workflow Variables tab uses the same add-variable button (${theme})`, async ({ page }) => {
     await page.goto(`/?mode=activity-duplicate-editor&theme=${theme}`);
     await editorViews(page).getByRole("tab", { name: /^Variables/ }).click();
+    // It comes after the add button in the tab order as soon as the workflow has been checked.
+    await expect(page.getByRole("button", { name: "1 warning", exact: true })).toBeVisible();
     const variables = page.getByRole("region", { name: "Variables", exact: true });
     const add = variables.getByRole("button", { name: "Add variable", exact: true });
     await expect(add).toBeVisible();
