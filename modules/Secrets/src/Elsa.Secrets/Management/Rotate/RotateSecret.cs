@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
@@ -14,13 +13,10 @@ internal sealed class RotateSecret(
     SecretModelMapper mapper,
     TimeProvider timeProvider)
 {
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.Ordinal);
-
     public async ValueTask<SecretMetadata> HandleAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
-        var gate = Gates.GetOrAdd($"{tenantId}\u001f{nameValidator.Normalize(name)}", static _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken);
+        var gate = await SecretRotationGate.EnterAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
         try
         {
             return mapper.Map(await editor.EditAsync(
@@ -34,7 +30,7 @@ internal sealed class RotateSecret(
         }
         finally
         {
-            gate.Release();
+            gate.Exit();
         }
     }
 
