@@ -5,6 +5,31 @@ namespace Elsa.Cli.Tests;
 
 public sealed class ResourceAwareLiveCliTests
 {
+    /// <summary>
+    /// A baked image binds its modules to databases in the shells of its profile. Reading the shells beside the host instead
+    /// would let a run without a resource migrate the wrong database.
+    /// </summary>
+    [Fact]
+    public void Resources_in_a_baked_profile_need_a_context_and_are_found_by_it()
+    {
+        using var host = new RestoreHost("ResourceAwareLiveHost");
+        var profile = Directory.CreateDirectory(Path.Join(host.Path, "profile")).FullName;
+        File.WriteAllText(Path.Join(profile, "profile-desired.json"), "{}");
+        File.WriteAllText(Path.Join(profile, "shells.json"),
+            """
+            { "Elsa": { "Persistence": { "DefaultResource": "primary",
+                "Resources": { "primary": { "Provider": "Sqlite", "ConnectionName": "Expected" } } } },
+              "CShells": { "Shells": { "default": { "Name": "default", "Features": { "ResourceProbe": {} } } } } }
+            """);
+
+        var plain = DotnetElsa.Run("persistence", "list", "--host", host.Path, "--from-host");
+        var selected = DotnetElsa.Run("persistence", "list", "--host", host.Path, "--from-host",
+            "--configuration-context", "workbench-json-v1", "--shell", "default", "--resource", "primary");
+
+        Assert.Contains("configuration-context-required", plain.Text, StringComparison.Ordinal);
+        Assert.True(selected.ExitCode == 0, selected.Text);
+    }
+
     [Theory]
     [InlineData("apply")]
     [InlineData("validate")]

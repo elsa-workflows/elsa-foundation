@@ -1312,7 +1312,7 @@ public sealed record WorkerRequest
 
     /// <summary>
     /// How long <c>apply</c> waits for a SQLite database's EF migration lock before it reports it as stale, as a <c>TimeSpan</c>:
-    /// the host's <c>Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter</c> from its appsettings, else absent
+    /// the host's <c>Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter</c> from its settings files, else absent
     /// for the persistence build's own default. Never sent to a host whose tooling predates it, which waits the default.
     /// </summary>
     public TimeSpan? SqliteMigrationLockStaleAfter { get; init; }

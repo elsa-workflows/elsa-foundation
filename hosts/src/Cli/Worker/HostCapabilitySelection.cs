@@ -5,7 +5,7 @@ namespace Elsa.Cli.Worker;
 
 /// <summary>
 /// The engine a package-hosted host selects with <c>Nuplane:Capabilities:ef-provider</c>, read
-/// out of the same layered <c>appsettings.json</c> <c>--restore</c> hands to Nuplane.
+/// out of the same <see cref="HostConfiguration"/> <c>--restore</c> hands to Nuplane.
 /// </summary>
 /// <remarks>
 /// <para>

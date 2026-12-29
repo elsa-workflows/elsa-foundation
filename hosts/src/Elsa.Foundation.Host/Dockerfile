@@ -84,13 +84,13 @@ COPY foundation/Modularity/src/Planning/Elsa.Modularity.Planning.csproj foundati
 COPY tools/Analyzers/Elsa.Architecture.Analyzers.csproj tools/Analyzers/packages.lock.json tools/Analyzers/
 # NU1603: tolerate a restore-only warning when a transitive preview dependency
 # resolves to a newer available version; does not relax real code warnings.
-RUN for project in Elsa.Foundation.Host/Elsa.Foundation.Host.csproj Cli/Elsa.Cli/Elsa.Cli.csproj; do \
-        dotnet restore "hosts/src/$project" --locked-mode -p:WarningsNotAsErrors=NU1603 || exit 1; \
-    done
+RUN dotnet restore hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj --locked-mode -p:WarningsNotAsErrors=NU1603 \
+    && dotnet restore hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj --locked-mode -p:WarningsNotAsErrors=NU1603
 
 # Now the host and shared infrastructure sources.
 COPY hosts/src/Elsa.Foundation.Host/ hosts/src/Elsa.Foundation.Host/
-COPY hosts/src/Cli/ hosts/src/Cli/
+COPY hosts/src/Cli/Elsa.Cli/ hosts/src/Cli/Elsa.Cli/
+COPY hosts/src/Cli/Worker/ hosts/src/Cli/Worker/
 COPY foundation/Api/src/AspNetCore/ foundation/Api/src/AspNetCore/
 COPY foundation/Cluster/src/Core/ foundation/Cluster/src/Core/
 COPY foundation/Cluster/src/EntityFrameworkCore/ foundation/Cluster/src/EntityFrameworkCore/
@@ -149,13 +149,10 @@ RUN set -- \
             && printf '%s' "$ELSA_PACKAGE_VERSIONS" | base64 -d | gunzip > /tmp/elsa/package-versions.props \
             && set -- -p:CustomBeforeDirectoryBuildProps=/tmp/elsa/package-versions.props ;; \
     esac \
-    && publish() { \
-        project=$1 output=$2; shift 2; \
-        dotnet restore "$project" --locked-mode -p:WarningsNotAsErrors=NU1603 "$@" \
-        && dotnet publish "$project" -c Release --no-restore -p:WarningsNotAsErrors=NU1603 "$@" -o "$output"; \
-    } \
-    && publish hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj /app/publish "$@" \
-    && publish hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj /opt/dotnet-elsa "$@"
+    && dotnet restore hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj --locked-mode -p:WarningsNotAsErrors=NU1603 "$@" \
+    && dotnet publish hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603 "$@" -o /app/publish \
+    && dotnet restore hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj --locked-mode -p:WarningsNotAsErrors=NU1603 "$@" \
+    && dotnet publish hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603 "$@" -o /opt/dotnet-elsa
 
 # ---- Default packages -------------------------------------------------------
 # Release images passes the packages of the run as the build context `packagefeed`, with the NuGet.config that restores
@@ -172,6 +169,8 @@ RUN --mount=type=bind,from=packagefeed,target=/package-feed \
         apt-get update && apt-get install -y --no-install-recommends python3 \
         && cp /tmp/elsa/package-versions.props . \
         && python3 prepare.py pin --packages packages.txt --host /app/publish --nuget-config /package-feed/NuGet.config; \
+    else \
+        echo '{}' > /app/publish/package-versions.json; \
     fi
 
 # ---- Runtime stage ----------------------------------------------------------
@@ -179,7 +178,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 LABEL io.valenceworks.image-profile.contract="1" \
       io.valenceworks.image-profile.deps="/app/Elsa.Foundation.Host.deps.json" \
-      io.valenceworks.image-profile.tfm="net10.0"
+      io.valenceworks.image-profile.tfm="net10.0" \
+      io.valenceworks.image-profile.versions="/app/package-versions.json"
 
 # curl gives the container a self-contained HTTP healthcheck (aspnet base ships none).
 RUN apt-get update \

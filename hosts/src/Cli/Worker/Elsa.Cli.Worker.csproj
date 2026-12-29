@@ -39,7 +39,7 @@
     <PackageReference Include="Nuplane" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Nuplane.Loading" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Nuplane.Sources.Directory" ExcludeAssets="runtime" PrivateAssets="all" />
-    <!-- Same rule, same reason: the restore pass reads the host's own appsettings.json through the
+    <!-- Same rule, same reason: the restore pass reads the host's own settings files through the
          configuration providers the host itself composes, not a second JSON reader of this tool's. Both
          assemblies come out of the host's closure — Nuplane already depends on Microsoft.Extensions.
          Configuration, and a host that reads an appsettings.json carries the JSON provider — so nothing
