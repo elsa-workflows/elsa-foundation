@@ -417,16 +417,15 @@ public sealed class EngineCoordinatorTests
         Assert.Equal(["schedule:ticks:tick interval:PT1M ticks@1"], ServedSchedules(host));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.Bindings.FindActivationStateAsync("orders-1"));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
-        var route = Assert.Single(await host.Bindings.ListAllByActivationAsync("orders-1"));
+        var route = Assert.Single(await host.Bindings.ListByActivationAsync("orders-1"));
         Assert.Equal(TriggerCardinality.ReservationOnly, route.Cardinality);
         Assert.Equal("POST /orders", route.Metadata[TriggerStimulusDescriptor.SafeDisplayDescriptorMetadataKey]);
-        var claim = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1"));
+        var claim = Assert.Single(await host.Bindings.ListByActivationAsync("ticks-1"));
         Assert.Equal(TriggerCardinality.ReservationOnly, claim.Cardinality);
         Assert.True(claim.IsActive);
         var scheduleKey = claim.Metadata[RuntimeScheduleControl.ScheduleKeyMetadata];
         Assert.Equal("schedule:ticks:tick", scheduleKey);
         Assert.Equal(RuntimeScheduleOccurrence.ReservationKey(scheduleKey), claim.StimulusHash);
-        Assert.Empty(await host.Bindings.ListAllByStimulusAsync(claim.StimulusType, claim.StimulusHash));
     }
 
     [Theory]
@@ -518,8 +517,8 @@ public sealed class EngineCoordinatorTests
         var second = await host.ActivateAsync(Ticks("ticks@2"), "ticks-2");
         Assert.True(first.Succeeded);
         Assert.True(second.Succeeded);
-        var original = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1"));
-        var replacement = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-2"));
+        var original = Assert.Single(await host.Bindings.ListByActivationAsync("ticks-1"));
+        var replacement = Assert.Single(await host.Bindings.ListByActivationAsync("ticks-2"));
         Assert.False(original.IsActive);
         Assert.Equal(TriggerCardinality.ReservationOnly, replacement.Cardinality);
         var stimulus = original.Metadata[RuntimeScheduleControl.ScheduleStimulusMetadata];
@@ -529,7 +528,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.True((await host.DeactivateAsync(Ticks("ticks@2"))).Succeeded);
         Assert.Empty(host.Serving.Schedules.All);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("ticks-2"));
+        Assert.Empty(await host.Bindings.ListByActivationAsync("ticks-2"));
     }
 
     [Fact]
@@ -696,7 +695,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, ticks.Outcome);
         Assert.Empty(host.Serving.Schedules.All);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("ticks-1"));
+        Assert.Empty(await host.Bindings.ListByActivationAsync("ticks-1"));
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
         Assert.Null(host.Serving.HttpStart("POST", "orders"));
         Assert.Empty(host.Serving.Slots);
@@ -902,7 +901,7 @@ public sealed class EngineCoordinatorTests
         Assert.True(restored.Succeeded);
         Assert.Equal(previous, restored.Slot);
         Assert.Equal("ticks@1", Assert.Single(host.Serving.Schedules.All).Workflow);
-        Assert.True(Assert.Single(await host.Bindings.ListAllByActivationAsync("legacy-ticks")).IsActive);
+        Assert.True(Assert.Single(await host.Bindings.ListByActivationAsync("legacy-ticks")).IsActive);
     }
 
     [Fact]
@@ -1005,7 +1004,7 @@ public sealed class EngineCoordinatorTests
         var result = await host.DeactivateAsync(Ticks("ticks@1"));
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("ticks-1"));
+        Assert.Empty(await host.Bindings.ListByActivationAsync("ticks-1"));
     }
 
     /// <summary>Workflows with the same content share one stored executable, which names the first of them (#7277).</summary>
@@ -1038,8 +1037,8 @@ public sealed class EngineCoordinatorTests
             .UnpublishAsync("second", EngineServing.DefaultSlotName, CancellationToken.None);
 
         Assert.Null(unpublished.ActiveActivationId);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("publication-second"));
-        Assert.True(Assert.Single(await host.Bindings.ListAllByActivationAsync("publication-first")).IsActive);
+        Assert.Empty(await host.Bindings.ListByActivationAsync("publication-second"));
+        Assert.True(Assert.Single(await host.Bindings.ListByActivationAsync("publication-first")).IsActive);
         Assert.NotNull((await host.ReferenceAsync("publication-second"))!.DeletedAt);
         Assert.Equal("publication-first", (await host.Authority.FindAsync("first", EngineServing.DefaultSlotName))!.ActiveActivationId);
         Assert.Null((await host.ReferenceAsync("publication-first"))!.DeletedAt);
@@ -1050,7 +1049,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal("shared@1", host.Serving.ServedWorkflow("second").Workflow?.Id);
         Assert.Equal("second", (await host.ReferenceAsync(restored.ActiveActivationId!))!.DefinitionId);
-        Assert.Equal("second", Assert.Single(await host.Bindings.ListAllByActivationAsync(restored.ActiveActivationId!)).DefinitionId);
+        Assert.Equal("second", Assert.Single(await host.Bindings.ListByActivationAsync(restored.ActiveActivationId!)).DefinitionId);
     }
 
     [Fact]
@@ -1214,7 +1213,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
-        var claim = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1"));
+        var claim = Assert.Single(await host.Bindings.ListByActivationAsync("ticks-1"));
         host.Observer.Fail = true;
 
         var failed = await host.DeactivateAsync(Ticks("ticks@1"));
@@ -1222,7 +1221,7 @@ public sealed class EngineCoordinatorTests
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.TriggerObserverNotification), (failed.Outcome, failed.FailedStep));
         Assert.Equal("ticks-1", failed.Slot.ActiveActivationId);
         Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow?.Id);
-        Assert.Equal(claim, Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1")));
+        Assert.Equal(claim, Assert.Single(await host.Bindings.ListByActivationAsync("ticks-1")));
     }
 
     [Fact]
@@ -1268,7 +1267,7 @@ public sealed class EngineCoordinatorTests
         Assert.Equal((activation, initial.Slot.Revision + 2), (failed.Slot.ActiveActivationId, failed.Slot.Revision));
         Assert.Null(failed.CompensationDiagnostic);
         Assert.Equal(identity.ArtifactId, host.Serving.ServedWorkflow(identity.DefinitionId).Workflow?.Id);
-        var restored = await host.Bindings.ListAllByActivationAsync(activation);
+        var restored = await host.Bindings.ListByActivationAsync(activation);
         Assert.Equal(claims.Select(claim => claim with { IsActive = true }).OrderBy(claim => claim.TriggerBindingId),
             restored.OrderBy(claim => claim.TriggerBindingId));
 

@@ -47,10 +47,9 @@ internal static class RuntimeWorkflowTriggerBindingProviderSmoke
         await store.PrepareActivationAsync("native-activation", [binding, second]);
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.PrepareActivationAsync("native-activation", [binding with { StimulusHash = "different" }, second]).AsTask());
         await store.ActivateAsync("native-activation", null);
-        var firstPage = await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1));
-        Assert.NotNull(firstPage.NextContinuationToken);
-        Assert.Single((await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1, firstPage.NextContinuationToken))).Items);
-        Assert.Single((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "native-event"))).Items);
+        var bindings = await store.ListByActivationAsync("native-activation");
+        Assert.Equal(new[] { binding.TriggerBindingId, second.TriggerBindingId }.Order(StringComparer.Ordinal), bindings.Select(item => item.TriggerBindingId));
+        Assert.All(bindings, item => Assert.True(item.IsActive));
     }
 
     private sealed class Accessor(string scope) : IPersistenceAccessContextAccessor

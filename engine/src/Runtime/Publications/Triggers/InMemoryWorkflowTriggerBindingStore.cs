@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -41,21 +39,16 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(
-        WorkflowTriggerBindingActivationPageQuery query,
-        CancellationToken cancellationToken = default)
+    public ValueTask<IReadOnlyList<WorkflowTriggerBinding>> ListByActivationAsync(string activationId, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
+        ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
         cancellationToken.ThrowIfCancellationRequested();
 
         lock (_syncRoot)
-        {
-            var matches = _bindings.Values
-                .Where(binding => StringComparer.Ordinal.Equals(binding.ActivationId, query.ActivationId))
+            return ValueTask.FromResult<IReadOnlyList<WorkflowTriggerBinding>>(_bindings.Values
+                .Where(binding => StringComparer.Ordinal.Equals(binding.ActivationId, activationId))
                 .OrderBy(binding => binding.TriggerBindingId, StringComparer.Ordinal)
-                .ToArray();
-            return ValueTask.FromResult(CreatePage(query, matches));
-        }
+                .ToArray());
     }
 
     public ValueTask ActivateAsync(
@@ -125,63 +118,6 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(
-        WorkflowTriggerBindingPageQuery query,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            var matches = _bindings.Values
-                .Where(binding =>
-                    binding.IsActive && binding.Cardinality != TriggerCardinality.ReservationOnly &&
-                    StringComparer.Ordinal.Equals(binding.StimulusType, query.StimulusType) &&
-                    StringComparer.Ordinal.Equals(binding.StimulusHash, query.StimulusHash))
-                .OrderBy(binding => binding.TriggerBindingId, StringComparer.Ordinal)
-                .ToArray();
-            return ValueTask.FromResult(CreatePage(query, matches));
-        }
-    }
-
-    public ValueTask<WorkflowTriggerBindingPage> ListByArtifactAsync(
-        WorkflowTriggerBindingArtifactPageQuery query,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            var matches = _bindings.Values
-                .Where(binding => StringComparer.Ordinal.Equals(binding.ArtifactId, query.ArtifactId))
-                .OrderBy(binding => binding.TriggerBindingId, StringComparer.Ordinal)
-                .ToArray();
-
-            return ValueTask.FromResult(CreatePage(query, matches));
-        }
-    }
-
-    public ValueTask<WorkflowTriggerBindingPage> ListByStimulusTypeAsync(
-        WorkflowTriggerBindingTypePageQuery query,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            var matches = _bindings.Values
-                .Where(binding =>
-                    binding.IsActive && binding.Cardinality != TriggerCardinality.ReservationOnly &&
-                    StringComparer.Ordinal.Equals(binding.StimulusType, query.StimulusType))
-                .OrderBy(binding => binding.TriggerBindingId, StringComparer.Ordinal)
-                .ToArray();
-            return ValueTask.FromResult(CreatePage(query, matches));
-        }
-    }
-
     private static void ValidateActivationBindings(
         string activationId,
         IReadOnlyCollection<WorkflowTriggerBinding> bindings)
@@ -194,23 +130,6 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
                 throw new ArgumentException($"Binding '{binding.TriggerBindingId}' does not belong to activation '{activationId}'.", nameof(bindings));
             ArgumentException.ThrowIfNullOrWhiteSpace(binding.SlotId);
         }
-    }
-
-    private static WorkflowTriggerBindingPage CreatePage(
-        WorkflowTriggerBindingPageRequest query,
-        IReadOnlyList<WorkflowTriggerBinding> matches)
-    {
-        var continuationId = DecodeContinuation(query);
-        var remaining = continuationId is null
-            ? matches
-            : matches
-                .Where(binding => StringComparer.Ordinal.Compare(binding.TriggerBindingId, continuationId) > 0)
-                .ToArray();
-        var page = remaining.Take(query.Limit).ToArray();
-        var nextContinuation = remaining.Count > page.Length
-            ? EncodeContinuation(query, page[^1].TriggerBindingId)
-            : null;
-        return new WorkflowTriggerBindingPage(query, page, matches.Count, nextContinuation);
     }
 
     private void SetRowsActive(string activationId, bool isActive)
@@ -228,79 +147,5 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
                      .Select(binding => binding.TriggerBindingId)
                      .ToArray())
             _bindings.Remove(bindingId);
-    }
-
-    private static string EncodeContinuation(WorkflowTriggerBindingPageRequest query, string lastBindingId)
-    {
-        var payload = Encoding.UTF8.GetBytes($"{QueryBinding(query)}\0{lastBindingId}");
-        var checksum = SHA256.HashData(payload);
-        return $"imq1.{Base64UrlEncode(payload)}.{Base64UrlEncode(checksum)}";
-    }
-
-    private static string? DecodeContinuation(WorkflowTriggerBindingPageRequest query)
-    {
-        if (query.ContinuationToken is null)
-            return null;
-
-        try
-        {
-            var parts = query.ContinuationToken.Split('.');
-            if (parts is not ["imq1", var encodedPayload, var encodedChecksum])
-                throw new FormatException();
-
-            var payload = Base64UrlDecode(encodedPayload);
-            var suppliedChecksum = Base64UrlDecode(encodedChecksum);
-            var expectedChecksum = SHA256.HashData(payload);
-            if (suppliedChecksum.Length != expectedChecksum.Length ||
-                !CryptographicOperations.FixedTimeEquals(suppliedChecksum, expectedChecksum))
-            {
-                throw new FormatException();
-            }
-
-            var decoded = Encoding.UTF8.GetString(payload);
-            var separator = decoded.IndexOf('\0');
-            if (separator <= 0 ||
-                separator == decoded.Length - 1 ||
-                !StringComparer.Ordinal.Equals(decoded[..separator], QueryBinding(query)))
-            {
-                throw new FormatException();
-            }
-
-            return decoded[(separator + 1)..];
-        }
-        catch (Exception exception) when (exception is FormatException or ArgumentException)
-        {
-            throw new ArgumentException(
-                "The trigger-binding continuation token is invalid or belongs to another trigger-binding query.",
-                nameof(query),
-                exception);
-        }
-    }
-
-    private static string QueryBinding(WorkflowTriggerBindingPageRequest query)
-    {
-        var value = query switch
-        {
-            WorkflowTriggerBindingPageQuery exact =>
-                $"exact\0{exact.StimulusType}\0{exact.StimulusHash}",
-            WorkflowTriggerBindingTypePageQuery byType =>
-                $"type\0{byType.StimulusType}",
-            WorkflowTriggerBindingActivationPageQuery byActivation =>
-                $"activation\0{byActivation.ActivationId}",
-            WorkflowTriggerBindingArtifactPageQuery byArtifact =>
-                $"artifact\0{byArtifact.ArtifactId}",
-            _ => throw new ArgumentOutOfRangeException(nameof(query), query, "Unsupported trigger-binding page request.")
-        };
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    }
-
-    private static string Base64UrlEncode(ReadOnlySpan<byte> bytes) =>
-        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static byte[] Base64UrlDecode(string value)
-    {
-        var padded = value.Replace('-', '+').Replace('_', '/');
-        padded = padded.PadRight(padded.Length + ((4 - padded.Length % 4) % 4), '=');
-        return Convert.FromBase64String(padded);
     }
 }

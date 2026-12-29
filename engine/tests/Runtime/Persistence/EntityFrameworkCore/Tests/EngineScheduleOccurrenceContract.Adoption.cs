@@ -72,7 +72,7 @@ internal static partial class EngineScheduleOccurrenceContract
         await RefuseAsync(active.Slot, active.Source, active.Claim);
         Assert.Equal(cursor, await schedules.FindAsync(legacyId));
         Assert.Null(await observer.FindAsync(implicitDefault, key));
-        Assert.Equal(active.Other.TriggerBindingId, Assert.Single(await bindings.ListAllByActivationAsync(active.Source.ActivationId!)).TriggerBindingId);
+        Assert.Equal(active.Other.TriggerBindingId, Assert.Single(await bindings.ListByActivationAsync(active.Source.ActivationId!)).TriggerBindingId);
         Assert.True((await activationSwitch.TryDeactivateAsync(new(legacy.Slot.WorkflowDefinitionId, legacy.Slot.SlotName,
             WorkflowActivationSource.Publishing, legacy.Slot.Revision, Now))).Succeeded);
         var resource = RecurringTriggerSchedule.ForResource(new("standalone-timer", 1, 1, "timer", "Elsa.StandaloneTimer",
@@ -105,7 +105,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.NotNull(await reservations.FindAsync(implicitDefault, active.Other.StimulusType, active.Other.StimulusHash));
         Assert.NotNull(await reservations.FindAsync(implicitDefault, active.Claim.StimulusType, active.Claim.StimulusHash));
         Assert.Null(await reservations.FindAsync(explicitDefault, active.Claim.StimulusType, active.Claim.StimulusHash));
-        var rows = await restoredBindings.ListAllByActivationAsync(active.Source.ActivationId!);
+        var rows = await restoredBindings.ListByActivationAsync(active.Source.ActivationId!);
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row => Assert.True(row.IsActive));
         var reservationRevisions = await restarted.IngressReservations.AsNoTracking().OrderBy(row => row.Id).Select(row => row.Revision).ToArrayAsync();

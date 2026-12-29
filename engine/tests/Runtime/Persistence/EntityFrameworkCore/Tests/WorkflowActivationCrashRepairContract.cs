@@ -578,7 +578,7 @@ internal static partial class WorkflowActivationCrashRepairContract
                 if (state == WorkflowActivationProjectionState.Active) bound.Add(activationId);
                 if (await Stores.Schedules.FindActivationStateAsync(activationId) == WorkflowActivationProjectionState.Active) scheduled.Add(activationId);
 
-                var rows = await Stores.Bindings.ListAllByActivationAsync(activationId);
+                var rows = await Stores.Bindings.ListByActivationAsync(activationId);
                 if (state == WorkflowActivationProjectionState.Missing)
                     Assert.Empty(rows);
                 else

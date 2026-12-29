@@ -242,20 +242,13 @@ From 4.0 on, a change to what a family stores is a new version of that family ([
 
 The sections below are not about the serializer rule itself. They document persisted runtime formats that must evolve under the same rules, and are kept here until they move to the runtime docs.
 
-### Stimulus routing indexes
+### Trigger claims of a publication
 
-The trigger + stimulus-routing feature (`WorkflowsRuntimeTriggersFeature`) adds one new persisted document
-kind. It routes through the same bridge serializer and versioning as every other runtime kind.
-
-- **Document kind `workflowTriggerBinding` (current/minimum version 2).** A durable index entry written at **publish
-  time** mapping an external stimulus identity `(stimulusType, stimulusHash)` to a start-trigger activity
-  inside a *pinned, published* executable — the piece Elsa 4 was missing that made "start a workflow from
-  an external event" impossible. It is indexed over the published artifact, never the mutable authored
-  definition. The binding also carries its publication, slot, provider-cardinality, and prepared/active authority.
-  Two indexes back it: one over `stimulusHash`, the cross-artifact fan-out used by the router to start every
-  workflow waiting on a stimulus, and one over `artifactId`, used to replace an artifact's bindings on
-  republish. Writing an unroutable published trigger (a trigger node whose stimulus
-  cannot be derived) **fails the publish** rather than persisting a trigger that can never fire.
+A publication stores a `workflowTriggerBinding` for each schedule, event and HTTP route that starts its workflow.
+It names the trigger activity in the published executable, what the activity listens to (`stimulusType` and
+`stimulusHash`), the publication and its slot, and whether that publication is active. A schedule
+occurrence checks it before it starts a workflow. The bindings are read by publication; the table's indexes
+over the stimulus and over `artifactId` have no reader and stay only because the 4.0 schema is frozen.
 
 ### An accepted trigger request starts each workflow once
 
