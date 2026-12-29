@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// <c>ActivationContentionProviderTests</c> holds them to switches that meet. These run on PostgreSQL, where a
 /// serializable transaction holds no lock that stops another writer until it writes.
 /// </remarks>
-internal static partial class WorkflowActivationCrashRepairContract
+internal static partial class WorkflowActivationCrashContract
 {
     private static readonly Dictionary<string, Func<Func<IInterceptor[], ActivationStores>, Task>> ConcurrentSwitches = new()
     {

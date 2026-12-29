@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// id, and with it one source reference and one set of projections. Every interleaving the coordinator can meet is fixed
 /// here with latches, not left to timing.
 /// </summary>
-internal static partial class WorkflowActivationCrashRepairContract
+internal static partial class WorkflowActivationCrashContract
 {
     /// <summary>The options of every root-write lease manager here, and the source of <see cref="LeaseDuration"/>.</summary>
     private static readonly WorkflowExecutableGarbageCollectionOptions GarbageCollectionOptions = new();

@@ -6,16 +6,16 @@ using Xunit;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests;
 
 /// <summary>
-/// Runs <see cref="WorkflowActivationCrashRepairContract"/> on PostgreSQL, including the switches and discards that
+/// Runs <see cref="WorkflowActivationCrashContract"/> on PostgreSQL, including the switches and discards that
 /// another writer interleaves inside their serializable transactions (#2230).
 /// </summary>
 [Collection(RuntimeBookmarksPostgreSqlFixture.CollectionName)]
-public sealed class RuntimeWorkflowActivationCrashRepairPostgreSqlTests(RuntimeWorkflowActivationCrashRepairPostgreSqlTests.Database database)
-    : IClassFixture<RuntimeWorkflowActivationCrashRepairPostgreSqlTests.Database>
+public sealed class RuntimeWorkflowActivationCrashPostgreSqlTests(RuntimeWorkflowActivationCrashPostgreSqlTests.Database database)
+    : IClassFixture<RuntimeWorkflowActivationCrashPostgreSqlTests.Database>
 {
-    public static TheoryData<string> Scenarios => WorkflowActivationCrashRepairContract.Scenarios;
+    public static TheoryData<string> Scenarios => WorkflowActivationCrashContract.Scenarios;
 
-    public static TheoryData<string> ConcurrentSwitchScenarios => WorkflowActivationCrashRepairContract.ConcurrentSwitchScenarios;
+    public static TheoryData<string> ConcurrentSwitchScenarios => WorkflowActivationCrashContract.ConcurrentSwitchScenarios;
 
     [SkippableTheory]
     [MemberData(nameof(Scenarios))]
@@ -32,12 +32,12 @@ public sealed class RuntimeWorkflowActivationCrashRepairPostgreSqlTests(RuntimeW
     }
 }
 
-/// <summary>Runs <see cref="WorkflowActivationCrashRepairContract"/> on SQL Server.</summary>
+/// <summary>Runs <see cref="WorkflowActivationCrashContract"/> on SQL Server.</summary>
 [Collection(RuntimeBookmarksSqlServerFixture.CollectionName)]
-public sealed class RuntimeWorkflowActivationCrashRepairSqlServerTests(RuntimeWorkflowActivationCrashRepairSqlServerTests.Database database)
-    : IClassFixture<RuntimeWorkflowActivationCrashRepairSqlServerTests.Database>
+public sealed class RuntimeWorkflowActivationCrashSqlServerTests(RuntimeWorkflowActivationCrashSqlServerTests.Database database)
+    : IClassFixture<RuntimeWorkflowActivationCrashSqlServerTests.Database>
 {
-    public static TheoryData<string> Scenarios => WorkflowActivationCrashRepairContract.Scenarios;
+    public static TheoryData<string> Scenarios => WorkflowActivationCrashContract.Scenarios;
 
     [SkippableTheory]
     [MemberData(nameof(Scenarios))]
@@ -50,12 +50,12 @@ public sealed class RuntimeWorkflowActivationCrashRepairSqlServerTests(RuntimeWo
     }
 }
 
-/// <summary>Runs <see cref="WorkflowActivationCrashRepairContract"/> on MySQL.</summary>
+/// <summary>Runs <see cref="WorkflowActivationCrashContract"/> on MySQL.</summary>
 [Collection(RuntimeBookmarksMySqlFixture.CollectionName)]
-public sealed class RuntimeWorkflowActivationCrashRepairMySqlTests(RuntimeWorkflowActivationCrashRepairMySqlTests.Database database)
-    : IClassFixture<RuntimeWorkflowActivationCrashRepairMySqlTests.Database>
+public sealed class RuntimeWorkflowActivationCrashMySqlTests(RuntimeWorkflowActivationCrashMySqlTests.Database database)
+    : IClassFixture<RuntimeWorkflowActivationCrashMySqlTests.Database>
 {
-    public static TheoryData<string> Scenarios => WorkflowActivationCrashRepairContract.Scenarios;
+    public static TheoryData<string> Scenarios => WorkflowActivationCrashContract.Scenarios;
 
     [SkippableTheory]
     [MemberData(nameof(Scenarios))]
@@ -97,13 +97,13 @@ public abstract class ActivationCrashDatabase(RuntimeBookmarksProviderFixture se
     public Task RunAsync(string scenario)
     {
         var (connection, scope) = (Connection(), $"activation-crash-{Guid.NewGuid():N}");
-        return WorkflowActivationCrashRepairContract.RunAsync(scenario, () => ActivationStores.EntityFramework(Open(connection, []), scope));
+        return WorkflowActivationCrashContract.RunAsync(scenario, () => ActivationStores.EntityFramework(Open(connection, []), scope));
     }
 
     public Task RunConcurrentAsync(string scenario)
     {
         var (connection, scope) = (Connection(), $"activation-concurrent-{Guid.NewGuid():N}");
-        return WorkflowActivationCrashRepairContract.RunConcurrentAsync(scenario, interceptors => ActivationStores.EntityFramework(Open(connection, interceptors), scope));
+        return WorkflowActivationCrashContract.RunConcurrentAsync(scenario, interceptors => ActivationStores.EntityFramework(Open(connection, interceptors), scope));
     }
 
     private string Connection()

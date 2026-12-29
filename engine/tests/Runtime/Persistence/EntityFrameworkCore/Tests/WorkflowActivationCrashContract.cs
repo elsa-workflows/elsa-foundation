@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// <summary>
 /// Where an activation can stop, and concurrent activations of the same artifact (#2251), now that a slot and its serving
 /// projections switch in one commit (#2230). Each process runs the engine's coordinator. Written once and run against
-/// the in-memory stores and EF Core on SQLite (<c>WorkflowActivationCrashRepairContractTests</c>) and on PostgreSQL, SQL
+/// the in-memory stores and EF Core on SQLite (<c>WorkflowActivationCrashContractTests</c>) and on PostgreSQL, SQL
 /// Server and MySQL (the provider tests).
 /// </summary>
 /// <remarks>
@@ -30,7 +30,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// replaced is switched off and retired. The engine prepares no recurring-schedule rows for an activation, so the
 /// schedule store is held to its state alone; <see cref="ProjectionSwitchContract"/> holds its rows to its own switch.
 /// </remarks>
-internal static partial class WorkflowActivationCrashRepairContract
+internal static partial class WorkflowActivationCrashContract
 {
     private const string DefinitionId = "definition-crash";
     private const string SlotName = "default";
@@ -804,7 +804,7 @@ internal sealed record ActivationStores(
     IWorkflowExecutableStore Executables,
     IAsyncDisposable? Lifetime = null)
 {
-    private static readonly TimeProvider Clock = new FixedTimeProvider(WorkflowActivationCrashRepairContract.Now);
+    private static readonly TimeProvider Clock = new FixedTimeProvider(WorkflowActivationCrashContract.Now);
 
     /// <summary>
     /// The process's clock for root-write leases. When set, its activations take real leases on <see cref="Executables"/>
