@@ -1,5 +1,4 @@
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 
