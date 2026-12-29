@@ -1016,6 +1016,25 @@ describe("Choose data with member capability", () => {
     expect(changes).not.toHaveBeenCalled();
   });
 
+  it("filters a long list, and moves from the search field to the results", async () => {
+    const type = { alias: "String", collectionKind: "Single" };
+    const listing = Array.from({ length: 9 }, (_, index): ActivityDataSourceFacts => ({ id: `variable:root:v${index}`, displayName: `Value ${index}`,
+      binding: { expressionType: "Variable", value: { referenceKey: `v${index}`, declaringScopeId: "root" } },
+      reasonCode: null, availability: "definite", activityResultSource: null, type, shape: memberShape({ kind: "scalar", type }) }));
+    const container = render({ dataHost: host({ requestSources: vi.fn(async () => answer("supported", { memberReadsEnabled: true, target: { displayName: "Customer ID", constraint: null }, sources: listing })) }) });
+    const search = () => chooser()?.querySelector<HTMLInputElement>("[aria-label='Search data']");
+    await openChooser(container);
+    await vi.waitFor(() => expect(options()).toHaveLength(9));
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search(), "value 7");
+      search()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(options().map(candidate => candidate.querySelector(".wf-data-chooser-option-label")?.textContent)).toEqual(["Value 7"]);
+    search()!.focus();
+    flushSync(() => search()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(document.activeElement).toBe(options()[0]);
+  });
+
   it("keeps outer-variable focus across the deferred source frame and Enter with its exact binding", async () => {
     const flushFrames = holdFocusFrames();
     const requestBinding = { expressionType: "WorkflowRequest", value: { memberKey: "payload", path: null } };
