@@ -1,30 +1,30 @@
 using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
-using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;
+
+/// <summary>A schedule's host-owned key, qualified by the tenant on every store access.</summary>
+internal readonly record struct ScheduleRootKey(string Definition, string Key)
+{
+    internal void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Definition) || string.IsNullOrWhiteSpace(Key) ||
+            !FoundationMetadataLimits.FitsLiveWaitName(Definition) || !FoundationMetadataLimits.FitsLiveWaitName(Key))
+            throw new ArgumentException("Invalid schedule root identity.");
+    }
+
+    // Creator operations are local to each generated root. The inventory row owns deduplication by key.
+    internal string CreatorOperation => "schedule/" + FoundationRootCreator.OperationDigest(Key);
+
+    /// <summary>The start of the actor name of every schedule root of the tenant.</summary>
+    internal static string NamePrefix(string tenant) => tenant + "_schedule_";
+}
 
 /// <summary>The immutable authority and delivery identity recorded by the host's accepted occurrence.</summary>
 internal sealed record RootScheduleOccurrence(ScheduleRootKey Schedule, string ScheduleReference, long ArmGeneration,
     string TimerDelivery, long Due)
 {
-    internal static RootScheduleOccurrence FromContract(Contract.AcceptedScheduleOccurrence occurrence)
-    {
-        ArgumentNullException.ThrowIfNull(occurrence);
-        return new(new(occurrence.DefinitionId, occurrence.ScheduleKey), occurrence.Schedule.Id, occurrence.ArmGeneration,
-            occurrence.TimerDeliveryId, occurrence.DueAtUnixMilliseconds);
-    }
-
-    internal static StartSpec WorkflowStart(ActorCore.StartSpec workflow, string workflowType)
-    {
-        ArgumentNullException.ThrowIfNull(workflow);
-        if (workflow.Type != workflowType || workflow.Ephemeral || !Enum.IsDefined(workflow.History))
-            throw new ArgumentException("An occurrence must start the configured durable workflow actor type.", nameof(workflow));
-        return StartSpec.ForRoot(workflow, StartLabels.Encode(workflow.Labels));
-    }
-
     internal void Validate()
     {
         Schedule.Validate();

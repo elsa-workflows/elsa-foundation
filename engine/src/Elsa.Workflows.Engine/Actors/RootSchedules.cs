@@ -190,20 +190,35 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
     private sealed class OccurrenceAdmissions(RootSchedules schedules, ActorCore.BoundScope scope, string workflowType)
         : Contract.IScheduleOccurrenceAdmissions
     {
+        private static RootScheduleOccurrence FromContract(Contract.AcceptedScheduleOccurrence occurrence)
+        {
+            ArgumentNullException.ThrowIfNull(occurrence);
+            return new(new(occurrence.DefinitionId, occurrence.ScheduleKey), occurrence.Schedule.Id, occurrence.ArmGeneration,
+                occurrence.TimerDeliveryId, occurrence.DueAtUnixMilliseconds);
+        }
+
+        private StartSpec WorkflowStart(ActorCore.StartSpec workflow)
+        {
+            ArgumentNullException.ThrowIfNull(workflow);
+            if (workflow.Type != workflowType || workflow.Ephemeral || !Enum.IsDefined(workflow.History))
+                throw new ArgumentException("An occurrence must start the configured durable workflow actor type.", nameof(workflow));
+            return StartSpec.ForRoot(workflow, StartLabels.Encode(workflow.Labels));
+        }
+
         public async ValueTask<ActorCore.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             CancellationToken cancellationToken = default)
         {
             try
             {
-                return await schedules.AdmitOccurrenceAsync(scope.Tenant, RootScheduleOccurrence.FromContract(occurrence),
-                    RootScheduleOccurrence.WorkflowStart(workflow, workflowType), cancellationToken);
+                return await schedules.AdmitOccurrenceAsync(scope.Tenant, FromContract(occurrence),
+                    WorkflowStart(workflow), cancellationToken);
             }
             catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         }
 
         public ValueTask<bool> ConfirmRetiredAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
-            new(schedules.IsRetiredAsync(scope.Tenant, RootScheduleOccurrence.FromContract(occurrence),
-                RootScheduleOccurrence.WorkflowStart(workflow, workflowType), actor.Id, cancellationToken));
+            new(schedules.IsRetiredAsync(scope.Tenant, FromContract(occurrence),
+                WorkflowStart(workflow), actor.Id, cancellationToken));
     }
 }
