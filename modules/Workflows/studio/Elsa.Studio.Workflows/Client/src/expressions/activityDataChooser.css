@@ -279,9 +279,12 @@
 .wf-data-member-path {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 4px 6px;
   min-width: 0;
+}
+
+.wf-data-member-path {
+  flex-wrap: wrap;
 }
 
 .wf-data-member-heading strong {
