@@ -101,8 +101,8 @@ public enum TriggerReach
 public sealed record TriggerStart(string Key, TriggerReach Reach, Recurrence? Recurrence = null)
 {
     /// <summary>
-    /// Where a request from outside reaches this start, for <see cref="TriggerReach.Request"/>. Each address has one owner on a host: publishing claims it, and is
-    /// refused when a standalone trigger or another published workflow has it.
+    /// Where a request from outside reaches this start, for <see cref="TriggerReach.Request"/>. Each address has one owner on
+    /// a host: publishing claims it, and is refused when a standalone trigger or another published workflow has it.
     /// </summary>
     public IReadOnlyList<TriggerAddress> Addresses { get; init; } = [];
 }
