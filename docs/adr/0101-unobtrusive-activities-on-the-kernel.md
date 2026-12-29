@@ -99,13 +99,14 @@ properties were inputs and outputs.* An activity class needs no attributes. They
 - **Outputs** are the public properties of the result. A result that is one value, such as text, a number, a list or a type
   with its own JSON converter, has none. An output by convention is optional, because an activity can complete without a
   result; `[Output]` promises that it is always there.
-- `[ActivityIgnore]` keeps a property out of both. A service or a callback is refused as an input when the class is registered.
-- The describer, the engine and the generator of the C# workflow methods apply the same rules. The generator warns about a text
-  input that is named like a secret and isn't marked as one.
+- `[ActivityIgnore]` keeps a property out of both. An input whose type is a callback, or an interface that is no list and has no
+  JSON converter, is refused when the class is registered: it is a service, not a value.
+- The describer, the engine and the generator of the C# workflow methods apply the same rules. In the project it
+  generates for, the generator warns about a text input that is named like a secret and isn't marked as one.
 
 **Type keys.** An activity can declare its type key: `[Activity("Elsa.Switch")]`. A class without one gets the first part of its
 assembly's name and its class name: `Acme.SendInvoice` for `SendInvoice` in `Acme.Billing.dll`. Every built-in activity declares
-its key.
+its key. Two classes with the same key are versions of one activity only when both declare it; otherwise they are refused.
 
 - A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. The
   owner prefix `Elsa.` is reserved for packages of this organization.

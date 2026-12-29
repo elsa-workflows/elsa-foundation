@@ -426,7 +426,7 @@ public sealed class ActivityCallGeneratorTests
             """);
 
         var warning = Assert.Single(result.RunResult.Diagnostics);
-        Assert.Equal((ActivityCallGenerator.UnmarkedSecretDiagnosticId, DiagnosticSeverity.Warning), (warning.Id, warning.Severity));
+        Assert.Equal(("VFAUTHGEN003", DiagnosticSeverity.Warning), (warning.Id, warning.Severity));
         Assert.Contains("'ApiKey'", warning.GetMessage(), StringComparison.Ordinal);
     }
 

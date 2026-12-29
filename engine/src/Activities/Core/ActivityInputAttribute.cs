@@ -83,14 +83,23 @@ public sealed class ActivityInputAttribute : Attribute
     /// <summary>Publication pins the workflow chosen by this input for the activity to start.</summary>
     public bool WorkflowReference { get; init; }
 
-    /// <summary>The key of the input that a property of an activity class is, or null when the property is no input.</summary>
-    public static string? KeyOf(PropertyInfo property)
+    /// <summary>The inputs of an activity class with the property that holds each, in the order the class declares them.</summary>
+    public static IReadOnlyList<(string Key, PropertyInfo Property)> InputsOf(Type activity)
     {
-        ArgumentNullException.ThrowIfNull(property);
+        ArgumentNullException.ThrowIfNull(activity);
+        var inputs = ActivityClassDescriptor.VisibleProperties(activity)
+            .Select(property => (Key: KeyOf(property)!, Property: property)).Where(input => input.Key is not null).ToArray();
+        return inputs.GroupBy(input => input.Key, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } shared
+            ? throw new InvalidOperationException($"Activity class '{activity.FullName}' has more than one input with key '{shared.Key}'.")
+            : inputs;
+    }
+
+    private static string? KeyOf(PropertyInfo property)
+    {
         if (property.IsDefined(typeof(ActivityIgnoreAttribute)))
             return null;
         if (property.GetCustomAttribute<ActivityInputAttribute>() is { } declared)
             return declared.Key ?? property.Name;
-        return property.SetMethod is { IsPublic: true, IsStatic: false } && property.GetIndexParameters().Length == 0 ? property.Name : null;
+        return property.SetMethod is { IsPublic: true } ? property.Name : null;
     }
 }

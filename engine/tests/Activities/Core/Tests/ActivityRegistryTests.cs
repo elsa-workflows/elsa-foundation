@@ -185,6 +185,24 @@ public sealed class ActivityRegistryTests
         Assert.Empty(Describe<Returns<Money>>().Outputs);
     }
 
+    [Fact]
+    public void A_property_that_hides_another_replaces_it()
+    {
+        var descriptor = Describe<PrintedReceipt>();
+
+        Assert.Equal(("Content", "String"), Assert.Single(descriptor.Inputs.Select(input => (input.Key, input.Type))));
+        Assert.Equal(("Content", "String"), Assert.Single(descriptor.Outputs.Select(output => (output.Key, output.Type))));
+    }
+
+    [Fact]
+    public void Two_classes_are_versions_of_one_activity_only_when_both_declare_the_key()
+    {
+        static ActivityRegistration Of(Type type, string key, string version) => new(type, Describe<Receipt>() with { Type = key, Version = version }, _ => null!);
+
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Of(typeof(Receipt), "Elsa.Receipt", "1.0.0"), Of(typeof(PrintedReceipt), "Elsa.Receipt", "1.2.0")]));
+        Assert.Equal(2, new ActivityRegistry([Of(typeof(Invoice), "Acme.Invoice", "1.2.0"), Of(typeof(InvoiceV2), "Acme.Invoice", "2.0.0")]).All.Count);
+    }
+
     [Theory]
     [InlineData("Acme.Billing", "Acme.SendInvoice")]
     [InlineData("my-shop", "MyShop.SendInvoice")]
@@ -280,9 +298,32 @@ public sealed class ActivityRegistryTests
         [property: JsonPropertyName("no")] int Number,
         string? Reference,
         [property: Output(DisplayName = "Total amount")] decimal? Total,
-        [property: ActivityIgnore] string Checksum,
+        [property: Output, ActivityIgnore] string Checksum,
         [property: JsonIgnore] string Internal,
         [property: JsonPropertyName("tax.rate")] decimal TaxRate);
+
+    private class Printed<T> : Returns<T>
+    {
+        public object? Content { get; set; }
+    }
+
+    private sealed class PrintedReceipt : Printed<PrintedResult>
+    {
+        public new string? Content { get; set; }
+    }
+
+    private record PrintedContent(object? Content);
+
+    private sealed record PrintedResult(string Text) : PrintedContent(Text)
+    {
+        public new string Content => Text;
+
+        [ActivityIgnore]
+        public string Text { get; } = Text;
+    }
+
+    [Activity("Acme.Invoice"), Version("2.0.0")]
+    private sealed class InvoiceV2 : Returns<int>;
 
     [JsonConverter(typeof(MoneyConverter))]
     private sealed record Money(decimal Amount, string Currency);

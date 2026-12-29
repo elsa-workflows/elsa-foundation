@@ -15,9 +15,11 @@ public sealed class SendMessage(
     : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential, Description = "Channel ID or name.")]
+    [Required]
     public string Channel { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential, Description = "Message text. Requires chat:write.")]
+    [Required]
     public string Text { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]

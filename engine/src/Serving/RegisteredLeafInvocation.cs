@@ -591,13 +591,10 @@ internal sealed class RegisteredLeafInvocation
         return null;
     }
 
-    // An input is a public settable property with ActivityInputAttribute, keyed by the attribute's Key or else the property name.
     private static IReadOnlyDictionary<string, PropertyInfo> Discover(Type type) =>
-        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.SetMethod is { IsPublic: true })
-            .Select(property => (Key: Activities.ActivityInputAttribute.KeyOf(property), Property: property))
-            .Where(input => input.Key is not null)
-            .ToDictionary(input => input.Key!, input => input.Property, StringComparer.Ordinal);
+        Activities.ActivityInputAttribute.InputsOf(type)
+            .Where(input => input.Property.SetMethod is { IsPublic: true })
+            .ToDictionary(input => input.Key, input => input.Property, StringComparer.Ordinal);
 
     // These bound nulls would always be refused by Hydrate. Identify them without activating the CLR activity or
     // running converters so the model can refuse the input before it starts a frame.

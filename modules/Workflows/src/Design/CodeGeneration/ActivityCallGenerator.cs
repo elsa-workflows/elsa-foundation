@@ -21,7 +21,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     public const string GeneratedHintName = "ElsaActivityCalls.g.cs";
     public const string DuplicateFacadeDiagnosticId = "VFAUTHGEN001";
     public const string UnsupportedShapeDiagnosticId = "VFAUTHGEN002";
-    public const string UnmarkedSecretDiagnosticId = "VFAUTHGEN003";
+    private const string UnmarkedSecretDiagnosticId = "VFAUTHGEN003";
 
     private const string RegisteredNamespace = "Elsa.Activities";
     private const string JsonNamespace = "System.Text.Json.Serialization";
@@ -222,14 +222,23 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     {
         var isOneValue = result.TypeKind == TypeKind.Enum || IsInSystemNamespace(result) ||
             result.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable) ||
-            FindTypeAttribute(result, JsonNamespace + ".JsonConverterAttribute") is not null;
+            result.GetAttributes().Any(attribute => IsJsonConverter(attribute.AttributeClass));
         return EnumeratePublicProperties(result)
+            .Where(property => !IsIgnored(property))
             .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, RegisteredNamespace + ".OutputAttribute") })
             .Where(candidate => candidate.Attribute is not null ||
                 !isOneValue && candidate.Property.GetMethod is { DeclaredAccessibility: Accessibility.Public } &&
-                !IsIgnored(candidate.Property) && !IsLeftOutOfJson(candidate.Property) && HasPath(candidate.Property))
+                !IsLeftOutOfJson(candidate.Property) && HasPath(candidate.Property))
             .Select(candidate => new OutputMetadata(candidate.Property.Name, ReadNamedString(candidate.Attribute, "Key") ?? candidate.Property.Name, candidate.Property.Type))
             .ToImmutableArray();
+    }
+
+    private static bool IsJsonConverter(INamedTypeSymbol? attribute)
+    {
+        for (var current = attribute; current is not null; current = current.BaseType)
+            if (current.ToDisplayString() == JsonNamespace + ".JsonConverterAttribute")
+                return true;
+        return false;
     }
 
     private static bool IsInSystemNamespace(INamedTypeSymbol type)

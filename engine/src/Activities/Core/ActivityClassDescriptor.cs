@@ -20,7 +20,7 @@ internal static class ActivityClassDescriptor
         var declaration = type.GetCustomAttribute<ActivityAttribute>(inherit: false);
         var version = VersionAttribute.Of(type);
         var result = ResultType(type);
-        var inputs = DeclaredInputs(type).Select(input => ReadInput(type, input.Member, input.Key)).ToArray();
+        var inputs = ActivityInputAttribute.InputsOf(type).Select(input => ReadInput(type, input.Property, input.Key)).ToArray();
         var outputs = DeclaredOutputs(result).Select(ReadOutput).ToArray();
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var slots = type.GetCustomAttributes<ActivityChildSlotAttribute>().Select(ReadSlot).ToArray();
@@ -79,7 +79,7 @@ internal static class ActivityClassDescriptor
             : type.Assembly.GetName().Name?.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Humanize();
 
     private static string? TimeoutInputKey(Type type, string? name) =>
-        name is not null && type.GetProperty(name, InstanceProperties) is { } property ? ActivityInputAttribute.KeyOf(property) ?? name : name;
+        ActivityInputAttribute.InputsOf(type).FirstOrDefault(input => input.Property.Name == name).Key ?? name;
 
     private static ActivityKind Kind(Type type)
     {
@@ -111,7 +111,7 @@ internal static class ActivityClassDescriptor
 
     internal static IReadOnlyCollection<Type> ValueTypes(Type type)
     {
-        var types = DeclaredInputs(type).Select(input => input.Member.PropertyType).ToHashSet();
+        var types = ActivityInputAttribute.InputsOf(type).Select(input => input.Property.PropertyType).ToHashSet();
         if (ResultType(type) is not { } result)
             return types;
         types.Add(result);
@@ -119,11 +119,12 @@ internal static class ActivityClassDescriptor
         return types;
     }
 
-    internal static IEnumerable<(string Key, PropertyInfo Member)> DeclaredInputs(Type type)
+    /// <summary>The public properties a caller of the type sees: one that hides another with <c>new</c> replaces it.</summary>
+    internal static IEnumerable<PropertyInfo> VisibleProperties(Type type)
     {
-        foreach (var member in type.GetProperties(InstanceProperties))
-            if (ActivityInputAttribute.KeyOf(member) is { } key)
-                yield return (key, member);
+        var properties = type.GetProperties(InstanceProperties).Where(property => property.GetIndexParameters().Length == 0).ToArray();
+        return properties.Where(property => !properties.Any(other =>
+            other.Name == property.Name && other.DeclaringType!.IsSubclassOf(property.DeclaringType!)));
     }
 
     // A result that is one value, such as text, a number, a list or a type with its own JSON form, has no outputs of its own.
@@ -133,13 +134,13 @@ internal static class ActivityClassDescriptor
             return [];
         var isOneValue = result.IsEnum || result.Namespace is "System" || result.Namespace?.StartsWith("System.", StringComparison.Ordinal) is true ||
             typeof(IEnumerable).IsAssignableFrom(result) || result.IsDefined(typeof(JsonConverterAttribute), inherit: false);
-        return result.GetProperties(InstanceProperties)
-            .Where(property => property.IsDefined(typeof(OutputAttribute)) || !isOneValue && IsOutputByConvention(property));
+        return VisibleProperties(result)
+            .Where(property => !property.IsDefined(typeof(ActivityIgnoreAttribute)) &&
+                (property.IsDefined(typeof(OutputAttribute)) || !isOneValue && IsOutputByConvention(property)));
     }
 
     private static bool IsOutputByConvention(PropertyInfo property) =>
-        property.GetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0 &&
-        !property.IsDefined(typeof(ActivityIgnoreAttribute)) &&
+        property.GetMethod is { IsPublic: true } &&
         property.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always } &&
         // A path splits at dots, so it can't name such a member.
         property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name is null or { Length: > 0 } &&
@@ -185,7 +186,7 @@ internal static class ActivityClassDescriptor
             DefaultValue = ReadDefault(type, input.DefaultValue),
             DefaultSyntax = input.DefaultSyntax ?? (connection is null ? null : "Connection"),
             UIHint = input.UIHint ?? (connection is null ? null : "connection-picker"),
-            Options = ActivityInputOptions.Read(activity, property, input, () => DeclaredInputs(activity).Select(other => other.Key)),
+            Options = ActivityInputOptions.Read(activity, property, input, () => ActivityInputAttribute.InputsOf(activity).Select(other => other.Key)),
             OptionsProvider = input.OptionsProvider,
             OptionsProviderDependencies = input.OptionsProviderDependencies ?? []
         };

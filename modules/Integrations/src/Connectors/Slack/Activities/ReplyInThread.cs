@@ -15,12 +15,15 @@ public sealed class ReplyInThread(
     : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Channel { get; set; } = "";
 
     [ActivityInput(Key = nameof(ThreadTs), DisplayName = "Thread ts", Tier = InputTier.Essential)]
+    [Required]
     public string ThreadTs { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Text { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]

@@ -1275,7 +1275,7 @@ static Elsa.Activities.ActivityExecutionContext.operator !=(Elsa.Activities.Acti
 static Elsa.Activities.ActivityExecutionContext.operator ==(Elsa.Activities.ActivityExecutionContext? left, Elsa.Activities.ActivityExecutionContext? right) -> bool
 static Elsa.Activities.ActivityFault.operator !=(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
 static Elsa.Activities.ActivityFault.operator ==(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
-static Elsa.Activities.ActivityInputAttribute.KeyOf(System.Reflection.PropertyInfo! property) -> string?
+static Elsa.Activities.ActivityInputAttribute.InputsOf(System.Type! activity) -> System.Collections.Generic.IReadOnlyList<(string! Key, System.Reflection.PropertyInfo! Property)>!
 static Elsa.Activities.ActivityInputDescriptor.operator !=(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
 static Elsa.Activities.ActivityInputDescriptor.operator ==(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
 static Elsa.Activities.ActivityInputOptionDescriptor.operator !=(Elsa.Activities.ActivityInputOptionDescriptor? left, Elsa.Activities.ActivityInputOptionDescriptor? right) -> bool

@@ -15,12 +15,15 @@ public sealed class UpdateMessage(
     : SlackActivity<SlackMessageResult>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Channel { get; set; } = "";
 
     [ActivityInput(Key = nameof(Ts), DisplayName = "Message ts", Tier = InputTier.Essential, Description = "Timestamp of the message to update.")]
+    [Required]
     public string Ts { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Text { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]

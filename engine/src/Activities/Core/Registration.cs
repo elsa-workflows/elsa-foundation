@@ -154,9 +154,9 @@ public sealed class ActivityRegistration(
         if (!typeof(IActivityImplementation).IsAssignableFrom(implementationType))
             throw new ArgumentException("The implementation type must implement the activity contract.", nameof(implementationType));
         ImplementationType = implementationType;
-        _inputMembers = ActivityClassDescriptor.DeclaredInputs(implementationType)
-            .Where(input => input.Member.SetMethod is { IsPublic: true })
-            .ToDictionary(input => input.Key, input => input.Member, StringComparer.Ordinal);
+        _inputMembers = ActivityInputAttribute.InputsOf(implementationType)
+            .Where(input => input.Property.SetMethod is { IsPublic: true })
+            .ToDictionary(input => input.Key, input => input.Property, StringComparer.Ordinal);
         if (descriptor.Kind == ActivityKind.Composite &&
             implementationType.GetCustomAttribute<RepeatableCompositeInputsAttribute>(inherit: false) is { } retry)
             CompositeInputRetry = (retry.OnStart, retry.OnBodyCompleted);

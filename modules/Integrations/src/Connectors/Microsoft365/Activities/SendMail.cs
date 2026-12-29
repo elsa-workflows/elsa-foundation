@@ -14,6 +14,7 @@ public sealed class SendMail(
     : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(To), DisplayName = "To", Tier = InputTier.Essential, Description = "Comma-separated addresses, or a JSON array. Requires Mail.Send.")]
+    [Required]
     public string To { get; set; } = "";
 
     [ActivityInput(Key = nameof(Cc), DisplayName = "Cc", Tier = InputTier.Optional, Description = "Comma-separated addresses, or a JSON array.")]
@@ -23,9 +24,11 @@ public sealed class SendMail(
     public string? Bcc { get; set; }
 
     [ActivityInput(Key = nameof(Subject), DisplayName = "Subject", Tier = InputTier.Essential)]
+    [Required]
     public string Subject { get; set; } = "";
 
     [ActivityInput(Key = nameof(Body), DisplayName = "Body", Tier = InputTier.Essential)]
+    [Required]
     public string Body { get; set; } = "";
 
     [ActivityInput(Key = nameof(BodyType), DisplayName = "Body type", Tier = InputTier.Optional, Description = "Text or HTML. Default Text.")]
