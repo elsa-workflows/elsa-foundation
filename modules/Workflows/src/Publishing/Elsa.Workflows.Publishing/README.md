@@ -18,7 +18,7 @@ module realizes those concepts rather than redefining them.
 
 ## Composition
 
-Enable the `WorkflowsPublishing` shell feature. It depends on `WorkflowsRuntimeTriggers` and `Events`, and
+Enable the `WorkflowsPublishing` shell feature. It depends on `Events` and `WorkflowDesignValidations`, and
 registers the compiler and its collaborator graph, the publication authority stores, the
 policy/preflight/activation/projection services, the activity-template provider registries, the executable
 compilation/node-metadata fan-in, and the `PublishWorkflow` mediator handler. Every store default is
@@ -40,6 +40,9 @@ publication receipt store. It does not cover activation: the slot ledger is
 compose the Runtime persistence used for executable artifacts,
 source references, trigger bindings, and recurring schedules.
 
+Publishing registers no coordinator. The `WorkflowsEngine` feature registers the engine's, and a shell that includes
+Publishing without a feature that registers one refuses to start.
+
 ## What the engine owns vs. what the API owns
 
 | Concern | Owner |
@@ -50,8 +53,8 @@ source references, trigger bindings, and recurring schedules.
 
 Authorization is deliberately a transport concern: `IActivityPublishingAuthorizationContext` and the
 activity-draft services that consume it live in the Api feature only. The engine registers no authorization
-context and introduces no neutral default, so composing the engine alone yields a fully wired publish surface
-with zero transport.
+context and introduces no neutral default, so composing the engine with a feature that registers the activation
+coordinator yields a fully wired publish surface with zero transport.
 
 ## Cross-domain contributions
 

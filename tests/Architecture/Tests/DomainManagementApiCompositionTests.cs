@@ -37,6 +37,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -458,7 +459,20 @@ public sealed class DomainManagementApiCompositionTests
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddScoped<IActivityStructureService, DefaultActivityStructureService>();
+            // ActivitiesGraphDesign brings WorkflowsPublishing along, which starts only in a shell that has an activation
+            // coordinator. This reduced shell has no engine and activates nothing.
+            services.AddScoped<IWorkflowActivationCoordinator, NoActivation>();
         }
+    }
+
+    private sealed class NoActivation : IWorkflowActivationCoordinator
+    {
+        public ValueTask<WorkflowActivationResult> ActivateAsync(WorkflowActivationCommand command, CancellationToken cancellationToken = default) => throw Unused();
+        public ValueTask<WorkflowActivationResult> DeactivateAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken = default) => throw Unused();
+        public ValueTask<WorkflowActivationResult> ActivateMaterialAsync(WorkflowMaterialActivationCommand command, CancellationToken cancellationToken = default) => throw Unused();
+        public ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(WorkflowMaterialDeactivationCommand command, CancellationToken cancellationToken = default) => throw Unused();
+        public ValueTask<WorkflowActivationResult> EnsureServingAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken = default) => throw Unused();
+        private static NotSupportedException Unused() => new("This shell activates nothing.");
     }
 
     private sealed class CustomManagementHost(WebApplication app, HttpClient client) : IAsyncDisposable

@@ -152,8 +152,7 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
     }
 
     /// <summary>
-    /// Runs <paramref name="step"/> holding the slot authority's lock and every projection store's, in that order. A
-    /// composition without the trigger serving spine has no projection store; the coordinator refuses to activate in it.
+    /// Runs <paramref name="step"/> holding the slot authority's lock and every projection store's, in that order.
     /// </summary>
     private T Locked<T>(Func<T> step)
     {

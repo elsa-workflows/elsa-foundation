@@ -18,7 +18,8 @@ public sealed record WorkbenchShell(
 
     public static readonly WorkbenchShell Development = new("Development", "shells.json", null, new Dictionary<string, string>());
 
-    // Configuration attestation exercises live shell replacement without an owned workflow engine.
+    // Configuration attestation exercises live shell replacement without an owned workflow engine, so also without the
+    // features that publish workflows: a shell that publishes needs the engine to activate what it publishes.
     public static readonly WorkbenchShell Reloadable = Development with
     {
         Settings = new Dictionary<string, string>
@@ -31,7 +32,15 @@ public sealed record WorkbenchShell(
             [$"{FeaturesPath}:UserTasksRuntime"] = "false",
             [$"{FeaturesPath}:WorkflowsRuntimeHosting"] = "false",
             [$"{FeaturesPath}:WorkflowsRuntimeApi"] = "false",
-            [$"{FeaturesPath}:WorkflowsRuntimeUserTasksApi"] = "false"
+            [$"{FeaturesPath}:WorkflowsRuntimeUserTasksApi"] = "false",
+            [$"{FeaturesPath}:WorkflowsPublishing"] = "false",
+            [$"{FeaturesPath}:WorkflowsPublishingApi"] = "false",
+            [$"{FeaturesPath}:WorkflowsPublishingEntityFrameworkCore"] = "false",
+            [$"{FeaturesPath}:ActivitiesDispatchWorkflowDesign"] = "false",
+            [$"{FeaturesPath}:ActivitiesGraphDesign"] = "false",
+            [$"{FeaturesPath}:AgentDesign"] = "false",
+            [$"{FeaturesPath}:AgentApi"] = "false",
+            [$"{FeaturesPath}:Elsa3ImportActivitiesPublishing"] = "false"
         }
     };
 

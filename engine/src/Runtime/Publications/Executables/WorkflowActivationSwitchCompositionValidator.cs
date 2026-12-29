@@ -18,22 +18,14 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// <see cref="LifecyclePhase.Prepare"/> phase after the EF provider-binding check and before any migrator, so nothing has
 /// touched a store by the time it fails.
 /// </para>
-/// <para>
-/// A composition without the trigger serving spine (<see cref="IWorkflowTriggerIndexer"/> and
-/// <see cref="IWorkflowTriggerBindingStore"/>) never activates, because the coordinator refuses to, so it has nothing to
-/// commit together and is not checked.
-/// </para>
 /// </remarks>
-internal sealed class WorkflowActivationSwitchCompositionValidator(IServiceScopeFactory scopes, IServiceProviderIsService services) : IShellInitializer
+internal sealed class WorkflowActivationSwitchCompositionValidator(IServiceScopeFactory scopes) : IShellInitializer
 {
     /// <summary>After the EF provider-binding check, at -100, and before the EF module migrators, at 0.</summary>
     internal const int PrepareOrder = -50;
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if (!services.IsService(typeof(IWorkflowTriggerIndexer)) || !services.IsService(typeof(IWorkflowTriggerBindingStore)))
-            return;
-
         await using var scope = scopes.CreateAsyncScope();
         try
         {

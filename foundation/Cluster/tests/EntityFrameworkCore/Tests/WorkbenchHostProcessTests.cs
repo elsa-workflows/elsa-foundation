@@ -242,12 +242,16 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
 
         if (reloadable)
         {
-            // Use the same reloadable Workbench composition as the configuration-attestation tests.
-            // An active engine runtime owns host-lifetime resources and refuses shell replacement.
+            // Use the same reloadable Workbench composition as the configuration-attestation tests
+            // (WorkbenchShell.Reloadable). An active engine runtime owns host-lifetime resources and refuses shell
+            // replacement, and a shell that publishes workflows needs the engine, so the publishing features go too.
             foreach (var feature in new[]
             {
                 "DecisionsWorkflows", "HttpConnections", "ActivitiesHttp", "WorkflowDashboardQueries",
-                "UserTasksRuntime", "WorkflowsRuntimeHosting", "WorkflowsRuntimeApi", "WorkflowsRuntimeUserTasksApi"
+                "UserTasksRuntime", "WorkflowsRuntimeHosting", "WorkflowsRuntimeApi", "WorkflowsRuntimeUserTasksApi",
+                "WorkflowsPublishing", "WorkflowsPublishingApi", "WorkflowsPublishingEntityFrameworkCore",
+                "ActivitiesDispatchWorkflowDesign", "ActivitiesGraphDesign", "AgentDesign", "AgentApi",
+                "Elsa3ImportActivitiesPublishing"
             })
                 settings[$"CShells:Shells:default:Features:{feature}"] = "false";
         }

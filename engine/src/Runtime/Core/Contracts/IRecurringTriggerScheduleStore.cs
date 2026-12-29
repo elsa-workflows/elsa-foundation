@@ -10,8 +10,6 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// <remarks>
 /// <para>
 /// <see cref="SaveAsync"/> is an idempotent upsert keyed by <see cref="RecurringTriggerSchedule.ScheduleId"/>.
-/// Republishing an artifact replaces its schedules through <see cref="DeleteByArtifactAsync"/> then re-save,
-/// mirroring how the trigger index replaces a republished artifact's bindings.
 /// </para>
 /// <para>
 /// <b>At-least-once occurrences (#2198).</b> The pump fires through the claim transitions: <see cref="ClaimDueAsync"/>

@@ -1051,7 +1051,6 @@ public sealed class EngineCoordinatorTests
         Assert.Equal("second", Assert.Single(await host.Bindings.ListAllByActivationAsync(restored.ActiveActivationId!)).DefinitionId);
     }
 
-    /// <summary>The default coordinator stamps a scope on the source of a shared executable; an engine host can restore that publication.</summary>
     [Fact]
     public async Task A_publication_with_a_scoped_source_is_activated_with_a_source_of_its_own()
     {

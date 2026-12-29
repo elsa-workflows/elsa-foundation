@@ -11,6 +11,7 @@ using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -121,7 +122,8 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
                 ["ConnectionStrings:Shared"] = ConnectionString,
                 [$"CShells:Shells:{ShellName}:Features:{FeatureName}"] = null,
                 [$"CShells:Shells:{ShellName}:Features:WorkflowsDesignEntityFrameworkCore"] = null,
-                [$"CShells:Shells:{ShellName}:Features:ActivitiesDesignEntityFrameworkCore"] = null
+                [$"CShells:Shells:{ShellName}:Features:ActivitiesDesignEntityFrameworkCore"] = null,
+                [$"CShells:Shells:{ShellName}:Features:{StandInActivationCoordinatorFeature.FeatureName}"] = null
             })
             .Build();
         var services = new ServiceCollection();
@@ -137,10 +139,20 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
                 typeof(Elsa.Workflows.Design.Validations.WorkflowDesignValidationsFeature).Assembly,
                 typeof(PublishingEntityFrameworkCoreFeature).Assembly,
                 typeof(WorkflowsDesignEntityFrameworkCoreFeature).Assembly,
-                typeof(ActivitiesDesignEntityFrameworkCoreFeature).Assembly)
+                typeof(ActivitiesDesignEntityFrameworkCoreFeature).Assembly,
+                typeof(StandInActivationCoordinatorFeature).Assembly)
             .WithConfigurationProvider(configuration));
         return services.BuildServiceProvider(validateScopes: true);
     }
+}
+
+/// <summary>Gives the shell the activation coordinator a shell that selects Publishing must have; this test activates nothing.</summary>
+[ShellFeature(name: FeatureName)]
+public sealed class StandInActivationCoordinatorFeature : IShellFeature
+{
+    public const string FeatureName = "StandInActivationCoordinator";
+
+    public void ConfigureServices(IServiceCollection services) => SlotActivationCoordinator.Register(services);
 }
 
 public sealed class SharedPersistenceTestShellDefaults : IEfToolingShellDefaults

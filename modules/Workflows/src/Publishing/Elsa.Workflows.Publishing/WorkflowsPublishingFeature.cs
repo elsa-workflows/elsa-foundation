@@ -1,5 +1,6 @@
 using Elsa.Workflows.Publishing.Core.Models;
 using CShells.Features;
+using CShells.Lifecycle;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Events.Core.Extensions;
@@ -51,6 +52,7 @@ public class WorkflowsPublishingFeature : IShellFeature
     {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityContractStorageDriverProvider, RuntimeActivityContractStorageDriverProvider>());
         WorkflowPublicationDefaults.Add(services);
+        services.AddShellInitializer<ActivationCoordinatorCompositionValidator>(LifecyclePhase.Prepare, ActivationCoordinatorCompositionValidator.PrepareOrder);
         PublishingPersistenceFamilyBackend.TryAddInMemory<IPublicationRecordStore, InMemoryPublicationRecordStore>(
             services,
             PublishingPersistenceFamilyBackend.PublicationRecords,

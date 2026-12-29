@@ -4,7 +4,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -41,7 +40,7 @@ public sealed class EngineFeatureTests
     }
 
     [Fact]
-    public async Task The_feature_replaces_the_coordinator_and_the_extractor_and_keeps_publication_observers()
+    public async Task The_feature_registers_the_coordinator_replaces_the_extractor_and_keeps_publication_observers()
     {
         var services = Shell();
         var feature = new WorkflowsEngineFeature();
@@ -60,15 +59,6 @@ public sealed class EngineFeatureTests
     }
 
     [Fact]
-    public void Without_engine_the_shell_keeps_default_publication_services()
-    {
-        var services = Shell();
-
-        Assert.Contains(services, descriptor => descriptor.ImplementationType == typeof(WorkflowActivationCoordinator));
-        Assert.Contains(services, descriptor => descriptor.ImplementationType == typeof(WorkflowTriggerBindingExtractor));
-    }
-
-    [Fact]
     public void A_shell_on_a_host_that_composes_no_engine_is_refused()
     {
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsEngineFeature().PostConfigureServices(Shell(hostComposesEngine: false)));
@@ -81,7 +71,6 @@ public sealed class EngineFeatureTests
     public void A_shell_with_its_own_coordinator_is_refused_with_it_named()
     {
         var services = Shell();
-        services.RemoveAll<IWorkflowActivationCoordinator>();
         services.AddScoped<IWorkflowActivationCoordinator, CustomCoordinator>();
 
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsEngineFeature().PostConfigureServices(services));
@@ -116,9 +105,8 @@ public sealed class EngineFeatureTests
     }
 
     [Fact]
-    public void The_old_core_types_are_named_by_their_types()
+    public void The_default_extractor_is_named_by_its_type()
     {
-        Assert.Equal(WorkflowsEngineFeature.DefaultCoordinatorTypeName, typeof(WorkflowActivationCoordinator).FullName);
         Assert.Equal(WorkflowsEngineFeature.DefaultExtractorTypeName, typeof(WorkflowTriggerBindingExtractor).FullName);
     }
 }
