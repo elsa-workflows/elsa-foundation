@@ -568,6 +568,9 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.actors.core": {
+        "type": "Project"
+      },
       "elsa.cluster.core": {
         "type": "Project",
         "dependencies": {
@@ -666,6 +669,30 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsa.workflows.engine.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.model": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.serving": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Options": "[10.0.10, )"
+        }
+      },
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
@@ -677,6 +704,9 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
         }
+      },
+      "elsa.workflows.runtime.graph": {
+        "type": "Project"
       },
       "elsa.workflows.runtime.persistence": {
         "type": "Project",

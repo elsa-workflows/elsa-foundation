@@ -335,6 +335,9 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.actors.core": {
+        "type": "Project"
+      },
       "elsa.api.aspnetcore": {
         "type": "Project",
         "dependencies": {
@@ -563,6 +566,29 @@
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.model": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.serving": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.runtime.core": {

@@ -15,8 +15,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// <remarks>
 /// These are the races the EF switch closes with its concurrency tokens rather than with the order of the coordinator's
 /// steps, which the other scenarios fix. SQLite begins every transaction with <c>BEGIN IMMEDIATE</c>, so a held
-/// transaction holds the write lock and the other writer cannot commit until it ends; the race cannot happen there, and
-/// these run on PostgreSQL, where a serializable transaction holds no lock that stops another writer until it writes.
+/// transaction holds the write lock and the other writer cannot commit until it ends; the race cannot happen there. SQL
+/// Server and MySQL lock what a serializable transaction has read, so there too the other writer waits for the held one;
+/// <c>ActivationContentionProviderTests</c> holds them to switches that meet. These run on PostgreSQL, where a
+/// serializable transaction holds no lock that stops another writer until it writes.
 /// </remarks>
 internal static partial class WorkflowActivationCrashRepairContract
 {
@@ -55,8 +57,8 @@ internal static partial class WorkflowActivationCrashRepairContract
     /// <summary>
     /// The EF fence of #2251's window. A call that shares the winner's activation id failed and is discarding it: it read
     /// the projection prepared and staged its deletion. The winner's switch commits meanwhile. The discard's write loses to
-    /// the revision the switch moved, so it reads again, finds the activation serving, and is refused, and the call reports
-    /// it already active instead of deleting the projections the slot now serves through.
+    /// the revision the switch moved, so it reads again, finds the activation serving, and is refused, and the call answers
+    /// for the activation instead of deleting the projections the slot now serves through.
     /// </summary>
     private static async Task ADiscardThatReadAPreparedActivationBeforeASwitchIsRefusedAsync(Func<IInterceptor[], ActivationStores> open)
     {
@@ -67,14 +69,14 @@ internal static partial class WorkflowActivationCrashRepairContract
             IsStaged<WorkflowTriggerBindingProjectionStateEntity>(EntityState.Deleted),
             node =>
             {
-                node.FailNextPreparation(new InvalidOperationException("The trigger indexer is unavailable."));
+                node.FailNextPreparation(new InvalidOperationException("The projection store is unavailable."));
                 return node.ActivateAsync("activation-2", "artifact-2");
             });
 
         Assert.Equal(WorkflowActivationOutcome.Activated, (await winner.ReleaseAsync()).Outcome);
         var lost = await loser.ReleaseAsync();
 
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, lost.Outcome);
+        AssertActivated(loser.Loser, lost, replaced: "activation-1");
         await loser.Loser.AssertConsistentAsync("activation-2", "activation-1");
     }
 
@@ -88,7 +90,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         await ActivateAsync(() => open([]), "activation-1", "artifact-1");
         await using var winner = await HoldAtWriteAsync(open, IsStaged<WorkflowActivationSlotEntity>(EntityState.Modified), node => node.ActivateAsync("activation-2", "artifact-2"));
         await using var loser = Start(open([]));
-        loser.FailNextPreparation(new InvalidOperationException("The trigger indexer is unavailable."));
+        loser.FailNextPreparation(new InvalidOperationException("The projection store is unavailable."));
 
         Assert.Equal(WorkflowActivationStep.ProjectionPreparation, (await loser.ActivateAsync("activation-2", "artifact-2")).FailedStep);
         var won = await winner.ReleaseAsync();

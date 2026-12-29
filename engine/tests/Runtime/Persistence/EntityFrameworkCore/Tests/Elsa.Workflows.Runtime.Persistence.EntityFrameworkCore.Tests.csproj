@@ -41,6 +41,7 @@
     <ProjectReference Include="../../../../../src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
+    <ProjectReference Include="../../../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
     <!-- RecordingLogger, for the crash-repair contract's leaked-reference errors (#2251). -->
     <ProjectReference Include="..\..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
     <!-- A parent waiting on a DispatchWorkflow child, run end to end on the EF stores. -->
@@ -61,6 +62,8 @@
     <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\EfSchemaFinalizationTestSupport.cs" Link="EfSchemaFinalizationTestSupport.cs" />
     <!-- #2230: the base of every activation-switch double, shared rather than copied. -->
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
+    <!-- The base of a trigger-binding store double: here the one that holds or fails a projection preparation. -->
+    <Compile Include="..\..\..\Tests\Fixtures\ForwardingTriggerBindingStore.cs" Link="ForwardingTriggerBindingStore.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../../../../../foundation/Serialization/tests/HashVectors/nested-binding-hash-vectors.json" LogicalName="S9NestedBindingVectors.json" />
