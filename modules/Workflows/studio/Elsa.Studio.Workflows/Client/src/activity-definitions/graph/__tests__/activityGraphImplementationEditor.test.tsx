@@ -25,6 +25,7 @@ import { chooseFieldAction } from "../../../__tests__/fieldMenu";
 import { fieldMenuTrigger } from "../../../activity-properties/FieldMenu";
 
 vi.mock("../../activityDesignApi", () => ({
+  getActivityAuthoringCapabilities: async () => ({ types: [], storageDriverKeys: [] }),
   useActivityDefinition: () => ({ data: { definition: { activityTypeKey: "test.own-activity" } } }),
   useWorkflowActivities: () => ({
     data: { activities: catalogItems },
