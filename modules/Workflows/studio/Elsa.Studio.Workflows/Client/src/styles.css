@@ -3862,7 +3862,7 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 .wf-dictionary-head,
 .wf-dictionary-row {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) var(--studio-control-height);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--studio-control-height);
   align-items: start;
   column-gap: 6px;
   padding-inline: 6px;
