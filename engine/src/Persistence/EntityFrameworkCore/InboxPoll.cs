@@ -49,14 +49,17 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         // MySQL also applies the limit of a join to its ordered side before it joins, so it would skip the messages of later partitions.
         var enough = Math.Max(limit, partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.
+        // MySQL reads in the order of an index, and then stops at the limit, only when the order also names the columns that have one value here.
         var sent = owned.SelectMany(partition => byDue.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch && row.Due <= 0)
-            .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
+                .OrderBy(row => row.Partition).ThenBy(row => row.Due).ThenBy(row => row.Seq).Take(limit),
+            (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
         var delayed = owned.SelectMany(partition => byDue.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch &&
-                row.Due > 0 && row.Due <= until)
-            .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
+                    row.Due > 0 && row.Due <= until)
+                .OrderBy(row => row.Partition).ThenBy(row => row.Due).ThenBy(row => row.Seq).Take(limit),
+            (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
         return sent.Concat(delayed).Distinct().SelectMany(target => byTarget.Where(row => row.Partition == target.Id && row.Target == target.Target &&
                 row.Seen < target.Epoch && row.Due <= until)
-            .OrderBy(row => row.Seq).Take(limit))
+            .OrderBy(row => row.Partition).ThenBy(row => row.Target).ThenBy(row => row.Seq).Take(limit))
             .OrderBy(row => row.Seq).Take(limit);
     }
 
@@ -92,16 +95,17 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
                     row.InboxScope != RootTimedJobScope && workflow.ParkClearing == null && row.ReplyTo == null &&
                     (!message.IsFromFamily || endsChild && waitsForNothing)) &&
                 (row.Start == RootChildCascadeWire || workflow.Suspended && endsChild ||
-                    // Nothing passes an earlier command.
-                    !due.Any(earlier => earlier.Row.Partition == row.Partition && earlier.Row.Target == row.Target && earlier.Row.Seq < row.Seq &&
-                        earlier.IsCommand) &&
                     (message.IsCommand
                         // On a parked workflow, a command also follows what the workflow still has to keep.
                         ? row.Due <= snapshot.Now && (workflow.ParkAt == null || workflow.ParkClearing != null || !due.Any(earlier =>
-                            earlier.Row.Partition == row.Partition && earlier.Row.Target == row.Target && earlier.Row.Seq < row.Seq && earlier.Row.ReplyTo == null &&
+                            earlier.Row.Partition == workflow.Partition && earlier.Row.Target == workflow.Id && earlier.Row.Seq < row.Seq && earlier.Row.ReplyTo == null &&
                             (!earlier.IsFromFamily || earlier.IsEnd && earlier.Row.Sender == workflow.Parent && waitsForNothing)))
                         // A suspended workflow takes nothing but commands.
-                        : !workflow.Suspended || workflow.Status != (int)InstanceStatus.Running))
+                        : !workflow.Suspended || workflow.Status != (int)InstanceStatus.Running) &&
+                    // Nothing passes an earlier command. MySQL reads all that waits for the workflow to find one, so this comes last. It also names
+                    // the workflow and not the message, or MySQL would test it for messages that the other conditions leave out.
+                    !due.Any(earlier => earlier.Row.Partition == workflow.Partition && earlier.Row.Target == workflow.Id && earlier.Row.Seq < row.Seq &&
+                        earlier.IsCommand))
             select row);
     }
 
