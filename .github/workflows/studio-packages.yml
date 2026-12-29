@@ -117,6 +117,14 @@ jobs:
             elif [[ "$BRANCH_NAME" == release/* ]]; then
               # The release candidate: the final version, built once for qualification and promoted without a rebuild.
               VERSION="$base_version"
+            elif [[ "$BRANCH_NAME" == preview-fix/* ]]; then
+              # A fix of an earlier preview: preview-fix/4001.1 is 4.0.0-preview.4001.1, which sorts below the next preview.
+              FIX="${BRANCH_NAME#preview-fix/}"
+              if [[ ! "$FIX" =~ ^[1-9][0-9]*\.[1-9][0-9]*$ ]]; then
+                echo "::error::Name the branch after the preview it fixes and the number of the fix, such as preview-fix/4001.1."
+                exit 1
+              fi
+              VERSION="${base_version}-preview.${FIX}"
             else
               VERSION="${base_version}-${PACKAGE_PREFIX}.${GITHUB_RUN_NUMBER}"
             fi

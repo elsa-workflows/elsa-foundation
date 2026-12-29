@@ -242,8 +242,9 @@ with an empty `--force-reason` means none, so the workflow passes its dispatch i
 
 The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
 would push, as a check, and publishes nothing. Release images builds from the artifact of a manual
-run with `publish` or `candidate`. A run with `publish` or `bootstrap` refuses at once unless `Build & test` has passed on
-its commit (#4002).
+run with `publish` or `candidate`, or of a plain run on a `preview-fix/*` branch
+([Fix an earlier preview](../../docs/contributing/releasing.md#fix-an-earlier-preview)). Those runs, and one with
+`bootstrap`, refuse at once unless `Build & test` has passed on their commit (#4002).
 
 **`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
 it is never taken for "no") and decides the run's mode:

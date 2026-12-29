@@ -55,6 +55,15 @@ Remove the old preview **with all its data**, then install the new one from step
 docker compose down --volumes
 ```
 
+## Take a fix of your preview
+
+A version with one more number, such as `4.0.0-preview.4001.1`, fixes the preview before that number and keeps its data. Set
+it as `ELSA_VERSION` in `.env` and start again:
+
+```bash
+docker compose up --detach --wait
+```
+
 ## Add your own activities
 
 The matching packages are on a public feed, `https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json`. They have their

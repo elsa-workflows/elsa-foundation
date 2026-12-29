@@ -5,16 +5,18 @@ name: Release images
 #                     the Release workflow publishes those same files.
 #   - from main       a preview, from packages that are already on Feedz. When the images have passed the checks, the
 #                     last job waits for the owner's approval and pushes them under the preview's version, never latest.
+#   - from preview-fix/*  a fix of an earlier preview, on a branch from that preview's commit. Its packages are on no
+#                     feed, so only the Essentials Server and Studio images are pushed: they carry their packages.
 
 on:
   workflow_dispatch:
     inputs:
       packages_run_id:
-        description: 'The Packages run: a candidate on a release branch, a published one on main.'
+        description: 'The Packages run: a candidate on a release branch, a published one on main, a plain one on a preview-fix branch.'
         type: string
         required: true
       studio_run_id:
-        description: 'The Studio Packages run of the same commit: target none on a release branch, feedz-preview on main.'
+        description: 'The Studio Packages run of the same commit: target feedz-preview on main, none on the other branches.'
         type: string
         required: true
 
@@ -22,10 +24,15 @@ permissions:
   contents: read
   actions: read
 
+env:
+  PREVIEW_FIX: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
+
 jobs:
   source:
     name: Check the package runs and pin the .NET images
-    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
+    if: >-
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && (github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview-fix/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -97,8 +104,9 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: studio-signed-release
-          path: ${{ runner.temp }}/studio
+          # Studio Packages signs only what a feed gets, and nests it in the folders nuget and npm.
+          name: ${{ env.PREVIEW_FIX == 'true' && 'elsa-foundation-studio-nuget-packages' || 'studio-signed-release' }}
+          path: ${{ runner.temp }}/studio${{ env.PREVIEW_FIX == 'true' && '/nuget' || '' }}
           github-token: ${{ github.token }}
           run-id: ${{ inputs.studio_run_id }}
 
@@ -149,11 +157,14 @@ jobs:
             python3 tools/docker-profiles/oci_layout.py loadable --tag "$1:smoke" "$IMAGES/$1.oci.tar" "$RUNNER_TEMP/$1.tar" > /dev/null
             docker load --input "$RUNNER_TEMP/$1.tar" | sed -E 's/^Loaded image( ID)?: //'
           }
-          # Downloads its packages. A candidate's are not published yet; a preview's are on Feedz.
-          packages=()
-          [[ "$GITHUB_REF_NAME" == main ]] || packages=(--packages "$RUNNER_TEMP/packages/nuget")
-          foundation=$(load elsa-foundation-host)
-          python3 tools/docker-profiles/smoke.py "$foundation" --variant foundation --timeout 300 "${packages[@]}"
+          # Downloads its packages. A candidate's are not published yet; a preview's are on Feedz. A preview fix leaves
+          # this image out.
+          if [[ "$PREVIEW_FIX" != true ]]; then
+            packages=()
+            [[ "$GITHUB_REF_NAME" == main ]] || packages=(--packages "$RUNNER_TEMP/packages/nuget")
+            foundation=$(load elsa-foundation-host)
+            python3 tools/docker-profiles/smoke.py "$foundation" --variant foundation --timeout 300 "${packages[@]}"
+          fi
 
           server=$(load elsa-essentials-host)
           python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300 \
@@ -224,7 +235,7 @@ jobs:
 
   publish_preview:
     name: Publish the preview images
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview-fix/') }}
     needs: [source, join]
     # The owner is this environment's required reviewer.
     environment: release
