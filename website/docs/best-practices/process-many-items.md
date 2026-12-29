@@ -15,7 +15,7 @@ Such a job has a schedule, a selection ("which policies?") and work per item ("r
 
 What Elsa 4 does *not* do for you:
 
-- Nothing stops a second run of the same job while the first run continues.
+- Without an [activation strategy](../essentials/activation-strategies.md), nothing stops a second run of the same job while the first run continues.
 - Nothing reads the items page by page.
 - Nothing tells you in the morning how the job went.
 
@@ -105,11 +105,12 @@ When you ask for a selection activity, give the source, the selection rule and t
 
 - **Standalone triggers**: Cron (with a time zone) and Timer (an interval) live apart from the workflow and keep a history of deliveries. You enable or pause a trigger, which is paused when you create it. One trigger starts several workflows and maps fixed or source values to their inputs.
 - **[Cron](../reference/activities/scheduling/cron.md)** and **[Timer](../reference/activities/scheduling/timer.md)**: start triggers in a diagram, for a workflow with exactly one fixed schedule. The expression is a fixed value. The host reads it in UTC.
-- **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: starts one child run per item, with 16 in progress at a time and at most 1,000 items. Its slots are Dispatch, Child completed and Child faulted. Its outcome is Done. *Not yet run by the default host.*
+- **[Bulk Dispatch Workflows](../reference/activities/runtime/bulk-dispatch-workflows.md)**: starts one child run per item, with 16 in progress at a time and at most 1,000 items. Its slots are Dispatch, Child completed and Child faulted. Child faulted also runs for a child that was cancelled, and for one that ended as DispatchFailed. Its outcome is Done.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: passes inputs and a correlation id per item. It can wait for completion. The host checks the inputs of a target from the list at publication.
-- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again.
 - **[For Each](../reference/activities/control-flow/for-each.md)**: a loop over a small set inside one run.
 - **Incident strategies**: per workflow, what a fault does to the run.
+- **[Activation strategies](../essentials/activation-strategies.md)**: with Singleton, the host refuses a start of the workflow while another run of it is active. With Correlated singleton, it does so per correlation id. The host does not start a refused run later.
 - **Start idempotency key**: a repeated start with the same key returns the first run, while the host keeps the key.
 
 ## Checks

@@ -51,7 +51,7 @@ For each workflow, write down: who gets the message, on which endings, from whic
 ## What the converter does
 
 - Dispatch Workflow converts. The converter does not change a dispatch that did not wait, so it still does not wait. The path from its old outcome Done now leaves from Dispatched, Completed and Faulted.
-- Send HTTP Request converts. The converter gives a warning for a non-flow Send HTTP Request in a flowchart with a path from Done (`ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE`). The reason: Elsa 4 selects Done for a 2xx status and Failed for all other status codes.
+- Send HTTP Request converts. For a non-flow Send HTTP Request in a flowchart, the path from Done now also leaves from Failed and Timeout. Elsa 4 selects Done for a 2xx status and Failed for all other status codes.
 - The converter does not copy a literal Authorization value (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`).
 - Publish Event converts with its event name, correlation id, local-event setting and a JSON payload.
 - The inform workflow and its wrappers convert as reusable activities. The converter removes a declared outcome that no Complete reaches (`ELS3-BEHAVIOUR-OUTCOME-UNREACHED`).

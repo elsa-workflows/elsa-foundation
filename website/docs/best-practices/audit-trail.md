@@ -97,9 +97,9 @@ When you ask for a recording activity, give the list of business events and the 
 ## Elsa 4 capabilities used
 
 - **Run timeline**: every run keeps the order of its steps, their times and their status.
-- **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
+- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run always records them. The host withholds secrets and sensitive values. An Ephemeral run records nothing.
 - **Incidents**: the failures of a run and their state.
-- **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
+- **Variable changes per step**: when the workflow records values, the inspection of a step lists the variables that it changed. The Variables tab of a run shows the current values. If a write replaces a newer value, the step gets a warning that names both writers.
 - **User task history**: person, operation, action and time.
 - **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)**: the result and the rules that produced it. The host pins the version of the decision table when you publish the workflow.
 - **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*

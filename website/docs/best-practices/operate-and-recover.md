@@ -72,10 +72,10 @@ The [workflow engineer](../glossary.md#workflow-engineer):
 
 The operator:
 
-1. Open the list of runs each working day. Use **Needs attention**. Or, under **More filters**, set **Status** to Faulted, or **Incident health** to "Needs intervention" or "Active incidents".
+1. Open the list of runs each working day. Use **Needs attention**. Or, under **More filters**, set **Status** to Faulted.
 2. Open the run. The **Timeline** shows the committed steps. The **Issues** tab lists the incidents. **Open incident details** shows a next step, the message and the technical details.
 3. Repair the cause first: the system that was not available, the connection or the data.
-4. Act on the incident with **Retry**, or with the decision that the incident offers.
+4. If the incident offers **Retry**, use it. It does so for a failed item of **Bulk Dispatch Workflows** with **Retry failed items** on. Any other fault ends the run: start the case again, or complete it by hand.
 5. A compensation that waits for a person offers **Retry**, **Resolve…** and **Abandon recovery…**. Give a reason for each. The reason stays on the run.
 6. If a run shows "This run is parked", choose **Recover**.
 7. A running or suspended run must sometimes stop. To stop it, choose **Cancel run** in the header of the run. Or choose it in the row menu of the Runs list. Then confirm.
@@ -108,12 +108,13 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Incidents**: each has a status, Open or Blocking, a severity, a failure type, a message and the activity that it belongs to. A blocking incident needs a person.
 - **Run statuses**: Running, Suspended, Completed, Faulted, Cancelled.
 - **Run list filters**: the workflow, Running, Status, execution id, executable, correlation and date range.
-- **Needs attention and the Incident health filter**: list the runs that wait for an operator. *Not yet run by the default host.*
+- **Needs attention**: lists the faulted runs and the runs that wait for a retry.
 - **Timeline of a run**: the committed steps, with the incident on the step that faulted.
-- **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers. *Not yet run by the default host.*
+- **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers.
 - **Operator actions**: Cancel and Recover.
 - **Operator action records**: the host records who did each action, when and why. *Not yet run by the default host.*
-- **Retry on an incident**: a run that faulted waits at the failed step, and an operator retries it. *Not yet run by the default host.*
+- **Retry of a failed item**: with **Retry failed items** on, a **Bulk Dispatch Workflows** step waits at the failed item, and an operator retries it. It needs the persistence mode Balanced or Durable.
+- **Retry on an incident of any step**: a run that faulted waits at the failed step, and an operator retries it. *Not yet run by the default host.*
 - **Compensation operator actions**: Retry, Resolve and Abandon recovery on a waiting compensation. *Not yet run by the default host.*
 - **Cancel run**: an operator cancels a running or suspended run from the header of the run, from the Runs list or through the API.
 - **Park and recovery**: a parked run keeps its state and its deliveries. Recover continues it. The retention rule does not remove parked runs.

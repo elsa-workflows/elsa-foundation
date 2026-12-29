@@ -89,8 +89,8 @@ flowchart LR
 - **Input options**: a pick list on an input, fixed or supplied by the host.
 - **[Switch](../reference/activities/control-flow/switch.md)**: one path per case of a field.
 - **[Dispatch Workflow with a target picked from the list](../reference/activities/runtime/dispatch-workflow.md)**: the host checks the inputs of the target when you publish the caller.
-- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
-- **[Dispatch Workflow with a computed target](../reference/activities/runtime/dispatch-workflow.md)**: an expression gives the id of the workflow to start. The host does not check its inputs, at publication or when the step runs. Keep the inputs of each possible target compatible. See [Change a running process](change-a-running-process.md).
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again.
+- **[Dispatch Workflow with a computed target](../reference/activities/runtime/dispatch-workflow.md)**: an expression gives the id of the workflow to start. The host does not check its inputs at publication. It checks them when the step runs, and faults the step if they do not fit. Keep the inputs of each possible target compatible. See [Change a running process](change-a-running-process.md).
 - **Reusable activities**: the steps that every variant shares.
 
 ## Checks

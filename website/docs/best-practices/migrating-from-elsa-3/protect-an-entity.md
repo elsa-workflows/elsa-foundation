@@ -58,7 +58,7 @@ Ask the operator how often somebody clears a lock by hand. The number tells you 
 - The acquire, the release steps and the conditions in front of them convert without change. The converter does not evaluate a condition, does not judge an expiry and does not find a path without a release.
 - Elsa 3 could never follow some connections, such as a connection that leaves a Complete. The converter removes such a connection with `ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED`. A release behind an impossible condition is not such a connection, and it stays.
 - Fault converts to Fault. A converted Fault still ends the run, and the reservation stays held.
-- A computed Authorization on the HTTP call of the wrapper converts with the advice to use a connection (`ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`).
+- The converter refuses a computed Authorization on the HTTP call of the wrapper (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`). Use a connection.
 - The converter refuses a script that reads configuration, if the host does not register the function (`ELS3-JS-HOST-FUNCTION-MISSING`).
 - The conversion does not apply the practice. A converted workflow has the same paths without a release as before.
 

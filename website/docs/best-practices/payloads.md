@@ -96,6 +96,7 @@ A credential input accepts a secret reference or nothing. The host reads a secre
 
 ## Elsa 4 capabilities used
 
+- **Storage driver of a variable**: the default stores the value with the run. The Memory driver never stores it, and the value lasts until the workflow waits. The platform team can add a driver that keeps the value in another store.
 - **Secrets**: a secret store keeps the secrets. The host reads a secret binding on a credential input at each activation. The published workflow keeps only the reference. The run never holds the value.
 - **Masking**: the host masks a value from a secret in the faults and incidents that it records.
 - **Refused secret bindings**: the host refuses to publish a secret on any input that is not a credential input of an activity built in code.

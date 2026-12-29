@@ -96,12 +96,12 @@ When you ask for a named period, give its name and its value. Give the owner of 
 ## Elsa 4 capabilities used
 
 - **[Delay](../reference/activities/scheduling/delay.md)**: suspends the path for a duration and completes with Done. The host stores the timer with the run, so the timer survives a restart.
-- **Delay with a computed duration**: the duration of a Delay comes from a named setting or from a value of the case. *Not yet run by the default host.*
+- **Delay with a computed duration**: the duration of a Delay comes from a named setting or from a value of the case.
 - **[Flowchart paths](../reference/activities/flowchart/flowchart.md)**: several connections that leave one step run side by side. They share the workflow variables.
 - **[Finish](../reference/activities/primitives/finish.md)**: ends the workflow at that point, with all that still runs or waits in it.
 - **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: the Timeout input and the Timeout outcome.
 - **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and **[Create User Task](../reference/activities/user-tasks/create-user-task.md)**: the waits that a deadline guards. See [Wait for something outside the workflow](wait-for-an-event.md).
-- **Reassign a task**: a manager reassigns an open task to another person or group. *Not yet run by the default host.*
+- **Reassign a task**: a person with the permission to manage user tasks reassigns an open task to another person or group.
 - **Named settings**: a step reads them through a host function when it runs.
 
 ## Checks

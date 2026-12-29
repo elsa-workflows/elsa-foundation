@@ -54,7 +54,7 @@ Then list the jobs: what each job selects, what it does for each item, its sched
 | Schedule that a script reads from configuration | The Cron expression and time zone of the trigger |
 | "Enabled" flag, far-future schedule | Pause and enable on the trigger |
 | Cron and HTTP endpoint joined in one diagram | A trigger for the schedule; for a start by hand, a start through the runtime API or an HTTP trigger |
-| Singleton activation strategy | An "Open job run" step with the outcome Already running, and a start idempotency key |
+| Singleton activation strategy | The Singleton [activation strategy](../../essentials/activation-strategies.md). If the process must act on a second start: an "Open job run" step with the outcome Already running, and a start idempotency key |
 | Paging loop with scripts | A selecting activity that returns a batch and says when there are no more items |
 | Bulk dispatch of all items at one time | Bulk Dispatch Workflows for each batch of at most 1,000, with 16 in progress at a time |
 | Loop in one run where one bad item stops all items | One run for each item; "seen before" is an outcome |
@@ -65,13 +65,13 @@ Then list the jobs: what each job selects, what it does for each item, its sched
 
 - Cron and Timer convert, as start triggers only. The Cron expression must be a literal. The converter refuses an expression (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`), and it refuses a missing or blank value (`ELS3-ACTIVITY-NULL-UNCONVERTIBLE`). A Timer interval must be a positive literal.
 - Several start triggers stay in one flowchart. A run starts at the trigger that fired. The converter refuses a start trigger in a place where a run cannot begin (`ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`).
-- The converter refuses a singleton, correlated singleton, correlation or custom activation strategy (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`). Change the definition in Elsa 3. Then export it again.
+- The converter keeps the built-in activation strategies: singleton, correlated singleton and correlation. It refuses a custom activation strategy (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`).
 - BulkDispatchWorkflows converts. Each conversion gives a warning about the limits (`ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED`) and about what a child receives (`ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS`).
 - A branch that writes a variable declared outside the activity gets `ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE`.
 - The converter refuses a branch that reads the result of the child (`ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ`). It also refuses a target that is not in the import and not published (`ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN`).
 - ExecuteWorkflow converts to a Dispatch Workflow that waits (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`). A computed target converts with `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`.
 - Delay converts to Delay with the same duration. The converter does not remove a workaround delay.
-- A variable on the Memory storage driver converts to default storage with `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED`. The host now stores the value with the run.
+- A variable on the Memory storage driver stays in memory only (`elsa.memory`). The value lasts until the workflow waits.
 - The converter refuses a script that reads configuration, if the host does not register the function (`ELS3-JS-HOST-FUNCTION-MISSING`).
 - The conversion does not apply the practice.
 
@@ -85,7 +85,7 @@ Then list the jobs: what each job selects, what it does for each item, its sched
 | Replace the trigger workflows with one job workflow for each kind of job, with inputs | Workflow engineer |
 | Give each item run the business key of the item as correlation id, and the job reference as an input. A converted dispatch gives it the correlation id of the job run | Workflow engineer |
 | Make a standalone trigger for each schedule, and give pause and enable to the operator | Workflow engineer and the operator |
-| Remove the singleton strategy, the "enabled" checks, the schedule configuration and the workaround delays | Workflow engineer |
+| Decide if the singleton strategy is enough or the job needs an "Open job run" step. Remove the "enabled" checks, the schedule configuration and the workaround delays | Workflow engineer |
 | Add the summary step, and agree who receives it | Workflow engineer, with the operator |
 
 A sound order is:

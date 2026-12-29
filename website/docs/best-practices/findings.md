@@ -8,7 +8,7 @@ This file is a record, not a plan. Nobody schedules work from it or files issues
 
 When you write or change a page and find a new gap, add a row.
 
-The maintainers read all of this from the source and the docs when they wrote it. They ran nothing. The last check of section 1 against `main` was on 2026-12-14.
+The maintainers read all of this from the source and the docs when they wrote it. They ran nothing. The last check of section 1 against `main` was on 2026-12-29.
 
 ## 1. Designed, and refused by the default host
 
@@ -17,27 +17,14 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Capability | Pages that rest on it |
 |---|---|
 | Compensation Scope, Compensate, Confirm | `undo-partial-work.md`, `protect-an-entity.md`, `fail-and-reject.md`, `notify-the-caller.md`, `operate-and-recover.md`, `audit-trail.md` |
-| Authorize and Policy on HTTP Endpoint | `control-access.md`, `expose-http-api.md`, `caller-identity.md` |
-| Bulk Dispatch Workflows | `process-many-items.md`, `parallel-work.md` |
-| A Delay with a computed duration, from a named setting or a value of the case | `deadlines.md`, `test-and-mock.md` |
 | An input of Create User Task that comes from the data of the run | `people-in-the-process.md`, `scope-a-process.md` |
 | A scope activity with child activities that has a connection or credential input | `protect-an-entity.md`, `fail-and-reject.md` |
-| Dispatch target pinning: a caller keeps the target version that was published with it | `vary-per-product.md`, `change-a-running-process.md`, `keep-contracts-stable.md`, `compose.md`, `process-many-items.md`, `configuration.md` |
 | Evaluate Decision inputs from a variable, a step result or an expression | `decide.md`, `caller-identity.md` |
-| Variables declared on a container | `carry-context.md` |
-| Needs attention and the Incident health filter on the list of runs | `operate-and-recover.md`, `measure-the-process.md` |
-| Retry on an incident: a faulted run waits at the failed step for an operator | `operate-and-recover.md` |
-| Send HTTP Request with an OAuth 2 connection | `call-a-system.md` |
-| The Workflow run health widget | `measure-the-process.md` |
-| The Issues tab: the incidents of a run in one list, with a suggested next step | `operate-and-recover.md`, `long-running-process.md` |
+| Retry on an incident of any step. Only a failed item of Bulk Dispatch Workflows with "Retry failed items" waits for an operator | `operate-and-recover.md` |
+| Send HTTP Request with an OAuth 2 connection. The host publishes the workflow, and the step faults | `call-a-system.md` |
 | A record of who did an operator action, when and why | `operate-and-recover.md` |
-| Variable write history and overwrites in the Variables tab | `audit-trail.md`, `carry-context.md`, `parallel-work.md` |
-| Recorded step values and outcomes in the inspection of a run | `audit-trail.md`, `measure-the-process.md`, `test-and-mock.md`, `carry-context.md` |
-| The persistence mode of the workflow for a run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow | `long-running-process.md` |
-| Input checks and defaults when Dispatch Workflow, an HTTP Endpoint or an Event starts a workflow | `validate-input.md` |
-| A correlation id in a start request through the runtime API | `carry-context.md` |
+| Input checks and defaults when an HTTP Endpoint or an Event starts a workflow | `validate-input.md` |
 | Evaluate Decision in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or Dispatch Workflow starts | `decide.md`, `vary-per-product.md`, `scope-a-process.md`, `audit-trail.md`, `people-in-the-process.md`, `caller-identity.md`, `configuration.md`, `change-a-running-process.md` |
-| Reassign a user task | `people-in-the-process.md`, `deadlines.md` |
 | Incident strategies other than Fault and ContinueWithIncidents | `fail-and-reject.md`, `operate-and-recover.md` |
 
 ## 2. Access
@@ -45,7 +32,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | Not offered yet | What the page does instead | Page |
 |---|---|---|
 | A pick list on the Policy input of HTTP Endpoint | The workflow engineer types the policy. A check in the pipeline compares it with the agreed list | `control-access.md` |
-| A check at publication for an unknown policy, for Authorize on without a policy, and for a policy with Authorize off | A script does the same checks in review and in the pipeline | `control-access.md` |
+| A check at publication for Authorize on without a policy, and for a policy with Authorize off | A script does the same checks in review and in the pipeline | `control-access.md` |
 | A host setting that makes authorization mandatory on endpoints, with an allow list | A list of public endpoints next to the access matrix | `control-access.md` |
 | Named caller facts: a workflow input that gets its value from a claim of the authenticated caller | The platform team builds an intake that sets the facts as workflow inputs | `caller-identity.md` |
 | The acting user among the results of a user task | A check activity from the platform team | `people-in-the-process.md` |

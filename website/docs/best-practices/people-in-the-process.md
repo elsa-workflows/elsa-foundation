@@ -97,7 +97,7 @@ When you ask for the four-eyes rule, say which tasks belong together and which p
 - **[Create User Task](../reference/activities/user-tasks/create-user-task.md)**: a task has a title, a description, one assignee or one group, a prefill and an optional published form version. Up to 20 fixed actions become its outcomes, with the results TaskId, Action and Data. One run can have up to 64 open tasks, each with a prefill and a response of up to 64 KiB.
 - **Computed task fields**: any input of Create User Task that comes from the data of the run, such as a title, a prefill or an assignee. *Not yet run by the default host.*
 - **User task inbox**: "My tasks" and a "Group queue", where members claim and release group work. Each task keeps a history of the person, the operation and the time.
-- **Reassign a task**: a manager gives an open task to another person or group. *Not yet run by the default host.*
+- **Reassign a task**: a person with the permission to manage user tasks gives an open task to another person or group.
 - **Task forms**: a form has drafts and published versions that do not change. Its fields are text, number, yes/no, date and choice, with required, read-only and range rules. An action can allow an empty form.
 - **[Delay](../reference/activities/scheduling/delay.md)**: the deadline next to the task.
 - **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)** and **[Switch](../reference/activities/control-flow/switch.md)**: the decisions before the task, with a path for the case that no rule covers.

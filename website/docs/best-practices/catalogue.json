@@ -164,9 +164,7 @@
         "standalone-triggers",
         "dispatch-workflow"
       ],
-      "notYetOnDefaultHost": [
-        "HTTP Endpoint authorization"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "A validation activity for requests",
@@ -387,10 +385,7 @@
         "user-tasks",
         "run-inspection-tiers"
       ],
-      "notYetOnDefaultHost": [
-        "HTTP Endpoint authorization",
-        "Permission policies"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "The business permissions from the matrix, registered with the host",
@@ -423,7 +418,7 @@
           "neededWhen": "Nobody can say whether an open endpoint is open on purpose"
         },
         {
-          "name": "A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list, and a Policy that is not registered",
+          "name": "A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list",
           "kind": "Check in the pipeline",
           "neededWhen": "Only a reviewer who sees a wrong setting by chance finds it"
         },
@@ -476,8 +471,7 @@
       ],
       "notYetOnDefaultHost": [
         "Evaluate Decision on every start",
-        "Evaluate Decision inputs from run data",
-        "HTTP Endpoint authorization"
+        "Evaluate Decision inputs from run data"
       ],
       "buildingBlocks": [
         {
@@ -810,8 +804,7 @@
         "activity-definitions"
       ],
       "notYetOnDefaultHost": [
-        "Evaluate Decision on every start",
-        "Dispatch target pinning"
+        "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
         {
@@ -882,9 +875,7 @@
         "activity-versions",
         "upgrade-plans"
       ],
-      "notYetOnDefaultHost": [
-        "Dispatch target pinning"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "An activity for each technical step that the sub-processes need: a call, a mapping, a lookup",
@@ -949,12 +940,7 @@
         "activity-definitions",
         "run-history"
       ],
-      "notYetOnDefaultHost": [
-        "Correlation id on a start through the runtime API",
-        "Container variables",
-        "Variable write history",
-        "Recorded step values and outcomes"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Named types for the business facts, such as a policy number, money and a period",
@@ -1010,7 +996,6 @@
         "decision-tables"
       ],
       "notYetOnDefaultHost": [
-        "Dispatch target pinning",
         "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
@@ -1444,10 +1429,7 @@
         "incident-strategies",
         "start-idempotency-key"
       ],
-      "notYetOnDefaultHost": [
-        "Bulk Dispatch Workflows",
-        "Dispatch target pinning"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "A selection activity per source, which returns a batch of at most 1,000 item keys and the outcome \"No more items\"",
@@ -1518,7 +1500,6 @@
       ],
       "notYetOnDefaultHost": [
         "Computed task fields",
-        "Reassign a task",
         "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
@@ -1596,8 +1577,6 @@
         "log"
       ],
       "notYetOnDefaultHost": [
-        "Recorded step values and outcomes",
-        "Variable write history",
         "Evaluate Decision on every start",
         "Compensation Scope"
       ],
@@ -1675,11 +1654,7 @@
         "log",
         "telemetry-collection"
       ],
-      "notYetOnDefaultHost": [
-        "Incident health filter",
-        "Recorded step values and outcomes",
-        "Workflow run health"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Dashboards in the host, with the workflow questions and the permission for owners to read them",
@@ -1753,10 +1728,7 @@
         "run-history",
         "user-task-api"
       ],
-      "notYetOnDefaultHost": [
-        "Recorded step values and outcomes",
-        "Delay with a computed duration"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "The same connection names in each environment, each with its own address and credentials",
@@ -1843,9 +1815,7 @@
         "dispatch-target-pinning",
         "upgrade-plans"
       ],
-      "notYetOnDefaultHost": [
-        "Dispatch target pinning"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Activities whose contract stays compatible within a major version",
@@ -1911,7 +1881,6 @@
         "export"
       ],
       "notYetOnDefaultHost": [
-        "Dispatch target pinning",
         "Evaluate Decision on every start"
       ],
       "buildingBlocks": [
@@ -2002,10 +1971,8 @@
       ],
       "notYetOnDefaultHost": [
         "Other incident strategies",
-        "Needs attention and the Incident health filter",
-        "Issues tab",
         "Operator action records",
-        "Retry on an incident",
+        "Retry on an incident of any step",
         "Compensation operator actions",
         "Compensation Scope"
       ],
@@ -2167,10 +2134,7 @@
         "create-user-task",
         "user-task-inbox"
       ],
-      "notYetOnDefaultHost": [
-        "Delay with a computed duration",
-        "Reassign a task"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Operations that refuse a change that comes too late, with an outcome such as \"Already paid\" or \"Offer cancelled\"",
@@ -2241,10 +2205,7 @@
         "variable-write-history",
         "bulk-dispatch"
       ],
-      "notYetOnDefaultHost": [
-        "Variable write history",
-        "Bulk Dispatch Workflows"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Connector activities that are safe to run next to each other: no shared data, one result for each call",
@@ -2304,10 +2265,7 @@
         "incidents",
         "run-history"
       ],
-      "notYetOnDefaultHost": [
-        "Persistence mode for every kind of start",
-        "Issues tab"
-      ],
+      "notYetOnDefaultHost": [],
       "buildingBlocks": [
         {
           "name": "Activities that stay compatible within a major version: no removed input, no changed meaning",

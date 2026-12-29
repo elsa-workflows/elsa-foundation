@@ -29,7 +29,7 @@ This page is for the platform team: the people who build the building blocks tha
 
 ## What the default host does not run yet
 
-The default host refuses to publish a workflow with an installed activity that no composed feature registers, or that waits. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
+The default host refuses to publish a workflow with an installed activity that no composed feature registers. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
 
 ## What each page asks of you
 
@@ -107,7 +107,7 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A named policy in host code, only where a permission is not enough, such as a client certificate that the endpoint needs | Permission | An endpoint needs a condition that no permission expresses |
 | Authentication of callers on the host, before the request reaches the endpoint | Host setting | Workflows read the caller from a token |
 | The list of public endpoints, each with its reason, kept with the pipeline checks | Agreement | Nobody can say whether an open endpoint is open on purpose |
-| A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list, and a Policy that is not registered | Check in the pipeline | Only a reviewer who sees a wrong setting by chance finds it |
+| A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list | Check in the pipeline | Only a reviewer who sees a wrong setting by chance finds it |
 | Separate tenants where two parties must not see the workflows, runs or connections of the other party | Host setting | The name of a customer appears in a policy name |
 | A published copy of what is in force: permissions, roles, who holds what | Report | Nobody on the business side has seen the list of permissions |
 

@@ -60,7 +60,7 @@ Sort the reusable definitions into two lists: business sub-processes and technic
 - The converter changes Set Output of a declared output. It refuses a name that the definition does not declare (`ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`).
 - The converter refuses Finish in a reusable body (`ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED`). It refuses a body that starts from a trigger (`ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`).
 - A converted body cannot see the inputs and variables of a caller. Before you export, give the body what it needs as an input.
-- The converter changes Dispatch Workflow and Execute Workflow into Dispatch Workflow. Execute Workflow always waits and is durable (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`). The path from the old outcome Done now leaves from Dispatched, Completed and Faulted. Cancelled and DispatchFailed stay unconnected.
+- The converter changes Dispatch Workflow and Execute Workflow into Dispatch Workflow. Execute Workflow always waits and is durable (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`). For Dispatch Workflow, the path from the old outcome Done now leaves from Dispatched, Completed and Faulted. For Execute Workflow, it leaves from Completed and Faulted. Cancelled and DispatchFailed stay unconnected.
 - If the input map is literal, the converter refuses an input that the target does not declare (`ELS3-ACTIVITY-DISPATCH-INPUT-UNDECLARED`). If an expression builds the map, the converter gives a warning (`ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES`).
 - The converter changes auto-update and gives a warning (`ELS3-BEHAVIOUR-CONSUMERS-PINNED`).
 - The converter changes technical wrappers into reusable activities. The conversion does not apply the practice.

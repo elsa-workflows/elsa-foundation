@@ -10,7 +10,7 @@ A run that lives that long meets problems that a short run never sees. It must s
 
 - The host saves a run at every long wait, fault and completion. A run that waits survives a restart and can continue on another host.
 - A run keeps the published version of the workflow it started with, and the versions of its reusable activities.
-- If you choose nothing, the [persistence mode](../glossary.md#persistence-mode) is the default of the host. If the host has no default, it is **Balanced**. The host uses the mode of the workflow for a run started through the runtime API, a standalone trigger or an Event start. A standalone trigger does not start an Ephemeral workflow. A run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow runs **Balanced**.
+- If you choose nothing, the [persistence mode](../glossary.md#persistence-mode) is the default of the host. If the host has no default, it is **Balanced**. The host uses the mode of the workflow for every kind of start. A standalone trigger does not start an Ephemeral workflow. You cannot publish an Ephemeral workflow that starts on a Timer, a Cron or an Event. A dispatch to an Ephemeral workflow faults the step.
 - Every run shows its **Timeline**: the saved steps, with the incident on the step that faulted.
 - Sometimes the host cannot safely deliver to a run. Then the host parks the run and keeps it until an operator acts.
 
@@ -92,11 +92,11 @@ A run needs no building block to stay alive. These building blocks keep it healt
 
 - **Durable runs**: the host saves a run at every wait, fault and completion. In Durable mode it also saves after every activity. The run continues after a restart or on another host.
 - **Persistence modes**: Durable, Balanced and Ephemeral, as a default of the host and for each workflow.
-- **Persistence mode for every kind of start**: the mode of the workflow also applies to a run that starts from an HTTP Endpoint, a Cron or Timer in the diagram, or Dispatch Workflow. *Not yet run by the default host.*
+- **Persistence mode for every kind of start**: the mode of the workflow applies, whatever starts the run. See [Persistence modes](../essentials/persistence-modes.md).
 - **Pinned versions**: a run keeps the published version that it started with. A published workflow keeps the versions of its reusable activities.
 - **[Delay](../reference/activities/scheduling/delay.md)**, **[Event](../reference/activities/primitives/event.md)**, **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)** and user tasks: waits.
 - **Timeline of a run**: the saved steps of a run, with the incident on the step that faulted. See [Operate and recover runs](operate-and-recover.md).
-- **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers. *Not yet run by the default host.*
+- **Issues tab**: the incidents of a run in one list, with a suggested next step and the actions that the host offers.
 - **Park and recovery**: if the host cannot safely complete a delivery to a run, it parks the run. It keeps the run and the delivery until an operator recovers it.
 
 ## Checks

@@ -64,21 +64,21 @@ The third group is the list for the plain API.
 
 | Elsa 3 | Elsa 4 |
 |---|---|
-| Authorization and policy on the endpoint activity | The same Authorize and Policy on HTTP Endpoint, with a business permission as the policy. See [Control who may start, act, see and change](../control-access.md). Until the default host runs them, a standalone HTTP trigger with source access "Authenticated caller" |
+| Authorization and policy on the endpoint activity | The same Authorize and Policy on HTTP Endpoint, with a business permission as the policy. See [Control who may start, act, see and change](../control-access.md). |
 | Steps in the workflow that read the token | Gone. The host identifies the caller |
 | Cron and endpoint joined in one diagram | A workflow with declared inputs and two standalone triggers |
 | Whole process in the endpoint workflow | A thin endpoint workflow, and the process as a reusable activity (answer when done) or as a separate workflow (accept and continue) |
 | Response per failing branch | The fixed answers of the endpoint for failures |
 | Header script on every response | One answer shape, supplied once |
-| Size and file outcomes on the endpoint | Refused with 413 or 415 before the workflow starts. The default host does not yet run the size limit and file checks of the endpoint. Its host-wide body limit applies |
+| Size and file outcomes on the endpoint | Refused with 413 or 415 before the workflow starts. A lower size limit on the endpoint applies before the host-wide limit |
 | Endpoint workflow that only reads data | A plain API outside the engine |
 
 ## What the converter does
 
 - The converter changes HTTP Endpoint. The path must be a literal. The response mode becomes "Wait for workflow response".
-- The converter keeps Authorize, Policy, the request timeout and the request size limit as they are. The Elsa 4 practice keeps them on the endpoint. The default host does not run them yet. It refuses to publish an endpoint that has them set. So, until the default host runs them, clear them. Plan a standalone HTTP trigger before you publish.
+- The converter keeps Authorize, Policy, the request timeout and the request size limit as they are. The Elsa 4 practice keeps them on the endpoint. The host refuses to publish an endpoint with a policy that it does not have, so add each policy to the host first.
 - The converter changes a request size limit and gives a warning: a request that is too large has no outcome (`ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME`). The converter refuses a path from one of the four size and file outcomes.
-- The converter keeps file limits. The default host does not check them yet. For a limit above 1 MiB, the converter gives a warning (`ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`).
+- The converter keeps file limits, and the host checks them. For a limit above 1 MiB, the converter gives a warning (`ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`).
 - The converter changes Write HTTP Response. The content becomes the body, and the response headers become headers. An object can have a JSON content type that Elsa 3 did not match exactly. The converter then gives a warning (`ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT`). The converter refuses an object with a content type that is not JSON, or with a computed content type (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`).
 - A file response and a file download have no counterpart (`ELS3-ACTIVITY-NO-COUNTERPART`).
 - The converter checks a diagram with two start triggers against the start rules of an Elsa 4 flowchart. It can refuse the diagram (`ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS`, `ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`).

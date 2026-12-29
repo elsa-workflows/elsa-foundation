@@ -121,7 +121,7 @@ flowchart TD
 - **Activity versions**: a published workflow uses the newest installed version of an activity built in code with the same major number. If no compatible version is installed, the host refuses the workflow when it publishes or serves it.
 - **Change exact version** and **Activity definition upgrades**: review and apply a newer activity version for one step, or as a plan for many workflows.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the inputs of a target picked from the list. The host finds a computed target when the step runs.
-- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again.
 - **Decision tables**: drafts become fixed, numbered published versions. Evaluate Decision binds an exact version, or the latest version at publication of the workflow. The workflow carries that content.
 - **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **Persistence mode and incident strategy**: part of the published version.

@@ -108,7 +108,7 @@ See [Extending the toolbox](extending-the-toolbox.md).
 ## Elsa 4 capabilities used
 
 - **[HTTP Endpoint](../reference/activities/http/http-endpoint.md)**: a path and a method. It gives the request as outputs.
-- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: Authorize and Policy decide who may call the endpoint before the workflow starts. *Not yet run by the default host.*
+- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: Authorize and Policy decide who may call the endpoint before the workflow starts.
 - **[HTTP Endpoint request timeout and request size limit](../reference/activities/http/http-endpoint.md)**: a lower timeout or size limit for one endpoint. A higher value has no effect.
 - **[HTTP Endpoint upload checks](../reference/activities/http/http-endpoint.md)**: file limits that the host checks before the workflow starts.
 - **[Write HTTP Response](../reference/activities/http/write-http-response.md)**: the status code, the headers and a body of any JSON value. The host infers the content type from the body. It does not end the workflow.

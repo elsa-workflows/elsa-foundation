@@ -18,7 +18,7 @@ These values are different in each environment or change over time. So you canno
 ## What Elsa 4 does for you
 
 - Each JavaScript expression and each Run JavaScript step can call a [host function](../glossary.md#host-function) by namespace and name. The host reads the function when the step runs.
-- A workflow input has a type and can have a default. The host fills the default on a start through the runtime API, a standalone trigger or a Test Run. The host stores the inputs with the run.
+- A workflow input has a type and can have a default. The host fills the default on a start through the runtime API, a standalone trigger, a Test Run or **Dispatch Workflow**. The host stores the inputs with the run.
 - An activity input can offer a pick list. The list contains fixed values, values with labels, or values from data.
 - You select a system by the name of its [connection](../glossary.md#connection).
 - In **Dispatch Workflow**, you pick a workflow from the list. The host checks its inputs when you publish the caller.
@@ -111,7 +111,7 @@ When you ask for a settings function, give the name of each setting, its type an
 - **Input options**: fixed options, options with labels and options from data on activity inputs. Studio shows them as a dropdown or a check list.
 - **Connections**: you select a system by name.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: you select the workflow from a list. The host checks its inputs when you publish.
-- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again. *Not yet run by the default host.*
+- **Dispatch target pinning**: a caller keeps the version of a target picked from the list that was published with the caller, until you publish the caller again.
 - **Standalone triggers**: the trigger keeps the schedule settings and fixed input values.
 - **Decisions**: a flag as a decision table with versions.
 - **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*

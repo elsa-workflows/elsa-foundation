@@ -8,7 +8,7 @@ The hand-off can fail in two ways. In the first way, the caller starts the work 
 
 ## What Elsa 4 does for you
 
-- Publication of the caller checks the inputs that **Dispatch Workflow** gives to a target picked from the list. It can wait for completion and return the outputs of the child. Its outcomes are **Dispatched**, **Completed**, **Faulted** and **Cancelled**. A start that fails faults the step.
+- Publication of the caller checks the inputs that **Dispatch Workflow** gives to a target picked from the list. It can wait for completion and return the outputs of the child. Its outcomes are **Dispatched**, **Completed**, **Faulted**, **Cancelled** and **DispatchFailed**. A start that fails faults the step.
 - A dispatched run takes the caller's [correlation id](../glossary.md#correlation-id) when the step gives none.
 - When the host cancels a parent, it also cancels the child that the parent waits for.
 - The Runs view filters runs by correlation id. It shows the caller and the work that the caller started together.
@@ -86,7 +86,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the typed inputs that the step gives to a target picked from the list. Its outcomes are Dispatched, Completed, Faulted and Cancelled. A start that fails faults the step. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
+- **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: publication of the caller checks the typed inputs that the step gives to a target picked from the list. Its outcomes are Dispatched, Completed, Faulted, Cancelled and DispatchFailed. A start that fails faults the step. A child that the step waits for gives its outputs to the step and stops when the host cancels its parent.
 - **[Dispatch Workflow correlation](../reference/activities/runtime/dispatch-workflow.md)**: the dispatched run takes the caller's correlation id when the step gives none. An expression reads the correlation id of the run.
 - **[Event](../reference/activities/primitives/event.md)**: waits for a named event. Its result holds the payload.
 - **[Event correlation id](../reference/activities/primitives/event.md)**: the wait resumes only on an event with the same correlation id, or on one with no correlation id.

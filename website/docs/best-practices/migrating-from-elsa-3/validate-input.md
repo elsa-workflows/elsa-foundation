@@ -57,7 +57,7 @@ For each validation, record what it validates, against which schema, and who rec
 - The map of the converter does not contain a custom validation activity. The converter refuses it (`ELS3-ACTIVITY-UNMAPPED-TYPE`). The refusal stays until an Elsa 4 activity declares that it replaces that Elsa 3 type. The same is true for a custom registry read.
 - When a replacement exists, its inputs must match the Elsa 3 members (`ELS3-ACTIVITY-UNKNOWN-MEMBER`). The converter refuses a connection from an outcome that the Elsa 4 activity does not have (`ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED`).
 - Scripts that map errors convert as scripts. The converter refuses a script that reads configuration, if the host does not register the function (`ELS3-JS-HOST-FUNCTION-MISSING`).
-- Workflow inputs convert with their types. The converter refuses an optional input if Elsa 4 cannot give a default for its type (`ELS3-INPUT-DEFAULT-REQUIRED`).
+- Workflow inputs convert with their types.
 - The converter refuses a dispatch that gives an input that the target does not declare (`ELS3-ACTIVITY-DISPATCH-INPUT-UNDECLARED`). Elsa 3 ignored such an input.
 - The conversion does not apply the practice. If a replacement keeps the Elsa 3 outcomes and inputs, the old shape with four parts converts without change.
 

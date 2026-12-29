@@ -57,7 +57,7 @@ If the last item is "no", the hand-off is a finding on its own.
 ## What the converter does
 
 - Send HTTP Request converts, also when it calls your own host. The converter does not change an HTTP call into a dispatch.
-- The converter does not copy a literal Authorization value (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`). A computed value converts with the advice to use a connection (`ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`).
+- The converter does not copy a literal Authorization value (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`). It refuses a computed value (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`). Use a connection.
 - Dispatch Workflow and Execute Workflow become Dispatch Workflow. A captured result of a dispatch becomes a capture of the outputs of the child. The path from the old outcome Done now leaves from Dispatched, Completed and Faulted.
 - In Elsa 4, a dispatched workflow takes the correlation id of the caller when the activity gives none.
 - Event and Publish Event convert. Elsa 3 returned a result from Event. In Elsa 4, that result is the payload.

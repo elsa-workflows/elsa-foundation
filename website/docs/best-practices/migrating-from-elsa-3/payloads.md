@@ -53,10 +53,10 @@ For each variable on a driver that is not the default, ask the owner about the p
 
 ## What the converter does
 
-- Each storage driver becomes the default storage, so the host stores the value with the run. The default driver converts without a message.
-- A Memory driver converts with a warning (`ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED`). Elsa 3 never persisted that value, and Elsa 4 now persists it.
-- All other drivers convert with a warning (`ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED`). Elsa 3 kept that value in another place, and Elsa 4 now stores it with the run. Both warnings name the member and the driver type.
-- The converter does not copy a literal Authorization value on Send HTTP Request (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`). The converter moves a value computed at run time into the request headers, with the advice to use a connection (`ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`).
+- The converter keeps the storage driver of each variable, input and output. The default driver becomes `elsa.json`: the host stores the value with the run. A member without a driver also becomes `elsa.json`. Elsa 3 did not save that value, and Elsa 4 stores it.
+- The Memory driver becomes `elsa.memory`. The host never stores the value, and it lasts until the workflow waits.
+- A custom driver keeps its name (`ELS3-STORAGE-DRIVER-REQUIRED`). The host that publishes the workflow must have that driver. Without it, the host refuses the workflow.
+- The converter does not copy a literal Authorization value on Send HTTP Request (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`). It refuses a value computed at run time (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`). Use a connection.
 - An endpoint that takes files can have a size limit above 1 MiB. Then the endpoint keeps its limit and converts with a warning (`ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`). The run state grows by the size of each such upload.
 - A token or a connection description in a variable converts as a variable. The converter does not find credentials and does not move them to a secret.
 - The converter refuses a custom token, vault or encryption activity (`ELS3-ACTIVITY-UNMAPPED-TYPE`). The refusal stays until an Elsa 4 activity declares that it replaces that activity.

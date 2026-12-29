@@ -58,7 +58,7 @@ For the context object, list its fields. Mark each field as one of: identity of 
 - The converter refuses a variable or input whose generated accessor has a built-in name, such as CorrelationId (`VF-IMP-002`). Rename it.
 - A converted reusable body reads its own inputs and variables. It cannot see the inputs and variables of a caller. Before you export, give the body what it needs as an input.
 - The converter refuses a script in a reusable body that sets one of the inputs of the body (`VF-IMP-005`). Copy the input into a variable and set the variable.
-- The converter keeps the declared type of every variable, also Object. The host stores every variable with the run. The context object stays as it is. The conversion does not apply the practice.
+- The converter keeps the declared type of every variable, also Object. The host stores a variable with the run, unless its storage driver keeps it in memory or in another place. The context object stays as it is. The conversion does not apply the practice.
 
 ## Plan items
 

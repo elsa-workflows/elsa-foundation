@@ -62,7 +62,7 @@ To change the old names into permissions, make a table with one row for each end
 
 ## What the converter does
 
-- The converter keeps Authorize and Policy on an HTTP endpoint with no change and with no finding. The Elsa 4 practice keeps them on the endpoint, with a business permission as the policy. The default host does not run them yet. It refuses to publish an endpoint that has Authorize on or a Policy set. Until the default host runs them, clear them. Then use a standalone HTTP trigger with source access "Authenticated caller" and a grant. Check that the host that you publish to defines each policy name.
+- The converter keeps Authorize and Policy on an HTTP endpoint with no change and with no finding. The Elsa 4 practice keeps them on the endpoint, with a business permission as the policy. The host refuses to publish an endpoint with a policy that it does not have. Add each policy to the host before you publish. An endpoint that had a policy with authorization switched off was open in Elsa 3. In Elsa 4 the policy protects it.
 - The converter does not create roles, policies, triggers or grants.
 - The converter does not report an endpoint that has authorization switched off. Find those endpoints yourself, before you migrate.
 - The converter changes activities under their own import permissions. The move of users and roles is a step separate from the conversion of workflows.

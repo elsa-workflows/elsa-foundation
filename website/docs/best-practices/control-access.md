@@ -16,7 +16,7 @@ One place decides most of this: the HTTP endpoint that starts the process. The w
 - To design and to publish are separate permissions, for workflows and for decision tables.
 - The host removes the credential headers of a request before a workflow can read them.
 
-What Elsa does not do for you: the default host does not authorize an **HTTP Endpoint**. Every endpoint is open, and the host refuses a workflow that turns on **Authorize** or sets a **Policy**. A standalone HTTP trigger with **Source access** "Authenticated caller" admits only signed-in callers. And nobody decides for you which permissions exist and who holds them.
+What Elsa does not do for you: an **HTTP Endpoint** is open until you turn on **Authorize** or set a **Policy**. A standalone HTTP trigger with **Source access** "Authenticated caller" admits only signed-in callers. And nobody decides for you which permissions exist and who holds them.
 
 ## Practice
 
@@ -45,7 +45,7 @@ flowchart LR
 - **A permission named after an operation multiplies.** One name per endpoint gives as many policies as endpoints. Nobody can tell what each policy admits.
 - **The business can agree a permission in business words.** The process owner can read `applications:submit` and say who must hold it. Then a grant of access is a change of data, not of code.
 - **Authorize on without a policy admits every caller that can sign in.** That is almost never what the business means.
-- **A policy with Authorize off does nothing.** The endpoint looks guarded and is open.
+- **A policy with Authorize off still protects the endpoint, but it confuses the reader.** The host applies the policy. The reviewer sees Authorize off and cannot tell what the author meant. Set both.
 
 ## Rules
 
@@ -93,7 +93,7 @@ flowchart LR
 | A named policy in host code, only where a permission is not enough, such as a client certificate that the endpoint needs | Permission | An endpoint needs a condition that no permission expresses |
 | Authentication of callers on the host, before the request reaches the endpoint | Host setting | Workflows read the caller from a token |
 | The list of public endpoints, each with its reason, kept with the pipeline checks | Agreement | Nobody can say whether an open endpoint is open on purpose |
-| A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list, and a Policy that is not registered | Check in the pipeline | Only a reviewer who sees a wrong setting by chance finds it |
+| A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list | Check in the pipeline | Only a reviewer who sees a wrong setting by chance finds it |
 | Separate tenants where two parties must not see the workflows, runs or connections of the other party | Host setting | The name of a customer appears in a policy name |
 | A published copy of what is in force: permissions, roles, who holds what | Report | Nobody on the business side has seen the list of permissions |
 
@@ -108,8 +108,8 @@ See [Extending the toolbox](extending-the-toolbox.md).
 
 ## Elsa 4 capabilities used
 
-- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: with Authorize off the endpoint is open. With Authorize on and no policy, the endpoint admits any authenticated caller. With a policy, the caller must satisfy it. A caller that fails gets 401. If the host cannot find a policy, the endpoint answers 500, with the policy name in the log. *Not yet run by the default host.*
-- **Permission policies**: the host checks a policy name that starts with `Elsa.Permission:` against the permissions of the caller, with no policy in host code. A workflow uses it on the Policy of an HTTP Endpoint. *Not yet run by the default host.*
+- **[HTTP Endpoint authorization](../reference/activities/http/http-endpoint.md)**: with Authorize off and no policy, the endpoint is open. With Authorize on and no policy, the endpoint admits any signed-in caller who meets the default policy of the host. With a policy, the caller must be signed in and satisfy it, also when Authorize is off. A caller who is not signed in gets 401. A signed-in caller who may not call the endpoint gets 403. The host refuses to publish a workflow with a policy that it does not have. See [Protect HTTP endpoints](../essentials/protect-http-endpoints.md).
+- **Permission policies**: the host checks a policy name that starts with `Elsa.Permission:` against the permissions of the caller, with no policy in host code. A workflow uses it on the Policy of an HTTP Endpoint.
 - **Roles and permissions**: a permission names a resource and a verb. Roles hold permissions. A wildcard covers an area.
 - **Claim mapping and provisioning**: what an external identity provider says about a caller becomes Elsa roles.
 - **Standalone HTTP trigger**: a trigger that you manage apart from the workflow. Its **Source access** is "Authenticated caller", the default, or "Public endpoint". Each workflow has its own invocation grant.

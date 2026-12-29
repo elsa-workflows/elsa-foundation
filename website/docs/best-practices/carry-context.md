@@ -8,7 +8,7 @@ The usual answer is one "context" object. A step makes it at the start. Each sub
 
 ## What Elsa 4 does for you
 
-- Each run has an id. A run that **Dispatch Workflow** starts has, from the first step, the [correlation id](../glossary.md#correlation-id) that the step gives it, or else the one of the caller, if the caller has one. Every other run gets one from **Set Correlation Id** or from a Run JavaScript step.
+- Each run has an id. A run that **Dispatch Workflow** starts has, from the first step, the [correlation id](../glossary.md#correlation-id) that the step gives it, or else the one of the caller, if the caller has one. A start through the runtime API can give one. A run that starts on an event with a correlation id gets that id. Every other run gets one from **Set Correlation Id** or from a Run JavaScript step.
 - A workflow that **Dispatch Workflow** starts gets the correlation id of the run that started it. This is not so if the step gives it another correlation id.
 - Each step can read the correlation id and the id of the run through a workflow instance parameter. Inside a [reusable activity](../glossary.md#reusable-activity), the same parameter reads the run that uses the activity.
 - The run history keeps which steps ran and in which order.
@@ -79,16 +79,16 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **Correlation id**: the run gets it when **Dispatch Workflow** starts it, from the step or from the caller, or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)** or a Run JavaScript step. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
-- **Correlation id on a start through the runtime API**: the caller gives the correlation id in the start request. *Not yet run by the default host.*
+- **Correlation id**: the run gets it when **Dispatch Workflow** starts it, from the step or from the caller, when a start through the runtime API or an event gives one, or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)** or a Run JavaScript step. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
+- **Correlation id on a start through the runtime API**: the caller gives the correlation id in the start request.
 - **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
 - **Variables**: typed values that you declare on the workflow.
-- **Container variables**: a variable declared on a container, such as a loop body. Inside a container, the host uses the nearest declaration of a name. *Not yet run by the default host.*
+- **Container variables**: a variable declared on a Sequence or a Flowchart. Inside it, the host uses the nearest declaration of a name. For a variable per pass of a loop, put a Sequence in the body of the loop.
 - **Reusable activities as a closed scope**: a body reads its own inputs, variables and step results.
 - **Lost-update warning**: the host reports a lost update on the step when a write replaces a newer value.
-- **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
+- **Variable changes per step**: when the workflow records values, the inspection of a step lists the variables that it changed. The Variables tab of a run shows the current values. If a write replaces a newer value, the step gets a warning that names both writers.
 - **Run history**: the steps that ran and their order.
-- **Recorded step values and outcomes**: the outcome, inputs and outputs of each step in the inspection of a run. *Not yet run by the default host.*
+- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run always records them. The host withholds secrets and sensitive values. An Ephemeral run records nothing.
 
 ## Checks
 

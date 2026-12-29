@@ -54,7 +54,7 @@ Mark each hit as one of three kinds: a workflow test, a replacement for a system
 
 - The converter does not separate test definitions from production definitions. It converts all that is in the export, endpoints and triggers included.
 - The converter refuses a script that reads configuration, such as a connector key, if the host does not register the function (`ELS3-JS-HOST-FUNCTION-MISSING`).
-- The converter does not copy a literal credential on an HTTP call (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`). A computed credential converts with the advice to use a connection (`ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`).
+- The converter does not copy a literal credential on an HTTP call (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`). It refuses a computed credential (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`). Use a connection.
 - The conversion does not apply the practice.
 
 ## Plan items
