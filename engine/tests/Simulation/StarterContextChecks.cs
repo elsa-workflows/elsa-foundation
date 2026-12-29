@@ -2,13 +2,13 @@ namespace Elsa.Workflows.Engine.Simulation;
 
 internal static class StarterContextChecks
 {
-    internal static async Task Run(Action<bool, string> check, Func<InMemoryStore, IWorkerStore> aliases)
+    internal static async Task Run(Action<bool, string> check)
     {
         foreach (var alias in new[] { false, true })
         foreach (var localSuccessor in new[] { false, true })
         {
             long time = 100; var store = new InMemoryStore(1, () => time); var seen = new List<Observation>();
-            await using var owner = Owner("first", aliases(store), seen, () => time);
+            await using var owner = Owner("first", DelayedCommit.CaseInsensitive(store), seen, () => time);
             await new DurableHost([owner]).ActivateAsync(0);
             var id = InstanceRef.In(0, "ACTOR"); var route = alias ? InstanceRef.In(0, "actor") : id;
             var first = new Marker("first-secret"); var next = new Marker("next-secret");

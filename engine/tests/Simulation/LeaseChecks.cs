@@ -65,7 +65,7 @@ internal static class LeaseChecks
         await NodeLeaseChecks.Run(Check);
         await ReplyRegistrationChecks.Run(Check);
         await ReplyAdmissionChecks.Run(Check);
-        await StarterContextChecks.Run(Check, CaseInsensitive);
+        await StarterContextChecks.Run(Check);
         await ChildCompletionChecks.Run(Check);
         await ChildCompletionRecoveryChecks.Run(Check);
         await HttpAmbientHistoryChecks.Run(Check);
@@ -350,7 +350,7 @@ internal static class LeaseChecks
         foreach (var capacity in new[] { 0, 1 })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("alias-read", 0, wire, new WorkflowInstance([new Counter()]),
                 new() { MaxInstances = capacity, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
@@ -402,21 +402,12 @@ internal static class LeaseChecks
             $"both lethal-job owners stop before a completion can advance either row: stopped={stopped}, settlement={result ?? "healthy"}");
     }
 
-    private static DelayedCommit CaseInsensitive(InMemoryStore store) => new(store)
-    {
-        AliasLookup = names => names.Select(name =>
-        {
-            var row = store.Instances.Values.SingleOrDefault(r => string.Equals(r.Id, name, StringComparison.OrdinalIgnoreCase));
-            return new ActorLookup(name, row?.Id ?? names.First(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)), row);
-        }).ToList()
-    };
-
     private static async Task CheckAliasLoadProgress(Action<bool, string> check)
     {
         foreach (var mode in new[] { "existing", "alternate-spelling", "missing" })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("arrival", 0, wire, new WorkflowInstance([new Counter()]),
                 new() { MaxInstances = 0, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
@@ -454,7 +445,7 @@ internal static class LeaseChecks
     private static async Task CheckChangedAliasSnapshot(Action<bool, string> check)
     {
         var store = new InMemoryStore(1, () => 100);
-        var wire = CaseInsensitive(store);
+        var wire = DelayedCommit.CaseInsensitive(store);
         await using var owner = new Worker("alias-snapshot", 0, wire, new WorkflowInstance([new Counter()]),
             new() { MaxInstances = 0, Monotonic = () => 100 });
         await new DurableHost([owner]).ActivateAsync(0);
@@ -490,7 +481,7 @@ internal static class LeaseChecks
         foreach (var capacity in new[] { 0, 3 })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("resident", 0, wire, new WorkflowInstance([new Counter()]),
                 new() { MaxInstances = capacity, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
@@ -524,7 +515,7 @@ internal static class LeaseChecks
         {
             long time = 100;
             var store = new InMemoryStore(1, () => time);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("ambient", 0, wire, new WorkflowInstance([new Http(0, (_, _) => new((object?)null))]),
                 new() { Monotonic = () => time });
             await new DurableHost([owner]).ActivateAsync(0);
@@ -561,7 +552,7 @@ internal static class LeaseChecks
         {
             long time = 100;
             var store = new InMemoryStore(1, () => time);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("completed-miss", 0, wire, new WorkflowInstance([new Counter()]),
                 new() { MaxInstances = capacity, Monotonic = () => time });
             await new DurableHost([owner]).ActivateAsync(0);
@@ -604,7 +595,7 @@ internal static class LeaseChecks
         foreach (var traffic in new[] { false, true })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("compared", 0, wire, new WorkflowInstance([new Counter()]),
                 new() { MaxBatch = 500, PollLimit = 500, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
@@ -637,7 +628,7 @@ internal static class LeaseChecks
         foreach (var mode in new[] { "new input spelling", "physical spelling", "pending future Start" })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("future-start", 0, wire, new WorkflowInstance([new Counter()]), new() { Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
             var physical = InstanceRef.In(0, "novel"); var minted = InstanceRef.In(0, "NOVEL");
@@ -665,7 +656,7 @@ internal static class LeaseChecks
         foreach (var mode in new[] { "no traffic", "early target", "late target" })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             await using var owner = new Worker("reuse", 0, wire, new WorkflowInstance([new Counter()]), new() { MaxInstances = 100, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
             var neighbors = Enumerable.Range(0, 3).Select(n => InstanceRef.In(0, $"middle-{n}")).ToArray();
@@ -719,7 +710,7 @@ internal static class LeaseChecks
         {
             long time = 100;
             var store = new InMemoryStore(1, () => time);
-            var wire = CaseInsensitive(store);
+            var wire = DelayedCommit.CaseInsensitive(store);
             var lookup = wire.AliasLookup!;
             string[] requested = [];
             wire.AliasLookup = names => { requested = [.. names]; return lookup(names); };
@@ -757,7 +748,7 @@ internal static class LeaseChecks
     private static async Task CheckEphemeralDuringAliasRetry(Action<bool, string> check)
     {
         var store = new InMemoryStore(1, () => 100);
-        var wire = CaseInsensitive(store);
+        var wire = DelayedCommit.CaseInsensitive(store);
         await using var owner = new Worker("inline", 0, wire, new WorkflowInstance([new Counter(), new Sequence()]),
             new() { MaxInstances = 0, Monotonic = () => 100 });
         await new DurableHost([owner]).ActivateAsync(0);
@@ -808,129 +799,6 @@ internal static class LeaseChecks
         check(evicted && needsOwnRead && current == 1 && row.Revision == 2 && Json.Read<CounterState>(row.State).Ids.SequenceEqual(["first", "second"]),
             $"delayed Load across same-owner eviction and new delivery: evicted={evicted}, needs own read={needsOwnRead}, loaded={current}, committed={row.Revision}");
     }
-}
-
-// Delay a successful commit's response, after the inner store has actually committed.
-internal sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
-{
-    public Func<long>? FoundationClock => inner.FoundationClock;
-    public bool SupportsCascadePages => inner.SupportsCascadePages;
-    public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
-    public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
-    public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
-    public bool CommitClockAvailable => inner.CommitClockAvailable;
-    public bool OwnedSetsAvailable => !WithoutOwnedSets && inner.OwnedSetsAvailable;   // the set operations go through this wrapper's own calls
-    public bool DelayNext, DelayTake, LoseNext, WithoutOwnedSets, DelayRetake, FailRetake;
-    public Action? OnAbort;
-    public bool AbortOnToken;       // The delayed commit aborts on its token, as a store whose connection is closed does
-    public TaskCompletionSource Retaken = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource RetakeReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public List<CommitBatch> Batches { get; } = [];
-    public Func<CancellationToken, Task>? BeforePoll, AfterLoad;
-    public Action<Polled>? BeforePollReply;
-    public Action<CommitBatch>? BeforeCommit;
-    public Func<Task>? HoldNext;    // the next commit reaches the store only after this, whatever its token does
-    public Committed? Held;         // what the store then made of it
-    public Func<Polled, Task>? HoldPollReply;
-    public int PollCalls, LoadCalls, CommitCalls;
-    public TaskCompletionSource Taken = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource TakeReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource Landed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public async ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
-    {
-        CommitCalls++;
-        Batches.Add(batch);
-        BeforeCommit?.Invoke(batch);
-        if (HoldNext is { } hold)
-        {
-            HoldNext = null;
-            await hold();
-            return Held = await inner.CommitAsync(batch, CancellationToken.None);
-        }
-        var result = await inner.CommitAsync(batch, cancellationToken);
-        using var abort = OnAbort is { } onAbort ? cancellationToken.Register(onAbort) : default;      // A3: an abort that throws or blocks
-        if (DelayNext) { DelayNext = false; Landed.TrySetResult(); await (AbortOnToken ? Reply.Task.WaitAsync(cancellationToken) : Reply.Task); }
-        if (LoseNext) { LoseNext = false; throw new IOException("the commit executed and its answer was lost"); }
-        return result;
-    }
-    public async ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken ct = default)
-    {
-        var result = await inner.TakeAsync(partition, node, lease, ct);
-        await WaitForTakeReply();
-        return result;
-    }
-    public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken ct = default)
-    {
-        var result = await inner.TakeAsync(partitions, node, lease, ct);
-        await WaitForTakeReply();
-        return result;
-    }
-    private async Task WaitForTakeReply()
-    {
-        if (DelayTake) { DelayTake = false; Taken.TrySetResult(); await TakeReply.Task; }
-    }
-    public async ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken ct = default)
-    {
-        if (FailRetake) { Retaken.TrySetResult(); await RetakeReply.Task; throw new IOException("the retake never reached the store"); }
-        var result = await inner.RetakeAsync(held, node, lease, countDeaths, ct);
-        if (DelayRetake) { DelayRetake = false; Retaken.TrySetResult(); await RetakeReply.Task; }
-        return result;
-    }
-    public Func<NodeBeat, Task<NodeBeat>>? HeartbeatReply;      // The answer as the wire delivers it (delayed or altered)
-    public async ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken ct = default)
-    {
-        var answer = await inner.NodeHeartbeatAsync(node, lease, window, ct);
-        return HeartbeatReply is { } reply ? await reply(answer) : answer;
-    }
-    public ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken ct = default) => inner.HeartbeatAsync(node, window, ct);
-    public bool FailRelease;      // The next release fails before it reaches the store
-    public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken ct = default)
-    {
-        if (!FailRelease) return inner.ReleaseAsync(partition, epoch, ct);
-        FailRelease = false;
-        throw new IOException("the release never reached the store");
-    }
-    public async ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken ct = default)
-    {
-        PollCalls++;
-        if (BeforePoll is not null) await BeforePoll(ct);
-        var response = await inner.PollAsync(partition, epoch, horizon, limit, ct);
-        BeforePollReply?.Invoke(response);
-        if (HoldPollReply is not null) await HoldPollReply(response);
-        return response;
-    }
-    public ValueTask<bool> AddAsync(Message message, CancellationToken ct = default) => inner.AddAsync(message, ct);
-    public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken ct = default) => inner.AddEventAsync(delivery, ct);
-    public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default) => inner.LoadAsync(ids, ct);
-    public Func<IReadOnlyCollection<string>, IReadOnlyList<ActorLookup>>? AliasLookup;
-    public bool HasActorAliases => AliasLookup is not null || inner.HasActorAliases;
-    public async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default)
-    {
-        LoadCalls++;
-        var rows = AliasLookup?.Invoke(ids) ?? await inner.LoadActorsAsync(ids, ct);
-        if (AfterLoad is not null) await AfterLoad(ct);
-        return rows;
-    }
-    public ValueTask PublishAsync(EventRow row, CancellationToken ct = default) => inner.PublishAsync(row, ct);
-    public ValueTask SubscribeAsync(SubscriptionRow row, CancellationToken ct = default) => inner.SubscribeAsync(row, ct);
-    public ValueTask<IReadOnlyList<SubscriptionRow>> FindSubscriptionsAsync(string key, CancellationToken ct = default) => inner.FindSubscriptionsAsync(key, ct);
-    public ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => inner.FindEventsAsync(keys, ct);
-    public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken ct = default) => inner.PublishedMatchesAsync(published, ct);
-    public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken ct = default) => inner.KeptMatchesAsync(waits, ct);
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken ct = default) => inner.ReadJournalAsync(partition, after, take, ct);
-    public ValueTask<int> SweepAsync(CancellationToken ct = default) => inner.SweepAsync(ct);
-}
-
-// A deterministic scheduler which does not execute a queued body until the witness releases it.
-internal sealed class HeldScheduler : TaskScheduler
-{
-    private readonly Queue<Task> _tasks = new();
-    public int Count => _tasks.Count;
-    protected override void QueueTask(Task task) => _tasks.Enqueue(task);
-    protected override bool TryExecuteTaskInline(Task task, bool previouslyQueued) => false;
-    protected override IEnumerable<Task> GetScheduledTasks() => _tasks.ToArray();
-    public void RunAll() { while (_tasks.TryDequeue(out var task)) TryExecuteTask(task); }
 }
 
 internal sealed class HistoryState { public int Count { get; set; } public bool Again { get; set; } }
