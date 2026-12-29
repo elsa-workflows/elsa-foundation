@@ -16,7 +16,8 @@ export function livePublicationLine(status: WorkflowPublicationStatus): ReactNod
   switch (status.status) {
     case "loading": return undefined;
     case "unavailable": return <span title={status.reason}>Live version unknown</span>;
-    case "empty": return "Not published";
+    // The draft chip already says that nothing is live.
+    case "empty": return undefined;
     case "active": return status.slots.map(({ slotName, version }) => `${version ? `Version ${version} is live` : "Live"}${inSlot(slotName, status.slots.length)}`).join(", ");
   }
 }

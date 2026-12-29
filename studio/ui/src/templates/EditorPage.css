@@ -17,10 +17,6 @@
 .studio-editor-body > .studio-alert { margin: var(--studio-space-2) var(--studio-space-4); }
 
 /* The save status changes after every edit, so no length of it may move the buttons or the page: the title gives way first. */
-.studio-editor-page > .studio-breadcrumbs {
-  padding: var(--studio-space-2) var(--studio-space-4) 0;
-  background: var(--studio-surface);
-}
 .studio-editor-header {
   display: flex;
   align-items: center;
@@ -28,6 +24,10 @@
   padding: var(--studio-space-2) var(--studio-space-4);
   background: var(--studio-surface);
 }
+/* The title is the last step of the trail. */
+.studio-editor-header > .studio-breadcrumbs { flex: none; margin: 0; }
+.studio-editor-header > .studio-breadcrumbs > ol { flex-wrap: nowrap; white-space: nowrap; }
+.studio-editor-header > .studio-breadcrumbs > ol::after { content: "›" / ""; }
 .studio-editor-header > h2 {
   overflow: hidden;
   flex: 0 1000 auto;
@@ -46,7 +46,26 @@
   gap: var(--studio-space-2);
   margin-inline-start: auto;
 }
-.studio-editor-tools + .studio-page-actions { margin-inline-start: 0; }
+.studio-editor-save {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  white-space: nowrap;
+}
+.studio-editor-save[data-state="unsaved"] { color: var(--studio-warning-fg); }
+.studio-editor-save:is([data-state="failed"], [data-state="conflict"]) { color: var(--studio-danger-fg); }
+/* Saved is what people expect, so it is an icon with the time in its tooltip. */
+.studio-editor-save[data-state="saved"] > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:is(.studio-editor-save, .studio-editor-tools) ~ :is(.studio-editor-tools, .studio-page-actions) { margin-inline-start: 0; }
 .studio-editor-header .studio-icon-button { width: var(--studio-control-height); height: var(--studio-control-height); }
 .studio-editor-header .studio-icon-button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .studio-editor-header .studio-split-button > button { min-height: var(--studio-control-height); }
@@ -60,26 +79,20 @@
   white-space: nowrap;
 }
 .studio-editor-state > * { flex: none; }
-.studio-editor-state-sep {
-  color: var(--studio-text-subtle);
-  font-weight: 600;
-  user-select: none;
-}
-.studio-editor-state > [data-state] { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
-/* The save state is what people look for, so the live text gives way first. */
-.studio-editor-state > .studio-editor-live { overflow: hidden; flex: 0 1000 auto; text-overflow: ellipsis; }
-.studio-editor-state > [data-state="unsaved"] { color: var(--studio-warning-fg); }
-.studio-editor-state > :is([data-state="failed"], [data-state="conflict"]) { color: var(--studio-danger-fg); }
+.studio-editor-state > .studio-editor-live { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
 /* The state gets its own row where it doesn't fit beside the buttons. */
-@media (width <= 1280px) {
-  .studio-editor-header:has(> .studio-editor-tools) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
-  .studio-editor-header:has(> .studio-editor-tools) > .studio-editor-state { grid-column: 1 / -1; order: 1; }
+@media (width <= 1000px) {
+  .studio-editor-header:has(> .studio-editor-tools) { flex-wrap: wrap; }
+  .studio-editor-header:has(> .studio-editor-tools) > h2 { flex: 1 1 0; }
+  .studio-editor-header:has(> .studio-editor-tools) > .studio-editor-state { flex-basis: 100%; order: 1; }
 }
 @media (width <= 600px) {
   .studio-editor-header, .studio-editor-header:has(> .studio-editor-tools) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .studio-editor-header > :is(.studio-breadcrumbs, .studio-editor-tools) { grid-column: 1 / -1; }
+  .studio-editor-header > .studio-breadcrumbs > ol::after { content: none; }
   .studio-editor-header > .studio-page-actions { justify-self: end; }
-  .studio-editor-state { grid-column: 1 / -1; order: 1; }
-  .studio-editor-tools { grid-column: 1 / -1; order: 2; justify-self: end; }
+  .studio-editor-header > :is(.studio-editor-state, .studio-editor-save) { order: 1; }
+  .studio-editor-header > .studio-editor-tools { order: 2; justify-self: end; }
 }
 
 .studio-editor-body > .studio-tabs {

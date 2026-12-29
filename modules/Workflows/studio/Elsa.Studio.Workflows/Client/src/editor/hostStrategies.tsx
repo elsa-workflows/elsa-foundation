@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ApiCapabilityUnavailableError } from "../shared/capabilities";
 
@@ -34,9 +35,8 @@ export function useHostStrategies<T>(load: (context: StudioEndpointContext) => P
   return { state, retry: () => setAttempt(current => current + 1) };
 }
 
-/** A strategy section while there is no list to choose from. It shows the stored strategy and why it cannot be changed. */
-export function UnlistedStrategySection({ heading, label, labelPlural, stored, status, retry }: {
-  heading: string;
+/** A strategy field while there is no list to choose from. It shows the stored strategy and why it cannot be changed. */
+export function UnlistedStrategyField({ label, labelPlural, stored, status, retry }: {
   label: string;
   labelPlural: string;
   stored: string;
@@ -44,22 +44,13 @@ export function UnlistedStrategySection({ heading, label, labelPlural, stored, s
   retry(): void;
 }) {
   return (
-    <section className="wf-properties-section">
-      <h3>{heading}</h3>
-      <dl className="wf-properties-info">
-        <dt>{label}</dt>
-        <dd><output>{stored}</output></dd>
-      </dl>
-      {status === "loading" ? (
-        <p className="wf-properties-strategy-status wf-muted" role="status">Loading {labelPlural.toLowerCase()}… The stored selection is unchanged.</p>
-      ) : status === "unavailable" ? (
-        <p className="wf-properties-strategy-status wf-muted" role="status">{label} discovery is not available from this host. The stored selection is unchanged.</p>
-      ) : (
-        <p className="wf-properties-strategy-status is-error" role="alert">
-          {labelPlural} could not be loaded. The stored selection is unchanged.{" "}
-          <button type="button" onClick={retry}>Retry</button>
-        </p>
-      )}
-    </section>
+    <StudioField label={label}>
+      <output>{stored}</output>
+      {status === "loading" ? <p className="wf-properties-status" role="status">Loading {labelPlural.toLowerCase()}…</p>
+        : status === "unavailable" ? <p className="wf-properties-status" role="status">This host does not list its {labelPlural.toLowerCase()}, so this can't be changed here.</p>
+        : <p className="wf-properties-status is-error" role="alert">
+            {labelPlural} could not be loaded. <StudioButton size="sm" onClick={retry}>Retry</StudioButton>
+          </p>}
+    </StudioField>
   );
 }

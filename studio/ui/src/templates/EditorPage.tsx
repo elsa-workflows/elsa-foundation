@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Redo2, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, CircleCheck, Redo2, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
 import { formatStudioDateParts, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { OverflowMenu, StudioSplitButton } from "../disclosure/OverflowMenu";
 import type { OverflowMenuItem } from "../disclosure/types";
@@ -81,6 +81,7 @@ export interface StudioEditorPageProps {
   title: string;
   /** Lower-case name of what is being edited, such as "form". The page words its states with it. */
   subject: string;
+  /** The way back, in front of the title. The title is the last step, so leave out `current`. */
   breadcrumbs?: React.ReactNode;
   /** The state of the item, beside the title. */
   status?: React.ReactNode;
@@ -155,24 +156,16 @@ export function StudioEditorPage({
   const hasTools = Boolean(history || secondaryAction);
   // First in its row, so that no other button moves when it comes and goes.
   const saveButton = save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null;
-  const stateParts = [
-    status ? <React.Fragment key="status">{status}</React.Fragment> : null,
-    live ? <span key="live" className="studio-editor-live">{live}</span> : null,
-    save ? <SaveStatus key="save" save={save} /> : null
-  ].filter(Boolean);
 
   return <StudioPage ref={pageRef} tabIndex={-1} onFocus={onFocus} className="studio-editor-page studio-authoring-workspace" aria-labelledby={titleId}>
-    {breadcrumbs}
     <header className="studio-editor-header">
+      {breadcrumbs}
       <h2 id={titleId} title={title}>{title}</h2>
       <div className="studio-editor-state">
-        {stateParts.map((part, index) => (
-          <React.Fragment key={index}>
-            {index > 0 ? <span className="studio-editor-state-sep" aria-hidden="true">·</span> : null}
-            {part}
-          </React.Fragment>
-        ))}
+        {status}
+        {live ? <span className="studio-editor-live">{live}</span> : null}
       </div>
+      {save ? <SaveStatus save={save} /> : null}
       {hasTools ? <div className="studio-editor-tools">
         {saveButton}
         {history ? <>
@@ -247,13 +240,10 @@ function ActionButton({ action, variant }: { action: StudioEditorAction; variant
 
 function SaveStatus({ save }: { save: StudioEditorSaveState }) {
   const preference = useStudioTimeZone();
-  const savedAt = (at: string) => {
-    const saved = formatStudioDateParts(new Date(at), preference);
-    return <time dateTime={at} title={saved.dateTime}>{saved.date === formatStudioDateParts(new Date(), preference).date ? saved.time : saved.date}</time>;
-  };
-  return <span role="status" data-state={save.state}>
+  const savedAt = save.state === "saved" && save.at ? `Saved ${formatStudioDateParts(new Date(save.at), preference).dateTime}` : undefined;
+  return <span role="status" className="studio-editor-save" data-state={save.state} title={savedAt}>
     {save.state === "saving" ? "Saving…" : null}
-    {save.state === "saved" ? <>Saved{save.at ? <> {savedAt(save.at)}</> : null}</> : null}
+    {save.state === "saved" ? <><Check size={16} aria-hidden="true" /><span>Saved</span></> : null}
     {save.state === "unsaved" ? "Unsaved changes" : null}
     {save.state === "failed" || save.state === "conflict" ? "Not saved" : null}
   </span>;
