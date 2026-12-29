@@ -296,6 +296,33 @@ class InventoryTests(unittest.TestCase):
             self.assertIn(owner + "::remove", " ".join(gaps))
         self.assertNotIn(ui, report["otherTestSuites"])
 
+    def test_discovery_includes_embedded_self_tests_and_node_runners_outside_workspaces(self):
+        python = "tools/ci/mutation_gate.py"
+        node = "tools/versioning/test-generation.mjs"
+        other = "tools/ux/test_activity_data.mjs"
+        command = "tools/cli/validate.mjs"
+        project = "tools/maps/Maps.csproj"
+        runner = ".github/workflows/ci.yml"
+        base = self.commit({
+            python: "def self_test():\n    check('dropped mutation', 1)\n",
+            node: "import test from 'node:test';", other: "import { test } from 'node:test';",
+            command: "import { test } from 'node:test';", project: "<Project/>",
+            runner: "run: dotnet run --project tools/maps -c Release --no-build -- filters-self-test\n",
+        })
+        Path(other).unlink()
+        tip = self.commit({python: "def self_test(): pass"})
+        report = coverage.inventory(tip, base)
+        self.assertEqual({python, node, other, command, project}, set(report["previousOtherTestSuites"]))
+        self.assertEqual({python, node, command, project}, set(report["otherTestSuites"]))
+        common = {SHARED: suite("shared"), SECOND: suite("new"), node: suite("generation"),
+                  command: suite("control"), project: suite("filters")}
+        evidence = {"mode": "change", "head": tip, "base": base,
+                    "tests": {base: common | {other: suite("select"), python: suite("keep", "dropped mutation")},
+                              tip: common | {python: suite("keep")}}}
+        gaps = coverage.reconcile(report, evidence)
+        self.assertIn(python + "::dropped mutation", " ".join(gaps))
+        self.assertIn(other + "::select", " ".join(gaps))
+
     def test_the_complete_cli_distinguishes_open_and_clean_from_unexamined(self):
         for base, expected in ((self.base, 1), (self.head, 0)):
             receipt = {"base": base, "head": self.head, "mode": "change"}

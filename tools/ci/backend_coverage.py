@@ -94,6 +94,7 @@ class Snapshot:
     files: dict[str, dict]
     projects: dict[str, dict]
     packages: dict[str, dict]
+    other_suites: list[str]
     findings: list[dict]
 
 
@@ -202,21 +203,45 @@ def snapshot(commit: str) -> Snapshot:
 
     for path, info in files.items():
         info["projects"] = sorted(graph.owners(path))
-    return Snapshot(commit, graph, files, projects, workspace_packages(tree), findings)
+    packages = workspace_packages(tree)
+    return Snapshot(commit, graph, files, projects, packages, other_test_suites(tree, packages), findings)
 
 
-def other_test_suites(snapshot: Snapshot) -> list[str]:
+def other_test_suites(tree: affected_tests.Tree, packages: dict) -> list[str]:
     # Workspace discovery already includes its own spec files. Independent runners report by script.
-    workspaces = {path for path, package in snapshot.packages.items() if package["test"]}
+    workspaces = {path for path, package in packages.items() if package["test"]}
     suites = workspaces.copy()
-    for path in snapshot.files:
+    scripts = []
+    for path in tree.files:
         name = posixpath.basename(path)
-        if re.search(r"\.(?:spec|test)\.[cm]?[jt]sx?$", name):
-            if not any(path.startswith(package + "/") for package in workspaces):
+        if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")):
+            scripts.append(path)
+        elif re.search(r"\.[cm]?[jt]sx?$", name):
+            if any(path.startswith(package + "/") for package in workspaces):
+                continue
+            if re.search(r"(?:^test[-_]|\.(?:test|spec)\.)", name):
                 suites.add(path)
+            else:
+                scripts.append(path)
         elif (re.fullmatch(r"(?:test_.*|.*_tests?|tests)\.py", name)
               or re.fullmatch(r"(?:Test-.*|.*\.Tests)\.ps1", name, re.I)
               or re.fullmatch(r"(?:test[-_].*|.*[-_]test)\.sh", name)):
+            suites.add(path)
+        elif name.endswith(".py"):
+            scripts.append(path)
+
+    # CI also runs tests inside otherwise ordinary commands, including the map generator.
+    for path, source in tree.read_many(scripts).items():
+        if path.startswith(".github/workflows/"):
+            for target in re.findall(r"dotnet run --project (\S+)[^\n]*?\bself-test\b", source):
+                owners = [p for p in tree.files if p.endswith(".csproj") and (p == target or posixpath.dirname(p) == target)]
+                if len(owners) != 1:
+                    raise ValueError(f"{path}: cannot resolve self-test project {target}")
+                suites.add(owners[0])
+        elif path.endswith(".py"):
+            if re.search(r"^def self_test\(", source, re.MULTILINE):
+                suites.add(path)
+        elif re.search(r"""['"]node:test['"]""", source):
             suites.add(path)
     return sorted(suites)
 
@@ -241,8 +266,8 @@ def inventory(head: str, base: str | None = None) -> dict:
     packages = {name: package | {"uses": sorted(package["uses"])} for name, package in current.packages.items()}
     return dict(mode="change" if previous else "full", base=previous.commit if previous else None,
                 previousProjects=previous.projects if previous else None,
-                otherTestSuites=other_test_suites(current),
-                previousOtherTestSuites=other_test_suites(previous) if previous else None,
+                otherTestSuites=current.other_suites,
+                previousOtherTestSuites=previous.other_suites if previous else None,
                 studio=dict(packages=packages, affectedTests=studio_tests),
                 head=current.commit, files=current.files, projects=current.projects, selected=sorted(selected),
                 findings=sorted(findings, key=lambda row: (row["path"], row["rule"])))
