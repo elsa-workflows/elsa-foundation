@@ -20,16 +20,16 @@
 
 ## Phase 4: User Story 2 - Protect calls and replacements
 
-- [ ] T006 [US2] Build the bounded rotation example in `tests/Architecture/Fixtures/EmbeddedOperations/Rotation/` with a partial contract, two implementations, counted authorization and optional API adapter (FR-003–005).
-- [ ] T007 [US2] Exercise missing, conflicting, anonymous and overloaded declarations via compilation fixtures in `tests/Architecture/Tests/EmbeddedOperationsDeclarationTests.cs`. Require operation-specific diagnostics. Distinguish fixture from production generator evidence.
-- [ ] T008 [US2] Test both registration orders and public resolutions in `tests/Architecture/Tests/EmbeddedOperationsAuthorizationTests.cs`. Exercise both callers, tenants and implementations. Assert exact status, safe body, writes and absence of bypasses.
+- [X] T006 [US2] Build the bounded rotation example in `tests/Architecture/Fixtures/EmbeddedOperations/Rotation/` with a partial contract, two implementations, counted authorization and optional API adapter (FR-003–005).
+- [X] T007 [US2] Exercise missing, conflicting, anonymous and overloaded declarations via compilation fixtures in `tests/Architecture/Tests/EmbeddedOperationsDeclarationTests.cs`. Require operation-specific diagnostics. Distinguish fixture from production generator evidence.
+- [X] T008 [US2] Test both registration orders and public resolutions in `tests/Architecture/Tests/EmbeddedOperationsAuthorizationTests.cs`. Exercise both callers, tenants and implementations. Assert exact status, safe body, writes and absence of bypasses.
 
 **Independent check** Use a synthetic rotation with a counted policy and a mutation log. Compare default and replacement through both entry points. Every forbidden call leaves the mutation count at zero, even after replacement. Every allowed rotation has exactly one mutation and the expected response.
 
 ## Phase 5: User Story 3 - Make outcomes predictable
 
-- [ ] T009 [US3] Exercise Can with revocation, absent and opted-in Try, authentication outcomes and invocation counts in `tests/Architecture/Tests/EmbeddedOperationsOutcomeTests.cs` (FR-006–007).
-- [ ] T010 [US3] Inject cancellation, stale writes, domain and store failures in `tests/Architecture/Fixtures/EmbeddedOperations/Rotation/`. Check redaction and ordinary failure semantics through both supported call paths.
+- [X] T009 [US3] Exercise Can with revocation, absent and opted-in Try, authentication outcomes and invocation counts in `tests/Architecture/Tests/EmbeddedOperationsOutcomeTests.cs` (FR-006–007).
+- [X] T010 [US3] Inject cancellation, stale writes, domain and store failures in `tests/Architecture/Fixtures/EmbeddedOperations/Rotation/`. Check redaction and ordinary failure semantics through both supported call paths.
 
 **Independent check** Count authorizations and invocations on success, revocation, conflict, cancellation and store failure. A preview followed by a call checks twice. Every optional attempt checks once. None of the four non-authorization failure cases becomes a denial.
 
