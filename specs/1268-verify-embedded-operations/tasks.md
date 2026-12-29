@@ -4,17 +4,17 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Record actual Core paths and test projects from `tests/Architecture/Tests/ArchitectureGuardTests.cs`. Reconcile the four initial paths in [the plan](plan.md) with the implementation revision.
+- [X] T001 Record actual Core paths and test projects from `tests/Architecture/Tests/ArchitectureGuardTests.cs`. Reconcile the four initial paths in [the plan](plan.md) with the implementation revision.
 
 ## Phase 2: Foundations
 
-- [ ] T002 Define isolated package inputs and trusted synthetic callers under `tests/Architecture/Fixtures/EmbeddedOperations/`. Keep invalid compiler inputs out of production globs.
+- [X] T002 Define isolated package inputs and trusted synthetic callers under `tests/Architecture/Fixtures/EmbeddedOperations/`. Keep invalid compiler inputs out of production globs.
 
 ## Phase 3: User Story 1 - Install just the capability
 
-- [ ] T003 [US1] Add direct, transitive, implicit, alternate-path, stale-exception and reintroduction cases to `tests/Architecture/Tests/CoreDependencyTests.cs` (FR-001–002).
-- [ ] T004 [US1] Extend `tests/Architecture/Tests/ArchitectureGuardTests.cs` to inspect evaluated framework and dependency edges with an exact shrinking baseline. Coordinate this file with the layout owner.
-- [ ] T005 [US1] Restore, publish and execute the isolated consumer under `tests/Architecture/Fixtures/EmbeddedOperations/Consumer/`. Check actual dependencies and pure evaluation. Retain the negative controls.
+- [X] T003 [US1] Add direct, transitive, implicit, alternate-path, stale-exception and reintroduction cases to `tests/Architecture/Tests/CoreDependencyTests.cs` (FR-001–002).
+- [X] T004 [US1] Extend `tests/Architecture/Tests/ArchitectureGuardTests.cs` to inspect evaluated framework and dependency edges with an exact shrinking baseline. Coordinate this file with the layout owner.
+- [X] T005 [US1] Restore, publish and execute the isolated consumer under `tests/Architecture/Fixtures/EmbeddedOperations/Consumer/`. Check actual dependencies and pure evaluation. Retain the negative controls.
 
 **Independent check** Install an isolated sample, run a pure evaluation and compare it with direct and indirect dependency failures. A clean consumer completes evaluation with zero forbidden dependencies. Every planted dependency has a reproducible path and no new path is accepted.
 

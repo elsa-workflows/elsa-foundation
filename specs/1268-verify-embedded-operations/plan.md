@@ -8,16 +8,7 @@ An embedded caller can use a protected operation with the same permissions as an
 
 Evaluate project, package and framework references per target framework. Include implicit framework references, imported props and transitive runtime assets. Report the path to the forbidden dependency. Use restored assets and a clean, published consumer to catch dependencies that source scanning cannot see. Ignore development-only build tools only when they cannot flow to consumers. Never exempt an entire project.
 
-On the initiative base, a literal scan of 41 Core projects finds these four paths to `Microsoft.AspNetCore.App`. Recalculate before implementation. Baseline only paths that still exist and reject a stale entry as well as a new edge. A removed path cannot return.
-
-| Core | Path to web framework |
-|---|---|
-| Elsa.Foundation.Identity.Core | direct |
-| Elsa.Http.Core | direct |
-| Elsa.Foundation.Identity.ExternalAuthentication.Core | via Elsa.Foundation.Identity.Core |
-| Elsa.Workflows.Runtime.Inspection.Core | via Elsa.Foundation.Identity.Core |
-
-Production work moves the two ASP.NET authorization requirements out of `foundation/Identity/src/Core` and adapts their consumers. Remove each resolved path in the same change or coordinated integration. HTTP Core requires separate remediation. An exception is visible debt and cannot establish a clean headless installation.
+The first scan counted 41 Core projects, including Studio. After [Identity separation](https://github.com/elsa-workflows/elsa-foundation/pull/7696), the evaluated Release and Debug graphs at `f32d0ccc41` contain 40 backend Core projects. Only `modules/Http/src/Core/Elsa.Http.Core.csproj` has a path to `Microsoft.AspNetCore.App`, a direct reference on `net10.0`. Identity Core, external authentication and runtime inspection no longer need exceptions. Recalculate both graphs on every run. Remove the remaining exception with the HTTP fix. A known path cannot establish a clean headless installation.
 
 Build a minimal rotation fixture with a declared partial contract, protected decorator, replacement, tenant context, call counter and an optional HTTP adapter. Test default, direct DI, optional feature composition and both replacement orders. Use actual compiler diagnostics for declaration failures. An isolated generator fixture can establish feasibility. If the production generator is unavailable, report that integration as pending and keep the production evidence separate. Keep pure decision evaluation as a control.
 
