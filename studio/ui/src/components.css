@@ -62,18 +62,18 @@
 }
 
 .studio-status-chip[data-tone="accent"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 24%, transparent);
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
+  border-color: color-mix(in srgb, var(--studio-info) 24%, transparent);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
 }
 
 /* Without a tint to rely on, high contrast outlines the chip in its own color. */
 html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: currentColor; }
 
 .studio-alert {
-  border: 1px solid color-mix(in srgb, var(--studio-accent) 45%, var(--studio-border));
+  border: 1px solid color-mix(in srgb, var(--studio-info) 45%, var(--studio-border));
   border-radius: var(--studio-radius);
-  background: color-mix(in srgb, var(--studio-accent) 8%, var(--studio-surface));
+  background: color-mix(in srgb, var(--studio-info) 8%, var(--studio-surface));
   color: var(--studio-text);
   font-size: var(--studio-body-size);
   line-height: 1.5;
@@ -708,9 +708,9 @@ html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table
 }
 
 .studio-status-pill[data-tone="accent"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 55%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-accent) 8%, transparent);
-  color: var(--studio-accent);
+  border-color: color-mix(in srgb, var(--studio-info) 55%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-info) 8%, transparent);
+  color: var(--studio-info-fg);
 }
 
 .studio-action-notice {
@@ -1269,6 +1269,7 @@ html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   font-weight: 600;
+  font-family: var(--studio-font-label);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: 6px;

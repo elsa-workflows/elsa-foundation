@@ -28,6 +28,8 @@
   /* Toward orange, away from the accent: a delete button must not look like a primary one. */
   --studio-danger: #bf3a0b;
   --studio-danger-fg: #a83308;
+  --studio-info: #2f6bd0;
+  --studio-info-fg: #2659ad;
 
   --studio-chart-1: #b4375f;
   --studio-chart-2: #2f6bd0;
@@ -35,11 +37,14 @@
   --studio-chart-4: #6f43c6;
   --studio-chart-5: #1b7a82;
 
+  --studio-font-label: var(--studio-font-mono);
+
   --studio-nav-bg: #f4ecf3;
   --studio-nav-text: #211820;
   --studio-nav-muted: #6b5e69;
-  --studio-nav-active: #f6d9e3;
-  --studio-nav-active-text: #8a2246;
+  /* From the accent, so a host's brand color reaches the sidebar too. */
+  --studio-nav-active: color-mix(in srgb, var(--studio-accent) 14%, var(--studio-nav-bg));
+  --studio-nav-active-text: color-mix(in srgb, var(--studio-accent) 70%, var(--studio-text));
 
   --studio-wf-activity-terminal: #1b7a82;
   --studio-wf-activity-composite: #6f43c6;
@@ -83,6 +88,9 @@
   --studio-warning-fg: #f2c983;
   --studio-danger: #f2814f;
   --studio-danger-fg: #ffa57e;
+  --studio-info: #8ab4f8;
+  --studio-info-text: #0f1420;
+  --studio-info-fg: #a5c5fa;
 
   --studio-chart-1: #f28bab;
   --studio-chart-2: #8ab4f8;
@@ -93,8 +101,7 @@
   --studio-nav-bg: #120d13;
   --studio-nav-text: #f3ebf1;
   --studio-nav-muted: #b9a8b5;
-  --studio-nav-active: #45202e;
-  --studio-nav-active-text: #ffd9e4;
+  --studio-nav-active: var(--studio-accent-soft);
 
   --studio-wf-activity-terminal: #74cbd2;
   --studio-wf-activity-composite: #bfa3f5;

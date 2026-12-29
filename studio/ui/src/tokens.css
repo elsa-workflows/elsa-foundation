@@ -52,6 +52,9 @@
   --studio-danger: #b3261e;
   --studio-danger-text: #ffffff;
   --studio-danger-fg: #b3261e;
+  --studio-info: #0b5cb8;
+  --studio-info-text: #ffffff;
+  --studio-info-fg: #0b5cb8;
 
   /* Categorical series */
   --studio-chart-1: #0b5cb8;
@@ -71,6 +74,7 @@
   --studio-font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --studio-font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --studio-font-display: var(--studio-font-ui);
+  --studio-font-label: var(--studio-font-ui);
   --studio-title-weight: 600;
   --studio-page-title-size: 20px;
   --studio-section-title-size: 15px;
@@ -146,6 +150,9 @@ html[data-theme-mode="dark"],
   --studio-danger: #f0776d;
   --studio-danger-text: #0b1016;
   --studio-danger-fg: #ff9c94;
+  --studio-info: #6cb1fa;
+  --studio-info-text: #0b1016;
+  --studio-info-fg: #6cb1fa;
 
   --studio-chart-1: #6cb1fa;
   --studio-chart-2: #7fd6a0;
@@ -212,6 +219,9 @@ html[data-theme-mode][data-theme-appearance="high-contrast"],
   --studio-danger: #ff8a80;
   --studio-danger-text: #000000;
   --studio-danger-fg: #ffb3ac;
+  --studio-info: #7cc4ff;
+  --studio-info-text: #000000;
+  --studio-info-fg: #7cc4ff;
 
   --studio-nav-bg: #000000;
   --studio-nav-text: #ffffff;

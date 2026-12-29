@@ -472,7 +472,7 @@
 
 .wf-history-event-icon[data-tone="accent"],
 .wf-history-header-icon[data-tone="accent"] {
-  color: var(--studio-accent);
+  color: var(--studio-info-fg);
 }
 
 .wf-history-event-body {
@@ -1528,9 +1528,9 @@
 }
 
 .wf-activity-timeline-chip[data-tone="accent"] {
-  border-color: var(--studio-accent);
-  background: color-mix(in srgb, var(--studio-accent) 10%, var(--studio-surface));
-  color: color-mix(in srgb, var(--studio-accent) 48%, var(--studio-text));
+  border-color: var(--studio-info);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
 }
 
 .wf-activity-span-track {
@@ -1570,7 +1570,7 @@
 }
 
 .wf-activity-span-fill[data-tone="accent"] {
-  --wf-span-color: var(--studio-accent);
+  --wf-span-color: var(--studio-info);
 }
 
 .wf-activity-span-fill[data-open="true"] {
