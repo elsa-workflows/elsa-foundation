@@ -17,7 +17,8 @@ using (var app = await StartAsync())
     await app.StopAsync();
 }
 
-// The second app finds the waiting run in the database and finishes it.
+// While no app runs, the carrier accepts. The second app finds the waiting run in the database and goes on with it.
+shop.CarrierHasAccepted = true;
 using (var app = await StartAsync())
 {
     Console.WriteLine(await shop.Confirmed.WaitAsync(TimeSpan.FromSeconds(30)));

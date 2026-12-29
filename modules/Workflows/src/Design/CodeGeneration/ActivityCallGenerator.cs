@@ -57,7 +57,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     {
         var activities = context.CompilationProvider.Select(
             static (compilation, cancellationToken) => ReadActivities(compilation, cancellationToken));
-        // A connector package has activities and no workflow builder. It gets the warnings and no methods.
+        // A connector package has activities and no workflow builder. It gets the warning about secrets, but no methods and no errors about them.
         var hasWorkflowBuilder = context.CompilationProvider.Select(
             static (compilation, _) => !compilation.GetTypesByMetadataName("Elsa.Workflows.ISequenceBuilder").IsEmpty);
         context.RegisterSourceOutput(activities, static (output, candidates) => WarnAboutSecrets(output, candidates));

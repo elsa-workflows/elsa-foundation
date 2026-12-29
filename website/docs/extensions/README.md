@@ -12,7 +12,7 @@ A host only gets a module when its composition includes it: a module being in th
 
 ## Write an activity
 
-An activity is a C# class that derives from `Activity<TResult>`. Its public properties are its inputs, and it needs no attributes. You can also make many activities from data, such as an API description, with an `IActivitySource`. The [guide for .NET apps](https://github.com/elsa-workflows/elsa-foundation/blob/main/hosts/src/Hosting/Elsa.Hosting/README.md#write-a-workflow) shows both.
+An activity is a C# class that derives from `Activity<TResult>`. Its public properties with a public setter are its inputs, and it needs no attributes. You can also make many activities from data, such as an API description, with an `IActivitySource`. The [guide for .NET apps](https://github.com/elsa-workflows/elsa-foundation/blob/main/hosts/src/Hosting/Elsa.Hosting/README.md#write-a-workflow) shows both.
 
 ## Find Elsa 4 preview packages for a custom activity
 

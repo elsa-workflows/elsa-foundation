@@ -11,6 +11,9 @@ public sealed class ShopApi : HttpMessageHandler
 
     private readonly TaskCompletionSource<string> _confirmed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>Whether the carrier has accepted the shipment. Until then the shop answers that it is still busy.</summary>
+    public bool CarrierHasAccepted { get; set; }
+
     /// <summary>The last request of the workflow: the confirmation of the order.</summary>
     public Task<string> Confirmed => _confirmed.Task;
 
@@ -26,7 +29,8 @@ public sealed class ShopApi : HttpMessageHandler
             case "/orders":
                 return Answer("ORDER-1");
             case "/shipments":
-                return new(HttpStatusCode.Accepted) { Headers = { Location = new Uri(request.RequestUri, "/shipments/1") } };
+            case "/shipments/1" when !CarrierHasAccepted:
+                return new(HttpStatusCode.Accepted) { Headers = { Location = new Uri("/shipments/1", UriKind.Relative) } };
             case "/shipments/1":
                 return Answer("TRACK-1");
             case "/orders/confirm":

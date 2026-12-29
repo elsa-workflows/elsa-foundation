@@ -637,6 +637,7 @@
           "Elsa.Activities.Http": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.CodeGeneration": "[4.0.0-dev, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.10, )",
           "Microsoft.Extensions.Http": "[10.0.10, )",
           "Microsoft.Extensions.Logging": "[10.0.10, )",
@@ -707,6 +708,9 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
+      },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
       },
       "elsa.workflows.design.core": {
         "type": "Project",

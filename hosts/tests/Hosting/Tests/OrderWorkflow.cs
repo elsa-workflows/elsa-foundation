@@ -68,6 +68,11 @@ public sealed class LabelWorkflow : WorkflowDefinition<OrderRequest, string>
         workflow.Return(workflow.PrintLabel(text: workflow.From(request => request.OrderId)).Outputs.Summary);
 }
 
+public sealed class SecretLabelWorkflow : WorkflowDefinition<OrderRequest>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest> workflow) => workflow.PrintLabel(text: workflow.Secret("label-key"));
+}
+
 /// <summary>Returns two activities that one class serves. Neither has a class of its own.</summary>
 public sealed class Calculations : IActivitySource
 {

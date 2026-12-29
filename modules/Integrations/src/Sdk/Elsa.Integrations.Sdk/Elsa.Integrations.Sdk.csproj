@@ -18,9 +18,7 @@
   <!-- The package brings the generator, which warns about an activity input that looks like a secret and isn't marked as one. -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Workflows\src\Design\CodeGeneration\Elsa.Workflows.Design.CodeGeneration.csproj"
-                      ReferenceOutputAssembly="false" PrivateAssets="all" />
-    <None Include="..\..\..\..\Workflows\src\Design\CodeGeneration\bin\$(Configuration)\netstandard2.0\Elsa.Workflows.Design.CodeGeneration.dll"
-          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+                      IncludeAssets="analyzers" PrivateAssets="none" Private="false" />
   </ItemGroup>
 
   <ItemGroup>

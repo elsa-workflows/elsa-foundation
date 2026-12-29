@@ -30,8 +30,14 @@ internal sealed class CallOperation(Operation operation, ActivityInputs inputs, 
         if (operation.NeedsApiKey)
             request.Headers.Add("X-Api-Key", inputs.Get<string>(ShopOperations.ApiKey));
         using var response = await http.SendAsync(request, cancellationToken);
-        if (response is { StatusCode: HttpStatusCode.Accepted, Headers.Location: { } status })
-            return Suspend(status, Wait.For(TimeSpan.FromSeconds(1)));
+        if (response is { StatusCode: HttpStatusCode.Accepted, Headers.Location: { } location })
+        {
+            // The next request can carry the API key, so it only goes to the shop itself.
+            var status = new Uri(http.BaseAddress!, location);
+            return http.BaseAddress!.IsBaseOf(status)
+                ? Suspend(status, Wait.For(TimeSpan.FromSeconds(1)))
+                : Fault("shop.refused", $"The shop sent {operation.Activity} to another address: {status.Host}.");
+        }
         return response.IsSuccessStatusCode
             ? Complete(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken))
             : Fault("shop.refused", $"The shop answered {(int)response.StatusCode} to {operation.Activity}.");

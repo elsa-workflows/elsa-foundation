@@ -175,14 +175,25 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
+    public async Task A_secret_for_an_input_that_is_not_marked_as_a_credential_is_refused_at_start()
+    {
+        await using var app = Build(elsa => elsa.ApplyMigrationsAtStart().AddActivity<PrintLabel>().AddWorkflow<SecretLabelWorkflow>());
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync(Token));
+
+        Assert.Contains("[ActivityInput(IsCredential = true)]", refused.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_HelloElsa_sample_runs() =>
         Assert.Contains("Completed: Hello, Ada!", await RunSampleAsync("HelloElsa"), StringComparison.Ordinal);
 
     [Fact]
-    public async Task The_ApiActivities_sample_calls_with_a_secret_and_finishes_its_wait_after_a_restart()
+    public async Task The_ApiActivities_sample_calls_with_a_secret_and_goes_on_after_a_restart()
     {
-        Assert.Equal(["Price: 12.5", "Suspended", "ORDER-1 is on its way with TRACK-1"],
-            (await RunSampleAsync("ApiActivities")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var output = await RunSampleAsync("ApiActivities");
+
+        Assert.Matches("(?s)Price: 12\\.5.*Suspended.*ORDER-1 is on its way with TRACK-1", output);
 
         var databases = _directory.GetFiles();
         Assert.NotEmpty(databases);

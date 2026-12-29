@@ -708,6 +708,7 @@
           "Elsa.Locking.FileSystem": "[4.0.0-dev, )",
           "Elsa.Serialization.SystemText": "[4.0.0-dev, )",
           "Elsa.Tasks": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.CodeGeneration": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Validations": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Hosting": "[4.0.0-dev, )",
           "Elsa.Workflows.Publishing": "[4.0.0-dev, )",
@@ -832,6 +833,9 @@
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
         }
+      },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
       },
       "elsa.workflows.design.core": {
         "type": "Project",
