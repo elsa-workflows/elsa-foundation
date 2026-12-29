@@ -17,9 +17,18 @@ export const appearanceModeLabels: Record<AppearanceMode, string> = {
 
 export const appearanceModeStorageKey = "elsa-studio-theme-mode";
 
+/** The built-in looks: `workbench` is tokens.css itself, the others are in themes.css. */
+export const studioThemes = ["workbench", "rose"] as const;
+export type StudioTheme = typeof studioThemes[number];
+
+export const studioThemeLabels: Record<StudioTheme, string> = { workbench: "Workbench", rose: "Rose" };
+
+export const studioThemeStorageKey = "elsa-studio-theme";
+
 const listeners = new Set<() => void>();
 /** Keeps the choice for this session when browser storage is blocked. */
 let sessionMode: AppearanceMode | undefined;
+let sessionTheme: StudioTheme | undefined;
 
 export function isAppearanceMode(value: unknown): value is AppearanceMode {
   return (appearanceModes as readonly unknown[]).includes(value);
@@ -56,20 +65,48 @@ export function useAppearanceMode(): AppearanceMode {
   return useSyncExternalStore(subscribe, getAppearanceMode);
 }
 
+export function getStudioTheme(): StudioTheme {
+  if (sessionTheme) return sessionTheme;
+  try {
+    const stored = window.localStorage.getItem(studioThemeStorageKey);
+    return studioThemes.find(theme => theme === stored) ?? "workbench";
+  } catch {
+    return "workbench";
+  }
+}
+
+export function setStudioTheme(theme: StudioTheme) {
+  try {
+    window.localStorage.setItem(studioThemeStorageKey, theme);
+    sessionTheme = undefined;
+  } catch {
+    sessionTheme = theme;
+  }
+  applyAppearance();
+  listeners.forEach(notify => notify());
+}
+
+export function useStudioTheme(): StudioTheme {
+  return useSyncExternalStore(subscribe, getStudioTheme);
+}
+
 function subscribe(onChange: () => void) {
   listeners.add(onChange);
   return () => { listeners.delete(onChange); };
 }
 
 /**
- * Publishes the mode and the host's brand color on <html>, where the design tokens key on them.
+ * Publishes the mode, the theme and the host's brand color on <html>, where the design tokens key on them.
  * `data-theme-mode` is the light or dark color scheme; `data-theme-appearance` is the exact mode.
+ * High contrast is one shared look, so it has no `data-studio-theme`.
  */
 function applyAppearance() {
   const root = document.documentElement;
   const mode = resolveMode(getAppearanceMode());
   root.setAttribute("data-theme-mode", mode === "light" ? "light" : "dark");
   root.setAttribute("data-theme-appearance", mode);
+  if (mode === "high-contrast") root.removeAttribute("data-studio-theme");
+  else root.setAttribute("data-studio-theme", getStudioTheme());
 
   const brand = safeBrandColor(getStudioRuntimeConfig().branding?.accentColor);
   root.toggleAttribute("data-studio-brand", brand !== undefined);

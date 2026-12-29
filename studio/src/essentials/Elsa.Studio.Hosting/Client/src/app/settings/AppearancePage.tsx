@@ -1,7 +1,7 @@
 import { StudioChoiceCardGroup, StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { appearanceModeLabels, appearanceModes, setAppearanceMode, useAppearanceMode, type AppearanceMode } from "../appearance";
+import { appearanceModeLabels, appearanceModes, setAppearanceMode, setStudioTheme, studioThemeLabels, studioThemes, useAppearanceMode, useStudioTheme, type AppearanceMode, type StudioTheme } from "../appearance";
 import "./settings.css";
 
 const modeDescriptions: Record<AppearanceMode, string> = {
@@ -11,9 +11,14 @@ const modeDescriptions: Record<AppearanceMode, string> = {
   "high-contrast": "White on black with clear borders."
 };
 
-function ThemePreviewSwatch({ theme }: { theme: "light" | "dark" | "high-contrast" }) {
+const themeDescriptions: Record<StudioTheme, string> = {
+  workbench: "Blue on cool gray, with a dark sidebar.",
+  rose: "Rose on faint lavender, with a light sidebar and rounder corners."
+};
+
+function ModeSwatch({ mode, theme }: { mode: "light" | "dark" | "high-contrast"; theme: StudioTheme }) {
   return (
-    <span className="settings-theme-preview-pane" data-studio-theme-preview={theme}>
+    <span className="settings-theme-preview-pane" data-studio-theme-preview={mode} data-studio-theme={mode === "high-contrast" ? undefined : theme}>
       <span className="settings-theme-preview-rail" />
       <span className="settings-theme-preview-canvas">
         <span className="settings-theme-preview-bar">
@@ -28,29 +33,39 @@ function ThemePreviewSwatch({ theme }: { theme: "light" | "dark" | "high-contras
   );
 }
 
-function ThemeModePreview({ mode }: { mode: AppearanceMode }) {
+function SplitSwatch({ theme }: { theme: StudioTheme }) {
   return (
-    <span className="settings-theme-preview" data-mode={mode} aria-hidden="true">
-      {mode === "system" ? (
-        <span className="settings-theme-preview-split">
-          <ThemePreviewSwatch theme="light" />
-          <ThemePreviewSwatch theme="dark" />
-        </span>
-      ) : (
-        <ThemePreviewSwatch theme={mode} />
-      )}
+    <span className="settings-theme-preview-split">
+      <ModeSwatch mode="light" theme={theme} />
+      <ModeSwatch mode="dark" theme={theme} />
     </span>
   );
 }
 
 export function AppearancePage() {
   const mode = useAppearanceMode();
+  const theme = useStudioTheme();
   const timeZone = useStudioTimeZone();
   const zones = [...new Set(["UTC", timeZone === "browser" ? "UTC" : timeZone, ...Intl.supportedValuesOf("timeZone")])];
   const previewInstant = new Date();
 
   return (
     <StudioDetailPage title="Appearance" subject="appearance" description="These choices are kept in this browser.">
+      <StudioPageSection title="Theme" description="High contrast looks the same in every theme.">
+        <StudioChoiceCardGroup
+          label="Theme"
+          value={theme}
+          onChange={setStudioTheme}
+          columns={2}
+          options={studioThemes.map(option => ({
+            value: option,
+            title: studioThemeLabels[option],
+            description: themeDescriptions[option],
+            preview: <span className="settings-theme-preview" aria-hidden="true"><SplitSwatch theme={option} /></span>
+          }))}
+        />
+      </StudioPageSection>
+
       <StudioPageSection title="Mode">
         <StudioChoiceCardGroup
           label="Mode"
@@ -61,7 +76,9 @@ export function AppearancePage() {
             value: option,
             title: appearanceModeLabels[option],
             description: modeDescriptions[option],
-            preview: <ThemeModePreview mode={option} />
+            preview: <span className="settings-theme-preview" data-mode={option} aria-hidden="true">
+              {option === "system" ? <SplitSwatch theme={theme} /> : <ModeSwatch mode={option} theme={theme} />}
+            </span>
           }))}
         />
       </StudioPageSection>

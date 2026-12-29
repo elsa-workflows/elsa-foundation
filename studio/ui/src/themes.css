@@ -1,0 +1,109 @@
+/*
+ * The built-in themes beside the default look in tokens.css. A theme is one set of token values for light
+ * and one for dark, and nothing else: spacing, density and placement stay the same in every theme.
+ * High contrast has no themes, so the host leaves `data-studio-theme` out there. A host's brand color
+ * replaces a theme's accent.
+ */
+[data-studio-theme="rose"] {
+  --studio-canvas: #f7f2f7;
+  --studio-bg: #fcfafc;
+  --studio-surface: #ffffff;
+  --studio-surface-sunken: #f7f2f7;
+  --studio-surface-muted: #faf6fa;
+  --studio-surface-raised: #ffffff;
+  --studio-text: #211820;
+  --studio-text-muted: #6b5e69;
+  --studio-text-subtle: #736571;
+  --studio-border: #e9e0e8;
+  --studio-edge-control: #cfc3cd;
+
+  --studio-accent: #b4375f;
+  --studio-accent-soft: #fbeaf0;
+  --studio-row-hover: #fcf7fb;
+
+  --studio-success: #2f7a56;
+  --studio-success-fg: #256647;
+  --studio-warning: #e5a83b;
+  --studio-warning-fg: #80500d;
+  /* Toward orange, away from the accent: a delete button must not look like a primary one. */
+  --studio-danger: #bf3a0b;
+  --studio-danger-fg: #a83308;
+
+  --studio-chart-1: #b4375f;
+  --studio-chart-2: #2f6bd0;
+  --studio-chart-3: #a65f00;
+  --studio-chart-4: #6f43c6;
+  --studio-chart-5: #1b7a82;
+
+  --studio-nav-bg: #f4ecf3;
+  --studio-nav-text: #211820;
+  --studio-nav-muted: #6b5e69;
+  --studio-nav-active: #f6d9e3;
+  --studio-nav-active-text: #8a2246;
+
+  --studio-wf-activity-terminal: #1b7a82;
+  --studio-wf-activity-composite: #6f43c6;
+  --studio-wf-activity-runtime: #b8611a;
+  --studio-wf-activity-trigger: #2f6bd0;
+
+  --studio-radius-sm: 8px;
+  --studio-radius: 10px;
+  --studio-radius-md: 14px;
+  --studio-radius-lg: 18px;
+  --studio-shadow-sm: 0 1px 3px rgb(74 36 66 / 0.06);
+  --studio-shadow-md: 0 6px 18px rgb(74 36 66 / 0.08);
+  --studio-shadow-lg: 0 14px 36px rgb(74 36 66 / 0.14);
+  --studio-shadow-xl: 0 24px 56px rgb(74 36 66 / 0.18);
+  --studio-scrim: rgb(33 24 32 / 0.4);
+}
+
+[data-studio-theme="rose"]:is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
+  --studio-canvas: #120d13;
+  --studio-bg: #181219;
+  --studio-surface: #221a24;
+  --studio-surface-sunken: #1b141d;
+  --studio-surface-muted: #1f1721;
+  --studio-surface-raised: #2c222e;
+  --studio-text: #f3ebf1;
+  --studio-text-muted: #b9a8b5;
+  --studio-text-subtle: #a595a2;
+  --studio-border: #392c3a;
+  --studio-edge-control: #5c4a5b;
+
+  --studio-accent: #f28bab;
+  --studio-accent-text: #1d0d14;
+  --studio-accent-soft: #45202e;
+  --studio-action-primary-bg: #bd3a65;
+  --studio-action-primary-bg-hover: #a53057;
+  --studio-row-hover: #2a202c;
+
+  --studio-success: #5dba8c;
+  --studio-success-fg: #86d6ae;
+  --studio-warning: #e2ab55;
+  --studio-warning-fg: #f2c983;
+  --studio-danger: #f2814f;
+  --studio-danger-fg: #ffa57e;
+
+  --studio-chart-1: #f28bab;
+  --studio-chart-2: #8ab4f8;
+  --studio-chart-3: #f2c983;
+  --studio-chart-4: #bfa3f5;
+  --studio-chart-5: #74cbd2;
+
+  --studio-nav-bg: #120d13;
+  --studio-nav-text: #f3ebf1;
+  --studio-nav-muted: #b9a8b5;
+  --studio-nav-active: #45202e;
+  --studio-nav-active-text: #ffd9e4;
+
+  --studio-wf-activity-terminal: #74cbd2;
+  --studio-wf-activity-composite: #bfa3f5;
+  --studio-wf-activity-runtime: #f0a86b;
+  --studio-wf-activity-trigger: #8ab4f8;
+
+  --studio-shadow-sm: 0 1px 3px rgb(0 0 0 / 0.3);
+  --studio-shadow-md: 0 6px 18px rgb(0 0 0 / 0.36);
+  --studio-shadow-lg: 0 14px 36px rgb(0 0 0 / 0.48);
+  --studio-shadow-xl: 0 24px 56px rgb(0 0 0 / 0.55);
+  --studio-scrim: rgb(0 0 0 / 0.6);
+}
