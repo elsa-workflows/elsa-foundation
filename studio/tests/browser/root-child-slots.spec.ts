@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { inspectorTitle } from "../workflowEditor";
+import { inspectorTitle, untilNextUndoStep } from "../workflowEditor";
 import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 test("root If slots preserve siblings, nested edits, breadcrumbs and history", async ({ page }, testInfo) => {
@@ -12,6 +12,7 @@ test("root If slots preserve siblings, nested edits, breadcrumbs and history", a
   await page.getByRole("option", { name: /Sequence/ }).click();
   await expect(designer.getByLabel("Sequence canvas", { exact: true })).toBeVisible();
   await expect(designer.getByRole("button", { name: "If / Else", exact: true })).toBeVisible();
+  await untilNextUndoStep(page);
   await designer.getByRole("button", { name: "Add the first step", exact: true }).click();
   await page.getByRole("option", { name: /Write Line/ }).click();
   await expect(designer.locator(".wf-sequence-step")).toHaveCount(1);
