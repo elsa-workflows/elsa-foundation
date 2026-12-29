@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -12,7 +11,7 @@ internal sealed partial class DeliveryTransaction
 
     public Task<StoredScheduleRoot?> FindScheduleAsync(string tenant, string key, CancellationToken token) => (
         from schedule in store.Engine.Set<ScheduleRootEntity>()
-        join born in store.Engine.Set<RootBirthEntity>() on schedule.Reference equals born.Reference into births
+        join born in ActorBirths.Query(store.Engine) on schedule.Reference equals born.Reference into births
         from birth in births.DefaultIfEmpty()
         where schedule.Tenant == tenant && schedule.Key == key
         select new StoredScheduleRoot(schedule.Key, schedule.Definition, schedule.Reference, schedule.ActorType, birth.Tenant, birth.Actor,
@@ -28,12 +27,11 @@ internal sealed partial class DeliveryTransaction
     public Task<StoredWorkflowBirth?> FindBirthAsync(string reference, bool confirmRetirement, CancellationToken token)
     {
         var lineage = store.Engine.Set<ScheduleLineageEntity>();
-        return store.Engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
+        return ActorBirths.Query(store.Engine).Where(birth => birth.Reference == reference)
             .Select(birth => new StoredWorkflowBirth(birth.Tenant, birth.Actor, birth.Partition, birth.Creation, birth.Creator, birth.Fingerprint,
                 lineage.Any(member => member.Tenant == birth.Tenant && member.Reference == birth.Reference && member.RootReference == birth.Reference),
                 confirmRetirement &&
-                store.Engine.Set<StoredActor>().Any(workflow => workflow.Id == birth.Actor && workflow.Partition == birth.Partition &&
-                    workflow.Tenant == birth.Tenant && workflow.Reference == birth.Reference && workflow.Retired) &&
+                birth.Retired &&
                 lineage.Any(member => member.Tenant == birth.Tenant && member.Reference == birth.Reference && member.RootReference == birth.Reference &&
                     member.Retired) &&
                 !lineage.Any(member => member.Tenant == birth.Tenant && member.RootReference == birth.Reference && !member.Retired)))
@@ -46,7 +44,7 @@ internal sealed partial class DeliveryTransaction
         {
             await ExclusiveStarts.LockAsync(store, tenant, exclusiveKey, token);
             // An occurrence that arrives again finds the workflow that it started before, which may still hold the key.
-            if (await store.Engine.Set<RootBirthEntity>().AnyAsync(birth => birth.Reference == workflow.Reference, token)) return false;
+            if (await ActorBirths.Query(store.Engine).AnyAsync(birth => birth.Reference == workflow.Reference, token)) return false;
             await ExclusiveStarts.RequireAsync(store, tenant, exclusiveKey, workflow.Reference, token);
         }
         store.Engine.Add(new ScheduleLineageEntity { Tenant = tenant, Reference = workflow.Reference, RootReference = workflow.Reference });
@@ -74,9 +72,6 @@ internal sealed partial class DeliveryTransaction
     }
 
     public Task EnqueueControlAsync(StoredScheduleRoot root, ScheduleControlMessage message, TimeSpan keepFor, CancellationToken token) =>
-        SendAsync(new()
-        {
-            Id = message.Id, InboxScope = InboxKey.OccurrenceScope, Target = root.BirthActor!, Partition = root.BirthPartition!.Value,
-            Kind = message.Kind, Start = message.Header, Payload = message.Payload, KeepUntil = checked(store.Now + (long)keepFor.TotalMilliseconds)
-        }, token);
+        EnqueueAsync(new(message.Id, root.BirthPartition!.Value, root.BirthActor!, message.Kind, message.Header, message.Payload,
+            Due: 0, KeepUntil: checked(store.Now + (long)keepFor.TotalMilliseconds), ReplyTo: null), token);
 }

@@ -34,8 +34,7 @@ internal sealed class RetiredRowSweep(EngineDb db, EngineDbContext engine)
         ids = [.. expired.Select(row => row.Id)];
         var references = expired.Select(row => row.Reference!).ToArray();
         await dialect.OfWorkflows<JournalEntryEntity>(engine, ids).ExecuteDeleteAsync(token);
-        await engine.Set<RootResponseEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
-        await engine.Set<ScheduleLineageEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await WorkflowProjectionCleanup.DeleteExpiredAsync(engine, references, token);
         await engine.Set<RootBirthEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<StoredActor>().Where(row => ids.Contains(row.Id)).ExecuteDeleteAsync(token);
         return expired.Count;
@@ -45,9 +44,14 @@ internal sealed class RetiredRowSweep(EngineDb db, EngineDbContext engine)
     /// The workflows that still have to delete their children, that a child names as its parent, whose schedule occurrence a workflow that came from it
     /// still holds, or that are a schedule themselves.
     /// </summary>
-    private IQueryable<StoredActor> Needed(string[] ids) => engine.Set<StoredActor>().Where(run => ids.Contains(run.Id) && (
-        engine.Set<ChildCascadeEntity>().Any(cascade => cascade.Reference == run.Reference) ||
-        engine.Set<StoredActor>().Any(child => child.Parent == run.Id) ||
-        engine.Set<ScheduleLineageEntity>().Any(member => member.Tenant == run.Tenant && member.RootReference == run.Reference && !member.Retired) ||
-        engine.Set<ScheduleRootEntity>().Any(schedule => schedule.Reference == run.Reference)));
+    private IQueryable<StoredActor> Needed(string[] ids)
+    {
+        var occurrences = ScheduleLineage.LiveOccurrences(engine);
+        var schedules = ScheduleLineage.ScheduleReferences(engine);
+        return engine.Set<StoredActor>().Where(run => ids.Contains(run.Id) && (
+            engine.Set<ChildCascadeEntity>().Any(cascade => cascade.Reference == run.Reference) ||
+            engine.Set<StoredActor>().Any(child => child.Parent == run.Id) ||
+            occurrences.Any(occurrence => occurrence.Tenant == run.Tenant && occurrence.Reference == run.Reference) ||
+            schedules.Any(reference => reference == run.Reference)));
+    }
 }

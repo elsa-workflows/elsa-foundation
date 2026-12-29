@@ -59,6 +59,8 @@ Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.DependsOn.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.DisplayName.get -> string?
 Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.DisplayName.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.EfModuleAttribute(string! name, System.Type! contextType) -> void
+Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.FixedSchema.get -> string?
+Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.FixedSchema.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.HistoryModule.get -> string?
 Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.HistoryModule.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleAttribute.MySql.get -> System.Type?
@@ -110,6 +112,8 @@ Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.DisplayName.get -> strin
 Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.DisplayName.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.EfModuleDescriptor(string! Name, System.Type! ContextType, string! HistoryModule, System.Type? Sqlite, System.Type? SqlServer, System.Type? PostgreSql, System.Type? MySql, System.Collections.Generic.IReadOnlyList<string!>! DependsOn, System.Collections.Generic.IReadOnlyList<System.Type!>! PostMigration, System.Reflection.Assembly! Assembly, string? DisplayName = null, string! DefaultConnectionName = "Elsa", string! DefaultSqliteConnectionString = "Data Source=elsa.db") -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.Equals(Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor? other) -> bool
+Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.FixedSchema.get -> string?
+Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.FixedSchema.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.HistoryModule.get -> string!
 Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.HistoryModule.init -> void
 Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.HistoryTableName.get -> string!

@@ -97,7 +97,6 @@ is never written to the log; the username xor password half-configured is a star
 | `EncryptionKey` | Key material for OpenIddict's encryption credentials. Defaults to a key derived (domain-separated) from `SigningKey`. | Recommended: set a **distinct** value from `SigningKey`. |
 | `Provider` | The database engine under the token store: `Sqlite` (the default when unset), `SqlServer` or `PostgreSql`. Any other value, `MySql` included, fails the host's start, see [Where the token store lives](#where-the-token-store-lives). **Ignored under `IsDevelopmentOrDemo`**, whose token store is in memory and per node (the host warns at start when both are set). | **Not `Sqlite` when more than one node serves requests.** |
 | `ConnectionString` | Connection string for the OpenIddict token store, in the syntax of `Provider`. Without one, `Sqlite` uses its own file (`identity.db`) and another engine uses `ConnectionStrings:Elsa`, the connection every Elsa EF module shares. | Optional for one node; set for a dedicated token DB. |
-| `AutoMigrate` | Lets the host-composed OpenIddict EF store migrate its schema during startup. Defaults to `true`. | Safe to leave on for several nodes on `SqlServer` or `PostgreSql`, which serialise concurrent migrations; turn off if you apply migrations out-of-band. |
 | `Prune:Enabled` | Whether this node prunes the token store. Defaults to `true`. | Leave on, see [Pruning the token store](#pruning-the-token-store). |
 | `Prune:Interval` | The time between prunes, a `TimeSpan`. Defaults to `01:00:00`. The first prune runs when the host starts. | Optional. |
 | `Prune:MinimumAge` | Only entries created longer ago than this are pruned, a `TimeSpan`. Defaults to `14.00:00:00`. | Optional. |
@@ -136,8 +135,9 @@ deployment needs both the shared store and the shared keys.
 
 The store follows the platform's provider conventions: the engine names are the ones every Elsa EF module takes, and without a
 `ConnectionString` another engine uses `ConnectionStrings:Elsa`. The shared persistence resource (`Elsa:Persistence`) does not
-select the token store, which is host-owned. On SQL Server and PostgreSQL the tables and the migrations history table
-(`__EFMigrationsHistory_OpenIddict`) are both in the `Identity` schema, so the history sits beside the tables it records. MySQL is not supported: OpenIddict's prune deletes through a subquery with a
+select the token store, which is host-owned. Its migrations do follow the host-wide policy. On SQL Server and PostgreSQL the
+tables and the migrations history table (`__EFMigrationsHistory_OpenIddict`) are both in the `Identity` schema, whatever
+schema the host names for the other modules. MySQL is not supported: OpenIddict's prune deletes through a subquery with a
 limit, which MySQL refuses and its provider does not rewrite, so a MySQL store could never be pruned.
 
 #### Pruning the token store
@@ -279,20 +279,20 @@ same-origin as the server for the session cookie to flow. Cross-origin setups re
 8. Remove any leftover `ApiSecurity` entry from shell feature lists: the feature no longer exists, and CShells
    logs a warning listing the unknown feature names.
 9. Host the Studio SPA same-origin, and set `Studio:Auth:Enabled=true`.
-10. **Choose the token store, and apply its migrations.** For more than one node, select a shared engine
-    (`Provider`: `SqlServer` or `PostgreSql`) and the one database every node reads (see
-    [Where the token store lives](#where-the-token-store-lives)). The EF store package migrates its vendor EF schema at
-    startup while `AutoMigrate=true`; the engines that have one serialise concurrent migrations with their own lock. To apply
-    the migrations out-of-band instead, set `AutoMigrate=false` and apply them once as a deploy step against the context of
-    your engine (`OpenIddictIdentityDbContext` for SQLite, `OpenIddictIdentitySqlServerDbContext`,
-    `OpenIddictIdentityPostgreSqlDbContext`) before starting nodes:
+10. **Choose the token store, and apply its migrations.** For more than one node, select a shared engine (`Provider`:
+    `SqlServer` or `PostgreSql`) and the one database every node reads (see [Where the token store
+    lives](#where-the-token-store-lives)). The store is the EF module `Identity.OpenIddict` and follows the host's
+    migration policy. Under `Validate`, apply its migrations before the nodes start. `dotnet elsa persistence apply
+    --all` includes it when it shares the main database; `--from-host` doesn't, because no feature names it. A store
+    with its own database, the default SQLite file included, needs its own run:
 
     ```bash
-    dotnet ef database update \
-      --context OpenIddictIdentityPostgreSqlDbContext \
-      --project modules/Identity/src/OpenIddict/EntityFrameworkCore \
-      -- --connectionString "<connection string>"
+    dotnet elsa persistence apply --host "<host directory>" --modules Identity.OpenIddict \
+      --provider PostgreSql --connection-env ELSA_EF_CONNECTION
     ```
+
+    The nodes' database account then needs no right to create tables. On PostgreSQL, `USAGE` on the schema `Identity` and
+    the rights to read and write its rows are enough.
 
     The Elsa IAM schema is owned by `IdentityIamEntityFrameworkCore` and migrates separately from the
     OpenIddict vendor context.

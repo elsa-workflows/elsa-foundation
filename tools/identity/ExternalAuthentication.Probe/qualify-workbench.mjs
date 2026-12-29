@@ -34,7 +34,7 @@ const features = {
     SeedAdminUserName: "admin", SeedAdminPassword: password, SeedAdminRoleName: "administrator" },
   IdentityIamEntityFrameworkCore: { ConnectionString: connection }, IdentityProviderConfigurationEntityFrameworkCore: { ConnectionString: connection },
   FoundationIdentityOpenIddict: { IsDevelopmentOrDemo: false, SigningKey: key.privateKey.toString("base64"),
-    ConnectionString: `Data Source=${join(root, "tokens.db")};Pooling=False`, AutoMigrate: true },
+    ConnectionString: `Data Source=${join(root, "tokens.db")};Pooling=False` },
   FoundationIdentityExternalAuthentication: { PublicBaseUrl: backend, AllowDatabaseManagement: true, AllowDeploymentOverrides: true },
   FoundationIdentityExternalAuthenticationApi: {}, FoundationIdentityExternalOidc: { AllowLoopbackHttpForDevelopment: true },
   FoundationIdentityExternalAuthenticationEntityFrameworkCore: { ConnectionString: connection },

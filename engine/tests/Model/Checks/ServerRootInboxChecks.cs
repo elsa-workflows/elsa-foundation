@@ -170,7 +170,37 @@ internal static class ServerRootInboxChecks
         }
         Check((await reopened.InboxAsync(blue, sibling, cancellationToken: stop)).Items is [{ Id: "sibling-input" }],
             "the restored marker and columns let the original reader serve again");
+        await PollCrowdedInboxAsync();
         return 0;
+
+        // To find an earlier command, MySQL reads all that waits for the workflow. An owner that looks for one for each of these messages needs
+        // longer than a database command may take, and then never gets past them.
+        async Task PollCrowdedInboxAsync()
+        {
+            const int waiting = 10_000, limit = 500;
+            var target = (await store.ReadFirstRootAsync(blue.Tenant, sibling.Id, stop))!.Actor.Id;
+            await using var db = Open();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration")
+                SELECT 'crowd-' || n, -4, {target}, 'work', 0, 0, 0, 0, 0, false, 0 FROM generate_series(1, {waiting}) n
+                """, stop);
+            var crowd = db.Messages.Where(row => row.Target == target && row.Due == 0 && !row.Done);
+            var arrived = await crowd.OrderBy(row => row.Seq).Select(row => row.Seq).ToListAsync(stop);
+            Check(arrived.Count == waiting && (await PollAsync()).SequenceEqual(arrived.Take(limit)),
+                $"a poll reads the first {limit} of {waiting} messages that wait for one workflow");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = true WHERE "Id" = {target}""", stop);
+            Check((await PollAsync()).Length == 0, "a poll passes over all of them while their workflow is suspended");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = false WHERE "Id" = {target}""", stop);
+            var last = arrived[^1];
+            await crowd.Where(row => row.Seq < last).ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, long.MaxValue), stop);
+            Check((await PollAsync()).SequenceEqual([last]), "a poll passes over those that the owner has read, and finds the last one");
+
+            async Task<long[]> PollAsync()
+            {
+                await using var snapshot = await StoreSnapshot.OpenAsync(Open, stop);
+                return [.. (await new InboxPoll(snapshot, snapshot.Now, limit).ReadAsync([0], stop)).Select(read => read.Message.Seq)];
+            }
+        }
 
         async Task Restore(string sql)
         {

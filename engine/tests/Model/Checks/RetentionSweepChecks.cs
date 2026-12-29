@@ -139,9 +139,18 @@ internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies pol
         await store.SweepAsync(token);
         Require(await IsRetiredAsync(db, run), "the last rows of a schedule itself stay");
         await db.Database.ExecuteSqlAsync($"""DELETE FROM "elsa_engine_schedule" WHERE "Reference" = {run.Id}""", token);
+        // A live member of another tenant must neither pin this run nor be swept with it.
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "elsa_engine_schedule_lineage" ("Tenant", "Reference", "RootReference", "Retired")
+            VALUES ('other-tenant', 'other-descendant', {run.Id}, false)
+            """, token);
         await PassAsync(db, actor, TimeSpan.FromDays(1), "day");
         await store.SweepAsync(token);
         Require(await CountLastRowsAsync(db, run, actor) == 0, "a week after its deletion nothing is left of a scheduled run");
+        Require(await db.Database.ExecuteSqlAsync($"""
+            DELETE FROM "elsa_engine_schedule_lineage" WHERE "Tenant" = 'other-tenant' AND "Reference" = 'other-descendant'
+                AND "RootReference" = {run.Id} AND "Retired" = false
+            """, token) == 1, "an active descendant of another tenant does not keep this run and survives the sweep");
     }
 
     private async Task PassAsync(EngineDb db, string actor, TimeSpan time, string name) =>
