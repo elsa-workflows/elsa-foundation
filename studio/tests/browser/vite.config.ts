@@ -57,8 +57,12 @@ export default defineConfig({
       });
     }
   }],
-  // A first-use optimizer reload discards in-flight mocked authoring sessions.
-  optimizeDeps: { include: ["lucide-react/dynamicIconImports", "@microsoft/signalr"] },
+  optimizeDeps: {
+    // A first-use optimizer reload discards in-flight mocked authoring sessions.
+    include: ["@microsoft/signalr"],
+    // Optimized together with lucide-react, it splits that package into a file per icon, and every page loads all 1,500.
+    exclude: ["lucide-react/dynamicIconImports"]
+  },
   resolve: {
     alias: {
       "@elsa-workflows/studio-sdk": resolve(__dirname, "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk/index.ts"),
