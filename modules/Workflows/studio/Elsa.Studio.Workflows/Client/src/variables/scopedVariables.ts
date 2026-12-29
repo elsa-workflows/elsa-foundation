@@ -136,3 +136,35 @@ export function shadowingWarningMap(
   }
   return map;
 }
+
+const keySeparator = "::";
+
+/** Tells variables of several scopes apart in one list. */
+export function variableKey(referenceKey: string, scopeId: string | null | undefined) {
+  return `${scopeId || WORKFLOW_SCOPE_ID}${keySeparator}${referenceKey}`;
+}
+
+export function referencedVariableKey(reference: Pick<VariableReference, "referenceKey" | "declaringScopeId"> | null) {
+  return reference ? variableKey(reference.referenceKey, reference.declaringScopeId) : "";
+}
+
+export function readReferenceKey(variableKey: string) {
+  return variableKey.slice(variableKey.indexOf(keySeparator) + keySeparator.length);
+}
+
+/** Every variable that the workflow declares, by its key. */
+export function indexVariableDeclarations(state: WorkflowDefinitionState) {
+  const declarations = new Map<string, VariableDefinition>();
+  for (const variable of state.variables ?? []) {
+    declarations.set(variableKey(variable.referenceKey, WORKFLOW_SCOPE_ID), variable);
+  }
+
+  const visit = (node: NonNullable<WorkflowDefinitionState["rootActivity"]>) => {
+    for (const variable of readContainerVariables(node)) {
+      declarations.set(variableKey(variable.referenceKey, node.nodeId), variable);
+    }
+    getChildSlots(node).forEach(slot => slot.activities.forEach(visit));
+  };
+  if (state.rootActivity) visit(state.rootActivity);
+  return declarations;
+}

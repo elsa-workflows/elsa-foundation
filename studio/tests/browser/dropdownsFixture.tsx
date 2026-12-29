@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { VariableTargetSelect } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableTargetPicker";
+import { StudioField } from "@elsa-workflows/studio-ui";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { setAppearanceMode, type AppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
@@ -14,10 +14,9 @@ function DropdownsFixture() {
     <h1>Dropdowns</h1>
     <section aria-label="Activity outputs" style={{ maxWidth: 360 }}>
       <h2>Request</h2>
-      <label id="capture-label">Capture into</label>
-      <VariableTargetSelect ariaLabelledBy="capture-label" selected={target} status="ready"
-        visibleVariables={[{ referenceKey: "request", name: "Request", scopeId: "workflow", isWorkflowScope: true }, { referenceKey: "payload", name: "Payload", scopeId: "workflow", isWorkflowScope: true }]}
-        onSelect={selection => setTarget(selection ? `${selection.scopeId}::${selection.referenceKey}` : "")} />
+      <StudioField label="Output"><select value={target} onChange={event => setTarget(event.target.value)}>
+        <option value="">Choose an output</option><option value="request">Request</option><option value="payload">Payload</option>
+      </select></StudioField>
     </section>
     <section aria-label="Settings" style={{ display: "grid", gap: 12, maxWidth: 360 }}>
       <label>Response mode<select aria-label="Response mode" defaultValue="sync"><option value="sync">Wait for workflow response</option><option value="async">Accept and run in background</option></select></label>

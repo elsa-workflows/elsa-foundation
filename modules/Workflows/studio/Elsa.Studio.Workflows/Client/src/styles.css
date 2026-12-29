@@ -2741,17 +2741,6 @@
   flex: none;
 }
 
-.wf-output-capture {
-  display: grid;
-  gap: 3px;
-  margin-top: 5px;
-}
-
-.wf-output-capture-label {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-}
-
 .wf-runtime-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4582,12 +4571,9 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
   gap: 4px;
 }
 
-.wf-variable-picker select {
-  width: 100%;
-}
-
 .wf-variable-picker-note {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--studio-label-size);
   color: var(--studio-text-muted);
 }

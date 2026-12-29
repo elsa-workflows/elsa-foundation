@@ -44,6 +44,27 @@ export function typeField(panel: Locator): Locator {
   return panel.getByRole("button", { name: /^Type / });
 }
 
+/** The field that chooses a variable, such as "Value" or, on the Outputs tab, "Data Capture into". */
+export function variableField(scope: Page | Locator, label: string): Locator {
+  // The button beside it that changes the expression type carries the label as well.
+  return scope.getByRole("button", { name: new RegExp(`^${label} (?!expression syntax)`) });
+}
+
+/** Opens the choices of a variable field. Typing a name that is not among them offers a new variable. */
+export async function openVariableChoices(page: Page, field: Locator): Promise<Locator> {
+  await field.click();
+  const choices = page.getByRole("dialog", { name: "Choose a variable", exact: true });
+  await expect(choices.getByRole("combobox")).toBeFocused();
+  return choices;
+}
+
+export async function chooseVariable(page: Page, field: Locator, name: string) {
+  const choices = await openVariableChoices(page, field);
+  await choices.getByRole("combobox").fill(name);
+  await choices.getByRole("option", { name: new RegExp(`^${name} `) }).click();
+  await expect(field).toContainText(name);
+}
+
 export async function chooseType(panel: Locator, name: string) {
   await typeField(panel).click();
   await panel.page().getByRole("dialog", { name: "Choose a type", exact: true }).getByRole("option", { name, exact: true }).click();

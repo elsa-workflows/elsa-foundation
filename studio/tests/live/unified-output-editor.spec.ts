@@ -4,6 +4,7 @@ import { signIn } from "./support/journey";
 import type { ActivityDefinitionDraftView, ActivityOutputContract } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { activityEditorViews, expectSaved, openContractMember, openIssues } from "../workflowEditor";
+import { variableField } from "../workflowData";
 
 test.skip(process.env.OUTPUT_EDITOR_VALIDATION !== "owned", "Requires an explicitly owned separate validation store.");
 const backend = process.env.ELSA_WORKBENCH_URL!;
@@ -67,8 +68,7 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
   await source("Sum").getByRole("combobox", { name: "Sum", exact: true }).selectOption("a"); await saved();
   await expect(source("Sum").getByText("Input", { exact: true })).toBeVisible();
   await selectOutput("Mapped");
-  await expect(source("Mapped").getByRole("combobox", { name: "Mapped", exact: true })).toHaveValue("workflow::total");
-  await expect(source("Mapped").getByRole("combobox", { name: "Mapped", exact: true }).locator('option[value="workflow::total"]')).toBeEnabled();
+  await expect(variableField(source("Mapped"), "Mapped")).toContainText("Total");
   await capture(page, info, "mapped-private-variable");
   await selectOutput("Sum");
   const { details } = await openContractMember(page, "output", "Sum");
