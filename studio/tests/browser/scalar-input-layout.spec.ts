@@ -93,6 +93,17 @@ for (const theme of ["light", "dark"]) test(`offers common values in a combo box
   await expect(field).toHaveValue("text/html");
 });
 
+test("scrolls to the last value when Arrow up opens a combo box in a low window", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 200 });
+  await page.goto("/?mode=scalar-inputs&theme=light");
+  const field = page.getByRole("combobox", { name: "Content type", exact: true });
+  await field.focus();
+  await field.press("ArrowUp");
+  const list = page.getByRole("listbox", { name: "Content type suggestions" });
+  await expect(list.getByRole("option", { name: "text/html" })).toBeInViewport({ ratio: 0.9 });
+  expect(await list.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+});
+
 test("keeps numeric validation below the input without stretching its syntax picker", async ({ page }) => {
   await page.goto("/?mode=scalar-inputs&theme=dark");
   const field = page.getByLabel("Renewal count", { exact: true });

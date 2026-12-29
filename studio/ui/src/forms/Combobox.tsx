@@ -32,7 +32,8 @@ export function StudioCombobox({ label, value, options, onChange, disabled = fal
   const expanded = open && !disabled && choices.length > 0;
   const activeOption = expanded ? choices[activeIndex] : undefined;
 
-  useEffect(() => { activeOptionRef.current?.scrollIntoView?.({ block: "nearest" }); }, [activeOption]);
+  const showActiveOption = () => { activeOptionRef.current?.scrollIntoView?.({ block: "nearest" }); };
+  useEffect(showActiveOption, [activeOption]);
 
   const openList = (search: string) => {
     setFilter(search);
@@ -116,6 +117,8 @@ export function StudioCombobox({ label, value, options, onChange, disabled = fal
       keepAnchorVisible
       // Keeps the focus in the field, also while the list is scrolled by its scrollbar.
       onMouseDown={event => event.preventDefault()}
+      // The list gets its height only now, so an option that is active from the start could not be scrolled to before.
+      onPositioned={showActiveOption}
       onDismiss={() => setOpen(false)}
     >
       {choices.map((option, index) => <div
