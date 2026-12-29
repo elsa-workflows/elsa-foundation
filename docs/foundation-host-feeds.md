@@ -27,10 +27,10 @@ defaults to `elsa-engine.db` and resolves against the process working directory.
 database and tenant. To use PostgreSQL, set `Provider` to `PostgreSQL`, clear `SqlitePath`, and
 provide `ConnectionString`. The shell's EF control-plane connection remains separately configured.
 
-`shells.json` names the features as the source on this commit has them. The package versions in `appsettings.json` can
-only name published packages. A change to the source that those packages don't fit keeps the host from starting with its
-default feeds until packages with the change are published and the versions here are raised. A host with feeds of its
-own, such as the Essentials image, doesn't use these versions.
+`shells.json` names the features of this commit's source, while the versions in `appsettings.json` can only name published
+packages. The versions there now are older than the move to `Elsa.Persistence.EntityFrameworkCore`, and the host refuses
+packages from before it, so a host built from this commit doesn't start with its default feeds. Give it feeds with
+newer packages, as the Essentials image does. The versions are raised after the next publish.
 
 For a shell that enables Runtime artifact persistence, supply the recovery continuation signing key in operator
 configuration. The default shell's environment key is

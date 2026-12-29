@@ -13,6 +13,7 @@
           "Serialization": {},
           "FileSystemDistributedLocking": {},
           "ApiCapabilities": {},
+          "AttentionApi": {},
           "ModularityApi": {},
           "Http": {},
           "ActivitiesHttp": {},
