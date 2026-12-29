@@ -697,7 +697,7 @@ public sealed class TurnCommitBuilderTests
     {
         var turn = new TurnOutcome(Workflow)
         {
-            Row = Parked(RootRun()), Consumed = [ParkCommand(Kinds.Recover)], FoundationKeep = ParkKeepReason.Consumed, FoundationRootTimerRearms = []
+            Row = Parked(RootRun()), Consumed = [ParkCommand(Kinds.Recover)], FoundationKeep = ParkKeepReason.Consumed
         };
 
         Assert.IsType<RecoverParkedActor>(Build(turn).Command);

@@ -573,7 +573,7 @@ public sealed partial class EfStore
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, EngineDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
-        // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
+        // An operator's outcome entry without its command would wedge the root.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
             throw RootShape();
         switch (turn.Command)

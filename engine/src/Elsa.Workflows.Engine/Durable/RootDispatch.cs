@@ -110,9 +110,7 @@ internal sealed partial class ActorAdapter
 
     // What an operator's command does to a failed workflow. A Terminate or Delete that names its park ends the workflow when one commit can
     // clear everything that the workflow keeps. Otherwise it clears the first page and answers "started", and each reminder to itself clears
-    // the next one. Any other command is refused with a reason in the journal, and the workflow stays as it is: "parked" for one that names no
-    // park, "selection" for one that names an earlier park, "outstanding" while the workflow has work that its end can't settle, and "clearing"
-    // for one that names a park that is being cleared.
+    // the next one. Any other command is refused, and the workflow stays as it is.
     private Elsa.Workflows.Engine.Durable.TurnOutcome? RefuseOnParkedRoot(Elsa.Workflows.Engine.Durable.TurnInput input)
     {
         if (roots is null || input.Row is not

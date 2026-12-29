@@ -26,7 +26,7 @@ public sealed partial class EfStore
                 turn.FoundationKept is not { Count: 1 } retained || !retained.TryGetValue(failed.Key, out var keptReason) ||
                 keptReason != ParkKeepReason.Consumed)
                 throw RootShape();
-            publication = new(expectedInput, failed.Sequence, failed.Attempts);
+            publication = new(expectedInput, failed);
             envelopes = [];
             turn = turn with
             {
@@ -110,8 +110,8 @@ public sealed partial class EfStore
     /// <summary>What a stored command that names a park has in its header.</summary>
     internal const string ParkInCommand = "\"Park\":{";
 
-    /// <summary>The event that a workflow failed to publish <paramref name="Attempts"/> times.</summary>
-    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts);
+    /// <summary>The event that a workflow failed to publish, and the attempt that was the last.</summary>
+    internal sealed record RootPublicationPark(Message Input, PublicationAttempt Attempt);
 
     internal sealed record RootParkOpening(WorkerRoot Root, long Expected, bool Opening, ParkKeepReason Reason, string EncodedFault,
         IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended, string? Jobs, long? NextJobGeneration,
