@@ -1,0 +1,38 @@
+identity_applications.AllowedGrantTypesJson
+  $[]: string
+identity_applications.Ownership
+  0 Foundation
+  1 External
+identity_applications.ScopesJson
+  $[]: string
+identity_applications.Type
+  0 Public
+  1 Confidential
+identity_claim_mappings.GrantPermissionsJson
+  $[]: string
+identity_claim_mappings.GrantRolesJson
+  $[]: string
+identity_roles.ClaimIdsJson
+  $[]: string
+identity_roles.PermissionsJson
+  $[]: string
+identity_roles.UserLinkIdsJson
+  $[]: string
+identity_tenant_memberships.DirectPermissionsJson
+  $[]: string
+identity_tenant_memberships.RoleIdsJson
+  $[]: string
+identity_users.ClaimIdsJson
+  $[]: string
+identity_users.DirectPermissionsJson
+  $[]: string
+identity_users.LoginIdsJson
+  $[]: string
+identity_users.RoleIdsJson
+  $[]: string
+identity_users.RoleLinkIdsJson
+  $[]: string
+identity_users.TenantMembershipIdsJson
+  $[]: string
+identity_users.TokenIdsJson
+  $[]: string

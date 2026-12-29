@@ -1,0 +1,83 @@
+elsa_activity_draft_test_runs.Content
+  $.artifactId: string
+  $.cancellationStatus: string {Available, Requested, Cancelling, Terminal, Unavailable}
+  $.commandDispatchStatus: string
+  $.definitionId: string
+  $.draftId: string
+  $.draftRevision: integer
+  $.failure.code: string
+  $.failure.diagnostics[].code: string
+  $.failure.diagnostics[].location.dependencyPath[].definitionId: string
+  $.failure.diagnostics[].location.dependencyPath[].templateHash: string
+  $.failure.diagnostics[].location.dependencyPath[].version: string
+  $.failure.diagnostics[].location.dependencyPath[].versionId: string
+  $.failure.diagnostics[].location.jsonPointer: string
+  $.failure.diagnostics[].location.nodeOrigin[].id: string
+  $.failure.diagnostics[].location.nodeOrigin[].kind: string
+  $.failure.diagnostics[].location.providerKey: string
+  $.failure.diagnostics[].location.referenceKey: string
+  $.failure.diagnostics[].message: string
+  $.failure.diagnostics[].metadata.*: string
+  $.failure.diagnostics[].remediation: string
+  $.failure.diagnostics[].severity: string {Info, Warning, Error}
+  $.failure.diagnostics[].subject.definitionId: string
+  $.failure.diagnostics[].subject.id: string
+  $.failure.diagnostics[].subject.kind: string
+  $.failure.diagnostics[].subject.revision: integer
+  $.failure.diagnostics[].subject.versionId: string
+  $.failure.kind: string {Validation, RuntimeDispatch}
+  $.failure.message: string
+  $.idempotencyKeyHash: string
+  $.operationScope: string
+  $.publishedResultObserved: boolean
+  $.receiptExpiresAt: string (date and time)
+  $.requestFingerprint: string
+  $.requestedAt: string (date and time)
+  $.resourceTenantId: string
+  $.revision: integer
+  $.sourceReferenceExpiresAt: string (date and time)
+  $.sourceReferenceId: string
+  $.status: string {Preparing, ValidationRejected, Dispatching, DispatchAccepted, DispatchDeferred, DispatchRejected, DispatchAmbiguous}
+  $.tenantId: string
+  $.testRunId: string
+  $.updatedAt: string (date and time)
+  $.workflowExecutionId: string
+elsa_activity_publication_receipts.Content
+  $.diagnostics[].code: string
+  $.diagnostics[].location.dependencyPath[].definitionId: string
+  $.diagnostics[].location.dependencyPath[].templateHash: string
+  $.diagnostics[].location.dependencyPath[].version: string
+  $.diagnostics[].location.dependencyPath[].versionId: string
+  $.diagnostics[].location.jsonPointer: string
+  $.diagnostics[].location.nodeOrigin[].id: string
+  $.diagnostics[].location.nodeOrigin[].kind: string
+  $.diagnostics[].location.providerKey: string
+  $.diagnostics[].location.referenceKey: string
+  $.diagnostics[].message: string
+  $.diagnostics[].metadata.*: string
+  $.diagnostics[].remediation: string
+  $.diagnostics[].severity: string {Info, Warning, Error}
+  $.diagnostics[].subject.definitionId: string
+  $.diagnostics[].subject.id: string
+  $.diagnostics[].subject.kind: string
+  $.diagnostics[].subject.revision: integer
+  $.diagnostics[].subject.versionId: string
+  $.draftId: string
+  $.errorCode: string
+  $.expectedDefinitionHeadVersionId: string
+  $.expectedDraftRevision: integer
+  $.idempotencyKey: string
+  $.outcome.definitionId: string
+  $.outcome.definitionVersionId: string
+  $.outcome.draftId: string
+  $.outcome.publishedAt: string (date and time)
+  $.outcome.sourceReferenceId: string
+  $.outcome.templateHash: string
+  $.outcome.templateId: string
+  $.outcome.version: string
+  $.requestFingerprint: string
+  $.requestedVersion: string
+  $.reviewToken: string
+  $.status: string {Applied, Rejected, Stale, Failed, OutcomeUnknown}
+  $.tenantId: string
+  $.updatedAt: string (date and time)

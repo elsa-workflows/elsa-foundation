@@ -1,0 +1,23 @@
+elsa_connections.Payload
+  $.definition.authScheme: string
+  $.definition.displayName: string
+  $.definition.incarnationId: string
+  $.definition.managedBy: string
+  $.definition.name: string
+  $.definition.owner: string
+  $.definition.secretFields.*.fieldName: string
+  $.definition.secretFields.*.isOwnedSecret: boolean
+  $.definition.secretFields.*.namedCredentialName: string
+  $.definition.secretFields.*.secretName: string
+  $.definition.secretFields.*.sourceKind: string
+  $.definition.settings.*: string
+  $.definition.tags[]: string
+  $.definition.tenantId: string
+  $.definition.typeName: string
+  $.state.createdAt: string (date and time)
+  $.state.grantSecretName: string
+  $.state.grantSecretVersion: integer
+  $.state.lastTestedAt: string (date and time)
+  $.state.status: string
+  $.state.updatedAt: string (date and time)
+  $.state.version: integer

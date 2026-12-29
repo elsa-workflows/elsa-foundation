@@ -1,0 +1,51 @@
+identity_authentication_artifacts.ProtectedPayload (flow)
+  $.CodeVerifier: string
+  $.ConnectionKey: string
+  $.ConnectionRecordId: string
+  $.CreatedAt: string (date and time)
+  $.CredentialBinding: string
+  $.ExpiresAt: string (date and time)
+  $.Format: integer
+  $.Issuer: string
+  $.MaterialRevision: string
+  $.Nonce: string
+  $.Protocol: string
+  $.RedirectUri: string
+  $.ReturnUrl: string
+identity_authentication_artifacts.ProtectedPayload (preview)
+  $.CreatedAt: string (date and time)
+  $.ExpiresAt: string (date and time)
+  $.Format: integer
+  $.Preview.Admission: integer {0 Rejected, 1 ExistingUser, 2 NewUser}
+  $.Preview.AdmissionFailure: integer {0 None, 1 UnknownIdentity, 2 IdentityMismatch, 3 IdentityUnavailable, 4 UserUnavailable, 5 MembershipUnavailable, 6 PolicyUnavailable, 7 PolicyRejected, 8 VerifiedEmailRequired, 9 NoEligibleMatch, 10 OwnershipDenied, 11 InvalidProfile, 12 RoleUnavailable, 13 RoleBoundary, 14 ConnectionUnavailable, 15 StaleConnection, 16 Conflict}
+  $.Preview.ConnectionKey: string
+  $.Preview.ConnectionRecordId: string
+  $.Preview.DisplayName: string
+  $.Preview.Email: string
+  $.Preview.ExistingUserId: string
+  $.Preview.Issuer: string
+  $.Preview.MaterialRevision: string
+  $.Preview.ObservedAt: string (date and time)
+  $.Preview.Permissions[]: string
+  $.Preview.RoleIds[]: string
+  $.Preview.Stale: boolean
+  $.Preview.Subject: string
+  $.Preview.UserName: string
+identity_authentication_sessions.ProtectedPayload
+  $.ConnectionCredentialBinding: string
+  $.ConnectionKey: string
+  $.ConnectionMaterialRevision: string
+  $.ConnectionRecordId: string
+  $.ConnectionRedirectUri: string
+  $.CreatedAt: string (date and time)
+  $.ExpiresAt: string (date and time)
+  $.ExternalLinkRevision: string
+  $.ExternalSubject: string
+  $.Id: string
+  $.Issuer: string
+  $.Provider: string
+  $.Revision: string
+  $.RevokedAt: string (date and time)
+  $.SecurityVersion: string
+  $.TenantId: string
+  $.UserId: string

@@ -1,0 +1,23 @@
+elsa_structured_log_append_operations.OutcomeJson
+  $[].payloadJson: string
+  $[].position: integer
+  $[].recordToken: string
+elsa_structured_log_records.PayloadJson
+  $.category: string
+  $.eventId: integer
+  $.eventName: string
+  $.exception.inner: the same as $.exception
+  $.exception.message: string
+  $.exception.stackTrace: string
+  $.exception.type: string
+  $.level: string {Trace, Debug, Information, Warning, Error, Critical, None}
+  $.message: string
+  $.messageTemplate: string
+  $.properties[].name: string
+  $.properties[].value: string
+  $.scopes[].items[].name: string
+  $.scopes[].items[].value: string
+  $.scopes[].text: string
+  $.sequence: integer
+  $.sourceId: string
+  $.timestamp: string (date and time)

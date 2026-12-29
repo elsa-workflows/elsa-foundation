@@ -1,0 +1,87 @@
+elsa_otel_instruments.PayloadJson
+  $.attributes.*: string
+  $.description: string
+  $.id: string
+  $.kind: string {Gauge, Sum, Histogram}
+  $.name: string
+  $.resourceId: string
+  $.unit: string
+elsa_otel_logs.PayloadJson
+  $.attributes.*: string
+  $.body: string
+  $.id: string
+  $.resourceId: string
+  $.severityNumber: integer
+  $.severityText: string
+  $.spanId: string
+  $.timestamp: string (date and time)
+  $.traceId: string
+elsa_otel_metric_points.PayloadJson
+  $.attributes.*: string
+  $.count: integer
+  $.id: string
+  $.instrumentId: string
+  $.instrumentName: string
+  $.resourceId: string
+  $.spanId: string
+  $.sum: number
+  $.timestamp: string (date and time)
+  $.traceId: string
+  $.value: number
+elsa_otel_resources.PayloadJson
+  $.attributes.*: string
+  $.id: string
+  $.lastSeen: string (date and time)
+  $.serviceInstanceId: string
+  $.serviceName: string
+  $.status: string {Unknown, Active, Stale}
+  $.telemetrySdkLanguage: string
+elsa_otel_spans.PayloadJson
+  $.attributes.*: string
+  $.endTime: string (date and time)
+  $.events[].attributes.*: string
+  $.events[].name: string
+  $.events[].timestamp: string (date and time)
+  $.id: string
+  $.kind: string
+  $.links[].attributes.*: string
+  $.links[].spanId: string
+  $.links[].traceId: string
+  $.name: string
+  $.parentSpanId: string
+  $.resourceId: string
+  $.spanId: string
+  $.startTime: string (date and time)
+  $.status: string {Unset, Ok, Error}
+  $.statusDescription: string
+  $.traceId: string
+elsa_otel_trace_summaries.PayloadJson
+  $.duration: string (duration)
+  $.endTime: string (date and time)
+  $.name: string
+  $.resourceIds[]: string
+  $.rootSpanId: string
+  $.spanCount: integer
+  $.startTime: string (date and time)
+  $.status: string {Unset, Ok, Error}
+  $.traceId: string
+  $.workflowInstanceIds[]: string
+elsa_otel_trace_summaries.ServiceMembershipJson
+  $[]: string
+elsa_otel_trace_summaries.WorkflowMembershipJson
+  $[]: string
+elsa_otel_trace_summary_memberships.Kind
+  0 Resource
+  1 Service
+  2 WorkflowInstance
+elsa_otel_traces.PayloadJson
+  $.duration: string (duration)
+  $.endTime: string (date and time)
+  $.name: string
+  $.resourceIds[]: string
+  $.rootSpanId: string
+  $.spanCount: integer
+  $.startTime: string (date and time)
+  $.status: string {Unset, Ok, Error}
+  $.traceId: string
+  $.workflowInstanceIds[]: string

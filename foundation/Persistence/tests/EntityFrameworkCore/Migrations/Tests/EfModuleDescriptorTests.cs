@@ -272,7 +272,7 @@ public sealed class EfModuleDescriptorTests
                 element => element.Attribute("Version")!.Value,
                 StringComparer.Ordinal));
 
-    private static string RepoPath(params string[] segments) => Path.Join([RepoRoot, ..segments]);
+    internal static string RepoPath(params string[] segments) => Path.Join([RepoRoot, ..segments]);
 
     private static string RepoRoot
     {

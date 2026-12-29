@@ -1,0 +1,2 @@
+elsa_data_protection_keys.Xml
+  no contract: ASP.NET Core writes and reads this XML.

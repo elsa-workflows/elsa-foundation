@@ -1,0 +1,756 @@
+elsa_activity_availability_settings.Mode
+  0 AllExcept
+  1 Only
+elsa_activity_availability_settings.Rules
+  $.activityTypes[]: string
+  $.sets[]: string
+elsa_activity_definition_authoring.ContentAuthority
+  $.authorityKey: string
+  $.kind: integer {0 Design, 1 ProviderSource}
+  $.sourceId: string
+elsa_activity_definition_authoring.ForkedFrom
+  $.definitionId: string
+  $.version: string
+  $.versionId: string
+elsa_activity_definition_draft_layouts.ActivityPresentation
+  $[].description: string
+  $[].displayName: string
+  $[].nodeId: string
+elsa_activity_definition_draft_layouts.Records
+  $[].data: any
+  $[].nodeId: string
+elsa_activity_definition_drafts.State
+  $.contract.contractSchemaVersion: string
+  $.contract.inputs[].category: string
+  $.contract.inputs[].default.syntax: string
+  $.contract.inputs[].default.value: any
+  $.contract.inputs[].description: string
+  $.contract.inputs[].displayName: string
+  $.contract.inputs[].durability: integer {0 Required}
+  $.contract.inputs[].isNullable: boolean
+  $.contract.inputs[].isRequired: boolean
+  $.contract.inputs[].name: string
+  $.contract.inputs[].order: number
+  $.contract.inputs[].referenceKey: string
+  $.contract.inputs[].storageDriverKey: string
+  $.contract.inputs[].type.alias: string
+  $.contract.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.contract.inputs[].type.element: the same as $.contract.inputs[].type
+  $.contract.inputs[].uiHint: string
+  $.contract.inputs[].uiSpecifications: any
+  $.contract.outcomes[].description: string
+  $.contract.outcomes[].isEmitted: boolean
+  $.contract.outcomes[].name: string
+  $.contract.outcomes[].referenceKey: string
+  $.contract.outputs[].category: string
+  $.contract.outputs[].description: string
+  $.contract.outputs[].displayName: string
+  $.contract.outputs[].durability: integer {0 Required}
+  $.contract.outputs[].isNullable: boolean
+  $.contract.outputs[].isRequired: boolean
+  $.contract.outputs[].name: string
+  $.contract.outputs[].order: number
+  $.contract.outputs[].referenceKey: string
+  $.contract.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.contract.outputs[].storageDriverKey: string
+  $.contract.outputs[].type.alias: string
+  $.contract.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.contract.outputs[].type.element: the same as $.contract.outputs[].type
+  $.contract.outputs[].uiHint: string
+  $.contract.outputs[].uiSpecifications: any
+  $.options.*: string
+  $.provider.payload: any
+  $.provider.providerKey: string
+  $.provider.schemaVersion: string
+elsa_activity_definition_drafts.Status
+  0 Active
+  1 Published
+  2 Discarded
+elsa_activity_definition_versions_v2.DescriptorPayloadSource
+  no contract: The descriptor of an activity is defined by the provider that made it.
+elsa_activity_definition_versions_v2.DesignFacetsSource
+  $[].kind: string
+  $[].payload: any
+  $[].schemaVersion: string
+elsa_activity_definition_versions_v2.ExecutionType
+  0 Action
+  1 Trigger
+  2 Job
+  3 Task
+elsa_activity_definition_versions_v2.InputsSource
+  $[].category: string
+  $[].connectionType: string
+  $[].defaultSyntax: string
+  $[].defaultValue: any
+  $[].description: string
+  $[].displayName: string
+  $[].isBrowsable: boolean
+  $[].isCredential: boolean
+  $[].isNullable: boolean
+  $[].isRequired: boolean
+  $[].isSensitive: boolean
+  $[].isSerializable: boolean
+  $[].name: string
+  $[].order: number
+  $[].propertyInfo: any
+  $[].referenceKey: string
+  $[].storageDriverType: string
+  $[].tier: string
+  $[].type.alias: string
+  $[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $[].type.element: the same as $[].type
+  $[].uiHint: string
+  $[].uiSpecifications: any
+  $[].variableAccess: string
+elsa_activity_definition_versions_v2.OutputsSource
+  $[].category: string
+  $[].description: string
+  $[].displayName: string
+  $[].isBrowsable: boolean
+  $[].isNullable: boolean
+  $[].isRequired: boolean
+  $[].isSerializable: boolean
+  $[].name: string
+  $[].order: number
+  $[].propertyInfo: any
+  $[].referenceKey: string
+  $[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $[].storageDriverType: string
+  $[].type.alias: string
+  $[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $[].type.element: the same as $[].type
+  $[].uiHint: string
+  $[].uiSpecifications: any
+elsa_activity_dependency_edges.MemberUsage
+  $[].memberKind: string
+  $[].referenceKey: string
+  $[].usageKind: string
+elsa_activity_dependency_edges.NodeOrigin
+  $[].id: string
+  $[].kind: string
+elsa_activity_dependency_projection.Items
+  $[].dependency.definitionId: string
+  $[].dependency.draftId: string
+  $[].dependency.kind: string
+  $[].dependency.lifecycle: integer {0 Active, 1 Retired, 2 Revoked}
+  $[].dependency.revision: integer
+  $[].dependency.templateHash: string
+  $[].dependency.tenantId: string
+  $[].dependency.version: string
+  $[].dependency.versionId: string
+  $[].depth: integer
+  $[].isDirect: boolean
+  $[].memberUsage[].memberKind: string
+  $[].memberUsage[].referenceKey: string
+  $[].memberUsage[].usageKind: string
+  $[].occurrence.nodeOrigin[].id: string
+  $[].occurrence.nodeOrigin[].kind: string
+  $[].occurrence.occurrenceId: string
+  $[].owner.definitionId: string
+  $[].owner.draftId: string
+  $[].owner.kind: string
+  $[].owner.lifecycle: integer {0 Active, 1 Retired, 2 Revoked}
+  $[].owner.revision: integer
+  $[].owner.templateHash: string
+  $[].owner.tenantId: string
+  $[].owner.version: string
+  $[].owner.versionId: string
+  $[].path[].definitionId: string
+  $[].path[].draftId: string
+  $[].path[].kind: string
+  $[].path[].lifecycle: integer {0 Active, 1 Retired, 2 Revoked}
+  $[].path[].revision: integer
+  $[].path[].templateHash: string
+  $[].path[].tenantId: string
+  $[].path[].version: string
+  $[].path[].versionId: string
+  $[].relationshipId: string
+elsa_activity_design_operations.AuthoritativeResultJson (definition created)
+  $.definitionId: string
+  $.hash: string
+  $.version: string
+  $.versionId: string
+elsa_activity_design_operations.AuthoritativeResultJson (version added)
+  $.definitionId: string
+  $.hash: string
+  $.version: string
+  $.versionId: string
+elsa_activity_design_operations.AuthoritativeResultJson (accepted)
+  $: string
+elsa_activity_design_operations.MutatedUnitsJson
+  $[]: string
+elsa_activity_draft_validations.Diagnostics
+  $[].code: string
+  $[].location.dependencyPath[].definitionId: string
+  $[].location.dependencyPath[].templateHash: string
+  $[].location.dependencyPath[].version: string
+  $[].location.dependencyPath[].versionId: string
+  $[].location.jsonPointer: string
+  $[].location.nodeOrigin[].id: string
+  $[].location.nodeOrigin[].kind: string
+  $[].location.providerKey: string
+  $[].location.referenceKey: string
+  $[].message: string
+  $[].metadata.*: string
+  $[].remediation: string
+  $[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $[].subject.definitionId: string
+  $[].subject.id: string
+  $[].subject.kind: string
+  $[].subject.revision: integer
+  $[].subject.versionId: string
+elsa_activity_fork_candidates.MigrationDiagnostics
+  $[].code: string
+  $[].location.dependencyPath[].definitionId: string
+  $[].location.dependencyPath[].templateHash: string
+  $[].location.dependencyPath[].version: string
+  $[].location.dependencyPath[].versionId: string
+  $[].location.jsonPointer: string
+  $[].location.nodeOrigin[].id: string
+  $[].location.nodeOrigin[].kind: string
+  $[].location.providerKey: string
+  $[].location.referenceKey: string
+  $[].message: string
+  $[].metadata.*: string
+  $[].remediation: string
+  $[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $[].subject.definitionId: string
+  $[].subject.id: string
+  $[].subject.kind: string
+  $[].subject.revision: integer
+  $[].subject.versionId: string
+elsa_activity_fork_candidates.ReservedAuthoringState
+  $.archivedAt: string (date and time)
+  $.contentAuthority.authorityKey: string
+  $.contentAuthority.kind: integer {0 Design, 1 ProviderSource}
+  $.contentAuthority.sourceId: string
+  $.createdAt: string (date and time)
+  $.definitionId: string
+  $.forkedFrom.definitionId: string
+  $.forkedFrom.version: string
+  $.forkedFrom.versionId: string
+  $.headVersionId: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.recommendedVersionId: string
+  $.rowNumber: integer
+  $.tenantId: string
+  $.tenantScopeKey: string
+elsa_activity_fork_candidates.ReservedDefinition
+  $.activityTypeKey: string
+  $.category: string
+  $.createdAt: string (date and time)
+  $.description: string
+  $.displayName: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.rowNumber: integer
+  $.tenantId: string
+elsa_activity_fork_candidates.ReservedDraft
+  $.createdAt: string (date and time)
+  $.definitionId: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.presentationLabel: string
+  $.publishedVersionId: string
+  $.revision: integer
+  $.rowNumber: integer
+  $.sourceVersionId: string
+  $.state.contract.contractSchemaVersion: string
+  $.state.contract.inputs[].category: string
+  $.state.contract.inputs[].default.syntax: string
+  $.state.contract.inputs[].default.value: any
+  $.state.contract.inputs[].description: string
+  $.state.contract.inputs[].displayName: string
+  $.state.contract.inputs[].durability: integer {0 Required}
+  $.state.contract.inputs[].isNullable: boolean
+  $.state.contract.inputs[].isRequired: boolean
+  $.state.contract.inputs[].name: string
+  $.state.contract.inputs[].order: number
+  $.state.contract.inputs[].referenceKey: string
+  $.state.contract.inputs[].storageDriverKey: string
+  $.state.contract.inputs[].type.alias: string
+  $.state.contract.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.contract.inputs[].type.element: the same as $.state.contract.inputs[].type
+  $.state.contract.inputs[].uiHint: string
+  $.state.contract.inputs[].uiSpecifications: any
+  $.state.contract.outcomes[].description: string
+  $.state.contract.outcomes[].isEmitted: boolean
+  $.state.contract.outcomes[].name: string
+  $.state.contract.outcomes[].referenceKey: string
+  $.state.contract.outputs[].category: string
+  $.state.contract.outputs[].description: string
+  $.state.contract.outputs[].displayName: string
+  $.state.contract.outputs[].durability: integer {0 Required}
+  $.state.contract.outputs[].isNullable: boolean
+  $.state.contract.outputs[].isRequired: boolean
+  $.state.contract.outputs[].name: string
+  $.state.contract.outputs[].order: number
+  $.state.contract.outputs[].referenceKey: string
+  $.state.contract.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.state.contract.outputs[].storageDriverKey: string
+  $.state.contract.outputs[].type.alias: string
+  $.state.contract.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.contract.outputs[].type.element: the same as $.state.contract.outputs[].type
+  $.state.contract.outputs[].uiHint: string
+  $.state.contract.outputs[].uiSpecifications: any
+  $.state.options.*: string
+  $.state.provider.payload: any
+  $.state.provider.providerKey: string
+  $.state.provider.schemaVersion: string
+  $.status: integer {0 Active, 1 Published, 2 Discarded}
+  $.tenantId: string
+elsa_activity_fork_candidates.ReservedLayout
+  $.activityPresentation[].description: string
+  $.activityPresentation[].displayName: string
+  $.activityPresentation[].nodeId: string
+  $.createdAt: string (date and time)
+  $.draftId: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.records[].data: any
+  $.records[].nodeId: string
+  $.revision: integer
+  $.rowNumber: integer
+  $.tenantId: string
+elsa_activity_fork_candidates.SourceLifecycle
+  0 Active
+  1 Retired
+  2 Revoked
+elsa_activity_fork_candidates.Status
+  0 Reserved
+  1 Applied
+elsa_activity_fork_receipts.AuthoringState
+  $.archivedAt: string (date and time)
+  $.contentAuthority.authorityKey: string
+  $.contentAuthority.kind: integer {0 Design, 1 ProviderSource}
+  $.contentAuthority.sourceId: string
+  $.createdAt: string (date and time)
+  $.definitionId: string
+  $.forkedFrom.definitionId: string
+  $.forkedFrom.version: string
+  $.forkedFrom.versionId: string
+  $.headVersionId: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.recommendedVersionId: string
+  $.rowNumber: integer
+  $.tenantId: string
+  $.tenantScopeKey: string
+elsa_activity_fork_receipts.DefinitionMaterialJson
+  $.activityTypeKey: string
+  $.category: string
+  $.createdAt: string (date and time)
+  $.description: string
+  $.displayName: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.rowNumber: integer
+  $.tenantId: string
+elsa_activity_fork_receipts.Draft
+  $.createdAt: string (date and time)
+  $.definitionId: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.presentationLabel: string
+  $.publishedVersionId: string
+  $.revision: integer
+  $.rowNumber: integer
+  $.sourceVersionId: string
+  $.state.contract.contractSchemaVersion: string
+  $.state.contract.inputs[].category: string
+  $.state.contract.inputs[].default.syntax: string
+  $.state.contract.inputs[].default.value: any
+  $.state.contract.inputs[].description: string
+  $.state.contract.inputs[].displayName: string
+  $.state.contract.inputs[].durability: integer {0 Required}
+  $.state.contract.inputs[].isNullable: boolean
+  $.state.contract.inputs[].isRequired: boolean
+  $.state.contract.inputs[].name: string
+  $.state.contract.inputs[].order: number
+  $.state.contract.inputs[].referenceKey: string
+  $.state.contract.inputs[].storageDriverKey: string
+  $.state.contract.inputs[].type.alias: string
+  $.state.contract.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.contract.inputs[].type.element: the same as $.state.contract.inputs[].type
+  $.state.contract.inputs[].uiHint: string
+  $.state.contract.inputs[].uiSpecifications: any
+  $.state.contract.outcomes[].description: string
+  $.state.contract.outcomes[].isEmitted: boolean
+  $.state.contract.outcomes[].name: string
+  $.state.contract.outcomes[].referenceKey: string
+  $.state.contract.outputs[].category: string
+  $.state.contract.outputs[].description: string
+  $.state.contract.outputs[].displayName: string
+  $.state.contract.outputs[].durability: integer {0 Required}
+  $.state.contract.outputs[].isNullable: boolean
+  $.state.contract.outputs[].isRequired: boolean
+  $.state.contract.outputs[].name: string
+  $.state.contract.outputs[].order: number
+  $.state.contract.outputs[].referenceKey: string
+  $.state.contract.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.state.contract.outputs[].storageDriverKey: string
+  $.state.contract.outputs[].type.alias: string
+  $.state.contract.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.contract.outputs[].type.element: the same as $.state.contract.outputs[].type
+  $.state.contract.outputs[].uiHint: string
+  $.state.contract.outputs[].uiSpecifications: any
+  $.state.options.*: string
+  $.state.provider.payload: any
+  $.state.provider.providerKey: string
+  $.state.provider.schemaVersion: string
+  $.status: integer {0 Active, 1 Published, 2 Discarded}
+  $.tenantId: string
+elsa_activity_fork_receipts.Layout
+  $.activityPresentation[].description: string
+  $.activityPresentation[].displayName: string
+  $.activityPresentation[].nodeId: string
+  $.createdAt: string (date and time)
+  $.draftId: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.records[].data: any
+  $.records[].nodeId: string
+  $.revision: integer
+  $.rowNumber: integer
+  $.tenantId: string
+elsa_activity_fork_receipts.MigrationDiagnostics
+  $[].code: string
+  $[].location.dependencyPath[].definitionId: string
+  $[].location.dependencyPath[].templateHash: string
+  $[].location.dependencyPath[].version: string
+  $[].location.dependencyPath[].versionId: string
+  $[].location.jsonPointer: string
+  $[].location.nodeOrigin[].id: string
+  $[].location.nodeOrigin[].kind: string
+  $[].location.providerKey: string
+  $[].location.referenceKey: string
+  $[].message: string
+  $[].metadata.*: string
+  $[].remediation: string
+  $[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $[].subject.definitionId: string
+  $[].subject.id: string
+  $[].subject.kind: string
+  $[].subject.revision: integer
+  $[].subject.versionId: string
+elsa_activity_fork_receipts.Status
+  0 Applied
+elsa_activity_management_definitions.ContentAuthority
+  $.authorityKey: string
+  $.kind: integer {0 Design, 1 ProviderSource}
+  $.sourceId: string
+elsa_activity_management_definitions.ContentAuthorityKind
+  0 Design
+  1 ProviderSource
+elsa_activity_management_definitions.Head
+  $.definitionVersionId: string
+  $.lifecycle: integer {0 Active, 1 Retired, 2 Revoked}
+  $.providerKey: string
+  $.providerSchemaVersion: string
+  $.version: string
+elsa_activity_management_definitions.Recommendation
+  $.definitionVersionId: string
+  $.lifecycle: integer {0 Active, 1 Retired, 2 Revoked}
+  $.providerKey: string
+  $.providerSchemaVersion: string
+  $.version: string
+elsa_activity_management_drafts.Status
+  0 Active
+  1 Published
+  2 Discarded
+elsa_activity_management_versions.Lifecycle
+  0 Active
+  1 Retired
+  2 Revoked
+elsa_activity_upgrade_apply_receipts.ReceiptJson
+  $.accessProfileFingerprint: string
+  $.createdAt: string (date and time)
+  $.diagnostics[].code: string
+  $.diagnostics[].location.dependencyPath[].definitionId: string
+  $.diagnostics[].location.dependencyPath[].templateHash: string
+  $.diagnostics[].location.dependencyPath[].version: string
+  $.diagnostics[].location.dependencyPath[].versionId: string
+  $.diagnostics[].location.jsonPointer: string
+  $.diagnostics[].location.nodeOrigin[].id: string
+  $.diagnostics[].location.nodeOrigin[].kind: string
+  $.diagnostics[].location.providerKey: string
+  $.diagnostics[].location.referenceKey: string
+  $.diagnostics[].message: string
+  $.diagnostics[].metadata.*: string
+  $.diagnostics[].remediation: string
+  $.diagnostics[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $.diagnostics[].subject.definitionId: string
+  $.diagnostics[].subject.id: string
+  $.diagnostics[].subject.kind: string
+  $.diagnostics[].subject.revision: integer
+  $.diagnostics[].subject.versionId: string
+  $.idempotencyKeyHash: string
+  $.leaseExpiresAt: string (date and time)
+  $.planId: string
+  $.receiptId: string
+  $.rejectionCode: string
+  $.rejectionStatusCode: integer
+  $.requestFingerprint: string
+  $.result.appliedAt: string (date and time)
+  $.result.awaitingPublications[].definitionId: string
+  $.result.awaitingPublications[].draftId: string
+  $.result.awaitingPublications[].draftKind: string
+  $.result.awaitingPublications[].requiredByStageIds[]: string
+  $.result.awaitingPublications[].revision: integer
+  $.result.awaitingPublications[].sourceVersionId: string
+  $.result.diagnostics[].code: string
+  $.result.diagnostics[].location.dependencyPath[].definitionId: string
+  $.result.diagnostics[].location.dependencyPath[].templateHash: string
+  $.result.diagnostics[].location.dependencyPath[].version: string
+  $.result.diagnostics[].location.dependencyPath[].versionId: string
+  $.result.diagnostics[].location.jsonPointer: string
+  $.result.diagnostics[].location.nodeOrigin[].id: string
+  $.result.diagnostics[].location.nodeOrigin[].kind: string
+  $.result.diagnostics[].location.providerKey: string
+  $.result.diagnostics[].location.referenceKey: string
+  $.result.diagnostics[].message: string
+  $.result.diagnostics[].metadata.*: string
+  $.result.diagnostics[].remediation: string
+  $.result.diagnostics[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $.result.diagnostics[].subject.definitionId: string
+  $.result.diagnostics[].subject.id: string
+  $.result.diagnostics[].subject.kind: string
+  $.result.diagnostics[].subject.revision: integer
+  $.result.diagnostics[].subject.versionId: string
+  $.result.drafts[].created: boolean
+  $.result.drafts[].definitionId: string
+  $.result.drafts[].draftId: string
+  $.result.drafts[].kind: string
+  $.result.drafts[].revision: integer
+  $.result.drafts[].sourceVersionId: string
+  $.result.planId: string
+  $.result.receiptId: string
+  $.result.stageId: string
+  $.result.status: integer {0 Ready, 1 Blocked, 2 AwaitingPublication, 3 Applied, 4 Superseded, 5 Expired}
+  $.revision: integer
+  $.stageId: string
+  $.status: integer {0 Preparing, 1 Applied, 2 Rejected}
+  $.tenantId: string
+  $.updatedAt: string (date and time)
+elsa_activity_upgrade_plans.PlanJson
+  $.appliedAt: string (date and time)
+  $.appliedDrafts[].created: boolean
+  $.appliedDrafts[].definitionId: string
+  $.appliedDrafts[].draftId: string
+  $.appliedDrafts[].kind: string
+  $.appliedDrafts[].revision: integer
+  $.appliedDrafts[].sourceVersionId: string
+  $.binding.accessProfileFingerprint: string
+  $.binding.createDraftsForPublishedDependents: boolean
+  $.binding.includeTransitiveDependents: boolean
+  $.binding.roots[].id: string
+  $.binding.roots[].kind: string
+  $.binding.selectedClosure[].definitionId: string
+  $.binding.selectedClosure[].draftId: string
+  $.binding.selectedClosure[].kind: string
+  $.binding.selectedClosure[].lifecycle: integer {0 Active, 1 Retired, 2 Revoked}
+  $.binding.selectedClosure[].revision: integer
+  $.binding.selectedClosure[].templateHash: string
+  $.binding.selectedClosure[].tenantId: string
+  $.binding.selectedClosure[].version: string
+  $.binding.selectedClosure[].versionId: string
+  $.createdAt: string (date and time)
+  $.diagnostics[].code: string
+  $.diagnostics[].location.dependencyPath[].definitionId: string
+  $.diagnostics[].location.dependencyPath[].templateHash: string
+  $.diagnostics[].location.dependencyPath[].version: string
+  $.diagnostics[].location.dependencyPath[].versionId: string
+  $.diagnostics[].location.jsonPointer: string
+  $.diagnostics[].location.nodeOrigin[].id: string
+  $.diagnostics[].location.nodeOrigin[].kind: string
+  $.diagnostics[].location.providerKey: string
+  $.diagnostics[].location.referenceKey: string
+  $.diagnostics[].message: string
+  $.diagnostics[].metadata.*: string
+  $.diagnostics[].remediation: string
+  $.diagnostics[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $.diagnostics[].subject.definitionId: string
+  $.diagnostics[].subject.id: string
+  $.diagnostics[].subject.kind: string
+  $.diagnostics[].subject.revision: integer
+  $.diagnostics[].subject.versionId: string
+  $.expectedSnapshots[].definitionId: string
+  $.expectedSnapshots[].headVersionId: string
+  $.expectedSnapshots[].id: string
+  $.expectedSnapshots[].kind: string
+  $.expectedSnapshots[].revision: integer
+  $.expiresAt: string (date and time)
+  $.planId: string
+  $.predecessorPlanId: string
+  $.replacements[].fromVersionId: string
+  $.replacements[].toVersionId: string
+  $.stages[].dependsOnStageIds[]: string
+  $.stages[].order: integer
+  $.stages[].receiptId: string
+  $.stages[].stageId: string
+  $.stages[].status: integer {0 Ready, 1 AwaitingPublication, 2 Applied, 3 Blocked}
+  $.stages[].stepIds[]: string
+  $.status: integer {0 Ready, 1 Blocked, 2 AwaitingPublication, 3 Applied, 4 Superseded, 5 Expired}
+  $.steps[].action: integer {0 UpdateDraft, 1 CloneActivityVersion, 2 CloneWorkflowVersion}
+  $.steps[].dependsOnStepIds[]: string
+  $.steps[].diagnostics[].code: string
+  $.steps[].diagnostics[].location.dependencyPath[].definitionId: string
+  $.steps[].diagnostics[].location.dependencyPath[].templateHash: string
+  $.steps[].diagnostics[].location.dependencyPath[].version: string
+  $.steps[].diagnostics[].location.dependencyPath[].versionId: string
+  $.steps[].diagnostics[].location.jsonPointer: string
+  $.steps[].diagnostics[].location.nodeOrigin[].id: string
+  $.steps[].diagnostics[].location.nodeOrigin[].kind: string
+  $.steps[].diagnostics[].location.providerKey: string
+  $.steps[].diagnostics[].location.referenceKey: string
+  $.steps[].diagnostics[].message: string
+  $.steps[].diagnostics[].metadata.*: string
+  $.steps[].diagnostics[].remediation: string
+  $.steps[].diagnostics[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $.steps[].diagnostics[].subject.definitionId: string
+  $.steps[].diagnostics[].subject.id: string
+  $.steps[].diagnostics[].subject.kind: string
+  $.steps[].diagnostics[].subject.revision: integer
+  $.steps[].diagnostics[].subject.versionId: string
+  $.steps[].expectedDefinitionHeadVersionId: string
+  $.steps[].expectedRevision: integer
+  $.steps[].order: integer
+  $.steps[].replacements[].fromVersionId: string
+  $.steps[].replacements[].occurrenceId: string
+  $.steps[].replacements[].toVersionId: string
+  $.steps[].resultingDiff.behaviorChanged: boolean
+  $.steps[].resultingDiff.changes[].after: any
+  $.steps[].resultingDiff.changes[].area: integer {0 Contract, 1 Default, 2 Outcome, 3 Durability, 4 Provider, 5 Implementation, 6 Dependency, 7 Presentation}
+  $.steps[].resultingDiff.changes[].before: any
+  $.steps[].resultingDiff.changes[].changeId: string
+  $.steps[].resultingDiff.changes[].impact: integer {0 NonBehavioral, 1 Additive, 2 Breaking}
+  $.steps[].resultingDiff.changes[].kind: string
+  $.steps[].resultingDiff.changes[].message: string
+  $.steps[].resultingDiff.changes[].requiredBump: integer {0 None, 1 Patch, 2 Minor, 3 Major}
+  $.steps[].resultingDiff.changes[].subject.dependencyVersionId: string
+  $.steps[].resultingDiff.changes[].subject.memberKind: string
+  $.steps[].resultingDiff.changes[].subject.occurrenceId: string
+  $.steps[].resultingDiff.changes[].subject.referenceKey: string
+  $.steps[].resultingDiff.compatibility: integer {0 Identical, 1 NonBehavioral, 2 Compatible, 3 Breaking}
+  $.steps[].resultingDiff.diagnostics[].code: string
+  $.steps[].resultingDiff.diagnostics[].location.dependencyPath[].definitionId: string
+  $.steps[].resultingDiff.diagnostics[].location.dependencyPath[].templateHash: string
+  $.steps[].resultingDiff.diagnostics[].location.dependencyPath[].version: string
+  $.steps[].resultingDiff.diagnostics[].location.dependencyPath[].versionId: string
+  $.steps[].resultingDiff.diagnostics[].location.jsonPointer: string
+  $.steps[].resultingDiff.diagnostics[].location.nodeOrigin[].id: string
+  $.steps[].resultingDiff.diagnostics[].location.nodeOrigin[].kind: string
+  $.steps[].resultingDiff.diagnostics[].location.providerKey: string
+  $.steps[].resultingDiff.diagnostics[].location.referenceKey: string
+  $.steps[].resultingDiff.diagnostics[].message: string
+  $.steps[].resultingDiff.diagnostics[].metadata.*: string
+  $.steps[].resultingDiff.diagnostics[].remediation: string
+  $.steps[].resultingDiff.diagnostics[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $.steps[].resultingDiff.diagnostics[].subject.definitionId: string
+  $.steps[].resultingDiff.diagnostics[].subject.id: string
+  $.steps[].resultingDiff.diagnostics[].subject.kind: string
+  $.steps[].resultingDiff.diagnostics[].subject.revision: integer
+  $.steps[].resultingDiff.diagnostics[].subject.versionId: string
+  $.steps[].resultingDiff.from.definitionId: string
+  $.steps[].resultingDiff.from.draftId: string
+  $.steps[].resultingDiff.from.kind: string
+  $.steps[].resultingDiff.from.revision: integer
+  $.steps[].resultingDiff.from.templateHash: string
+  $.steps[].resultingDiff.from.version: string
+  $.steps[].resultingDiff.from.versionId: string
+  $.steps[].resultingDiff.provider.changed: boolean
+  $.steps[].resultingDiff.provider.fromKey: string
+  $.steps[].resultingDiff.provider.fromSchemaVersion: string
+  $.steps[].resultingDiff.provider.toKey: string
+  $.steps[].resultingDiff.provider.toSchemaVersion: string
+  $.steps[].resultingDiff.requiredBump: integer {0 None, 1 Patch, 2 Minor, 3 Major}
+  $.steps[].resultingDiff.summary.additive: integer
+  $.steps[].resultingDiff.summary.breaking: integer
+  $.steps[].resultingDiff.summary.nonBehavioral: integer
+  $.steps[].resultingDiff.summary.warnings: integer
+  $.steps[].resultingDiff.to.definitionId: string
+  $.steps[].resultingDiff.to.draftId: string
+  $.steps[].resultingDiff.to.kind: string
+  $.steps[].resultingDiff.to.revision: integer
+  $.steps[].resultingDiff.to.templateHash: string
+  $.steps[].resultingDiff.to.version: string
+  $.steps[].resultingDiff.to.versionId: string
+  $.steps[].stageId: string
+  $.steps[].stepId: string
+  $.steps[].target.definitionId: string
+  $.steps[].target.draftId: string
+  $.steps[].target.kind: string
+  $.steps[].target.revision: integer
+  $.steps[].target.sourceVersionId: string
+  $.successorPlanId: string
+  $.tenantId: string
+elsa_activity_version_layouts.ActivityPresentation
+  $[].description: string
+  $[].displayName: string
+  $[].nodeId: string
+elsa_activity_version_layouts.Records
+  $[].data: any
+  $[].nodeId: string
+elsa_activity_version_publications.Contract
+  $.contractSchemaVersion: string
+  $.inputs[].category: string
+  $.inputs[].default.syntax: string
+  $.inputs[].default.value: any
+  $.inputs[].description: string
+  $.inputs[].displayName: string
+  $.inputs[].durability: integer {0 Required}
+  $.inputs[].isNullable: boolean
+  $.inputs[].isRequired: boolean
+  $.inputs[].name: string
+  $.inputs[].order: number
+  $.inputs[].referenceKey: string
+  $.inputs[].storageDriverKey: string
+  $.inputs[].type.alias: string
+  $.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.inputs[].type.element: the same as $.inputs[].type
+  $.inputs[].uiHint: string
+  $.inputs[].uiSpecifications: any
+  $.outcomes[].description: string
+  $.outcomes[].isEmitted: boolean
+  $.outcomes[].name: string
+  $.outcomes[].referenceKey: string
+  $.outputs[].category: string
+  $.outputs[].description: string
+  $.outputs[].displayName: string
+  $.outputs[].durability: integer {0 Required}
+  $.outputs[].isNullable: boolean
+  $.outputs[].isRequired: boolean
+  $.outputs[].name: string
+  $.outputs[].order: number
+  $.outputs[].referenceKey: string
+  $.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.outputs[].storageDriverKey: string
+  $.outputs[].type.alias: string
+  $.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.outputs[].type.element: the same as $.outputs[].type
+  $.outputs[].uiHint: string
+  $.outputs[].uiSpecifications: any
+elsa_activity_version_publications.Lifecycle
+  0 Active
+  1 Retired
+  2 Revoked
+elsa_activity_version_publications.Provider
+  $.payload: any
+  $.providerKey: string
+  $.schemaVersion: string
+elsa_activity_version_publications.ResolutionKind
+  0 Unspecified
+  1 AuthorableActivity
+  2 ReusableTemplateBoundary
+elsa_activity_version_publications.ResourceMeasurements
+  $.closedNodeCount: integer
+  $.dependencyCount: integer
+  $.descriptorBytes: integer
+  $.estimatedDurableBoundarySlots: integer
+  $.layoutBytes: integer
+  $.localNodeCount: integer
+  $.maximumObservedAuthoredDepth: integer
+elsa_activity_version_publications.RuntimeRequirements
+  $[].consumerKey: string
+  $[].schemaVersion: string
