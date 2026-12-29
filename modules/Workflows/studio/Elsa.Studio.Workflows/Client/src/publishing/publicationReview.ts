@@ -2,6 +2,7 @@ import { describeActivationSource, type Publication, type PublicationIntent, typ
 import type { PromotionPreflightAssessment } from "../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem, ActivityNode, WorkflowDefinitionDetails, WorkflowDefinitionState, WorkflowDefinitionVersionDetails, WorkflowDraft } from "../workflow-model/workflowTypes";
 import { getChildSlots, readStructureDesignFacet, type ActivityCatalogLookup, type ChildSlot } from "../workflow-model/workflowAdapter";
+import { stableJson } from "../shared/stableJson";
 
 export type PublicationReviewPhase = "review" | "publishing" | "validationBlocked" | "savedFailure" | "partialFailure" | "success";
 export type PublicationProgressStep = "saving" | "promoting" | "publishing";
@@ -429,13 +430,4 @@ function valueKey(value: unknown, index: number) {
     }
   }
   return `index:${index}`;
-}
-
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (!value || typeof value !== "object") return JSON.stringify(value);
-  return `{${Object.entries(value)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, child]) => `${JSON.stringify(key)}:${stableJson(child)}`)
-    .join(",")}}`;
 }
