@@ -38,7 +38,7 @@ internal static class EngineDocuments
         ["start of a root"] = Keyed(("creator", "RootAdmissionWire+StoredRoot"), ("prepared", "PreparedRootStart"), ("child", "FoundationChildIssuance")),
         ["event start registration"] = Keyed("EventStartRegistration"),
 
-        ["reply"] = Plain("ReplyContent+WireReply"),
+        ["reply"] = Plain(("reply", "ReplyContent+WireReply"), ("item of a creation", "CreationResult")),
         ["message"] = Plain(
             ("timer", "TimerFired"), ("child finished", "Elsa.Actors.Core.ChildFinished"), ("child receipt", "ChildTerminalReceipt"),
             ("local event", "LocalKeyPublished"), ("resume", "ResumeStimulus"), ("test run event", "NativeTestRunEvent"),
@@ -74,6 +74,7 @@ internal static class EngineDocuments
         ["entries of the journal"] = Values(
             "MigrationPlanJournal.CreatedKind", "MigrationPlanJournal.SelectedKind", "MigrationPlanJournal.DispatchedKind", "MigrationPlanJournal.AnsweredKind",
             "MigrationPlanJournal.ClosedKind"),
+        ["kinds of schedules"] = Values("RecurringSchedule.Interval", "RecurringSchedule.Cron"),
         ["kinds of jobs"] = Values("ScheduleActor.AcceptJob", "RegisteredWork.Kind", "NativeRetry.Kind"),
         ["keys of events"] = Values(
             "EventKey.Prefix", "CorrelatedEventStart.Prefix", "ScheduleControlIntent.RecurringEventPrefix", "ScheduleControlIntent.RecurringEventDefinition"),

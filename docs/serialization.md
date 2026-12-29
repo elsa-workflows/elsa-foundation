@@ -214,7 +214,8 @@ the stored forms are recorded in files, and tests compare the product with them:
 
 **You didn't mean to change what is stored.** Keep the stored name with `[JsonPropertyName]` or
 `[JsonStringEnumMemberName]`, or keep the number of the enum value. An enum value that is stored as a number can get
-another name: record the contract again, and nothing else is needed.
+another name: record the contract again, and nothing else is needed. Never give the number of an old value to a new one,
+because CI can't tell that from another name.
 
 Most classes can be renamed or moved: at most, their name changes in the lists of
 [`StoredData`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData), and the contracts stay
@@ -254,6 +255,7 @@ The tests don't see everything:
   anonymous object that code writes around a document;
 - whether a member can be null, and which enum values are keys of a dictionary;
 - a new document in the engine's own tables, which have no declared columns. Add it to `EngineDocuments.cs` by hand;
+- a text constant that a store writes and that `EngineDocuments.cs` doesn't list, such as the name of a job;
 - an existing activity that gets another required input.
 
 ### How to change a persisted runtime state record

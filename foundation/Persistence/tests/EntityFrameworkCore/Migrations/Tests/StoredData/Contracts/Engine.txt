@@ -445,7 +445,7 @@ event start registration
   $.Template.Labels.*: string
   $.Template.Type: string
   $.Template.TypeData: string
-reply
+reply (reply)
   $.Item: integer {0 Json, 1 Text, 2 Boolean, 3 Creation}
   $.Reply.Channel: string
   $.Reply.Error: string
@@ -454,6 +454,12 @@ reply
   $.Reply.Request: string
   $.Reply.Status: integer {0 Running, 1 Finished, 2 Faulted, 3 Cancelled}
   $.Reply.Tenant: string
+reply (item of a creation)
+  $.Actor: string
+  $.Current: integer
+  $.OwningOperation: string
+  $.Requested: integer
+  $.Result: string
 message (timer)
   $.Wait: string
 message (child finished)
@@ -654,6 +660,9 @@ entries of the journal
   migration-plan.created.v1
   migration-plan.dispatched.v1
   migration-plan.selected.v1
+kinds of schedules
+  cron
+  interval
 kinds of jobs
   native.retry-intervention
   registered-work

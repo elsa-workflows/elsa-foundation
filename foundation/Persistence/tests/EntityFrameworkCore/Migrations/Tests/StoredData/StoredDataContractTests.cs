@@ -60,7 +60,7 @@ public sealed class StoredDataContractTests
             $"What Elsa stores no longer matches the recorded contracts (- recorded, + now):{Environment.NewLine}" +
             $"{string.Join(Environment.NewLine, differences)}{Environment.NewLine}{Environment.NewLine}" +
             "Databases already hold the recorded form. If you did not mean to change it, keep the stored name with [JsonPropertyName] or " +
-            "[JsonStringEnumMemberName], or keep the number of the enum value. A new name for the same number changes nothing that is stored." + Environment.NewLine +
+            "[JsonStringEnumMemberName], or keep the number of the enum value. Another name for a number is fine, another meaning is not." + Environment.NewLine +
             $"To record the form it has now, run the command below. docs/serialization.md says what a change on purpose needs.{Environment.NewLine}{UpdateCommand}");
     }
 
