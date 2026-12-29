@@ -421,11 +421,6 @@ Elsa.Workflows.Engine.Durable.EventRow.Key.get -> string!
 Elsa.Workflows.Engine.Durable.EventRow.Key.init -> void
 Elsa.Workflows.Engine.Durable.EventRow.Payload.get -> string?
 Elsa.Workflows.Engine.Durable.EventRow.Payload.init -> void
-Elsa.Workflows.Engine.Durable.Failure
-Elsa.Workflows.Engine.Durable.Failure.Definite = 2 -> Elsa.Workflows.Engine.Durable.Failure
-Elsa.Workflows.Engine.Durable.Failure.Transient = 1 -> Elsa.Workflows.Engine.Durable.Failure
-Elsa.Workflows.Engine.Durable.Failure.Unknown = 0 -> Elsa.Workflows.Engine.Durable.Failure
-Elsa.Workflows.Engine.Durable.Failure.WindowExpired = 3 -> Elsa.Workflows.Engine.Durable.Failure
 Elsa.Workflows.Engine.Durable.History
 Elsa.Workflows.Engine.Durable.History.Full = 0 -> Elsa.Workflows.Engine.Durable.History
 Elsa.Workflows.Engine.Durable.History.Minimal = 2 -> Elsa.Workflows.Engine.Durable.History
@@ -667,11 +662,6 @@ Elsa.Workflows.Engine.Durable.StartSpec.ShortWait.get -> System.TimeSpan?
 Elsa.Workflows.Engine.Durable.StartSpec.ShortWait.init -> void
 Elsa.Workflows.Engine.Durable.StartSpec.StartSpec(string! Model, string! Definition, string? Input = null, string? Parent = null, bool Ephemeral = false, Elsa.Workflows.Engine.Durable.History History = Elsa.Workflows.Engine.Durable.History.Full, Elsa.Workflows.Engine.Durable.CreationStart? Creation = null, long ParentCreation = 0, System.TimeSpan? ShortWait = null, string? Labels = null) -> void
 Elsa.Workflows.Engine.Durable.StoreBatchRules
-Elsa.Workflows.Engine.Durable.StoreException
-Elsa.Workflows.Engine.Durable.StoreException.Failure.get -> Elsa.Workflows.Engine.Durable.Failure
-Elsa.Workflows.Engine.Durable.StoreException.StoreException(Elsa.Workflows.Engine.Durable.Failure failure, string! message, System.Exception? inner = null) -> void
-Elsa.Workflows.Engine.Durable.StoreFormatException
-Elsa.Workflows.Engine.Durable.StoreFormatException.StoreFormatException(string! message, System.Exception? inner = null) -> void
 Elsa.Workflows.Engine.Durable.Stored
 Elsa.Workflows.Engine.Durable.Stored.<Clone>$() -> Elsa.Workflows.Engine.Durable.Stored!
 Elsa.Workflows.Engine.Durable.Stored.Attempts.get -> int

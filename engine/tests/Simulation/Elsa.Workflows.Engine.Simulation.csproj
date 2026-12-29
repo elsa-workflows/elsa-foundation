@@ -27,6 +27,7 @@
   <ItemGroup>
     <Using Include="Elsa.Actors.Addressing" />
     <Using Include="Elsa.Actors.Ownership" />
+    <Using Include="Elsa.Actors.Storage" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
     <Using Include="Elsa.Workflows.Engine.SampleActors" />

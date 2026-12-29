@@ -1,4 +1,5 @@
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
 

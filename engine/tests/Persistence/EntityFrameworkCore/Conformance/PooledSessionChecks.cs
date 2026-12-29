@@ -47,7 +47,7 @@ internal static class PooledSessionChecks
                 await attempt.WaitAsync(TimeSpan.FromSeconds(3));
                 throw new InvalidOperationException("The blocked checkout returned a lease.");
             }
-            catch (Elsa.Workflows.Engine.Durable.StoreException error) when (!cancel && error.Failure == Elsa.Workflows.Engine.Durable.Failure.Transient) { }
+            catch (StoreException error) when (!cancel && error.Failure == Failure.Transient) { }
             catch (OperationCanceledException error) when (cancel && error.CancellationToken == caller.Token) { }
             Check.That(held.State == ConnectionState.Open, cancel ? "caller cancellation completed while the pool was full" : "lease expired while the pool was full");
         }

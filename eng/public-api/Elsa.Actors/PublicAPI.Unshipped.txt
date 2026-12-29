@@ -94,6 +94,16 @@ Elsa.Actors.Ownership.PartitionFence.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.RetakeAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! held, string! node, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.Lease?>
+Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.Definite = 2 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.Transient = 1 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.Unknown = 0 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.Failure.WindowExpired = 3 -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.StoreException
+Elsa.Actors.Storage.StoreException.Failure.get -> Elsa.Actors.Storage.Failure
+Elsa.Actors.Storage.StoreException.StoreException(Elsa.Actors.Storage.Failure failure, string! message, System.Exception? inner = null) -> void
+Elsa.Actors.Storage.StoreFormatException
+Elsa.Actors.Storage.StoreFormatException.StoreFormatException(string! message, System.Exception? inner = null) -> void
 override Elsa.Actors.Addressing.CreationAddress.Equals(object? obj) -> bool
 override Elsa.Actors.Addressing.CreationAddress.GetHashCode() -> int
 override Elsa.Actors.Addressing.CreationAddress.ToString() -> string!

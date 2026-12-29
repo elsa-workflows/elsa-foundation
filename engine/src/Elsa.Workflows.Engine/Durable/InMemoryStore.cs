@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Ownership;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;

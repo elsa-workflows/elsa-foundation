@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Ownership;
+using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -261,19 +262,6 @@ public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
     internal IReadOnlyDictionary<string, IReadOnlyList<InboxKey>>? CascadeRemovals { get; init; }
 }
 
-public enum Failure
-{
-    Unknown,    // the outcome is not known: reset
-    Transient,  // it did not happen and may be tried again as it is: a deadlock victim, SQLITE_BUSY
-    Definite,   // it did not happen and never will: a value too long, a constraint
-    WindowExpired, // the entire transaction rolled back and its time-dependent decisions must be reconsidered
-}
-
-public class StoreException(Failure failure, string message, Exception? inner = null) : Exception(message, inner)
-{
-    public Failure Failure => failure;
-}
-
 /// <summary>
 /// A store's refusal of a batch it cannot persist as the owner submitted it. None of the batch landed and its fences held.
 /// The owner first resets and rereads, since its memory can be behind the store. A turn refused again after that is definite:
@@ -281,10 +269,6 @@ public class StoreException(Failure failure, string message, Exception? inner = 
 /// for a caller that commits directly.
 /// </summary>
 internal sealed class StoreShapeRefusal(string message, Exception? inner = null) : NotSupportedException(message, inner);
-
-/// <summary>The process cannot read the durable store's format.</summary>
-public sealed class StoreFormatException(string message, Exception? inner = null) :
-    StoreException(Failure.Definite, message, inner);
 
 // Optional local scheduling data. These observations never issue a database call.
 internal interface IFoundationSchedulingStore
