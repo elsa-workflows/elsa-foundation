@@ -4,6 +4,7 @@ using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
 using Xunit;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
 
@@ -33,23 +34,25 @@ public sealed partial class ActorContributionTests
             Assert.Throws<InvalidOperationException>(() => sink.Add(NamesOnly));
             turn.End(ActorStatus.Finished);
         }) { ContributionTypes = types };
-        var adapter = new ActorAdapter(new Headers(), new Actor("plain", _ => { }), auxiliaryActor: actor);
+        var adapter = new ActorAdapter(new Headers(), new Actor("plain", _ => { }), auxiliaryActor: actor,
+            supported: WorkflowContributions.Supported);
         types[0] = typeof(ActorValueRecord);
         var outcome = await Invoke(adapter, actor.Type);
         var entry = Assert.Single(outcome.Contributions!.Entries);
         Assert.Null(Assert.IsType<WorkflowOutputProjection>(entry.Data).Value);
         var valuesOnly = new Contributor(turn =>
             Assert.Throws<InvalidOperationException>(() => ((IActorContributionSink)turn).Add(NamesOnly)));
-        Assert.Null((await Invoke(new ActorAdapter(new Headers(), valuesOnly), valuesOnly.Type)).Contributions);
+        Assert.Null((await Invoke(new ActorAdapter(new Headers(), valuesOnly,
+            supported: WorkflowContributions.Supported), valuesOnly.Type)).Contributions);
     }
 
     [Fact]
     public void A_replacement_owner_cannot_swap_value_and_output_declarations()
     {
         var store = new InMemoryStore(1, () => 1);
-        _ = new ActorAdapter(store, new Contributor(_ => { }));
+        _ = new ActorAdapter(store, new Contributor(_ => { }), supported: WorkflowContributions.Supported);
         var changed = new Contributor(_ => { }) { ContributionTypes = [typeof(WorkflowOutputProjection)] };
-        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, changed));
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, changed, supported: WorkflowContributions.Supported));
     }
 
     [Theory]
@@ -69,7 +72,7 @@ public sealed partial class ActorContributionTests
             Assert.Throws<InvalidOperationException>(() => sink.Add(projection));
             turn.End(ActorStatus.Finished);
         }) { ContributionTypes = [typeof(WorkflowOutputProjection)] };
-        var outcome = await Invoke(new ActorAdapter(new Headers(), actor), actor.Type);
+        var outcome = await Invoke(new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported), actor.Type);
         Assert.Null(outcome.Contributions);
     }
 

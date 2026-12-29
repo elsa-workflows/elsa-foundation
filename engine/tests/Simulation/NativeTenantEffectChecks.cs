@@ -6,6 +6,7 @@ using ContractEffectKey = Elsa.Workflows.Engine.Core.EffectKey;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Model.Binding;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -131,7 +132,8 @@ internal static class NativeTenantEffectChecks
         async ValueTask<IScopeActivation> Own(string node, IWorkerStore wire)
         {
             var model = new PrototypeEffectModel(new NativeExecutionModel(workflow, new NativeOptions()), effect => receiver.Receive(node, effect));
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model])),
+            var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model]),
+                supported: WorkflowContributions.Supported),
                 new WorkerOptions { Monotonic = () => now - start, Lease = TimeSpan.FromMilliseconds(100) });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");
         }

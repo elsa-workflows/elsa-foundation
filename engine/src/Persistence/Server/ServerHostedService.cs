@@ -27,7 +27,7 @@ internal sealed class ServerHostedService : IEngineNode
         IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
     {
         ArgumentNullException.ThrowIfNull(endProcess);
-        Elsa.Workflows.Engine.Durable.ActorAdapter.RequireRootActors(actor, auxiliaryActor);
+        Elsa.Workflows.Engine.Durable.ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
         if (requests is not null && requests.Node != node)
             throw new ArgumentException($"The held callers wait for node '{requests.Node}', and this node is '{node}'.", nameof(requests));
 

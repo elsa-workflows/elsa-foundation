@@ -32,7 +32,8 @@ internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<Engine
         await store.PrepareOwnerAsync(default);
         return new(new DeliveryStore(open), store.Reads, store.WorkerAssignments, store,
             (workflow, schedule) => new ActorAdapter(store.WorkerHeaders(store.BindWorkerNode(workflow, schedule)), workflow, store.RootSelfIssuer,
-                store.RootJobHandle, store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, schedule),
+                store.RootJobHandle, store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, schedule,
+                supported: WorkflowContributions.Supported),
             (owner, grant, result, receiptRetention) => owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, store.RootSelfIssuer, (fence, token) =>
                 store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token), default, out _));
     }

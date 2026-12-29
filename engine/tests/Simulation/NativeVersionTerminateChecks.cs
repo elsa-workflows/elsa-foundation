@@ -8,6 +8,7 @@ using PublicModel = Elsa.Workflows.Engine.Core;
 using Workflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -192,7 +193,8 @@ internal static class NativeVersionTerminateChecks
                 throw new InvalidOperationException($"The fixture delivery '{id}' was refused: {result.Reason}.");
         }
         async Task<IScopeActivation> Own(string node, Workflow actor) =>
-            await new DurableHost([new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node)),
+            await new DurableHost([new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node),
+                supported: WorkflowContributions.Supported),
                 new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) })]).ActivateAsync(0)
             ?? throw new InvalidOperationException("The fixture owner failed to acquire its partition.");
     }

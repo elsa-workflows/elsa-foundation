@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -20,7 +21,7 @@ internal sealed class ServerNativeRootOwner
         var owner = store.BindWorkerNode(actor, null);
         return new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
             store.ReadRootTimedJobPublicationTimeAsync,
-            rootHeldReplies: store.RootSelfIssuer is not null);
+            rootHeldReplies: store.RootSelfIssuer is not null, supported: WorkflowContributions.Supported);
     }
 
     internal static async Task<ServerNativeRootOwner> PrepareAsync(EfStore store, string node, int partition,

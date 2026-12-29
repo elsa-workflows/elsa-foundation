@@ -1,5 +1,4 @@
 using System.Text;
-using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
@@ -36,10 +35,11 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     private Elsa.Workflows.Engine.Durable.InMemoryStore store => inMemory ?? throw new NotSupportedException("This provider does not implement this foundation operation.");
 
     internal ActorAdapter(Elsa.Workflows.Engine.Durable.InMemoryStore store, ActorCore.IActorType actor,
-        (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
+        (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null,
+        ReadOnlySpan<ContributionRule> supported = default)
     {
         inMemory = store;
-        primaryContributions = WorkflowContributions.For(actor);
+        primaryContributions = ContributionRules.For(actor, supported);
         store.BindContributions(actor, primaryContributions);
         this.actor = actor;
         this.local = local;
@@ -48,24 +48,25 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     internal ActorAdapter(IRootDispatchHeaders roots, ActorCore.IActorType actor, Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf = null,
         Func<string, string>? rootJobHandle = null,
         Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
-        ActorCore.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
+        ActorCore.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null,
+        ReadOnlySpan<ContributionRule> supported = default)
     {
-        (primaryContributions, auxiliaryContributions) = RequireRootActors(actor, auxiliaryActor);
+        (primaryContributions, auxiliaryContributions) = RequireRootActors(actor, auxiliaryActor, supported);
         (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
             this.auxiliaryActor, this.local) =
             (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, auxiliaryActor, local);
     }
 
     internal static (ContributionRules? Primary, ContributionRules? Auxiliary) RequireRootActors(
-        ActorCore.IActorType primary, ActorCore.IActorType? auxiliary)
+        ActorCore.IActorType primary, ActorCore.IActorType? auxiliary, ReadOnlySpan<ContributionRule> supported)
     {
         ArgumentNullException.ThrowIfNull(primary);
-        var declaration = WorkflowContributions.For(primary);
+        var declaration = ContributionRules.For(primary, supported);
         if (auxiliary is null) return (declaration, null);
         if (string.IsNullOrWhiteSpace(auxiliary.Type) || !Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(auxiliary.Type) ||
             auxiliary.Type == primary.Type)
             throw new ArgumentException("An auxiliary root requires a valid actor type distinct from the primary actor.", nameof(auxiliary));
-        return (declaration, WorkflowContributions.For(auxiliary));
+        return (declaration, ContributionRules.For(auxiliary, supported));
     }
 
     private bool IsAuxiliary(string? type) => auxiliaryActor is not null && type == auxiliaryActor.Type;

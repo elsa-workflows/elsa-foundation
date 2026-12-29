@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
 using PublicModel = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -94,7 +95,8 @@ internal static partial class NativeHttpEdgeChecks
                 PrototypeHttp.HttpEndpoint("start", "bad-headers"),
                 PrototypeHttp.Respond("refused", "never sent", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/html" })))));
         var routes = new HttpRoutes(registry);
-        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new FaultingModel(new NativeExecutionModel(registry, new NativeOptions()))]), (requests, node)),
+        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new FaultingModel(new NativeExecutionModel(registry, new NativeOptions()))]), (requests, node),
+            supported: WorkflowContributions.Supported),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(2), Monotonic = () => Now() - initial, Transport = transport, Flaws = flaws });
         await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The Embedded owner could not activate.");

@@ -16,7 +16,8 @@ internal static class RecordedContributionChecks
         var scope = ContractScopes.Bind("recording");
         var requests = new Requests("recorder");
         var actor = new Recorder();
-        var worker = new Worker("recorder", 0, store, new ActorAdapter(store, actor, (requests, "recorder")),
+        var worker = new Worker("recorder", 0, store, new ActorAdapter(store, actor, (requests, "recorder"),
+            supported: WorkflowContributions.Supported),
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         ActorCore.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker);
@@ -137,8 +138,9 @@ internal static class RecordedContributionChecks
         {
             var next = prior.WithFoundationState("2") with { Revision = prior.Revision + 1 };
             var buffer = new TurnContributions.Builder();
-            buffer.Add(WorkflowContributions.For(actor)!, new Contract.ActorValueRecord(Contract.ActorRecordedValueKind.Variable, "change", "step",
-                Contract.ActorRecordedValueStatus.Recorded, bytes.Length, bytes, 30));
+            buffer.Add(ContributionRules.For(actor, WorkflowContributions.Supported)!,
+                new Contract.ActorValueRecord(Contract.ActorRecordedValueKind.Variable, "change", "step",
+                    Contract.ActorRecordedValueStatus.Recorded, bytes.Length, bytes, 30));
             return new(prior.Id, next, prior.Revision, [], [], [], [], [], "updated") { Contributions = buffer.Seal(next) };
         }
 

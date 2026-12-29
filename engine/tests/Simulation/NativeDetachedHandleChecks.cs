@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -96,7 +97,7 @@ internal static class NativeDetachedHandleChecks
 
         async Task<IScopeActivation> Own(string node)
         {
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor),
+            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor, supported: WorkflowContributions.Supported),
                 new WorkerOptions { Monotonic = () => 0, PassTurnBudget = 1 });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
         }

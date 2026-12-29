@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -264,7 +265,7 @@ internal static class EngineHttpWaitChecks
         long Now() => HostClock.Now;
         var memory = new InMemoryStore(1, Now);
         var pending = new Requests(node);
-        var worker = new Worker(node, 0, memory, new ActorAdapter(memory, model, (pending, node)),
+        var worker = new Worker(node, 0, memory, new ActorAdapter(memory, model, (pending, node), supported: WorkflowContributions.Supported),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(1), Transport = new HttpWaitTransport(pending) });
         var memoryOwner = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The fixture owner failed to activate.");

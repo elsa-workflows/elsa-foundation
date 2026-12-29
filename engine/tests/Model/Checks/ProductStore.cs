@@ -28,7 +28,8 @@ internal static class ProductStore
 
     internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, ActorCore.IActorType actor) =>
         new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
-            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
+            supported: WorkflowContributions.Supported);
 
     /// <summary>The turn that applies an admitted creator, as the worker of an owner bound to its partition would save it.</summary>
     internal static TurnCommit Birth(string tenant, string reference, Message creator, string state, string entries,

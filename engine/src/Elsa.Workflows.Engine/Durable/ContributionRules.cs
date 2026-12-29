@@ -5,6 +5,11 @@ internal sealed class ContributionRules
 {
     private readonly Dictionary<Type, ContributionRule> _selected = [];
 
+    internal static ContributionRules? For(Elsa.Actors.Core.IActorType actor, ReadOnlySpan<ContributionRule> supported) =>
+        actor is Elsa.Actors.Core.IActorContributions declaration
+            ? new(actor.Type, declaration.ContributionTypes, supported)
+            : null;
+
     internal ContributionRules(string actor, IReadOnlyList<Type> types, params ReadOnlySpan<ContributionRule> supported)
     {
         if (types is not { Count: > 0 })
@@ -28,6 +33,7 @@ internal sealed class ContributionRules
     internal object DeclarationId { get; } = new();
     internal object RuleId<T>() => _selected[typeof(T)].Id;
     internal bool Accepts<T>() => _selected.ContainsKey(typeof(T));
+    internal bool Uses(ContributionRule rule) => ReferenceEquals(_selected.GetValueOrDefault(rule.Data), rule);
 
     internal (object Snapshot, bool OnFinish, object RuleId) Capture<T>(T data) where T : notnull
     {

@@ -1,6 +1,7 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 
@@ -11,7 +12,8 @@ internal sealed class InMemoryActorFixture(Elsa.Workflows.Engine.Durable.InMemor
     public IIngress Ingress { get; } = new InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(ingressNode), ingressNode, authorizeOperator);
     public IActorReads Reads { get; } = new ActorList(store, pageSize);
 
-    public Elsa.Workflows.Engine.Durable.IActorType Bind(IActorType actor) => new Elsa.Workflows.Engine.Durable.ActorAdapter(store, actor);
+    public Elsa.Workflows.Engine.Durable.IActorType Bind(IActorType actor) =>
+        new Durable.ActorAdapter(store, actor, supported: WorkflowContributions.Supported);
 
     public IActorReads OpenReads(int pageSize) => new ActorList(store, pageSize);
 

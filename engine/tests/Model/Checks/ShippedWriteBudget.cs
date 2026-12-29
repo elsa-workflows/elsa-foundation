@@ -14,6 +14,7 @@ using Npgsql;
 using SQLitePCL;
 using ActorCore = Elsa.Actors.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -119,7 +120,8 @@ internal static class ShippedWriteBudget
             var actor = new PublicActor([model]);
             var roots = store.BindWorkerNode(actor, null);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
-                rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+                rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
+                supported: WorkflowContributions.Supported);
             var lease = TimeSpan.FromMinutes(forEach is null ? 2 : 10);
             // The cadence clock stays fixed across the three warm samples. Database time, ownership and all SQL remain real.
             var sampledAt = Environment.TickCount64;
