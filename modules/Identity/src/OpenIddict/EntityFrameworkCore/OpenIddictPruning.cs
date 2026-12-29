@@ -15,7 +15,7 @@ namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 /// </summary>
 /// <remarks>
 /// A root hosted service rather than an <c>IRecurringTask</c>: the store is host-owned and registered once for the process (CShells
-/// copies the root descriptors into shell providers, so the vendor initializer is a root hosted service for the same reason), and
+/// copies the root descriptors into shell providers, so the store's migrator is a root hosted service for the same reason), and
 /// a recurring task belongs to a shell's Tasks feature, which would prune once per shell that runs it and only in a host that
 /// enables the feature. A prune is idempotent, so every node runs it and none claims it: a row a sibling has already deleted is
 /// not an error to this node, and the next interval prunes whatever a failed one left.

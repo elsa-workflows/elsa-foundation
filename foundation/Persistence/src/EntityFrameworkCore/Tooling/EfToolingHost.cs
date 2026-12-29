@@ -1531,7 +1531,7 @@ public static class EfToolingHost
             connection,
             descriptor.HistoryTableName,
             descriptor.Assembly,
-            schema);
+            descriptor.FixedSchema ?? schema);
         return (DbContext)Activator.CreateInstance(contextType, builder.Options)!;
     }
 

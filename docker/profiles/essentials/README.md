@@ -76,7 +76,8 @@ docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_
 - `--environment PostgreSql` reads [`shells.PostgreSql.json`](shells.PostgreSql.json) from the image. The tool does not
   see the provider settings in the environment preset.
 - For SQLite, use `--provider Sqlite` without `--environment`, mount the data volume at `/app/data`, and point the
-  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-engine.db`.
+  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-engine.db`. The sign-in tokens have a file of their own
+  there, so add a run with `--modules Identity.OpenIddict` for `/app/data/elsa-identity.db`.
 
 ## Workflow execution
 

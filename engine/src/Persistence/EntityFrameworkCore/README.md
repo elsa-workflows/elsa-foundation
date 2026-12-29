@@ -31,6 +31,9 @@ the exact label on every candidate. A matching index key alone cannot select a r
 
 Operator deletion and retention use the same retirement transaction. `WorkflowProjectionCleanup` removes playback
 before journal deletion, then removes terminal outputs, recorded values and their audit rows by tenant and reference.
+`ScheduleLineage` stages new children with their births and marks each member retired with its run.
+The final sweep checks for live descendants of the same tenant and for schedule roots in its existing page query.
+Only then can `WorkflowProjectionCleanup` remove the retained response and lineage alongside the expired actor.
 The provider owns the retirement mark, list removal, receipts and commit.
 
 ## Cross-domain contributions
