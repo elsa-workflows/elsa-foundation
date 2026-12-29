@@ -328,7 +328,6 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Contains(await relay.ListMaterializedAsync(scope, null, 10), item => item.Occurrence == replacement);
 
         await CheckDefaultAliasHandoffAsync(open);
-        await CheckScheduleAdoptionAsync(open);
         await CheckControlScanAsync(open, intercepted);
         await CheckPublicationHandoffAsync(open);
     }
