@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { VariablesEditor } from "../../editor/WorkflowPropertiesView";
+import type { Declaration } from "../declarations";
+import { VariableDefaultField } from "../DefaultFields";
+import { clickOn, edit, field, options } from "./declarationHarness";
 
 let mounted: { root: Root; container: HTMLElement } | null = null;
 afterEach(() => {
@@ -12,18 +14,17 @@ afterEach(() => {
   mounted = null;
 });
 
-function render(editor: string, initial: string | null, alias = "String", kind = "List", editors?: Record<string, string>) {
+function render(editor: string, initial: string | null, alias = "String", collectionKind = "List") {
   const changed = vi.fn();
   function Harness() {
-    const [items, setItems] = useState<Record<string, unknown>[]>([{
-      referenceKey: "items", name: "Items", type: { alias, collectionKind: kind },
-      storageDriverType: null, default: initial === null ? null : { expressionType: "Literal", value: initial }
-    }]);
-    return <VariablesEditor items={items} typeOptions={Object.keys(editors ?? { [alias]: editor }).map(value => ({ value, label: value }))}
-      storageOptions={null} editorForAlias={selected => editors?.[selected] ?? editor} onChange={next => {
-        changed(next);
-        setItems(next as Record<string, unknown>[]);
-      }} />;
+    const [item, setItem] = useState<Declaration>({
+      referenceKey: "items", name: "Items", type: { alias, collectionKind },
+      default: initial === null ? null : { expressionType: "Literal", value: initial }
+    });
+    return <VariableDefaultField item={item} options={options({ [alias]: editor })} onChange={patch => {
+      changed(patch);
+      setItem({ ...item, ...patch });
+    }} />;
   }
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -33,25 +34,13 @@ function render(editor: string, initial: string | null, alias = "String", kind =
   return { container, changed };
 }
 
-function edit(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  const prototype = input.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
-  flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
-}
-
-function click(button: Element) {
-  flushSync(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-}
-
-function item(container: HTMLElement, index: number) {
-  return container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label='Variable default value item ${index}']`)!;
-}
+const item = (container: HTMLElement, index: number) => field(container, `Item ${index}`) as HTMLInputElement | HTMLTextAreaElement;
 
 function saved(changed: ReturnType<typeof vi.fn>) {
-  return changed.mock.calls.at(-1)![0][0].default;
+  return changed.mock.calls.at(-1)![0].default;
 }
 
-describe("collection variable starting values", () => {
+describe("the default of a variable", () => {
   it.each(["Array", "List", "HashSet"])("edits %s string items without interpreting commas or quotes", kind => {
     const { container, changed } = render("text", JSON.stringify(["a,b", 'quoted "value"']), "String", kind);
     expect(item(container, 1).value).toBe("a,b");
@@ -66,12 +55,30 @@ describe("collection variable starting values", () => {
 
   it("adds items and preserves an explicitly emptied list", () => {
     const { container, changed } = render("text", null);
-    expect(container.textContent).toContain("No items yet.");
-    click(container.querySelector(".wf-collection-add")!);
+    expect(container.textContent).toContain("No default");
+    clickOn(container, "Add item");
     edit(item(container, 1), "hello");
     expect(saved(changed)).toEqual({ expressionType: "Literal", value: '["hello"]' });
-    click(container.querySelector("[aria-label='Remove Variable default value item 1']")!);
+    clickOn(container, "Remove item 1");
     expect(saved(changed)).toEqual({ expressionType: "Literal", value: "[]" });
+  });
+
+  it("tells a Boolean without a default from one that is false", () => {
+    const { container, changed } = render("checkbox", null, "Boolean", "Single");
+    const select = field(container, "Default") as HTMLSelectElement;
+    expect(select.selectedOptions[0].textContent).toBe("No default");
+    edit(select, "false");
+    expect(saved(changed).value).toBe("false");
+    expect(select.selectedOptions[0].textContent).toBe("False");
+    edit(select, "");
+    expect(saved(changed)).toBeNull();
+  });
+
+  it("keeps the exact number tokens of a JSON value", () => {
+    const { container, changed } = render("json", null, "JsonElement", "Single");
+    const value = '{"Id":9007199254740993,"amount":1234567890.123456789012345}';
+    edit(field(container, "Default"), value);
+    expect(saved(changed)).toEqual({ value, expressionType: "Object" });
   });
 
   it("uses the numeric element editor and writes JSON numbers", () => {
@@ -84,7 +91,7 @@ describe("collection variable starting values", () => {
   it("uses Boolean element controls", () => {
     const { container, changed } = render("checkbox", "[true,false]", "Boolean");
     expect(item(container, 2).getAttribute("type")).toBe("checkbox");
-    click(item(container, 2));
+    flushSync(() => item(container, 2).click());
     expect(saved(changed)).toEqual({ expressionType: "Literal", value: "[true,true]" });
   });
 
@@ -116,21 +123,6 @@ describe("collection variable starting values", () => {
     flushSync(() => raw.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
     expect(item(container, 1).getAttribute("type")).toBe("checkbox");
     expect((item(container, 1) as HTMLInputElement).checked).toBe(true);
-  });
-
-  it("rechecks an edited token against the newly selected element type", () => {
-    const { container, changed } = render("text", '["start"]', "String", "List", { String: "text", Boolean: "checkbox" });
-    edit(item(container, 1), "true");
-    const type = container.querySelector<HTMLSelectElement>("select[aria-label='Variable type']")!;
-    flushSync(() => {
-      type.value = "Boolean";
-      type.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(item(container, 1).tagName).toBe("TEXTAREA");
-    expect(item(container, 1).value).toBe('"true"');
-    expect(item(container, 1).getAttribute("aria-invalid")).toBe("true");
-    expect(container.querySelector("[role='alert']")?.textContent).toContain("JSON boolean");
-    expect(saved(changed)).toEqual({ expressionType: "Literal", value: '["true"]' });
   });
 
   it("keeps an incomplete numeric edit focused and exposes the stored token until recovery", () => {
@@ -188,7 +180,7 @@ describe("collection variable starting values", () => {
 
   it("keeps the shared scalar date fallback visible for an impossible calendar date", () => {
     const { container, changed } = render("date", "2026-02-30", "DateTime", "Single");
-    const input = container.querySelector<HTMLInputElement>("[aria-label='Variable default value']")!;
+    const input = field(container, "Default") as HTMLInputElement;
     expect(input.type).toBe("text");
     expect(input.value).toBe("2026-02-30");
     expect(changed).not.toHaveBeenCalled();
@@ -196,7 +188,7 @@ describe("collection variable starting values", () => {
 
   it("keeps invalid legacy text visible until it is corrected to an array", () => {
     const { container, changed } = render("text", "a, b");
-    const raw = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Variable default value']")!;
+    const raw = field(container, "Default") as HTMLTextAreaElement;
     expect(raw.value).toBe("a, b");
     expect(raw.getAttribute("aria-invalid")).toBe("true");
     expect(container.querySelector("[role='alert']")?.textContent).toContain("JSON array");

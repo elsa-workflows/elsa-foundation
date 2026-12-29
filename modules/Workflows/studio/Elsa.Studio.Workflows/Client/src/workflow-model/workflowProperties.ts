@@ -156,17 +156,6 @@ export function generateId(): string {
   return `id-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 }
 
-export function generateUniqueName(prefix: string, existingNames: Iterable<string>): string {
-  const taken = new Set(existingNames);
-  let index = 1;
-  let candidate = `${prefix}${index}`;
-  while (taken.has(candidate)) {
-    index += 1;
-    candidate = `${prefix}${index}`;
-  }
-  return candidate;
-}
-
 export function createVariable(options: {
   name: string;
   alias?: string;
@@ -298,12 +287,14 @@ export function createInput(options: { name: string; alias?: string; storageDriv
   };
 }
 
+/** A display name that only repeats the name follows it. */
+function withName<T extends WorkflowInput | WorkflowOutput>(existing: T, patch: Partial<T>): T {
+  const follows = patch.name !== undefined && (!existing.displayName || existing.displayName === existing.name);
+  return { ...existing, ...(follows ? { displayName: patch.name } : {}), ...patch };
+}
+
 export function updateInput(existing: WorkflowInput, patch: Partial<WorkflowInput>): WorkflowInput {
-  const displayName = patch.name !== undefined
-    && (existing.displayName == null || existing.displayName === "" || existing.displayName === existing.name)
-    ? { displayName: patch.name }
-    : {};
-  const updated = { ...existing, ...displayName, ...patch };
+  const updated = withName(existing, patch);
   if (Object.prototype.hasOwnProperty.call(patch, "defaultValue") && patch.defaultValue === undefined) delete updated.defaultValue;
   if (Object.prototype.hasOwnProperty.call(patch, "defaultSyntax") && patch.defaultSyntax === undefined) delete updated.defaultSyntax;
   return updated;
@@ -322,7 +313,7 @@ export function createOutput(options: { name: string; alias?: string }): Workflo
 }
 
 export function updateOutput(existing: WorkflowOutput, patch: Partial<WorkflowOutput>): WorkflowOutput {
-  return { ...existing, ...patch };
+  return withName(existing, patch);
 }
 
 // --- display helpers -------------------------------------------------------

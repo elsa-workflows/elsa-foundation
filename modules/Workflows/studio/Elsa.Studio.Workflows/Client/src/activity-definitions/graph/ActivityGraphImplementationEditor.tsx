@@ -85,7 +85,7 @@ import { bpmnPaletteElements } from "../../bpmn/bpmnPaletteElements";
 import { emptyGraphElements } from "../../canvas/graphPaletteElements";
 import { bpmnElementTypeLabel, isBpmnDecisionType, type BpmnElement, type BpmnSequenceFlow } from "../../bpmn/bpmnTypes";
 import { filterGraphAuthoringContributions } from "../../canvas/graphAuthoringContributions";
-import { ScopedVariablesEditor } from "../../editor/WorkflowPropertiesView";
+import { ScopedVariablesEditor } from "../../declarations/WorkflowDataView";
 import { toActivityDescriptor } from "../../editor/useWorkflowEditorData";
 import { ScopeBreadcrumb } from "../../canvas/ScopeBreadcrumb";
 import { applyActivityDuplicatePlan, planActivityDuplicate, snapshotSelectedActivities } from "../../editor/clipboard/duplicateActivities";
@@ -262,21 +262,19 @@ export function ActivityGraphPublicInterfaceEditor({
   );
 }
 
-export function ActivityGraphVariablesEditor({ context, value, readOnly, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "value" | "readOnly" | "onChange">) {
+export function ActivityGraphVariablesEditor({ context, value, readOnly, reveal, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "value" | "readOnly" | "onChange"> & { reveal?: { index: number } }) {
   const payload = normalizePayload(value.payload);
-  return <fieldset disabled={readOnly} className="wf-container-variables wf-tokens ad-definition-variables-editor">
-    <ScopedVariablesEditor
-      context={context}
-      variables={toVariableEditorRecords(payload.variables)}
-      title="Variables"
-      addLabel="Add variable"
-      emptyLabel="No variables defined for this activity."
-      onChange={next => onChange({ ...value, payload: {
-        ...(isRecord(value.payload) ? value.payload : {}),
-        variables: fromVariableEditorRecords(next)
-      } })}
-    />
-  </fieldset>;
+  return <ScopedVariablesEditor
+    context={context}
+    variables={toVariableEditorRecords(payload.variables)}
+    description="Only the steps of this activity can use these variables. Every run starts with its own values."
+    readOnly={readOnly}
+    reveal={reveal}
+    onChange={next => onChange({ ...value, payload: {
+      ...(isRecord(value.payload) ? value.payload : {}),
+      variables: fromVariableEditorRecords(next)
+    } })}
+  />;
 }
 
 export function ActivityGraphImplementationEditor({

@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { editorViews, inspectorCloser, inspectorTab, issueList, issuesToggle, openInspector } from "../workflowEditor";
+import { openDeclaration } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 const cleanupRequestTimeout = 15_000;
@@ -62,7 +63,7 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   const views = editorViews(page);
   const designerTab = views.getByRole("tab", { name: "Designer", exact: true });
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
-  const name = page.getByRole("textbox", { name: "Variable name", exact: true });
+  const name = (await openDeclaration(page, "order")).getByRole("textbox", { name: "Name", exact: true });
   await expect(name).toHaveValue("order");
 
   const planned = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/scoped-variables/rename-plan"));

@@ -128,6 +128,3 @@
   .ad-draft-editor .ad-graph-outcome-mappings li { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
-.ad-variables-view.wf-properties-view { flex: 1 1 0; }
-.ad-variables-view > .wf-muted { margin: 0 0 12px; }
-.ad-variables-view .ad-definition-variables-editor { min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; }

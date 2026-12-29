@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { blocksMenu } from "./blockCommands";
 import { activityEditorViews, editorTitle, issueList, issuesToggle, openIssues, reviewPublication } from "../workflowEditor";
+import { addDeclaration } from "../workflowData";
 
 /** Real HTTP and rendered Studio against the acceptance runner's disposable stores. */
 export async function activityValidationReportingJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
@@ -67,7 +68,7 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await capture(page, info, "variable-blocker");
   await variableIssue.press("Enter");
   await expect(authoringTabs.getByRole("tab", { name: "Variables", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("textbox", { name: "Variable default value", exact: true })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Default", exact: true })).toBeFocused();
   await capture(page, info, "variable-focused");
 
   await seed("output");
@@ -114,21 +115,15 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
 
   const blank = await createDraft("Blank graph default");
   await authoringTabs.getByRole("tab", { name: "Variables", exact: true }).click();
-  const variablePanel = page.getByRole("tabpanel", { name: "Variables", exact: true });
   const savedBlank = page.waitForResponse(item => item.request().method() === "PUT" && item.url() === blank.url());
-  await variablePanel.getByRole("button", { name: "Add variable", exact: true }).click();
+  await addDeclaration(page, "variable", "Total", async panel => {
+    const storage = panel.getByRole("combobox", { name: "Storage", exact: true });
+    await expect(storage).toBeEnabled();
+    await storage.selectOption("elsa.json");
+  });
   const blankSave = await savedBlank;
   expect(blankSave.ok()).toBe(true);
-  let blankDraft = await blankSave.json();
-  const storage = variablePanel.getByLabel("Variable storage driver", { exact: true });
-  await expect(storage).toBeEnabled();
-  if (await storage.inputValue() !== "elsa.json") {
-    const savedStorage = page.waitForResponse(item => item.request().method() === "PUT" && item.url() === blank.url());
-    await storage.selectOption("elsa.json");
-    const storageSave = await savedStorage;
-    expect(storageSave.ok()).toBe(true);
-    blankDraft = await storageSave.json();
-  }
+  const blankDraft = await blankSave.json();
   expect(blankDraft.provider.payload.variables).toHaveLength(1);
   expect(blankDraft.provider.payload.variables[0]).not.toHaveProperty("initialValue");
   await publish(blank.url(), blankDraft.revision, "blank-default-review");

@@ -9,6 +9,7 @@ import { forEachActivity, forEachNode, leafNode, sequenceActivity, sequenceNode,
 import type { ActivityCatalogItem, ActivityNode } from "../../../workflow-model/workflowTypes";
 
 vi.mock("../../activityDesignApi", () => ({
+  getActivityAuthoringCapabilities: async () => ({ types: [], storageDriverKeys: [] }),
   useActivityDefinition: () => ({ data: { definition: { activityTypeKey: "test.own-activity" } } }),
   useWorkflowActivities: () => ({
     data: { activities: catalogItems },

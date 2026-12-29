@@ -2196,9 +2196,7 @@
 
 /* Table headers already label each column; keep StudioField labels accessible without repeating headers or skewing row heights. */
 .wf-properties-table td > .studio-field > .studio-form-header,
-.wf-properties-table .wf-input-default-editor > .studio-field > .studio-form-header,
-.wf-properties-table td > .studio-field.studio-field-group > .studio-form-control > .studio-form-legend,
-.wf-properties-table .wf-input-default-editor > .studio-field.studio-field-group > .studio-form-control > .studio-form-legend {
+.wf-properties-table td > .studio-field.studio-field-group > .studio-form-control > .studio-form-legend {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2210,21 +2208,9 @@
   border: 0;
 }
 
-.wf-properties-table td > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control],
-.wf-properties-table .wf-input-default-editor > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control] {
+.wf-properties-table td > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control] {
   min-block-size: calc(var(--studio-control-height) - 2px);
   padding-block: 5px;
-}
-
-.wf-input-default-editor {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.wf-input-default-editor > .studio-field {
-  flex: 1 1 0;
-  min-width: 0;
 }
 
 .wf-properties-cell-center {
@@ -2278,7 +2264,6 @@
 
   .wf-properties-table td[data-label="Name"],
   .wf-properties-table td[data-label="Default"],
-  .wf-properties-table td[data-label="Storage"],
   .wf-properties-table td:last-child {
     grid-column: 1 / -1;
   }
@@ -2652,7 +2637,6 @@
   margin: 0 0 10px;
 }
 
-.wf-inspector-section .wf-container-variables,
 .wf-inspector-section .wf-slot-list {
   margin-top: 0;
   border-top: 0;
@@ -4657,32 +4641,6 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 .wf-http-response-warning .wf-link-button {
   color: inherit;
   font-size: inherit;
-}
-
-/* Scoped variables (ADR-0027): container declarations, picker, shadowing advisories, repair surface. */
-.wf-container-variables {
-  margin-top: 10px;
-  border-top: 1px solid var(--wf-border);
-  padding-top: 8px;
-}
-
-fieldset.wf-container-variables {
-  min-inline-size: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.wf-properties-warning,
-.wf-properties-note {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--studio-label-size);
-  color: var(--studio-text-muted);
-}
-
-.wf-properties-warning {
-  color: var(--wf-warning-text);
 }
 
 .wf-intrinsic-inspector {
