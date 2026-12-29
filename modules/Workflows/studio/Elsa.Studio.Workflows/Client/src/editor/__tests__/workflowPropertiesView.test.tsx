@@ -84,9 +84,9 @@ describe("properties view", () => {
   });
 
   it("keeps workflow declarations and version history out of general Properties", () => {
-    const container = render(<WorkflowPropertiesView details={details()} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} />);
+    const container = render(<WorkflowPropertiesView details={details()} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} onDefinitionMetaChange={vi.fn()} />);
     const headings = [...container.querySelectorAll("h3")].map(item => item.textContent);
-    expect(headings).toEqual(["Information", "Activation", "Failure handling", "Persistence", "Recorded values"]);
+    expect(headings).toEqual(["Runs"]);
   });
 
   it("writes the chosen persistence mode while preserving sibling strategy options", () => {
@@ -97,10 +97,10 @@ describe("properties view", () => {
     };
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />
     );
 
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Persistence mode']")!;
+    const select = container.querySelector<HTMLSelectElement>("#wf-persistence-mode")!;
     expect(select.value).toBe("");
     expect([...select.options].map(option => option.value)).toEqual(["", "Durable", "Balanced", "Ephemeral"]);
     setSelectValue(select, "Ephemeral");
@@ -118,12 +118,12 @@ describe("properties view", () => {
     workflow.state.strategyOptions = { futureOption: 1, persistenceMode: "Durable" };
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />
     );
 
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Persistence mode']")!;
+    const select = container.querySelector<HTMLSelectElement>("#wf-persistence-mode")!;
     expect(select.value).toBe("Durable");
-    expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain("Commits after every activity");
+    expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain("Saves after every activity");
     setSelectValue(select, "");
 
     const producer = onStateChange.mock.calls[0][0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
@@ -135,10 +135,10 @@ describe("properties view", () => {
     workflow.state.strategyOptions = { persistenceMode: storedMode };
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />
     );
 
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Persistence mode']")!;
+    const select = container.querySelector<HTMLSelectElement>("#wf-persistence-mode")!;
     expect(select.value).toBe(storedMode);
     const stored = [...select.options].find(option => option.value === storedMode)!;
     expect(stored.disabled).toBe(true);
@@ -156,7 +156,7 @@ describe("properties view", () => {
     workflow.state.strategyOptions = { futureOption: 1, ...stored };
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />
     );
 
     const input = container.querySelector<HTMLInputElement>(`input[type='${type}']`)!;
@@ -172,7 +172,7 @@ describe("properties view", () => {
     workflow.state.strategyOptions = { valueRecording: {} };
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />
     );
 
     setInputValue(container.querySelector<HTMLInputElement>("input[type='number']")!, "0");
@@ -188,7 +188,7 @@ describe("properties view", () => {
       : { items: [{ alias: "Singleton", displayName: "Singleton", description: "One run.", requiresCorrelationId: false }] });
     const context = { baseUrl: "test://activation-strategy", http: { getJson } } as never;
     const onStateChange = vi.fn();
-    const container = render(<WorkflowPropertiesView details={details()} draft={workflow} context={context} onStateChange={onStateChange} />);
+    const container = render(<WorkflowPropertiesView details={details()} draft={workflow} context={context} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />);
 
     await vi.waitFor(() => expect(container.querySelector("#wf-activation-strategy")).not.toBeNull());
     setSelectValue(container.querySelector<HTMLSelectElement>("#wf-activation-strategy")!, "Singleton");
@@ -223,11 +223,12 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!;
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
+    const select = container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!;
     const reviewOption = [...select.options].find(option => option.textContent?.includes("Operations review"))!;
     setSelectValue(select, reviewOption.value);
 
@@ -256,11 +257,12 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
-    setSelectValue(container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!, "");
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
+    setSelectValue(container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!, "");
 
     const producer = onStateChange.mock.calls[0][0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
     expect(producer(workflow.state).strategyOptions).toEqual({
@@ -285,14 +287,15 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!;
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
+    const select = container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!;
     const unresolved = [...select.options].find(option => option.textContent?.includes("Acme.Missing / legacy-v2"));
     expect(unresolved).toMatchObject({ disabled: true, selected: true });
-    expect(container.textContent).toContain("will be preserved until you choose another option");
+    expect(container.textContent).toContain("is kept until you choose another option");
     expect(onStateChange).not.toHaveBeenCalled();
   });
 
@@ -304,9 +307,9 @@ describe("properties view", () => {
       ],
       defaultStrategy: { alias: "Fault", version: "1" }
     }));
-    const container = render(<WorkflowPropertiesView details={details()} draft={draft()} context={context} onStateChange={vi.fn()} />);
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!;
+    const container = render(<WorkflowPropertiesView details={details()} draft={draft()} context={context} onStateChange={vi.fn()} onDefinitionMetaChange={vi.fn()} />);
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
+    const select = container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!;
     expect([...select.options].map(option => option.textContent?.trim())).toEqual([
       "Use host default (Fault)", "Continue with incidents", "Fault"
     ]);
@@ -323,9 +326,9 @@ describe("properties view", () => {
       defaultStrategy: { alias: "Acme.Review", version: "1" }
     }));
     const onStateChange = vi.fn();
-    const container = render(<WorkflowPropertiesView details={details()} draft={workflow} context={context} onStateChange={onStateChange} />);
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!;
+    const container = render(<WorkflowPropertiesView details={details()} draft={workflow} context={context} onStateChange={onStateChange} onDefinitionMetaChange={vi.fn()} />);
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
+    const select = container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!;
     expect([...select.options].slice(1).map(option => option.textContent?.trim())).toEqual(differentAliases
       ? ["Review (Acme.Review, version 1)", "Review (Contoso.Review, version 2)"]
       : ["Review (version 1)", "Review (version 2)"]);
@@ -352,11 +355,12 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!;
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
+    const select = container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!;
     expect(select.selectedOptions[0]?.textContent).toBe("Fault");
     expect([...select.options].some(option => option.textContent?.includes("(unresolved)"))).toBe(false);
     expect(select.labels[0]?.textContent).toBe("Incident strategy");
@@ -379,6 +383,7 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
@@ -407,10 +412,11 @@ describe("properties view", () => {
         draft={workflow}
         context={{ baseUrl: "test://strategies-unavailable", http: { getJson } } as never}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
-    await vi.waitFor(() => expect(container.textContent).toContain("discovery is not available"));
+    await vi.waitFor(() => expect(container.textContent).toContain("does not list its"));
     expect(container.textContent).toContain("Acme.Stored / v3");
     expect(getJson).not.toHaveBeenCalledWith(expect.stringContaining("incident-strategies"));
     expect(onStateChange).not.toHaveBeenCalled();
@@ -437,13 +443,14 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
     await vi.waitFor(() => expect(container.querySelector("[role='alert']")).not.toBeNull());
     expect(container.textContent).toContain("Acme.Stored / v3");
     click(container.querySelector<HTMLButtonElement>("[role='alert'] button")!);
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Incident strategy']")).not.toBeNull());
+    await vi.waitFor(() => expect(container.querySelector("#wf-incident-strategy")).not.toBeNull());
     expect(catalogRequests).toBe(2);
     expect(onStateChange).not.toHaveBeenCalled();
   });
@@ -463,6 +470,7 @@ describe("properties view", () => {
         draft={workflow}
         context={context}
         onStateChange={onStateChange}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
@@ -482,11 +490,12 @@ describe("properties view", () => {
         draft={draft()}
         context={context}
         onStateChange={vi.fn()}
+        onDefinitionMetaChange={vi.fn()}
       />
     );
 
-    await vi.waitFor(() => expect(container.textContent).toContain("No incident strategies are advertised"));
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Incident strategy']")!;
+    await vi.waitFor(() => expect(container.textContent).toContain("This host lists no incident strategies"));
+    const select = container.querySelector<HTMLSelectElement>("#wf-incident-strategy")!;
     expect([...select.options].map(option => option.textContent)).toEqual([
       "Use host default"
     ]);

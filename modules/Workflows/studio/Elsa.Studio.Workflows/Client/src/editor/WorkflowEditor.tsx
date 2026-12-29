@@ -65,7 +65,7 @@ import { assistantUnavailableTitle } from "./constants";
 
 const RanActivityValues = React.lazy(async () => ({ default: (await import("../test-runs/RanActivityValues")).RanActivityValues }));
 const AttachedRunActivityInspector = React.lazy(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
-const WorkflowOrganizationButton = React.lazy(async () => ({ default: (await import("../definitions/WorkflowOrganizationButton")).WorkflowOrganizationButton }));
+const WorkflowOrganizationFields = React.lazy(async () => ({ default: (await import("../definitions/WorkflowOrganizationFields")).WorkflowOrganizationFields }));
 
 void loadActivityIconRegistry().catch(() => undefined);
 import type { CanvasView, WorkflowDesignerPanelContext, WorkflowEditorError, WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestDriveSetupState } from "./editorTypes";
@@ -1363,7 +1363,6 @@ export function WorkflowEditor({
   const subject = documentAdapter ? "template" : "workflow";
   const breadcrumbs = <StudioShellBreadcrumbs
     items={[backTo ?? (documentAdapter ? { href: "/workflows/templates", label: "Templates" } : { href: "/workflows/definitions", label: "Definitions" })]}
-    current={details?.definition.name ?? definitionId}
     renderLink={item => <StudioLink href={item.href} onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -1932,7 +1931,7 @@ export function WorkflowEditor({
               draft={draft}
               context={context}
               organization={!documentAdapter && <React.Suspense fallback={null}>
-                <WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
+                <WorkflowOrganizationFields context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
               </React.Suspense>}
               readOnly={editorDoc.readOnly}
               onStateChange={updateDraftState}

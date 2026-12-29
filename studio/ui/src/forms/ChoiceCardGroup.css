@@ -47,13 +47,13 @@
 }
 
 .studio-choice-card[data-selected="true"] {
-  border-color: var(--studio-action-primary-bg);
+  border-color: var(--studio-action-primary-mark);
   background: var(--studio-accent-soft);
-  box-shadow: 0 0 0 1px var(--studio-action-primary-bg);
+  box-shadow: 0 0 0 1px var(--studio-action-primary-mark);
 }
 
 .studio-choice-card[data-selected="true"]:hover:not(:disabled) {
-  border-color: var(--studio-action-primary-bg);
+  border-color: var(--studio-action-primary-mark);
   background: var(--studio-accent-soft);
 }
 

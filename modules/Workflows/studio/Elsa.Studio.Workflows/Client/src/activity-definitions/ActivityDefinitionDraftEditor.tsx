@@ -185,7 +185,7 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   if (loading || failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <StudioEditorPage
     title={definitionQuery.data?.definition.displayName?.trim() || "Activity"}
     subject="activity"
-    breadcrumbs={<StudioShellBreadcrumbs items={[editorHome(backTo, workspaceContribution, agentWorkspace)]} current="Activity"
+    breadcrumbs={<StudioShellBreadcrumbs items={[editorHome(backTo, workspaceContribution, agentWorkspace)]}
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => onBack()}>{item.label}</StudioLink>} />}
     loading={loading}
     error={loading ? null : `The server did not return this ${openedPublishedDraft ? "activity" : draftId ? "draft" : "version"}. It may have been removed, or you may not have access to it.`}
@@ -1095,10 +1095,10 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     <StudioEditorPage
       title={draftHeaderTitle(definitionDisplayName, draft)}
       subject="activity"
-      breadcrumbs={<StudioShellBreadcrumbs items={[home]} current={draftHeaderTitle(definitionDisplayName, draft)}
+      breadcrumbs={<StudioShellBreadcrumbs items={[home]}
         renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => { void leave(() => onBack(true)); }}>{item.label}</StudioLink>} />}
       status={<><StatusChip tone="neutral">{draftStatusLabel(draft.status)}</StatusChip>{readOnly ? <StatusChip tone="neutral">Read-only</StatusChip> : null}</>}
-      live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : "Not published" : publishedVersion ? `Version ${publishedVersion}` : undefined}
+      live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : undefined : publishedVersion ? `Version ${publishedVersion}` : undefined}
       save={save}
       history={documentEditable ? { canUndo: canStepBack && history.canUndo, canRedo: canStepBack && history.canRedo, onUndo: history.undo, onRedo: history.redo } : undefined}
       secondaryAction={mayTestRun ? {

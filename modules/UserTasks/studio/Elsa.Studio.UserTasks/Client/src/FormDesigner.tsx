@@ -152,9 +152,9 @@ export function FormDesigner({ api, opened, canEdit, autosave, onAutosaveChange,
   </StudioEditorWorkspace>;
 
   return <StudioEditorPage title={form.name || "Untitled form"} subject="form"
-    breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Task forms", onClick: () => navigate(formsPath()) }]} current={form.name || "Untitled form"} />}
+    breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Task forms", onClick: () => navigate(formsPath()) }]} />}
     status={definition.draft || !live ? <StatusChip>Draft</StatusChip> : <StatusChip tone="success">Published</StatusChip>}
-    live={live ? `Version ${live} is live` : "Not published yet"} save={save} menu={canEdit ? menu : undefined}
+    live={live ? `Version ${live} is live` : undefined} save={save} menu={canEdit ? menu : undefined}
     primaryAction={canEdit ? { label: "Publish", busyLabel: "Publishing…", busy: busy === "publish", disabledReason: live && !definition.draft && !draft.dirty && !unappliedSource ? "There are no changes to publish." : undefined, onAction: () => void publish() } : undefined}
     notice={actionError ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => setActionError(null) }}>{actionError}</StudioAlert> : null}
     issues={issues} activeView={view} onSelectView={setView} views={[
