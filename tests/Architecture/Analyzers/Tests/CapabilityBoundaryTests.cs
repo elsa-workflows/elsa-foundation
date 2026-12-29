@@ -290,6 +290,10 @@ public sealed class CapabilityBoundaryTests
     [Theory]
     [InlineData("record.State = 1", "State")]
     [InlineData("record.Revision++", "Revision")]
+    [InlineData("(record.State, _) = (1, 2)", "State")]
+    [InlineData("_ = nameof(record.Revision)", null)]
+    [InlineData("_ = record[0]", "this")]
+    [InlineData("record[1] = 2", null)]
     [InlineData("_ = record.Revision", "Revision")]
     [InlineData("_ = record with { Acknowledged = true }", "Acknowledged")]
     [InlineData("record.Revision = record.State", null)]
@@ -303,6 +307,7 @@ public sealed class CapabilityBoundaryTests
             public record Item
             {
                 public int State { get; internal set; }
+                public int this[int index] { internal get => index; set { } }
                 public int Revision { internal get; set; }
                 public bool Acknowledged { get; internal init; }
             }
@@ -323,8 +328,21 @@ public sealed class CapabilityBoundaryTests
         AssertFinding(findings, "ELSAARCH001", "Management.Job");
     }
 
-    [Fact]
-    public async Task A_registration_factory_cannot_resolve_a_private_service()
+    [Theory]
+    [InlineData("internal class Report : Management.Job { }")]
+    [InlineData("internal class Report : Management.Job { public Report() { } }")]
+    public async Task Leaving_the_base_call_implicit_does_not_change_its_owner(string declaration)
+    {
+        var findings = await AnalyzeAsync($"namespace Example.Core.Reporting; {declaration}",
+            "namespace Example.Core.Management; public class Job { internal Job() { } }");
+        AssertFinding(findings, "ELSAARCH001", "Management.Job");
+    }
+
+    [Theory]
+    [InlineData("Resolve<Management.SecretAdministration>()")]
+    [InlineData("(Management.SecretAdministration)Resolve<object>()")]
+    [InlineData("Resolve<object>() is Management.SecretAdministration")]
+    public async Task A_registration_factory_cannot_resolve_a_private_service(string expression)
     {
         var reference = Compile("Microsoft.Extensions.DependencyInjection.Abstractions", ("DI.cs", """
             namespace Microsoft.Extensions.DependencyInjection;
@@ -333,12 +351,12 @@ public sealed class CapabilityBoundaryTests
                 public static void AddScoped(System.Func<object> factory) { }
             }
             """)).ToMetadataReference();
-        var findings = await AnalyzeAsync("""
+        var findings = await AnalyzeAsync($$"""
             using static Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions;
             namespace Example.Core.Reporting;
             internal class Report
             {
-                public void Run() => AddScoped(() => Resolve<Management.SecretAdministration>());
+                public void Run() => AddScoped(() => {{expression}});
                 private static T Resolve<T>() => throw new System.NotSupportedException();
             }
             """, Management, reference: reference);

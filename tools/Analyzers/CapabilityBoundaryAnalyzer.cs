@@ -73,8 +73,13 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                 model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol { DeclaredAccessibility: Accessibility.Internal } constructor)
                 Check(node, constructor);
 
-            if (node is not SimpleNameSyntax name)
+            if (node is SimpleBaseTypeSyntax baseType &&
+                ImplicitBaseConstructor(model, baseType, cancellationToken) is { } implicitConstructor)
+                Check(baseType, implicitConstructor);
+
+            if (node is not (SimpleNameSyntax or ElementAccessExpressionSyntax or ElementBindingExpressionSyntax))
                 continue;
+            var name = node;
             var symbol = model.GetSymbolInfo(name, cancellationToken).Symbol;
             if (symbol is INamedTypeSymbol or IMethodSymbol or IFieldSymbol or IPropertySymbol or IEventSymbol)
                 Check(name, symbol);
@@ -134,7 +139,28 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static IMethodSymbol? RestrictedAccessor(SemanticModel model, SimpleNameSyntax name,
+    private static IMethodSymbol? ImplicitBaseConstructor(SemanticModel model, SimpleBaseTypeSyntax baseType,
+        CancellationToken cancellationToken)
+    {
+        if (model.GetTypeInfo(baseType.Type, cancellationToken).Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } parent ||
+            parent.InstanceConstructors.FirstOrDefault(constructor => constructor.Parameters.IsEmpty) is not
+                { DeclaredAccessibility: Accessibility.Internal } initializer ||
+            baseType.Parent?.Parent is not TypeDeclarationSyntax declaration ||
+            model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol derived)
+            return null;
+
+        foreach (var constructor in derived.InstanceConstructors)
+        {
+            if (constructor.IsImplicitlyDeclared && constructor.Parameters.IsEmpty)
+                return initializer;
+            if (constructor.DeclaringSyntaxReferences.Any(reference =>
+                    reference.GetSyntax(cancellationToken) is ConstructorDeclarationSyntax { Initializer: null } or TypeDeclarationSyntax))
+                return initializer;
+        }
+        return null;
+    }
+
+    private static IMethodSymbol? RestrictedAccessor(SemanticModel model, SyntaxNode name,
         IPropertySymbol property, CancellationToken cancellationToken)
     {
         if (property.GetMethod?.DeclaredAccessibility != Accessibility.Internal &&
@@ -143,6 +169,10 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
 
         var access = name.Parent is MemberAccessExpressionSyntax member && member.Name == name ? (SyntaxNode)member : name;
         var operation = model.GetOperation(access, cancellationToken);
+        while (operation?.Parent is ITupleOperation tuple)
+            operation = tuple;
+        if (operation?.Parent is INameOfOperation)
+            return null;
         var writes = operation?.Parent is IIncrementOrDecrementOperation ||
             operation?.Parent is IAssignmentOperation assignment && assignment.Target == operation;
         if (writes && property.SetMethod?.DeclaredAccessibility == Accessibility.Internal)
@@ -197,10 +227,31 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             registration.ContainingAssembly.Name != "Microsoft.Extensions.DependencyInjection.Abstractions")
             return false;
 
+        // A type in a cast or pattern inside a factory is an implementation dependency.
+        // Only a registration's own generic arguments, typeof values and created defaults are wiring.
+        if (!IsRegistrationType(name, invocation))
+            return false;
+
         return registration.ContainingType.ToDisplayString() is
             "Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions" or
             "Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions" or
             "Microsoft.Extensions.DependencyInjection.ServiceDescriptor";
+    }
+
+    private static bool IsRegistrationType(SyntaxNode name, InvocationExpressionSyntax invocation)
+    {
+        var parameter = name.AncestorsAndSelf().FirstOrDefault(node =>
+            node is TypeArgumentListSyntax or TypeOfExpressionSyntax or BaseObjectCreationExpressionSyntax);
+        return parameter switch
+        {
+            TypeArgumentListSyntax arguments => arguments.Parent == invocation.Expression ||
+                arguments.Parent == (invocation.Expression as MemberAccessExpressionSyntax)?.Name,
+            TypeOfExpressionSyntax type => type.Parent is ArgumentSyntax argument &&
+                argument.Parent == invocation.ArgumentList,
+            ObjectCreationExpressionSyntax creation => creation == name || creation.Type.Span.Contains(name.Span),
+            ImplicitObjectCreationExpressionSyntax creation => creation == name,
+            _ => false
+        };
     }
 
     private static bool IsInternal(ISymbol symbol)
