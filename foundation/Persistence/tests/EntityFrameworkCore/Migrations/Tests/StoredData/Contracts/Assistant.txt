@@ -1,0 +1,609 @@
+elsa_ai_audit.Kind
+  0 SessionCreated
+  1 MessageAccepted
+  2 ContextCollected
+  3 ContextDenied
+  4 ProposalCreated
+  5 ProposalApproved
+  6 ProposalDenied
+  7 ProposalExecuted
+  8 ProposalFailed
+  9 FeedbackReceived
+  10 ProviderDiagnostic
+  11 ModuleInteraction
+  12 ToolInvoked
+  13 ProposalResolved
+elsa_ai_audit.Payload (value)
+  $.actorId: string
+  $.createdAt: string (date and time)
+  $.id: string
+  $.kind: integer {0 SessionCreated, 1 MessageAccepted, 2 ContextCollected, 3 ContextDenied, 4 ProposalCreated, 5 ProposalApproved, 6 ProposalDenied, 7 ProposalExecuted, 8 ProposalFailed, 9 FeedbackReceived, 10 ProviderDiagnostic, 11 ModuleInteraction, 12 ToolInvoked, 13 ProposalResolved}
+  $.metadata.*: string
+  $.sessionId: string
+  $.summary: string
+elsa_ai_audit.Payload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_context.Payload (value)
+  $.assistantScopes[]: string
+  $.client.clientId: string
+  $.client.generationId: string
+  $.content: any
+  $.contentType: string
+  $.contributorId: string
+  $.id: string
+  $.label: string
+  $.moduleId: string
+  $.origin: integer {0 ClientSnapshot, 1 ResourceData, 2 AuthoritativeRead, 3 InstalledGuidance}
+  $.references.*: string
+  $.schemaVersion: string
+  $.scope: string
+  $.sensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.source: string
+  $.sourceId: string
+  $.summary: string
+  $.target.displayName: string
+  $.target.moduleId: string
+  $.target.resourceId: string
+  $.target.resourceType: string
+  $.target.revision: string
+  $.target.route: string
+elsa_ai_context.Payload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_messages.Payload (value)
+  $.disclosureDigests[]: string
+  $.disclosureHistoryFingerprint: string
+  $.message.acceptedPolicy.policy.allowedAutonomyModes[]: integer {0 Manual, 1 AutoReadOnly, 2 FullAuto}
+  $.message.acceptedPolicy.policy.allowedContextKinds[]: string
+  $.message.acceptedPolicy.policy.autonomyMode: integer {0 Manual, 1 AutoReadOnly, 2 FullAuto}
+  $.message.acceptedPolicy.policy.contextVisibility: boolean
+  $.message.acceptedPolicy.policy.deniedCapabilityIds[]: string
+  $.message.acceptedPolicy.policy.enabled: boolean
+  $.message.acceptedPolicy.policy.id: string
+  $.message.acceptedPolicy.policy.maxAutonomyMode: integer {0 Manual, 1 AutoReadOnly, 2 FullAuto}
+  $.message.acceptedPolicy.policy.maxContextSensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.message.acceptedPolicy.policy.requiresApprovalForMutations: boolean
+  $.message.acceptedPolicy.policy.retentionLabel: string
+  $.message.acceptedPolicy.revision: integer
+  $.message.capabilityId: string
+  $.message.client.clientId: string
+  $.message.client.generationId: string
+  $.message.completedAt: string (date and time)
+  $.message.content: string
+  $.message.contextAttachmentIds[]: string
+  $.message.context[].assistantScopes[]: string
+  $.message.context[].client.clientId: string
+  $.message.context[].client.generationId: string
+  $.message.context[].content: any
+  $.message.context[].contentType: string
+  $.message.context[].contributorId: string
+  $.message.context[].id: string
+  $.message.context[].label: string
+  $.message.context[].moduleId: string
+  $.message.context[].origin: integer {0 ClientSnapshot, 1 ResourceData, 2 AuthoritativeRead, 3 InstalledGuidance}
+  $.message.context[].references.*: string
+  $.message.context[].schemaVersion: string
+  $.message.context[].scope: string
+  $.message.context[].sensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.message.context[].source: string
+  $.message.context[].sourceId: string
+  $.message.context[].summary: string
+  $.message.context[].target.displayName: string
+  $.message.context[].target.moduleId: string
+  $.message.context[].target.resourceId: string
+  $.message.context[].target.resourceType: string
+  $.message.context[].target.revision: string
+  $.message.context[].target.route: string
+  $.message.createdAt: string (date and time)
+  $.message.deliveryFingerprint: string
+  $.message.disclosureHistory[].context[].assistantScopes[]: string
+  $.message.disclosureHistory[].context[].client.clientId: string
+  $.message.disclosureHistory[].context[].client.generationId: string
+  $.message.disclosureHistory[].context[].content: any
+  $.message.disclosureHistory[].context[].contentType: string
+  $.message.disclosureHistory[].context[].contributorId: string
+  $.message.disclosureHistory[].context[].id: string
+  $.message.disclosureHistory[].context[].label: string
+  $.message.disclosureHistory[].context[].moduleId: string
+  $.message.disclosureHistory[].context[].origin: integer {0 ClientSnapshot, 1 ResourceData, 2 AuthoritativeRead, 3 InstalledGuidance}
+  $.message.disclosureHistory[].context[].references.*: string
+  $.message.disclosureHistory[].context[].schemaVersion: string
+  $.message.disclosureHistory[].context[].scope: string
+  $.message.disclosureHistory[].context[].sensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.message.disclosureHistory[].context[].source: string
+  $.message.disclosureHistory[].context[].sourceId: string
+  $.message.disclosureHistory[].context[].summary: string
+  $.message.disclosureHistory[].context[].target.displayName: string
+  $.message.disclosureHistory[].context[].target.moduleId: string
+  $.message.disclosureHistory[].context[].target.resourceId: string
+  $.message.disclosureHistory[].context[].target.resourceType: string
+  $.message.disclosureHistory[].context[].target.revision: string
+  $.message.disclosureHistory[].context[].target.route: string
+  $.message.disclosureHistory[].toolResults[].access.contractVersion: string
+  $.message.disclosureHistory[].toolResults[].access.disclosureSourceId: string
+  $.message.disclosureHistory[].toolResults[].access.invocationId: string
+  $.message.disclosureHistory[].toolResults[].access.moduleId: string
+  $.message.disclosureHistory[].toolResults[].access.target.displayName: string
+  $.message.disclosureHistory[].toolResults[].access.target.moduleId: string
+  $.message.disclosureHistory[].toolResults[].access.target.resourceId: string
+  $.message.disclosureHistory[].toolResults[].access.target.resourceType: string
+  $.message.disclosureHistory[].toolResults[].access.target.revision: string
+  $.message.disclosureHistory[].toolResults[].access.target.route: string
+  $.message.disclosureHistory[].toolResults[].content: string
+  $.message.disclosureHistory[].toolResults[].payload.data: any
+  $.message.disclosureHistory[].toolResults[].payload.schemaVersion: string
+  $.message.disclosureHistory[].toolResults[].payload.typeId: string
+  $.message.disclosureHistory[].toolResults[].receipt.after.displayName: string
+  $.message.disclosureHistory[].toolResults[].receipt.after.moduleId: string
+  $.message.disclosureHistory[].toolResults[].receipt.after.resourceId: string
+  $.message.disclosureHistory[].toolResults[].receipt.after.resourceType: string
+  $.message.disclosureHistory[].toolResults[].receipt.after.revision: string
+  $.message.disclosureHistory[].toolResults[].receipt.after.route: string
+  $.message.disclosureHistory[].toolResults[].receipt.before.displayName: string
+  $.message.disclosureHistory[].toolResults[].receipt.before.moduleId: string
+  $.message.disclosureHistory[].toolResults[].receipt.before.resourceId: string
+  $.message.disclosureHistory[].toolResults[].receipt.before.resourceType: string
+  $.message.disclosureHistory[].toolResults[].receipt.before.revision: string
+  $.message.disclosureHistory[].toolResults[].receipt.before.route: string
+  $.message.disclosureHistory[].toolResults[].receipt.evidence.data: any
+  $.message.disclosureHistory[].toolResults[].receipt.evidence.schemaVersion: string
+  $.message.disclosureHistory[].toolResults[].receipt.evidence.typeId: string
+  $.message.disclosureHistory[].toolResults[].receipt.invocationId: string
+  $.message.disclosureHistory[].toolResults[].receipt.scope: integer {0 ClientWorkingState, 1 ServerPersisted}
+  $.message.disclosureHistory[].toolResults[].succeeded: boolean
+  $.message.disclosureHistory[].toolResults[].toolCallId: string
+  $.message.disclosureHistory[].toolResults[].toolName: string
+  $.message.error.code: string
+  $.message.error.limit: string
+  $.message.error.message: string
+  $.message.error.statusCode: integer
+  $.message.hasDisclosureProvenance: boolean
+  $.message.id: string
+  $.message.promptMode: string
+  $.message.proposalIds[]: string
+  $.message.requestId: string
+  $.message.role: integer {0 User, 1 Assistant, 2 System, 3 Tool, 4 Progress, 5 Error}
+  $.message.sessionId: string
+  $.message.source.actionId: string
+  $.message.source.label: string
+  $.message.source.moduleId: string
+  $.message.status: integer {0 Pending, 1 Streaming, 2 Completed, 3 Failed, 4 Cancelled}
+  $.message.statusReason: string
+  $.message.toolResults[].access.contractVersion: string
+  $.message.toolResults[].access.disclosureSourceId: string
+  $.message.toolResults[].access.invocationId: string
+  $.message.toolResults[].access.moduleId: string
+  $.message.toolResults[].access.target.displayName: string
+  $.message.toolResults[].access.target.moduleId: string
+  $.message.toolResults[].access.target.resourceId: string
+  $.message.toolResults[].access.target.resourceType: string
+  $.message.toolResults[].access.target.revision: string
+  $.message.toolResults[].access.target.route: string
+  $.message.toolResults[].content: string
+  $.message.toolResults[].payload.data: any
+  $.message.toolResults[].payload.schemaVersion: string
+  $.message.toolResults[].payload.typeId: string
+  $.message.toolResults[].receipt.after.displayName: string
+  $.message.toolResults[].receipt.after.moduleId: string
+  $.message.toolResults[].receipt.after.resourceId: string
+  $.message.toolResults[].receipt.after.resourceType: string
+  $.message.toolResults[].receipt.after.revision: string
+  $.message.toolResults[].receipt.after.route: string
+  $.message.toolResults[].receipt.before.displayName: string
+  $.message.toolResults[].receipt.before.moduleId: string
+  $.message.toolResults[].receipt.before.resourceId: string
+  $.message.toolResults[].receipt.before.resourceType: string
+  $.message.toolResults[].receipt.before.revision: string
+  $.message.toolResults[].receipt.before.route: string
+  $.message.toolResults[].receipt.evidence.data: any
+  $.message.toolResults[].receipt.evidence.schemaVersion: string
+  $.message.toolResults[].receipt.evidence.typeId: string
+  $.message.toolResults[].receipt.invocationId: string
+  $.message.toolResults[].receipt.scope: integer {0 ClientWorkingState, 1 ServerPersisted}
+  $.message.toolResults[].succeeded: boolean
+  $.message.toolResults[].toolCallId: string
+  $.message.toolResults[].toolName: string
+elsa_ai_messages.Payload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_messages.Role
+  0 User
+  1 Assistant
+  2 System
+  3 Tool
+  4 Progress
+  5 Error
+elsa_ai_messages.Status
+  0 Pending
+  1 Streaming
+  2 Completed
+  3 Failed
+  4 Cancelled
+elsa_ai_proposals.Payload (value)
+  $.acknowledgementDigest: string
+  $.execution.error.code: string
+  $.execution.error.limit: string
+  $.execution.error.message: string
+  $.execution.error.statusCode: integer
+  $.execution.succeeded: boolean
+  $.execution.value.clientInvocation.actorId: string
+  $.execution.value.clientInvocation.approvalDigest: string
+  $.execution.value.clientInvocation.arguments: any
+  $.execution.value.clientInvocation.client.clientId: string
+  $.execution.value.clientInvocation.client.generationId: string
+  $.execution.value.clientInvocation.disclosureSourceId: string
+  $.execution.value.clientInvocation.executionLocation: integer {0 Server, 1 ClientWorkingState}
+  $.execution.value.clientInvocation.expiresAt: string (date and time)
+  $.execution.value.clientInvocation.invocationId: string
+  $.execution.value.clientInvocation.moduleId: string
+  $.execution.value.clientInvocation.preview.data: any
+  $.execution.value.clientInvocation.preview.schemaVersion: string
+  $.execution.value.clientInvocation.preview.typeId: string
+  $.execution.value.clientInvocation.requiresApproval: boolean
+  $.execution.value.clientInvocation.risk: integer {0 ReadOnly, 1 ReviewRequired, 2 Destructive, 3 Admin}
+  $.execution.value.clientInvocation.sessionId: string
+  $.execution.value.clientInvocation.target.displayName: string
+  $.execution.value.clientInvocation.target.moduleId: string
+  $.execution.value.clientInvocation.target.resourceId: string
+  $.execution.value.clientInvocation.target.resourceType: string
+  $.execution.value.clientInvocation.target.revision: string
+  $.execution.value.clientInvocation.target.route: string
+  $.execution.value.clientInvocation.tenantId: string
+  $.execution.value.clientInvocation.toolCallId: string
+  $.execution.value.clientInvocation.toolContractVersion: string
+  $.execution.value.clientInvocation.toolName: string
+  $.execution.value.clientInvocation.turnId: string
+  $.execution.value.executed: boolean
+  $.execution.value.message: string
+  $.execution.value.proposalId: string
+  $.execution.value.resourceId: string
+  $.execution.value.resourceType: string
+  $.execution.value.status: string
+  $.execution.value.summary: string
+  $.execution.value.toolResult.access.contractVersion: string
+  $.execution.value.toolResult.access.disclosureSourceId: string
+  $.execution.value.toolResult.access.invocationId: string
+  $.execution.value.toolResult.access.moduleId: string
+  $.execution.value.toolResult.access.target.displayName: string
+  $.execution.value.toolResult.access.target.moduleId: string
+  $.execution.value.toolResult.access.target.resourceId: string
+  $.execution.value.toolResult.access.target.resourceType: string
+  $.execution.value.toolResult.access.target.revision: string
+  $.execution.value.toolResult.access.target.route: string
+  $.execution.value.toolResult.content: string
+  $.execution.value.toolResult.payload.data: any
+  $.execution.value.toolResult.payload.schemaVersion: string
+  $.execution.value.toolResult.payload.typeId: string
+  $.execution.value.toolResult.receipt.after.displayName: string
+  $.execution.value.toolResult.receipt.after.moduleId: string
+  $.execution.value.toolResult.receipt.after.resourceId: string
+  $.execution.value.toolResult.receipt.after.resourceType: string
+  $.execution.value.toolResult.receipt.after.revision: string
+  $.execution.value.toolResult.receipt.after.route: string
+  $.execution.value.toolResult.receipt.before.displayName: string
+  $.execution.value.toolResult.receipt.before.moduleId: string
+  $.execution.value.toolResult.receipt.before.resourceId: string
+  $.execution.value.toolResult.receipt.before.resourceType: string
+  $.execution.value.toolResult.receipt.before.revision: string
+  $.execution.value.toolResult.receipt.before.route: string
+  $.execution.value.toolResult.receipt.evidence.data: any
+  $.execution.value.toolResult.receipt.evidence.schemaVersion: string
+  $.execution.value.toolResult.receipt.evidence.typeId: string
+  $.execution.value.toolResult.receipt.invocationId: string
+  $.execution.value.toolResult.receipt.scope: integer {0 ClientWorkingState, 1 ServerPersisted}
+  $.execution.value.toolResult.succeeded: boolean
+  $.execution.value.toolResult.toolCallId: string
+  $.execution.value.toolResult.toolName: string
+  $.proposal.approvedAt: string (date and time)
+  $.proposal.approvedBy: string
+  $.proposal.baseRevision: string
+  $.proposal.capabilityId: string
+  $.proposal.changes[].changeType: string
+  $.proposal.changes[].path: string
+  $.proposal.changes[].summary: string
+  $.proposal.createdAt: string (date and time)
+  $.proposal.id: string
+  $.proposal.kind: string
+  $.proposal.messageId: string
+  $.proposal.operations[]: any
+  $.proposal.ownerResolution.actorId: string
+  $.proposal.ownerResolution.claim: integer {0 Applied, 1 NotApplied, 2 Unknown}
+  $.proposal.ownerResolution.resolvedAt: string (date and time)
+  $.proposal.policyRevision: integer
+  $.proposal.preparedInvocation.actorId: string
+  $.proposal.preparedInvocation.approvalDigest: string
+  $.proposal.preparedInvocation.arguments: any
+  $.proposal.preparedInvocation.client.clientId: string
+  $.proposal.preparedInvocation.client.generationId: string
+  $.proposal.preparedInvocation.disclosureSourceId: string
+  $.proposal.preparedInvocation.executionLocation: integer {0 Server, 1 ClientWorkingState}
+  $.proposal.preparedInvocation.expiresAt: string (date and time)
+  $.proposal.preparedInvocation.invocationId: string
+  $.proposal.preparedInvocation.moduleId: string
+  $.proposal.preparedInvocation.preview.data: any
+  $.proposal.preparedInvocation.preview.schemaVersion: string
+  $.proposal.preparedInvocation.preview.typeId: string
+  $.proposal.preparedInvocation.requiresApproval: boolean
+  $.proposal.preparedInvocation.risk: integer {0 ReadOnly, 1 ReviewRequired, 2 Destructive, 3 Admin}
+  $.proposal.preparedInvocation.sessionId: string
+  $.proposal.preparedInvocation.target.displayName: string
+  $.proposal.preparedInvocation.target.moduleId: string
+  $.proposal.preparedInvocation.target.resourceId: string
+  $.proposal.preparedInvocation.target.resourceType: string
+  $.proposal.preparedInvocation.target.revision: string
+  $.proposal.preparedInvocation.target.route: string
+  $.proposal.preparedInvocation.tenantId: string
+  $.proposal.preparedInvocation.toolCallId: string
+  $.proposal.preparedInvocation.toolContractVersion: string
+  $.proposal.preparedInvocation.toolName: string
+  $.proposal.preparedInvocation.turnId: string
+  $.proposal.requiredPermissions[]: string
+  $.proposal.requiresApproval: boolean
+  $.proposal.resourceId: string
+  $.proposal.resourceTarget.displayName: string
+  $.proposal.resourceTarget.moduleId: string
+  $.proposal.resourceTarget.resourceId: string
+  $.proposal.resourceTarget.resourceType: string
+  $.proposal.resourceTarget.revision: string
+  $.proposal.resourceTarget.route: string
+  $.proposal.resourceType: string
+  $.proposal.result.data: any
+  $.proposal.result.schemaVersion: string
+  $.proposal.result.typeId: string
+  $.proposal.resultRendererId: string
+  $.proposal.resultType: string
+  $.proposal.risk: integer {0 ReadOnly, 1 ReviewRequired, 2 Destructive, 3 Admin}
+  $.proposal.risks[]: string
+  $.proposal.rollback: string
+  $.proposal.sessionId: string
+  $.proposal.status: integer {0 Draft, 1 AwaitingApproval, 2 Approved, 3 Denied, 4 Edited, 5 Expired, 6 Executed, 7 Failed, 8 Cancelled, 9 Executing, 10 AwaitingClient, 11 Uncertain}
+  $.proposal.summary: string
+  $.proposal.title: string
+  $.proposal.updatedAt: string (date and time)
+  $.result.access.contractVersion: string
+  $.result.access.disclosureSourceId: string
+  $.result.access.invocationId: string
+  $.result.access.moduleId: string
+  $.result.access.target.displayName: string
+  $.result.access.target.moduleId: string
+  $.result.access.target.resourceId: string
+  $.result.access.target.resourceType: string
+  $.result.access.target.revision: string
+  $.result.access.target.route: string
+  $.result.content: string
+  $.result.payload.data: any
+  $.result.payload.schemaVersion: string
+  $.result.payload.typeId: string
+  $.result.receipt.after.displayName: string
+  $.result.receipt.after.moduleId: string
+  $.result.receipt.after.resourceId: string
+  $.result.receipt.after.resourceType: string
+  $.result.receipt.after.revision: string
+  $.result.receipt.after.route: string
+  $.result.receipt.before.displayName: string
+  $.result.receipt.before.moduleId: string
+  $.result.receipt.before.resourceId: string
+  $.result.receipt.before.resourceType: string
+  $.result.receipt.before.revision: string
+  $.result.receipt.before.route: string
+  $.result.receipt.evidence.data: any
+  $.result.receipt.evidence.schemaVersion: string
+  $.result.receipt.evidence.typeId: string
+  $.result.receipt.invocationId: string
+  $.result.receipt.scope: integer {0 ClientWorkingState, 1 ServerPersisted}
+  $.result.succeeded: boolean
+  $.result.toolCallId: string
+  $.result.toolName: string
+  $.version: integer
+elsa_ai_proposals.Payload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_proposals.Status
+  0 Draft
+  1 AwaitingApproval
+  2 Approved
+  3 Denied
+  4 Edited
+  5 Expired
+  6 Executed
+  7 Failed
+  8 Cancelled
+  9 Executing
+  10 AwaitingClient
+  11 Uncertain
+elsa_ai_sessions.PausedTurnPayload (value)
+  $.disclosureDigests[]: string
+  $.turn.client.clientId: string
+  $.turn.client.generationId: string
+  $.turn.context[].assistantScopes[]: string
+  $.turn.context[].client.clientId: string
+  $.turn.context[].client.generationId: string
+  $.turn.context[].content: any
+  $.turn.context[].contentType: string
+  $.turn.context[].contributorId: string
+  $.turn.context[].id: string
+  $.turn.context[].label: string
+  $.turn.context[].moduleId: string
+  $.turn.context[].origin: integer {0 ClientSnapshot, 1 ResourceData, 2 AuthoritativeRead, 3 InstalledGuidance}
+  $.turn.context[].references.*: string
+  $.turn.context[].schemaVersion: string
+  $.turn.context[].scope: string
+  $.turn.context[].sensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.turn.context[].source: string
+  $.turn.context[].sourceId: string
+  $.turn.context[].summary: string
+  $.turn.context[].target.displayName: string
+  $.turn.context[].target.moduleId: string
+  $.turn.context[].target.resourceId: string
+  $.turn.context[].target.resourceType: string
+  $.turn.context[].target.revision: string
+  $.turn.context[].target.route: string
+  $.turn.disclosureHistoryFingerprint: string
+  $.turn.disclosureHistory[].context[].assistantScopes[]: string
+  $.turn.disclosureHistory[].context[].client.clientId: string
+  $.turn.disclosureHistory[].context[].client.generationId: string
+  $.turn.disclosureHistory[].context[].content: any
+  $.turn.disclosureHistory[].context[].contentType: string
+  $.turn.disclosureHistory[].context[].contributorId: string
+  $.turn.disclosureHistory[].context[].id: string
+  $.turn.disclosureHistory[].context[].label: string
+  $.turn.disclosureHistory[].context[].moduleId: string
+  $.turn.disclosureHistory[].context[].origin: integer {0 ClientSnapshot, 1 ResourceData, 2 AuthoritativeRead, 3 InstalledGuidance}
+  $.turn.disclosureHistory[].context[].references.*: string
+  $.turn.disclosureHistory[].context[].schemaVersion: string
+  $.turn.disclosureHistory[].context[].scope: string
+  $.turn.disclosureHistory[].context[].sensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.turn.disclosureHistory[].context[].source: string
+  $.turn.disclosureHistory[].context[].sourceId: string
+  $.turn.disclosureHistory[].context[].summary: string
+  $.turn.disclosureHistory[].context[].target.displayName: string
+  $.turn.disclosureHistory[].context[].target.moduleId: string
+  $.turn.disclosureHistory[].context[].target.resourceId: string
+  $.turn.disclosureHistory[].context[].target.resourceType: string
+  $.turn.disclosureHistory[].context[].target.revision: string
+  $.turn.disclosureHistory[].context[].target.route: string
+  $.turn.disclosureHistory[].toolResults[].access.contractVersion: string
+  $.turn.disclosureHistory[].toolResults[].access.disclosureSourceId: string
+  $.turn.disclosureHistory[].toolResults[].access.invocationId: string
+  $.turn.disclosureHistory[].toolResults[].access.moduleId: string
+  $.turn.disclosureHistory[].toolResults[].access.target.displayName: string
+  $.turn.disclosureHistory[].toolResults[].access.target.moduleId: string
+  $.turn.disclosureHistory[].toolResults[].access.target.resourceId: string
+  $.turn.disclosureHistory[].toolResults[].access.target.resourceType: string
+  $.turn.disclosureHistory[].toolResults[].access.target.revision: string
+  $.turn.disclosureHistory[].toolResults[].access.target.route: string
+  $.turn.disclosureHistory[].toolResults[].content: string
+  $.turn.disclosureHistory[].toolResults[].payload.data: any
+  $.turn.disclosureHistory[].toolResults[].payload.schemaVersion: string
+  $.turn.disclosureHistory[].toolResults[].payload.typeId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.after.displayName: string
+  $.turn.disclosureHistory[].toolResults[].receipt.after.moduleId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.after.resourceId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.after.resourceType: string
+  $.turn.disclosureHistory[].toolResults[].receipt.after.revision: string
+  $.turn.disclosureHistory[].toolResults[].receipt.after.route: string
+  $.turn.disclosureHistory[].toolResults[].receipt.before.displayName: string
+  $.turn.disclosureHistory[].toolResults[].receipt.before.moduleId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.before.resourceId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.before.resourceType: string
+  $.turn.disclosureHistory[].toolResults[].receipt.before.revision: string
+  $.turn.disclosureHistory[].toolResults[].receipt.before.route: string
+  $.turn.disclosureHistory[].toolResults[].receipt.evidence.data: any
+  $.turn.disclosureHistory[].toolResults[].receipt.evidence.schemaVersion: string
+  $.turn.disclosureHistory[].toolResults[].receipt.evidence.typeId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.invocationId: string
+  $.turn.disclosureHistory[].toolResults[].receipt.scope: integer {0 ClientWorkingState, 1 ServerPersisted}
+  $.turn.disclosureHistory[].toolResults[].succeeded: boolean
+  $.turn.disclosureHistory[].toolResults[].toolCallId: string
+  $.turn.disclosureHistory[].toolResults[].toolName: string
+  $.turn.disclosureResults[].access.contractVersion: string
+  $.turn.disclosureResults[].access.disclosureSourceId: string
+  $.turn.disclosureResults[].access.invocationId: string
+  $.turn.disclosureResults[].access.moduleId: string
+  $.turn.disclosureResults[].access.target.displayName: string
+  $.turn.disclosureResults[].access.target.moduleId: string
+  $.turn.disclosureResults[].access.target.resourceId: string
+  $.turn.disclosureResults[].access.target.resourceType: string
+  $.turn.disclosureResults[].access.target.revision: string
+  $.turn.disclosureResults[].access.target.route: string
+  $.turn.disclosureResults[].content: string
+  $.turn.disclosureResults[].payload.data: any
+  $.turn.disclosureResults[].payload.schemaVersion: string
+  $.turn.disclosureResults[].payload.typeId: string
+  $.turn.disclosureResults[].receipt.after.displayName: string
+  $.turn.disclosureResults[].receipt.after.moduleId: string
+  $.turn.disclosureResults[].receipt.after.resourceId: string
+  $.turn.disclosureResults[].receipt.after.resourceType: string
+  $.turn.disclosureResults[].receipt.after.revision: string
+  $.turn.disclosureResults[].receipt.after.route: string
+  $.turn.disclosureResults[].receipt.before.displayName: string
+  $.turn.disclosureResults[].receipt.before.moduleId: string
+  $.turn.disclosureResults[].receipt.before.resourceId: string
+  $.turn.disclosureResults[].receipt.before.resourceType: string
+  $.turn.disclosureResults[].receipt.before.revision: string
+  $.turn.disclosureResults[].receipt.before.route: string
+  $.turn.disclosureResults[].receipt.evidence.data: any
+  $.turn.disclosureResults[].receipt.evidence.schemaVersion: string
+  $.turn.disclosureResults[].receipt.evidence.typeId: string
+  $.turn.disclosureResults[].receipt.invocationId: string
+  $.turn.disclosureResults[].receipt.scope: integer {0 ClientWorkingState, 1 ServerPersisted}
+  $.turn.disclosureResults[].succeeded: boolean
+  $.turn.disclosureResults[].toolCallId: string
+  $.turn.disclosureResults[].toolName: string
+  $.turn.history[].content: string
+  $.turn.history[].role: integer {0 User, 1 Assistant, 2 System, 3 Tool, 4 Progress, 5 Error}
+  $.turn.history[].toolCallId: string
+  $.turn.history[].toolName: string
+  $.turn.nextStepIndex: integer
+  $.turn.proposalId: string
+  $.turn.sessionId: string
+  $.turn.sourceMessageId: string
+  $.turn.toolCallId: string
+  $.turn.toolName: string
+  $.turn.turnId: string
+elsa_ai_sessions.PausedTurnPayload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_sessions.Payload (value)
+  $.actorId: string
+  $.continuedFrom: string
+  $.conversationId: string
+  $.createdAt: string (date and time)
+  $.expiresAt: string (date and time)
+  $.id: string
+  $.limitReached: string
+  $.metadata.*: string
+  $.mode: string
+  $.policy.allowedAutonomyModes[]: integer {0 Manual, 1 AutoReadOnly, 2 FullAuto}
+  $.policy.allowedContextKinds[]: string
+  $.policy.autonomyMode: integer {0 Manual, 1 AutoReadOnly, 2 FullAuto}
+  $.policy.contextVisibility: boolean
+  $.policy.deniedCapabilityIds[]: string
+  $.policy.enabled: boolean
+  $.policy.id: string
+  $.policy.maxAutonomyMode: integer {0 Manual, 1 AutoReadOnly, 2 FullAuto}
+  $.policy.maxContextSensitivity: integer {0 Public, 1 Internal, 2 Sensitive, 3 SecretRedacted, 4 Secret}
+  $.policy.requiresApprovalForMutations: boolean
+  $.policy.retentionLabel: string
+  $.policyRevision: integer
+  $.providerId: string
+  $.status: integer {0 Active, 1 Completed, 2 Cancelled, 3 Failed, 4 Expired}
+  $.tenantId: string
+  $.title: string
+  $.updatedAt: string (date and time)
+  $.workspace: string
+elsa_ai_sessions.Payload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_sessions.PendingAuditsPayload (value)
+  $[].actorId: string
+  $[].createdAt: string (date and time)
+  $[].id: string
+  $[].kind: integer {0 SessionCreated, 1 MessageAccepted, 2 ContextCollected, 3 ContextDenied, 4 ProposalCreated, 5 ProposalApproved, 6 ProposalDenied, 7 ProposalExecuted, 8 ProposalFailed, 9 FeedbackReceived, 10 ProviderDiagnostic, 11 ModuleInteraction, 12 ToolInvoked, 13 ProposalResolved}
+  $[].metadata.*: string
+  $[].sessionId: string
+  $[].summary: string
+elsa_ai_sessions.PendingAuditsPayload (envelope)
+  $.id: string
+  $.owner: string
+  $.purpose: string
+  $.value: string
+elsa_ai_sessions.Status
+  0 Active
+  1 Completed
+  2 Cancelled
+  3 Failed
+  4 Expired

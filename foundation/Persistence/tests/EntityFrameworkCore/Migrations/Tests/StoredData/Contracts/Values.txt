@@ -1,0 +1,55 @@
+Any
+  $: any
+Boolean
+  $: boolean
+DateOnly
+  $: string (date)
+DateTime
+  $: string (date and time)
+DateTimeOffset
+  $: string (date and time)
+Decimal
+  $: number
+Double
+  $: number
+Elsa.Activities.ConnectionReference
+  $.connection: string
+  $.type: string
+Elsa.Activities.Http.Receiving.HttpRequestModel
+  $.body: string
+  $.form.*[]: string
+  $.headers.*[]: string
+  $.method: string
+  $.path: string
+  $.query.*[]: string
+  $.routeData.*: string
+Elsa.Activities.Http.Receiving.ResponseMode
+  $: integer {0 Async, 1 Sync}
+Elsa.Decisions.Core.DecisionValue
+  $.kind: string
+  $.value: string
+File
+  $.content: required
+  $.content: string
+  $.contentType: required
+  $.contentType: string
+  $.fileName: required
+  $.fileName: string
+  $.length: integer
+  $.length: required
+  $.name: required
+  $.name: string
+Guid
+  $: string (uuid)
+Int32
+  $: integer
+Int64
+  $: integer
+Microsoft.Extensions.Logging.LogLevel
+  $: integer {0 Trace, 1 Debug, 2 Information, 3 Warning, 4 Error, 5 Critical, 6 None}
+String
+  $: string
+TimeOnly
+  $: string (time)
+TimeSpan
+  $: string (duration)

@@ -1,0 +1,713 @@
+state (workflow run)
+  $.Agenda[].Attempt: integer
+  $.Agenda[].EventDeliveryId: string
+  $.Agenda[].Frame: string
+  $.Agenda[].LexicalScope: string
+  $.Agenda[].Node: string
+  $.Agenda[].OperationKey: string
+  $.Agenda[].Parent: string
+  $.Agenda[].Payload: any
+  $.Agenda[].RecoveryInputs: any object
+  $.Agenda[].RecoveryMaterial: any object
+  $.Agenda[].Resume: boolean
+  $.Agenda[].RetrySource: string
+  $.Agenda[].Scope.*: any
+  $.Agenda[].SelectiveRetry: boolean
+  $.Agenda[].Tag: string
+  $.Agenda[].Wait: string
+  $.ChildIncidents.IncidentCount: integer
+  $.ChildIncidents.IncidentCount: required
+  $.ChildIncidents.IncidentIds: required
+  $.ChildIncidents.IncidentIds[]: string
+  $.CorrelationId: string
+  $.EmptyEventStartPending: boolean
+  $.Frames.*.ActivityType: string
+  $.Frames.*.Attempt: integer
+  $.Frames.*.DescendantFaulted: boolean
+  $.Frames.*.Id: string
+  $.Frames.*.Incident.Category: string
+  $.Frames.*.Incident.Code: string
+  $.Frames.*.Incident.FaultType: string
+  $.Frames.*.Incident.Message: string
+  $.Frames.*.InputEvaluation.Completed: boolean
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Faulted: boolean
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Frame: string
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Node: string
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Outcome: string
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Outcomes[]: string
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Result: any
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Selection[]: string
+  $.Frames.*.InputEvaluation.Composite.CompletedChild.Tag: string
+  $.Frames.*.InputEvaluation.Composite.Prefix[].Key: string
+  $.Frames.*.InputEvaluation.Composite.Prefix[].Value: any
+  $.Frames.*.InputEvaluation.Id: string
+  $.Frames.*.InputEvaluation.Version: integer
+  $.Frames.*.Intervention.Fault.Category: string
+  $.Frames.*.Intervention.Fault.Code: string
+  $.Frames.*.Intervention.Fault.FaultType: string
+  $.Frames.*.Intervention.Fault.Message: string
+  $.Frames.*.Intervention.Id: string
+  $.Frames.*.Intervention.Outcome: string
+  $.Frames.*.Intervention.Version: integer
+  $.Frames.*.LexicalScope: string
+  $.Frames.*.Node: string
+  $.Frames.*.OperationKey: string
+  $.Frames.*.Parent: string
+  $.Frames.*.RecoveryInputs: any object
+  $.Frames.*.RecoveryMaterial: any object
+  $.Frames.*.RegisteredWaitInputs: any object
+  $.Frames.*.RegisteredWaitIterationPath: string
+  $.Frames.*.RegisteredWorkPublicWaitId: string
+  $.Frames.*.Results.*: any
+  $.Frames.*.RetrySource: string
+  $.Frames.*.Scope.*: any
+  $.Frames.*.SelectiveRetry: boolean
+  $.Frames.*.State: any
+  $.Frames.*.Tag: string
+  $.Frames.*.VariableReadValues.*: any
+  $.Frames.*.VariableReads.*: integer
+  $.InstanceName: string
+  $.InterventionEnabled: boolean
+  $.JobQueueWait.Due: integer
+  $.JobQueueWait.Message: string
+  $.JobQueueWait.Tries: integer
+  $.LexicalScopes.*.Owner: string
+  $.LexicalScopes.*.Parent: string
+  $.LexicalScopes.*.Values.*: any
+  $.Mode: string
+  $.Next: integer
+  $.PendingFault.Category: string
+  $.PendingFault.Code: string
+  $.PendingFault.FaultType: string
+  $.PendingFault.Message: string
+  $.RecordedBytes: integer
+  $.RegisteredWaitReceipts.*.EventId: string
+  $.RegisteredWaitReceipts.*.Prefix: string
+  $.Results.*: any
+  $.Retries.*.Request.Id: string
+  $.Retries.*.Request.Incident: string
+  $.Retries.*.Request.Reason: string
+  $.Retries.*.Request.Source: string
+  $.Retries.*.Resolution: string
+  $.Retries.*.Source.ActivityType: string
+  $.Retries.*.Source.Attempt: integer
+  $.Retries.*.Source.DescendantFaulted: boolean
+  $.Retries.*.Source.Id: string
+  $.Retries.*.Source.Incident.Category: string
+  $.Retries.*.Source.Incident.Code: string
+  $.Retries.*.Source.Incident.FaultType: string
+  $.Retries.*.Source.Incident.Message: string
+  $.Retries.*.Source.InputEvaluation.Completed: boolean
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Faulted: boolean
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Frame: string
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Node: string
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Outcome: string
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Outcomes[]: string
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Result: any
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Selection[]: string
+  $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Tag: string
+  $.Retries.*.Source.InputEvaluation.Composite.Prefix[].Key: string
+  $.Retries.*.Source.InputEvaluation.Composite.Prefix[].Value: any
+  $.Retries.*.Source.InputEvaluation.Id: string
+  $.Retries.*.Source.InputEvaluation.Version: integer
+  $.Retries.*.Source.Intervention.Fault.Category: string
+  $.Retries.*.Source.Intervention.Fault.Code: string
+  $.Retries.*.Source.Intervention.Fault.FaultType: string
+  $.Retries.*.Source.Intervention.Fault.Message: string
+  $.Retries.*.Source.Intervention.Id: string
+  $.Retries.*.Source.Intervention.Outcome: string
+  $.Retries.*.Source.Intervention.Version: integer
+  $.Retries.*.Source.LexicalScope: string
+  $.Retries.*.Source.Node: string
+  $.Retries.*.Source.OperationKey: string
+  $.Retries.*.Source.Parent: string
+  $.Retries.*.Source.RecoveryInputs: any object
+  $.Retries.*.Source.RecoveryMaterial: any object
+  $.Retries.*.Source.RegisteredWaitInputs: any object
+  $.Retries.*.Source.RegisteredWaitIterationPath: string
+  $.Retries.*.Source.RegisteredWorkPublicWaitId: string
+  $.Retries.*.Source.Results.*: any
+  $.Retries.*.Source.RetrySource: string
+  $.Retries.*.Source.Scope.*: any
+  $.Retries.*.Source.SelectiveRetry: boolean
+  $.Retries.*.Source.State: any
+  $.Retries.*.Source.Tag: string
+  $.Retries.*.Source.VariableReadValues.*: any
+  $.Retries.*.Source.VariableReads.*: integer
+  $.Retries.*.Successor: string
+  $.Started: boolean
+  $.StoredValues.*.Driver: string
+  $.StoredValues.*.Encoding: any
+  $.TestRunEvents.*.ConfigurationDigest: string
+  $.TestRunEvents.*.StimulusDigest: string
+  $.TestRunEvents.*.WaitId: string
+  $.Trigger: any
+  $.TriggerNode: string
+  $.VariableVersions.*.Version: integer
+  $.VariableVersions.*.Writer: string
+  $.Variables.*: any
+  $.Waits.*.AllowsTestDelivery: boolean
+  $.Waits.*.Creation: integer
+  $.Waits.*.Due: integer
+  $.Waits.*.Expires: integer
+  $.Waits.*.Frame: string
+  $.Waits.*.Job.Arguments: string
+  $.Waits.*.Job.Deadline: integer
+  $.Waits.*.Job.Key: string
+  $.Waits.*.Job.Pool: string
+  $.Waits.*.Key: string
+  $.Waits.*.Kind: string
+  $.Waits.*.OpeningWaitPrefix: string
+  $.Waits.*.PublicWaitId: string
+  $.Waits.*.TracksResumption: boolean
+state (detached work)
+  $.DueAt: integer
+  $.Pool: string
+  $.Request.RunId: string
+  $.Request.TimeLimit: string (duration)
+  $.Request.Work.Arguments: any
+  $.Request.Work.EffectKey: string
+  $.Request.Work.Name: string
+  $.Request.Work.Node: string
+  $.Request.Work.OpeningWaitPrefix: string
+  $.Request.Work.PublicWaitId: string
+  $.Request.Work.WaitId: string
+state (schedule)
+  $.ArmAuthority: string
+  $.ArmGeneration: integer
+  $.DeferredUntil: integer
+  $.Due: integer
+  $.Error: string
+  $.LastAcceptedAt: integer
+  $.Pending.Arguments: string
+  $.Pending.Deadline: integer
+  $.Pending.Inherited: boolean
+  $.Pending.RetryAt: integer
+  $.Pending.RetryTimer: string
+  $.Pending.Superseded: boolean
+  $.Revision: integer
+  $.Stopped: boolean
+  $.Timer: string
+state (migration plan)
+  $.AllSelected: boolean
+  $.Closed: boolean
+  $.Cursor.Value: string
+  $.DeadlineTimer: string
+  $.Migrated: integer
+  $.NotAtSource: integer
+  $.Number: integer
+  $.Pending: integer
+  $.Refused: integer
+  $.Request.Deadline: integer
+  $.Request.Definition: string
+  $.Request.From: string
+  $.Request.Model: string
+  $.Request.To: string
+header (workflow run)
+  $.Definition: string
+  $.Ephemeral: boolean
+  $.ExecutableSelection: string
+  $.History: integer {0 Full, 1 State, 2 Minimal}
+  $.Model: string
+  $.PublishedStart.ActivationId: string
+  $.PublishedStart.ArtifactVersion: string
+  $.PublishedStart.DefinitionVersionId: string
+  $.PublishedStart.SlotId: string
+  $.PublishedStart.SlotName: string
+  $.PublishedStart.SlotRevision: integer
+  $.PublishedStart.SourceDigest: string
+  $.PublishedStart.SourceId: string
+  $.PublishedStart.SourceKind: string
+  $.PublishedStart.SourceReferenceId: string
+  $.PublishedStart.SourceVersion: string
+  $.PublishedStart.SubjectId: string
+  $.RetainedResponseKey: string
+  $.StartedAt: integer
+  $.SubStatus: string
+  $.Suspended: boolean
+  $.TestStart.ArtifactVersion: string
+  $.TestStart.DefinitionVersionId: string
+  $.TestStart.ExpiresAt: string (date and time)
+  $.TestStart.Partition: string
+  $.TestStart.RootActor: string
+  $.TestStart.ScopeId: string
+  $.TestStart.SourceDigest: string
+  $.TestStart.SourceId: string
+  $.TestStart.SourceKind: string
+  $.TestStart.SourceReferenceId: string
+  $.TestStart.SourceVersion: string
+  $.TestStart.SubjectId: string
+  $.TestStart.Tenant: string
+  $.Version: integer
+  $.Workflow: string
+header (schedule)
+  $.Authority: string
+  $.Continuity: string
+  $.Cutover: integer
+  $.Revision: integer
+  $.Schedule.Kind: string
+  $.Schedule.Value: string
+  $.StartKey: string
+header of the row
+  $.Definition: string
+  $.EscapedState: boolean
+  $.Labels[].Key: string
+  $.Labels[].Value: string
+  $.Model: string
+  $.TypeData: string
+journal (activity)
+  $.At: integer
+  $.Code: string
+  $.Details.*: string
+  $.Frame: string
+  $.Kind: integer {0 Turn, 1 Scheduled, 2 Started, 3 Completed, 4 Faulted, 5 Cancelled, 6 Incident, 7 Warning}
+  $.Message: string
+  $.NativeStructure: integer
+  $.Node: string
+  $.Open: boolean
+  $.OutcomeNames[]: string
+  $.Parent: string
+  $.Severity: string
+  $.StartedAt: integer
+  $.WorkflowStateReceipt: any
+journal (migration plan created)
+  $.Deadline: integer
+  $.Definition: string
+  $.From: string
+  $.Kind: string
+  $.Model: string
+  $.To: string
+journal (migration plan selected)
+  $.Actors[].Id: string
+  $.After.Value: string
+  $.AllSelected: boolean
+  $.Kind: string
+  $.Number: integer
+journal (migration plan dispatched)
+  $.Kind: string
+  $.Number: integer
+journal (migration plan answered)
+  $.Actor.Id: string
+  $.Kind: string
+  $.Outcome: integer {0 Migrated, 1 Refused, 2 NotAtSource}
+journal (migration plan closed)
+  $.Kind: string
+journal (migration result)
+  $.Finding: string
+  $.Outcome: integer {0 Migrated, 1 Refused, 2 NotAtSource}
+jobs (jobs)
+  $.Entries[].Generation: integer
+  $.Entries[].Key: string
+jobs (keys of jobs)
+  $[]: string
+jobs (children to end)
+  $.Entries[].Generation: integer
+  $.Entries[].Key: string
+jobs (ticket)
+  $.Arguments: string
+  $.Deadline: integer
+  $.Key: string
+  $.Model: string
+  $.Pool: string
+  $.Timer: string
+jobs (deadline)
+  $.Key: string
+children
+  $[].Creation: integer
+  $[].Id: string
+job arguments (envelope)
+  $.Arguments: string
+  $.Model: string
+job arguments (background activity)
+  $.Attempt: integer
+  $.EffectKey: string
+  $.ExecutableSelection: string
+  $.Frame: string
+  $.Inputs: any object
+  $.IterationPath: string
+  $.Node: string
+  $.TimeLimit: integer
+  $.Workflow: string
+job arguments (registered work)
+  $.Arguments: any
+  $.EffectKey: string
+  $.Name: string
+  $.Node: string
+  $.OpeningWaitPrefix: string
+  $.PublicWaitId: string
+  $.WaitId: string
+job arguments (schedule occurrence)
+  $.ArmGeneration: integer
+  $.Authority: string
+  $.DueAtUnixMilliseconds: integer
+  $.OfferUntilUnixMilliseconds: integer
+  $.Schedule.Id: string
+  $.Tenant: string
+  $.TimerDeliveryId: string
+job result (background activity)
+  $.Fault.Category: string
+  $.Fault.Code: string
+  $.Fault.FaultType: string
+  $.Fault.Message: string
+  $.Kind: integer {0 Complete, 1 Suspend, 2 Fault, 3 Cancel}
+  $.Outcome: string
+  $.Outcomes[]: string
+  $.Result: any
+  $.StartedAt: integer
+job result (job)
+  $.Error: string
+  $.Key: string
+  $.Result: string
+start (start)
+  $.Creation.Generation: integer
+  $.Creation.Intent: string
+  $.Creation.Previous: integer
+  $.Definition: string
+  $.Ephemeral: boolean
+  $.ExclusiveKey: string
+  $.History: integer {0 Full, 1 State, 2 Minimal}
+  $.Input: string
+  $.Labels: string
+  $.Model: string
+  $.Parent: string
+  $.ParentCreation: integer
+  $.ShortWait: string (duration)
+start (workflow run)
+  $.CorrelationId: string
+  $.Input: any object
+  $.Mode: string
+  $.Trigger: any
+  $.TriggerNode: string
+start (detached work)
+  $.RunId: string
+  $.TimeLimit: string (duration)
+  $.Work.Arguments: any
+  $.Work.EffectKey: string
+  $.Work.Name: string
+  $.Work.Node: string
+  $.Work.OpeningWaitPrefix: string
+  $.Work.PublicWaitId: string
+  $.Work.WaitId: string
+start (migration plan)
+  $.Deadline: integer
+  $.Definition: string
+  $.From: string
+  $.Model: string
+  $.To: string
+start (correlated event)
+  $.CorrelationId: string
+  $.Payload: any
+start of a root (creator)
+  $.EscapedInput: boolean
+  $.ExplicitZeroDue: boolean
+  $.Id: string
+  $.Spec.Creation.Generation: integer
+  $.Spec.Creation.Intent: string
+  $.Spec.Creation.Previous: integer
+  $.Spec.Definition: string
+  $.Spec.Ephemeral: boolean
+  $.Spec.ExclusiveKey: string
+  $.Spec.History: integer {0 Full, 1 State, 2 Minimal}
+  $.Spec.Input: string
+  $.Spec.Labels: string
+  $.Spec.Model: string
+  $.Spec.Parent: string
+  $.Spec.ParentCreation: integer
+  $.Spec.ShortWait: string (duration)
+start of a root (prepared)
+  $.Actor: string
+  $.Deadline: integer
+  $.Fingerprint: string
+  $.FirstRevision: integer
+  $.Operation: string
+  $.Partition: integer
+  $.Reference: string
+  $.Tenant: string
+start of a root (child)
+  $.Child: string
+  $.ChildFingerprint: string
+  $.Parent: string
+  $.ParentFingerprint: string
+  $.ParentRevision: integer
+  $.Tenant: string
+event start registration
+  $.ActivationId: string
+  $.ArtifactId: string
+  $.ExecutableSelection: string
+  $.Key: string
+  $.Mode: string
+  $.Node: string
+  $.SourceReferenceId: string
+  $.Template.Ephemeral: boolean
+  $.Template.ExclusiveKey: string
+  $.Template.History: integer {0 Full, 1 State, 2 Minimal}
+  $.Template.Input: string
+  $.Template.Labels.*: string
+  $.Template.Type: string
+  $.Template.TypeData: string
+reply (reply)
+  $.Item: integer {0 Json, 1 Text, 2 Boolean, 3 Creation}
+  $.Reply.Channel: string
+  $.Reply.Error: string
+  $.Reply.Item: any
+  $.Reply.Key: string
+  $.Reply.Request: string
+  $.Reply.Status: integer {0 Running, 1 Finished, 2 Faulted, 3 Cancelled}
+  $.Reply.Tenant: string
+reply (item of a creation)
+  $.Actor: string
+  $.Current: integer
+  $.OwningOperation: string
+  $.Requested: integer
+  $.Result: string
+message (timer)
+  $.Wait: string
+message (child finished)
+  $.Child.Id: string
+  $.Final: boolean
+  $.NoticeMetadata: string
+  $.Output: string
+  $.Status: integer {0 Running, 1 Finished, 2 Faulted, 3 Cancelled}
+message (child receipt)
+  $.IncidentCount: integer
+  $.IncidentCount: required
+  $.IncidentIds: required
+  $.IncidentIds[]: string
+message (local event)
+  $.Key: string
+  $.Payload: any
+message (resume)
+  $.Event: string
+  $.Payload: any
+message (test run event)
+  $.ConfigurationDigest: string
+  $.DeliveryId: string (uuid)
+  $.Payload: any
+  $.ScopeId: string
+  $.StimulusDigest: string
+  $.WaitId: string
+message (operator command)
+  $.ExpectedTarget.Id: string
+  $.Handles[]: string
+  $.Mode: integer {0 Resume, 1 Retry, 2 RetryAll}
+  $.Reason: string
+  $.Selection: string
+  $.ThenDelete: boolean
+message (schedule stop)
+  $.Revision: integer
+message (migration request)
+  $.From: string
+  $.Model: string
+  $.Plan.Id: string
+  $.To: string
+message (migration plan control)
+  $.Control.Actors[].Id: string
+  $.Control.After.Value: string
+  $.Control.AllSelected: boolean
+  $.Control.Before.Value: string
+  $.Control.KeepCursor: boolean
+  $.Control.Number: integer
+  $.Tag: string
+message (event match)
+  $.Creation: integer
+  $.Event: string
+  $.FoundationOccurrence: integer
+  $.Instance: string
+  $.Key: string
+  $.Tenant: string
+  $.Wait: string
+message (park drain)
+  $.Creation: integer
+  $.Generation: integer
+  $.ParkAt: integer
+  $.ParkRevision: integer
+message envelope (direct)
+  $.Creation: integer
+  $.EscapedKind: string
+  $.EscapedPayload: boolean
+  $.EventOccurrence: string
+  $.EventWait.Key: string
+  $.EventWait.Wait: string
+  $.ExplicitZeroDue: boolean
+  $.Operation: string
+  $.ScheduleControl.ActorType: string
+  $.ScheduleControl.Definition: string
+  $.ScheduleControl.Fingerprint: string
+  $.ScheduleControl.Key: string
+  $.ScheduleControl.Kind: integer {0 Set, 1 Stop}
+  $.ScheduleControl.Revision: integer
+  $.ScheduleControl.Tenant: string
+message envelope (operator)
+  $.Clear: boolean
+  $.Creation: integer
+  $.ExplicitZeroDue: boolean
+  $.ExplicitZeroDue: required
+  $.FailedDeliveryProof: string
+  $.Kind: string
+  $.Operation: string
+  $.Park.At: integer
+  $.Park.Revision: integer
+  $.Reference: string
+  $.Terminal.At: integer
+  $.Terminal.Revision: integer
+  $.Window: integer
+message envelope (child notice)
+  $.Final: boolean
+  $.Id: string
+  $.Payload: string
+message envelope (child finished)
+  $.Child: string
+  $.Creation: integer
+  $.Final: boolean
+  $.NoticeMetadata: string
+  $.Output: string
+  $.Status: integer {0 Running, 1 Finished, 2 Faulted, 3 Cancelled}
+message envelope (child input)
+  $.Id: string
+  $.Kind: string
+  $.Payload: string
+message envelope (self)
+  $.Due: integer
+  $.Kind: string
+  $.Ordinal: integer
+  $.Rearmed: boolean
+  $.Revision: integer
+message envelope (public event)
+  $.Author.AcceptedAt: integer
+  $.Author.KeepFor: integer
+  $.Author.Tenant: string
+  $.DeadLetterAuthor: string
+  $.EventId: string
+  $.Incarnation: string (uuid)
+  $.Initial: boolean
+  $.Key: string
+  $.Occurrence: string
+  $.PayloadEscaped: boolean
+status of a run
+  0 Running
+  1 Finished
+  2 Faulted
+  3 Cancelled
+history of a run
+  0 Full
+  1 State
+  2 Minimal
+why a message is kept
+  0 Consumed
+  1 Arrived
+  2 Selected
+status of a published event
+  0 Pending
+  1 Matched
+  2 DeadLettered
+kind of a recorded value
+  0 Input
+  1 Output
+  2 Variable
+status of a recorded value
+  0 Recorded
+  1 TooLarge
+  2 Withheld
+  3 Expired
+  4 Erased
+actors
+  elsa.schedule
+  migration-plan
+  native
+  registered-work
+  workflow
+persistence modes
+  Balanced
+  Durable
+  Ephemeral
+messages
+  child-finished
+  engine.cascade
+  engine.delete
+  engine.discard
+  engine.drain
+  engine.job
+  engine.job-deadline
+  engine.meet
+  engine.migrate
+  engine.park-expiry
+  engine.publish
+  engine.recover
+  engine.resume
+  engine.suspend
+  engine.terminate
+  event
+  job-finished
+  migration-plan.acknowledge
+  migration-plan.close
+  migration-plan.complete
+  migration-plan.deadline
+  migration-plan.select
+  migration-reply
+  native.cancel
+  native.continue
+  native.local-key
+  native.resume
+  native.timer
+  schedule.fire
+  schedule.retry
+  schedule.set
+  schedule.stop
+  start
+entries of the journal
+  migration-plan.answered.v1
+  migration-plan.closed.v1
+  migration-plan.created.v1
+  migration-plan.dispatched.v1
+  migration-plan.selected.v1
+kinds of schedules
+  cron
+  interval
+kinds of jobs
+  native.retry-intervention
+  registered-work
+  schedule.accept
+keys of events
+  @recurring-event
+  event-start:
+  event:
+  recurring-event/
+envelopes of messages
+  !engine-authored-event/1:
+  !engine-child-cascade/1
+  !engine-child-input/1:
+  !engine-child-notice/1:
+  !engine-direct/1:
+  !engine-held-direct/1:
+  !engine-held-operator/1:
+  !engine-held-public-event/1:
+  !engine-operator/1:
+  !engine-operator/2:
+  !engine-public-event/1:
+  !engine-root/1:
+  !foundation-self-timer/1
+  !foundation-self/1
+  1|
+  2|
+  elsa.failed-start/
+operations
+  child-issuance/1.
+  execute-key/1:
+  held-root/1.
+  operator/
+  root-publication/1/
+  ~inline-start/1:
+  ~protected-public/1:
+versions of the state
+  !engine-state/13:public-root-composed:timed-jobs+stable-body+replies:
+  !engine-state/1:data:
+  !engine-state/2:identity-metadata
+  !engine-state/2:identity-only
+  !engine-state/3:absent
+locations of saved values
+  a:
+  i:/
+  o:/
+  p:
+  r:
+  w:/

@@ -1,0 +1,76 @@
+elsa_decisions.Json (asset)
+  $.createdAt: string (date and time)
+  $.deletedAt: string (date and time)
+  $.description: string
+  $.id: string
+  $.isSensitive: boolean
+  $.name: string
+  $.publishedVersionId: string
+  $.revision: string
+  $.sourceHash: string
+  $.updatedAt: string (date and time)
+  $.xml: string
+elsa_decisions.Json (version)
+  $.artifact.contentHash: string
+  $.artifact.decisionId: string
+  $.artifact.executableBytes: string (base64)
+  $.artifact.profileId: string
+  $.artifact.semanticsId: string
+  $.artifact.sourceHash: string
+  $.assetId: string
+  $.id: string
+  $.isSensitive: boolean
+  $.name: string
+  $.number: integer
+  $.publishedAt: string (date and time)
+  $.sourceHash: string
+  $.xml: string
+elsa_decisions.Json (case)
+  $.assetId: string
+  $.createdAt: string (date and time)
+  $.expectedResult: any
+  $.expectedStatus: string
+  $.id: string
+  $.inputs.*.kind: string
+  $.inputs.*.value: string
+  $.isSensitive: boolean
+  $.name: string
+  $.revision: string
+  $.updatedAt: string (date and time)
+elsa_decisions.Json (run)
+  $.actorId: string
+  $.assetId: string
+  $.candidateHash: string
+  $.candidateId: string
+  $.caseInputs.*.*.kind: string
+  $.caseInputs.*.*.value: string
+  $.cases[].hash: string
+  $.cases[].id: string
+  $.cases[].revision: string
+  $.comparisons[].actual: any
+  $.comparisons[].caseId: string
+  $.comparisons[].expected: any
+  $.comparisons[].failurePath: string
+  $.comparisons[].matchedRules[]: string
+  $.comparisons[].name: string
+  $.comparisons[].passed: boolean
+  $.comparisons[].selectedRules[]: string
+  $.comparisons[].status: string
+  $.comparisons[].trace[].cells[].inputId: string
+  $.comparisons[].trace[].cells[].truth: string
+  $.comparisons[].trace[].matched: boolean
+  $.comparisons[].trace[].ruleId: string
+  $.comparisons[].trace[].selected: boolean
+  $.completedAt: string (date and time)
+  $.evaluatedAt: string (date and time)
+  $.hasDetailedPayload: boolean
+  $.id: string
+  $.isSensitive: boolean
+  $.passed: boolean
+  $.requestFingerprint: string
+elsa_decisions.Json (operation)
+  $.confirmation.id: string
+  $.confirmation.replayed: boolean
+  $.confirmation.revision: string
+  $.fingerprint: string
+  $.kind: string

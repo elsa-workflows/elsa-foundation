@@ -1,0 +1,644 @@
+elsa_design_operations.ResultJson (definition created)
+  $.createdAt: string (date and time)
+  $.definitionId: string
+  $.draftId: string
+  $.lastModifiedAt: string (date and time)
+elsa_design_operations.ResultJson (definition submitted)
+  $.definitionId: string
+  $.draftId: string
+  $.versionId: string
+elsa_design_operations.ResultJson (version added)
+  $.definitionId: string
+  $.version: string
+  $.versionId: string
+elsa_design_operations.ResultJson (template)
+  $.content.activityPresentation[].description: string
+  $.content.activityPresentation[].displayName: string
+  $.content.activityPresentation[].isEmpty: boolean
+  $.content.activityPresentation[].nodeId: string
+  $.content.layout[].additionalProperties: any
+  $.content.layout[].height: number
+  $.content.layout[].nodeId: string
+  $.content.layout[].width: number
+  $.content.layout[].x: number
+  $.content.layout[].y: number
+  $.content.state.inputs[].category: string
+  $.content.state.inputs[].connectionType: string
+  $.content.state.inputs[].defaultSyntax: string
+  $.content.state.inputs[].defaultValue: any
+  $.content.state.inputs[].description: string
+  $.content.state.inputs[].displayName: string
+  $.content.state.inputs[].isBrowsable: boolean
+  $.content.state.inputs[].isCredential: boolean
+  $.content.state.inputs[].isNullable: boolean
+  $.content.state.inputs[].isRequired: boolean
+  $.content.state.inputs[].isSensitive: boolean
+  $.content.state.inputs[].isSerializable: boolean
+  $.content.state.inputs[].name: string
+  $.content.state.inputs[].order: number
+  $.content.state.inputs[].propertyInfo: any
+  $.content.state.inputs[].referenceKey: string
+  $.content.state.inputs[].storageDriverType: string
+  $.content.state.inputs[].tier: string
+  $.content.state.inputs[].type.alias: string
+  $.content.state.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.content.state.inputs[].type.element: the same as $.content.state.inputs[].type
+  $.content.state.inputs[].uiHint: string
+  $.content.state.inputs[].uiSpecifications: any
+  $.content.state.inputs[].variableAccess: string
+  $.content.state.outputs[].category: string
+  $.content.state.outputs[].description: string
+  $.content.state.outputs[].displayName: string
+  $.content.state.outputs[].isBrowsable: boolean
+  $.content.state.outputs[].isNullable: boolean
+  $.content.state.outputs[].isRequired: boolean
+  $.content.state.outputs[].isSerializable: boolean
+  $.content.state.outputs[].name: string
+  $.content.state.outputs[].order: number
+  $.content.state.outputs[].propertyInfo: any
+  $.content.state.outputs[].referenceKey: string
+  $.content.state.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.content.state.outputs[].storageDriverType: string
+  $.content.state.outputs[].type.alias: string
+  $.content.state.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.content.state.outputs[].type.element: the same as $.content.state.outputs[].type
+  $.content.state.outputs[].uiHint: string
+  $.content.state.outputs[].uiSpecifications: any
+  $.content.state.rootActivity.activityVersionId: string
+  $.content.state.rootActivity.executionPlacement: integer {0 Inline, 1 Background}
+  $.content.state.rootActivity.inputs[].autoEvaluate: boolean
+  $.content.state.rootActivity.inputs[].conversion.limits.maxCollectionItems: integer
+  $.content.state.rootActivity.inputs[].conversion.limits.maxDepth: integer
+  $.content.state.rootActivity.inputs[].conversion.limits.maxPayloadBytes: integer
+  $.content.state.rootActivity.inputs[].conversion.mode: integer {0 Auto, 1 None, 2 Json, 3 Xml, 4 Profile, 5 JsonString}
+  $.content.state.rootActivity.inputs[].conversion.options: any
+  $.content.state.rootActivity.inputs[].conversion.profile.id: string
+  $.content.state.rootActivity.inputs[].conversion.profile.version: string
+  $.content.state.rootActivity.inputs[].evaluatorType: string
+  $.content.state.rootActivity.inputs[].isSensitive: boolean
+  $.content.state.rootActivity.inputs[].referenceKey: string
+  $.content.state.rootActivity.inputs[].storageDriverType: string
+  $.content.state.rootActivity.inputs[].value.expressionType: string
+  $.content.state.rootActivity.inputs[].value.value: any
+  $.content.state.rootActivity.intrinsic.kind: integer {0 Set, 1 Merge, 2 Reduce, 3 Return, 4 Control, 5 SetCorrelationId, 6 SetInstanceName, 7 SetOutput, 8 Finish}
+  $.content.state.rootActivity.intrinsic.valueType.alias: string
+  $.content.state.rootActivity.intrinsic.valueType.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.content.state.rootActivity.intrinsic.valueType.element: the same as $.content.state.rootActivity.intrinsic.valueType
+  $.content.state.rootActivity.intrinsic.variable.declaringScopeId: string
+  $.content.state.rootActivity.intrinsic.variable.isWorkflowScope: boolean
+  $.content.state.rootActivity.intrinsic.variable.referenceKey: string
+  $.content.state.rootActivity.lostUpdateMode: integer {0 Default, 1 Fault}
+  $.content.state.rootActivity.nodeId: string
+  $.content.state.rootActivity.outputs[].autoEvaluate: boolean
+  $.content.state.rootActivity.outputs[].conversion.limits.maxCollectionItems: integer
+  $.content.state.rootActivity.outputs[].conversion.limits.maxDepth: integer
+  $.content.state.rootActivity.outputs[].conversion.limits.maxPayloadBytes: integer
+  $.content.state.rootActivity.outputs[].conversion.mode: integer {0 Auto, 1 None, 2 Json, 3 Xml, 4 Profile, 5 JsonString}
+  $.content.state.rootActivity.outputs[].conversion.options: any
+  $.content.state.rootActivity.outputs[].conversion.profile.id: string
+  $.content.state.rootActivity.outputs[].conversion.profile.version: string
+  $.content.state.rootActivity.outputs[].evaluatorType: string
+  $.content.state.rootActivity.outputs[].isSensitive: boolean
+  $.content.state.rootActivity.outputs[].referenceKey: string
+  $.content.state.rootActivity.outputs[].storageDriverType: string
+  $.content.state.rootActivity.outputs[].value.expressionType: string
+  $.content.state.rootActivity.outputs[].value.value: any
+  $.content.state.rootActivity.structure.kind: string
+  $.content.state.rootActivity.structure.payload: any
+  $.content.state.rootActivity.structure.schemaVersion: string
+  $.content.state.strategyOptions.activationStrategyType: string
+  $.content.state.strategyOptions.incidentStrategy.alias: string
+  $.content.state.strategyOptions.incidentStrategy.version: string
+  $.content.state.strategyOptions.nullHandling.defaultOnNull: boolean
+  $.content.state.strategyOptions.nullHandling.undefinedAsNull: boolean
+  $.content.state.strategyOptions.persistenceMode: string
+  $.content.state.strategyOptions.valueRecording.retentionDays: integer
+  $.content.state.variables[].default.expressionType: string
+  $.content.state.variables[].default.value: any
+  $.content.state.variables[].name: string
+  $.content.state.variables[].referenceKey: string
+  $.content.state.variables[].storageDriverType: string
+  $.content.state.variables[].type.alias: string
+  $.content.state.variables[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.content.state.variables[].type.element: the same as $.content.state.variables[].type
+  $.createdAt: string (date and time)
+  $.description: string
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.name: string
+  $.revision: string
+elsa_design_operations.ResultJson (organization)
+  $.definitionId: string
+  $.folderBreadcrumb[].createdAt: string (date and time)
+  $.folderBreadcrumb[].id: string
+  $.folderBreadcrumb[].lastModifiedAt: string (date and time)
+  $.folderBreadcrumb[].name: string
+  $.folderBreadcrumb[].normalizedName: string
+  $.folderBreadcrumb[].parentId: string
+  $.folderBreadcrumb[].revision: string
+  $.folderId: string
+  $.revision: string
+  $.tags[].tagId: string
+  $.tags[].valueId: string
+elsa_design_operations.ResultJson (folder)
+  $.createdAt: string (date and time)
+  $.id: string
+  $.lastModifiedAt: string (date and time)
+  $.name: string
+  $.normalizedName: string
+  $.parentId: string
+  $.revision: string
+elsa_design_operations.ResultJson (tag)
+  $.cardinality: string
+  $.deprecated: boolean
+  $.description: string
+  $.id: string
+  $.mode: string
+  $.name: string
+  $.revision: string
+  $.values[].deprecated: boolean
+  $.values[].id: string
+  $.values[].name: string
+elsa_design_operations.ResultJson (view)
+  $.columns[]: string
+  $.id: string
+  $.name: string
+  $.ownerId: string
+  $.query.continuationToken: string
+  $.query.favoritesOnly: boolean
+  $.query.folderId: string
+  $.query.includeDescendants: boolean
+  $.query.pageSize: integer
+  $.query.publicationState: string
+  $.query.searchTerm: string
+  $.query.sort: string
+  $.query.state: string
+  $.query.tagFilters[].operator: string
+  $.query.tagFilters[].tagId: string
+  $.query.tagFilters[].valueIds[]: string
+  $.query.unfiled: boolean
+  $.revision: string
+  $.schemaVersion: integer
+  $.shared: boolean
+elsa_design_operations.ResultJson (id)
+  $: string
+elsa_design_operations.ResultJson (done)
+  $: boolean
+elsa_workflow_definition_draft_layouts.ActivityPresentationJson
+  $[].description: string
+  $[].displayName: string
+  $[].isEmpty: boolean
+  $[].nodeId: string
+elsa_workflow_definition_draft_layouts.RecordsJson
+  $[].additionalProperties: any
+  $[].height: number
+  $[].nodeId: string
+  $[].width: number
+  $[].x: number
+  $[].y: number
+elsa_workflow_definition_version_layouts.ActivityPresentationJson
+  $[].description: string
+  $[].displayName: string
+  $[].isEmpty: boolean
+  $[].nodeId: string
+elsa_workflow_definition_version_layouts.RecordsJson
+  $[].additionalProperties: any
+  $[].height: number
+  $[].nodeId: string
+  $[].width: number
+  $[].x: number
+  $[].y: number
+elsa_workflow_definition_versions.StateSource
+  $.inputs[].category: string
+  $.inputs[].connectionType: string
+  $.inputs[].defaultSyntax: string
+  $.inputs[].defaultValue: any
+  $.inputs[].description: string
+  $.inputs[].displayName: string
+  $.inputs[].isBrowsable: boolean
+  $.inputs[].isCredential: boolean
+  $.inputs[].isNullable: boolean
+  $.inputs[].isRequired: boolean
+  $.inputs[].isSensitive: boolean
+  $.inputs[].isSerializable: boolean
+  $.inputs[].name: string
+  $.inputs[].order: number
+  $.inputs[].propertyInfo: any
+  $.inputs[].referenceKey: string
+  $.inputs[].storageDriverType: string
+  $.inputs[].tier: string
+  $.inputs[].type.alias: string
+  $.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.inputs[].type.element: the same as $.inputs[].type
+  $.inputs[].uiHint: string
+  $.inputs[].uiSpecifications: any
+  $.inputs[].variableAccess: string
+  $.outputs[].category: string
+  $.outputs[].description: string
+  $.outputs[].displayName: string
+  $.outputs[].isBrowsable: boolean
+  $.outputs[].isNullable: boolean
+  $.outputs[].isRequired: boolean
+  $.outputs[].isSerializable: boolean
+  $.outputs[].name: string
+  $.outputs[].order: number
+  $.outputs[].propertyInfo: any
+  $.outputs[].referenceKey: string
+  $.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.outputs[].storageDriverType: string
+  $.outputs[].type.alias: string
+  $.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.outputs[].type.element: the same as $.outputs[].type
+  $.outputs[].uiHint: string
+  $.outputs[].uiSpecifications: any
+  $.rootActivity.activityVersionId: string
+  $.rootActivity.executionPlacement: string {Inline, Background}
+  $.rootActivity.inputs[].autoEvaluate: boolean
+  $.rootActivity.inputs[].conversion.limits.maxCollectionItems: integer
+  $.rootActivity.inputs[].conversion.limits.maxDepth: integer
+  $.rootActivity.inputs[].conversion.limits.maxPayloadBytes: integer
+  $.rootActivity.inputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.rootActivity.inputs[].conversion.options: any
+  $.rootActivity.inputs[].conversion.profile.id: string
+  $.rootActivity.inputs[].conversion.profile.version: string
+  $.rootActivity.inputs[].evaluatorType: string
+  $.rootActivity.inputs[].isSensitive: boolean
+  $.rootActivity.inputs[].referenceKey: string
+  $.rootActivity.inputs[].storageDriverType: string
+  $.rootActivity.inputs[].value.expressionType: string
+  $.rootActivity.inputs[].value.value: any
+  $.rootActivity.intrinsic.kind: string {Set, Merge, Reduce, Return, Control, SetCorrelationId, SetInstanceName, SetOutput, Finish}
+  $.rootActivity.intrinsic.valueType.alias: string
+  $.rootActivity.intrinsic.valueType.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.rootActivity.intrinsic.valueType.element: the same as $.rootActivity.intrinsic.valueType
+  $.rootActivity.intrinsic.variable.declaringScopeId: string
+  $.rootActivity.intrinsic.variable.isWorkflowScope: boolean
+  $.rootActivity.intrinsic.variable.referenceKey: string
+  $.rootActivity.lostUpdateMode: string {Default, Fault}
+  $.rootActivity.nodeId: string
+  $.rootActivity.outputs[].autoEvaluate: boolean
+  $.rootActivity.outputs[].conversion.limits.maxCollectionItems: integer
+  $.rootActivity.outputs[].conversion.limits.maxDepth: integer
+  $.rootActivity.outputs[].conversion.limits.maxPayloadBytes: integer
+  $.rootActivity.outputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.rootActivity.outputs[].conversion.options: any
+  $.rootActivity.outputs[].conversion.profile.id: string
+  $.rootActivity.outputs[].conversion.profile.version: string
+  $.rootActivity.outputs[].evaluatorType: string
+  $.rootActivity.outputs[].isSensitive: boolean
+  $.rootActivity.outputs[].referenceKey: string
+  $.rootActivity.outputs[].storageDriverType: string
+  $.rootActivity.outputs[].value.expressionType: string
+  $.rootActivity.outputs[].value.value: any
+  $.rootActivity.structure.kind: string
+  $.rootActivity.structure.payload: any
+  $.rootActivity.structure.schemaVersion: string
+  $.strategyOptions.activationStrategyType: string
+  $.strategyOptions.incidentStrategy.alias: string
+  $.strategyOptions.incidentStrategy.version: string
+  $.strategyOptions.nullHandling.defaultOnNull: boolean
+  $.strategyOptions.nullHandling.undefinedAsNull: boolean
+  $.strategyOptions.persistenceMode: string
+  $.strategyOptions.valueRecording.retentionDays: integer
+  $.variables[].default.expressionType: string
+  $.variables[].default.value: any
+  $.variables[].name: string
+  $.variables[].referenceKey: string
+  $.variables[].storageDriverType: string
+  $.variables[].type.alias: string
+  $.variables[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.variables[].type.element: the same as $.variables[].type
+elsa_workflow_library_audit.AfterJson
+  no contract: Nothing reads it back, and each operation writes what it changed.
+elsa_workflow_library_audit.BeforeJson
+  no contract: Nothing reads it back, and each operation writes what it changed.
+elsa_workflow_library_views.ContentJson
+  $.columns[]: string
+  $.query.continuationToken: string
+  $.query.favoritesOnly: boolean
+  $.query.folderId: string
+  $.query.includeDescendants: boolean
+  $.query.pageSize: integer
+  $.query.publicationState: string
+  $.query.searchTerm: string
+  $.query.sort: string
+  $.query.state: string
+  $.query.tagFilters[].operator: string
+  $.query.tagFilters[].tagId: string
+  $.query.tagFilters[].valueIds[]: string
+  $.query.unfiled: boolean
+  $.schemaVersion: integer
+elsa_workflow_sources_copies.Content
+  $.inputs[].category: string
+  $.inputs[].connectionType: string
+  $.inputs[].defaultSyntax: string
+  $.inputs[].defaultValue: any
+  $.inputs[].description: string
+  $.inputs[].displayName: string
+  $.inputs[].isBrowsable: boolean
+  $.inputs[].isCredential: boolean
+  $.inputs[].isNullable: boolean
+  $.inputs[].isRequired: boolean
+  $.inputs[].isSensitive: boolean
+  $.inputs[].isSerializable: boolean
+  $.inputs[].name: string
+  $.inputs[].order: number
+  $.inputs[].propertyInfo: any
+  $.inputs[].referenceKey: string
+  $.inputs[].storageDriverType: string
+  $.inputs[].tier: string
+  $.inputs[].type.alias: string
+  $.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.inputs[].type.element: the same as $.inputs[].type
+  $.inputs[].uiHint: string
+  $.inputs[].uiSpecifications: any
+  $.inputs[].variableAccess: string
+  $.outputs[].category: string
+  $.outputs[].description: string
+  $.outputs[].displayName: string
+  $.outputs[].isBrowsable: boolean
+  $.outputs[].isNullable: boolean
+  $.outputs[].isRequired: boolean
+  $.outputs[].isSerializable: boolean
+  $.outputs[].name: string
+  $.outputs[].order: number
+  $.outputs[].propertyInfo: any
+  $.outputs[].referenceKey: string
+  $.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.outputs[].storageDriverType: string
+  $.outputs[].type.alias: string
+  $.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.outputs[].type.element: the same as $.outputs[].type
+  $.outputs[].uiHint: string
+  $.outputs[].uiSpecifications: any
+  $.rootActivity.activityVersionId: string
+  $.rootActivity.executionPlacement: string {Inline, Background}
+  $.rootActivity.inputs[].autoEvaluate: boolean
+  $.rootActivity.inputs[].conversion.limits.maxCollectionItems: integer
+  $.rootActivity.inputs[].conversion.limits.maxDepth: integer
+  $.rootActivity.inputs[].conversion.limits.maxPayloadBytes: integer
+  $.rootActivity.inputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.rootActivity.inputs[].conversion.options: any
+  $.rootActivity.inputs[].conversion.profile.id: string
+  $.rootActivity.inputs[].conversion.profile.version: string
+  $.rootActivity.inputs[].evaluatorType: string
+  $.rootActivity.inputs[].isSensitive: boolean
+  $.rootActivity.inputs[].referenceKey: string
+  $.rootActivity.inputs[].storageDriverType: string
+  $.rootActivity.inputs[].value.expressionType: string
+  $.rootActivity.inputs[].value.value: any
+  $.rootActivity.intrinsic.kind: string {Set, Merge, Reduce, Return, Control, SetCorrelationId, SetInstanceName, SetOutput, Finish}
+  $.rootActivity.intrinsic.valueType.alias: string
+  $.rootActivity.intrinsic.valueType.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.rootActivity.intrinsic.valueType.element: the same as $.rootActivity.intrinsic.valueType
+  $.rootActivity.intrinsic.variable.declaringScopeId: string
+  $.rootActivity.intrinsic.variable.isWorkflowScope: boolean
+  $.rootActivity.intrinsic.variable.referenceKey: string
+  $.rootActivity.lostUpdateMode: string {Default, Fault}
+  $.rootActivity.nodeId: string
+  $.rootActivity.outputs[].autoEvaluate: boolean
+  $.rootActivity.outputs[].conversion.limits.maxCollectionItems: integer
+  $.rootActivity.outputs[].conversion.limits.maxDepth: integer
+  $.rootActivity.outputs[].conversion.limits.maxPayloadBytes: integer
+  $.rootActivity.outputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.rootActivity.outputs[].conversion.options: any
+  $.rootActivity.outputs[].conversion.profile.id: string
+  $.rootActivity.outputs[].conversion.profile.version: string
+  $.rootActivity.outputs[].evaluatorType: string
+  $.rootActivity.outputs[].isSensitive: boolean
+  $.rootActivity.outputs[].referenceKey: string
+  $.rootActivity.outputs[].storageDriverType: string
+  $.rootActivity.outputs[].value.expressionType: string
+  $.rootActivity.outputs[].value.value: any
+  $.rootActivity.structure.kind: string
+  $.rootActivity.structure.payload: any
+  $.rootActivity.structure.schemaVersion: string
+  $.strategyOptions.activationStrategyType: string
+  $.strategyOptions.incidentStrategy.alias: string
+  $.strategyOptions.incidentStrategy.version: string
+  $.strategyOptions.nullHandling.defaultOnNull: boolean
+  $.strategyOptions.nullHandling.undefinedAsNull: boolean
+  $.strategyOptions.persistenceMode: string
+  $.strategyOptions.valueRecording.retentionDays: integer
+  $.variables[].default.expressionType: string
+  $.variables[].default.value: any
+  $.variables[].name: string
+  $.variables[].referenceKey: string
+  $.variables[].storageDriverType: string
+  $.variables[].type.alias: string
+  $.variables[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.variables[].type.element: the same as $.variables[].type
+elsa_workflow_sources_snapshots.Content
+  $.inputs[].category: string
+  $.inputs[].connectionType: string
+  $.inputs[].defaultSyntax: string
+  $.inputs[].defaultValue: any
+  $.inputs[].description: string
+  $.inputs[].displayName: string
+  $.inputs[].isBrowsable: boolean
+  $.inputs[].isCredential: boolean
+  $.inputs[].isNullable: boolean
+  $.inputs[].isRequired: boolean
+  $.inputs[].isSensitive: boolean
+  $.inputs[].isSerializable: boolean
+  $.inputs[].name: string
+  $.inputs[].order: number
+  $.inputs[].propertyInfo: any
+  $.inputs[].referenceKey: string
+  $.inputs[].storageDriverType: string
+  $.inputs[].tier: string
+  $.inputs[].type.alias: string
+  $.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.inputs[].type.element: the same as $.inputs[].type
+  $.inputs[].uiHint: string
+  $.inputs[].uiSpecifications: any
+  $.inputs[].variableAccess: string
+  $.outputs[].category: string
+  $.outputs[].description: string
+  $.outputs[].displayName: string
+  $.outputs[].isBrowsable: boolean
+  $.outputs[].isNullable: boolean
+  $.outputs[].isRequired: boolean
+  $.outputs[].isSerializable: boolean
+  $.outputs[].name: string
+  $.outputs[].order: number
+  $.outputs[].propertyInfo: any
+  $.outputs[].referenceKey: string
+  $.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.outputs[].storageDriverType: string
+  $.outputs[].type.alias: string
+  $.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.outputs[].type.element: the same as $.outputs[].type
+  $.outputs[].uiHint: string
+  $.outputs[].uiSpecifications: any
+  $.rootActivity.activityVersionId: string
+  $.rootActivity.executionPlacement: string {Inline, Background}
+  $.rootActivity.inputs[].autoEvaluate: boolean
+  $.rootActivity.inputs[].conversion.limits.maxCollectionItems: integer
+  $.rootActivity.inputs[].conversion.limits.maxDepth: integer
+  $.rootActivity.inputs[].conversion.limits.maxPayloadBytes: integer
+  $.rootActivity.inputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.rootActivity.inputs[].conversion.options: any
+  $.rootActivity.inputs[].conversion.profile.id: string
+  $.rootActivity.inputs[].conversion.profile.version: string
+  $.rootActivity.inputs[].evaluatorType: string
+  $.rootActivity.inputs[].isSensitive: boolean
+  $.rootActivity.inputs[].referenceKey: string
+  $.rootActivity.inputs[].storageDriverType: string
+  $.rootActivity.inputs[].value.expressionType: string
+  $.rootActivity.inputs[].value.value: any
+  $.rootActivity.intrinsic.kind: string {Set, Merge, Reduce, Return, Control, SetCorrelationId, SetInstanceName, SetOutput, Finish}
+  $.rootActivity.intrinsic.valueType.alias: string
+  $.rootActivity.intrinsic.valueType.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.rootActivity.intrinsic.valueType.element: the same as $.rootActivity.intrinsic.valueType
+  $.rootActivity.intrinsic.variable.declaringScopeId: string
+  $.rootActivity.intrinsic.variable.isWorkflowScope: boolean
+  $.rootActivity.intrinsic.variable.referenceKey: string
+  $.rootActivity.lostUpdateMode: string {Default, Fault}
+  $.rootActivity.nodeId: string
+  $.rootActivity.outputs[].autoEvaluate: boolean
+  $.rootActivity.outputs[].conversion.limits.maxCollectionItems: integer
+  $.rootActivity.outputs[].conversion.limits.maxDepth: integer
+  $.rootActivity.outputs[].conversion.limits.maxPayloadBytes: integer
+  $.rootActivity.outputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.rootActivity.outputs[].conversion.options: any
+  $.rootActivity.outputs[].conversion.profile.id: string
+  $.rootActivity.outputs[].conversion.profile.version: string
+  $.rootActivity.outputs[].evaluatorType: string
+  $.rootActivity.outputs[].isSensitive: boolean
+  $.rootActivity.outputs[].referenceKey: string
+  $.rootActivity.outputs[].storageDriverType: string
+  $.rootActivity.outputs[].value.expressionType: string
+  $.rootActivity.outputs[].value.value: any
+  $.rootActivity.structure.kind: string
+  $.rootActivity.structure.payload: any
+  $.rootActivity.structure.schemaVersion: string
+  $.strategyOptions.activationStrategyType: string
+  $.strategyOptions.incidentStrategy.alias: string
+  $.strategyOptions.incidentStrategy.version: string
+  $.strategyOptions.nullHandling.defaultOnNull: boolean
+  $.strategyOptions.nullHandling.undefinedAsNull: boolean
+  $.strategyOptions.persistenceMode: string
+  $.strategyOptions.valueRecording.retentionDays: integer
+  $.variables[].default.expressionType: string
+  $.variables[].default.value: any
+  $.variables[].name: string
+  $.variables[].referenceKey: string
+  $.variables[].storageDriverType: string
+  $.variables[].type.alias: string
+  $.variables[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.variables[].type.element: the same as $.variables[].type
+elsa_workflow_tags.ValuesJson
+  $[].deprecated: boolean
+  $[].id: string
+  $[].name: string
+elsa_workflow_templates.ContentJson
+  $.activityPresentation[].description: string
+  $.activityPresentation[].displayName: string
+  $.activityPresentation[].isEmpty: boolean
+  $.activityPresentation[].nodeId: string
+  $.layout[].additionalProperties: any
+  $.layout[].height: number
+  $.layout[].nodeId: string
+  $.layout[].width: number
+  $.layout[].x: number
+  $.layout[].y: number
+  $.state.inputs[].category: string
+  $.state.inputs[].connectionType: string
+  $.state.inputs[].defaultSyntax: string
+  $.state.inputs[].defaultValue: any
+  $.state.inputs[].description: string
+  $.state.inputs[].displayName: string
+  $.state.inputs[].isBrowsable: boolean
+  $.state.inputs[].isCredential: boolean
+  $.state.inputs[].isNullable: boolean
+  $.state.inputs[].isRequired: boolean
+  $.state.inputs[].isSensitive: boolean
+  $.state.inputs[].isSerializable: boolean
+  $.state.inputs[].name: string
+  $.state.inputs[].order: number
+  $.state.inputs[].propertyInfo: any
+  $.state.inputs[].referenceKey: string
+  $.state.inputs[].storageDriverType: string
+  $.state.inputs[].tier: string
+  $.state.inputs[].type.alias: string
+  $.state.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.inputs[].type.element: the same as $.state.inputs[].type
+  $.state.inputs[].uiHint: string
+  $.state.inputs[].uiSpecifications: any
+  $.state.inputs[].variableAccess: string
+  $.state.outputs[].category: string
+  $.state.outputs[].description: string
+  $.state.outputs[].displayName: string
+  $.state.outputs[].isBrowsable: boolean
+  $.state.outputs[].isNullable: boolean
+  $.state.outputs[].isRequired: boolean
+  $.state.outputs[].isSerializable: boolean
+  $.state.outputs[].name: string
+  $.state.outputs[].order: number
+  $.state.outputs[].propertyInfo: any
+  $.state.outputs[].referenceKey: string
+  $.state.outputs[].sourceRepresentation: string {TypedValue, StructuredValue, TextValue, FormattedContent, BinaryContent, DurableReference, TransientResource}
+  $.state.outputs[].storageDriverType: string
+  $.state.outputs[].type.alias: string
+  $.state.outputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.outputs[].type.element: the same as $.state.outputs[].type
+  $.state.outputs[].uiHint: string
+  $.state.outputs[].uiSpecifications: any
+  $.state.rootActivity.activityVersionId: string
+  $.state.rootActivity.executionPlacement: string {Inline, Background}
+  $.state.rootActivity.inputs[].autoEvaluate: boolean
+  $.state.rootActivity.inputs[].conversion.limits.maxCollectionItems: integer
+  $.state.rootActivity.inputs[].conversion.limits.maxDepth: integer
+  $.state.rootActivity.inputs[].conversion.limits.maxPayloadBytes: integer
+  $.state.rootActivity.inputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.state.rootActivity.inputs[].conversion.options: any
+  $.state.rootActivity.inputs[].conversion.profile.id: string
+  $.state.rootActivity.inputs[].conversion.profile.version: string
+  $.state.rootActivity.inputs[].evaluatorType: string
+  $.state.rootActivity.inputs[].isSensitive: boolean
+  $.state.rootActivity.inputs[].referenceKey: string
+  $.state.rootActivity.inputs[].storageDriverType: string
+  $.state.rootActivity.inputs[].value.expressionType: string
+  $.state.rootActivity.inputs[].value.value: any
+  $.state.rootActivity.intrinsic.kind: string {Set, Merge, Reduce, Return, Control, SetCorrelationId, SetInstanceName, SetOutput, Finish}
+  $.state.rootActivity.intrinsic.valueType.alias: string
+  $.state.rootActivity.intrinsic.valueType.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.rootActivity.intrinsic.valueType.element: the same as $.state.rootActivity.intrinsic.valueType
+  $.state.rootActivity.intrinsic.variable.declaringScopeId: string
+  $.state.rootActivity.intrinsic.variable.isWorkflowScope: boolean
+  $.state.rootActivity.intrinsic.variable.referenceKey: string
+  $.state.rootActivity.lostUpdateMode: string {Default, Fault}
+  $.state.rootActivity.nodeId: string
+  $.state.rootActivity.outputs[].autoEvaluate: boolean
+  $.state.rootActivity.outputs[].conversion.limits.maxCollectionItems: integer
+  $.state.rootActivity.outputs[].conversion.limits.maxDepth: integer
+  $.state.rootActivity.outputs[].conversion.limits.maxPayloadBytes: integer
+  $.state.rootActivity.outputs[].conversion.mode: string {Auto, None, Json, Xml, Profile, JsonString}
+  $.state.rootActivity.outputs[].conversion.options: any
+  $.state.rootActivity.outputs[].conversion.profile.id: string
+  $.state.rootActivity.outputs[].conversion.profile.version: string
+  $.state.rootActivity.outputs[].evaluatorType: string
+  $.state.rootActivity.outputs[].isSensitive: boolean
+  $.state.rootActivity.outputs[].referenceKey: string
+  $.state.rootActivity.outputs[].storageDriverType: string
+  $.state.rootActivity.outputs[].value.expressionType: string
+  $.state.rootActivity.outputs[].value.value: any
+  $.state.rootActivity.structure.kind: string
+  $.state.rootActivity.structure.payload: any
+  $.state.rootActivity.structure.schemaVersion: string
+  $.state.strategyOptions.activationStrategyType: string
+  $.state.strategyOptions.incidentStrategy.alias: string
+  $.state.strategyOptions.incidentStrategy.version: string
+  $.state.strategyOptions.nullHandling.defaultOnNull: boolean
+  $.state.strategyOptions.nullHandling.undefinedAsNull: boolean
+  $.state.strategyOptions.persistenceMode: string
+  $.state.strategyOptions.valueRecording.retentionDays: integer
+  $.state.variables[].default.expressionType: string
+  $.state.variables[].default.value: any
+  $.state.variables[].name: string
+  $.state.variables[].referenceKey: string
+  $.state.variables[].storageDriverType: string
+  $.state.variables[].type.alias: string
+  $.state.variables[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.state.variables[].type.element: the same as $.state.variables[].type

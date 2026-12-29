@@ -199,16 +199,70 @@ bindings) must be able to evolve without silently breaking already-suspended wor
   checked against committed `Fixtures/v1/*.json` expectations. Use the installed version and its matching wire
   fixtures when inspecting or draining an old installation.
   [Previous distributed workflow suite](https://github.com/elsa-workflows/elsa-foundation/tree/18a16dee878106ac525aa9a861d851a200e43c55/essentials/tests/Workflows/Runtime/Distributed/Tests)
-  The rest of the Runtime EF Core module (bookmarks, executables, execution/scheduler/operational/
-  control-plane/incident/durable-value state, checkpoint commits, the post-commit outbox, the durable
-  scheduler work queue, workflow trigger bindings) has no such fixture today; its state-record shapes are
-  covered by the migration and read-enforcement rules above, not by a round-trip payload comparison.
+
+## Changing what is stored
+
+Renaming a property, an enum value or a class can break data that is already stored, while everything still compiles. So
+the stored forms are recorded in files, and tests compare the product with them:
+
+| Recorded | Where | Command that records the new form |
+|---|---|---|
+| The JSON of every stored document: member names, kinds of values, enum values, type aliases, the enum columns, and the names and prefixes the engine stores | [`StoredData/Contracts`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/Contracts) | `ELSA_UPDATE_STORED_DATA_CONTRACTS=1 dotnet test foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests --filter StoredDataContractTests` |
+| Type keys, inputs, outputs, outcomes and structures of the activities | [`activity-contract-surface.baseline.json`](../modules/Activities/tests/Design/Tests/Contracts/activity-contract-surface.baseline.json) | `ELSA_UPDATE_ACTIVITY_CONTRACT_BASELINE=1 dotnet test modules/Activities/tests/Design/Tests --filter ActivityContractSurfaceSnapshotTests` |
+| Hashes | [`HashVectors`](../foundation/Serialization/tests/HashVectors/README.md) | change the generator and run it |
+| Compiled executables | [`CompilerGoldens`](../modules/Workflows/tests/Publishing/Api/Tests/Fixtures/CompilerGoldens) | `UPDATE_COMPILER_GOLDENS=1 dotnet test modules/Workflows/tests/Publishing/Api/Tests --filter WorkflowExecutableCompilerGoldenTests` |
+
+**You didn't mean to change what is stored.** Keep the stored name with `[JsonPropertyName]` or
+`[JsonStringEnumMemberName]`, or keep the number of the enum value. An enum value that is stored as a number can get
+another name: record the contract again, and nothing else is needed. Never give the number of an old value to a new one,
+because CI can't tell that from another name.
+
+Most classes can be renamed or moved: at most, their name changes in the lists of
+[`StoredData`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData), and the contracts stay
+the same. Two kinds of classes have a name that is stored itself:
+
+- A type that a workflow stores by its alias. The alias is its full name, so keep that, or keep the old namespace in the
+  alias with the assembly metadata `Elsa.TypeAliasNamespace`.
+- The nodes and bindings of a compiled workflow. A saved run holds their names
+  ([`RecoveryMaterial.cs`](../engine/src/Model/RecoveryMaterial.cs)), and
+  [`RetryAfterUpgradeTests`](../engine/tests/Hosting/Tests/RetryAfterUpgradeTests.cs) fails when one changes.
+
+**You did mean to.**
+
+1. Change the code and record the new form with the command above. Read the diff of the recorded file: it is what
+   reviewers approve.
+2. Something new, such as an optional member or another enum value, needs nothing more. When something recorded is
+   gone or different, or an existing object gets another required member, add a note `<topic>.md` in
+   `foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/Changes`. It names each recorded file that changed
+   and has these two sections. CI fails without it (`tools/ci/stored_data.py`).
+
+   ```markdown
+   ## What changes and why
+
+   ## What happens to stored data
+   ```
+
+   The second section says whether stored data is migrated, generated again or no longer readable, and how you know:
+   the test of the upcaster, the publish that compiles the executable again, or the decision to start with an empty database.
+
+3. When you add a column that holds a document, declare it with `[EfSchemaContent]` and list its document in
+   `StoredColumns.cs`. The test names every declared column that is missing there. When a store writes an enum value to
+   a plain number or text column, list the column in `StoredEnums.cs`.
+
+The tests don't see everything:
+
+- a store that starts to write another type to its column, a column missing from `StoredEnums.cs`, or an envelope or
+  anonymous object that code writes around a document;
+- whether a member can be null, and which enum values are keys of a dictionary;
+- a new document in the engine's own tables, which have no declared columns. Add it to `EngineDocuments.cs` by hand;
+- a text constant that a store writes and that `EngineDocuments.cs` doesn't list, such as the name of a job;
+- an existing activity that gets another required input.
 
 ### How to change a persisted runtime state record
 
 The tables are [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40), and until 4.0 ships as a stable
-release every family stays at its baseline version. A change to the content of a column is still possible: update the
-payload expectation, and treat installations with the older content as reset-and-republish upgrades.
+release every family stays at its baseline version. A change to the content of a column is still possible, as described
+above: installations with the older content start with an empty database and publish again.
 
 From 4.0 on, a change to what a family stores is a new version of that family ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md)):
 

@@ -1,0 +1,134 @@
+elsa3_reusable_import_collections.ContentJson
+  $.collection.accessScope.tenantId: string
+  $.collection.accessScope.tenantScope: string
+  $.collection.accessScope.userId: string
+  $.collection.collection.alsoAsWorkflow[]: string
+  $.collection.collection.collectionId: string
+  $.collection.collection.definitions[].createdAt: string (date and time)
+  $.collection.collection.definitions[].customProperties.*: any
+  $.collection.collection.definitions[].definitionId: string
+  $.collection.collection.definitions[].description: string
+  $.collection.collection.definitions[].id: string
+  $.collection.collection.definitions[].inputs[].category: string
+  $.collection.collection.definitions[].inputs[].description: string
+  $.collection.collection.definitions[].inputs[].displayName: string
+  $.collection.collection.definitions[].inputs[].name: required
+  $.collection.collection.definitions[].inputs[].name: string
+  $.collection.collection.definitions[].inputs[].storageDriverType: string
+  $.collection.collection.definitions[].inputs[].type: required
+  $.collection.collection.definitions[].inputs[].type: string
+  $.collection.collection.definitions[].inputs[].uiHint: string
+  $.collection.collection.definitions[].isLatest: boolean
+  $.collection.collection.definitions[].isPublished: boolean
+  $.collection.collection.definitions[].isReadonly: boolean
+  $.collection.collection.definitions[].isSystem: boolean
+  $.collection.collection.definitions[].name: string
+  $.collection.collection.definitions[].options.activationStrategyType: string
+  $.collection.collection.definitions[].options.activityCategory: string
+  $.collection.collection.definitions[].options.autoUpdateConsumingWorkflows: boolean
+  $.collection.collection.definitions[].options.commitStrategyName: string
+  $.collection.collection.definitions[].options.incidentStrategyType: string
+  $.collection.collection.definitions[].options.usableAsActivity: boolean
+  $.collection.collection.definitions[].outcomes[]: string
+  $.collection.collection.definitions[].outputs[].category: string
+  $.collection.collection.definitions[].outputs[].description: string
+  $.collection.collection.definitions[].outputs[].displayName: string
+  $.collection.collection.definitions[].outputs[].name: required
+  $.collection.collection.definitions[].outputs[].name: string
+  $.collection.collection.definitions[].outputs[].storageDriverType: string
+  $.collection.collection.definitions[].outputs[].type: required
+  $.collection.collection.definitions[].outputs[].type: string
+  $.collection.collection.definitions[].outputs[].uiHint: string
+  $.collection.collection.definitions[].root.*.*: any
+  $.collection.collection.definitions[].root.activities[]: the same as $.collection.collection.definitions[].root
+  $.collection.collection.definitions[].root.connections[]: a connection as Elsa 3 writes it
+  $.collection.collection.definitions[].root.customProperties.canStartWorkflow: boolean
+  $.collection.collection.definitions[].root.customProperties.commitStrategyName: string
+  $.collection.collection.definitions[].root.customProperties.logPersistenceConfig: any
+  $.collection.collection.definitions[].root.customProperties.logPersistenceMode: any
+  $.collection.collection.definitions[].root.customProperties.runAsynchronously: boolean
+  $.collection.collection.definitions[].root.id: string
+  $.collection.collection.definitions[].root.metadata.*.*: any
+  $.collection.collection.definitions[].root.metadata.designer.position.x: number
+  $.collection.collection.definitions[].root.metadata.designer.position.y: number
+  $.collection.collection.definitions[].root.metadata.designer.size.height: number
+  $.collection.collection.definitions[].root.metadata.designer.size.width: number
+  $.collection.collection.definitions[].root.metadata.displayText: string
+  $.collection.collection.definitions[].root.name: string
+  $.collection.collection.definitions[].root.nodeId: string
+  $.collection.collection.definitions[].root.type: string
+  $.collection.collection.definitions[].root.version: integer
+  $.collection.collection.definitions[].toolVersion: string
+  $.collection.collection.definitions[].variables[].id: string
+  $.collection.collection.definitions[].variables[].isArray: boolean
+  $.collection.collection.definitions[].variables[].name: string
+  $.collection.collection.definitions[].variables[].storageDriverTypeName: string
+  $.collection.collection.definitions[].variables[].typeName: string
+  $.collection.collection.definitions[].variables[].value: string
+  $.collection.collection.definitions[].version: integer
+  $.collection.contentLength: integer
+  $.collection.createdAt: string (date and time)
+  $.collection.expiresAt: string (date and time)
+  $.collection.handle: string
+elsa3_reusable_import_receipts.ContentJson
+  $.receipt.accessScope.tenantId: string
+  $.receipt.accessScope.tenantScope: string
+  $.receipt.accessScope.userId: string
+  $.receipt.collectionHandle: string
+  $.receipt.completedAt: string (date and time)
+  $.receipt.idempotencyKey: string
+  $.receipt.planId: string
+  $.receipt.publications[].activityDefinitionVersionId: string
+  $.receipt.publications[].blockedBy: string
+  $.receipt.publications[].diagnostics[].code: string
+  $.receipt.publications[].diagnostics[].location.dependencyPath[].definitionId: string
+  $.receipt.publications[].diagnostics[].location.dependencyPath[].templateHash: string
+  $.receipt.publications[].diagnostics[].location.dependencyPath[].version: string
+  $.receipt.publications[].diagnostics[].location.dependencyPath[].versionId: string
+  $.receipt.publications[].diagnostics[].location.jsonPointer: string
+  $.receipt.publications[].diagnostics[].location.nodeOrigin[].id: string
+  $.receipt.publications[].diagnostics[].location.nodeOrigin[].kind: string
+  $.receipt.publications[].diagnostics[].location.providerKey: string
+  $.receipt.publications[].diagnostics[].location.referenceKey: string
+  $.receipt.publications[].diagnostics[].message: string
+  $.receipt.publications[].diagnostics[].metadata.*: string
+  $.receipt.publications[].diagnostics[].remediation: string
+  $.receipt.publications[].diagnostics[].severity: integer {0 Info, 1 Warning, 2 Error}
+  $.receipt.publications[].diagnostics[].subject.definitionId: string
+  $.receipt.publications[].diagnostics[].subject.id: string
+  $.receipt.publications[].diagnostics[].subject.kind: string
+  $.receipt.publications[].diagnostics[].subject.revision: integer
+  $.receipt.publications[].diagnostics[].subject.versionId: string
+  $.receipt.publications[].errorCode: string
+  $.receipt.publications[].sourceVersionId: string
+  $.receipt.publications[].status: integer {0 Published, 1 AlreadyPublished, 2 Refused, 3 NotPublishedDependency, 4 NotPublished}
+  $.receipt.publishImportedActivities: boolean
+  $.receipt.receiptId: string
+  $.receipt.selectionFingerprint: string
+  $.receipt.sources[].activityDefinitionDisposition: integer {0 Created, 1 Reused}
+  $.receipt.sources[].activityDefinitionId: string
+  $.receipt.sources[].activityDefinitionNavigationIdentity: string
+  $.receipt.sources[].activityDefinitionVersionId: string
+  $.receipt.sources[].activityDraftId: string
+  $.receipt.sources[].activityVersionDisposition: integer {0 Created, 1 Reused}
+  $.receipt.sources[].activityVersionNavigationIdentity: string
+  $.receipt.sources[].name: string
+  $.receipt.sources[].sourceDefinitionId: string
+  $.receipt.sources[].sourceVersionId: string
+  $.receipt.sources[].workflowDefinitionId: string
+  $.receipt.sources[].workflowDisposition: integer {0 Created, 1 Reused}
+  $.receipt.sources[].workflowDraftSourceVersionId: string
+  $.receipt.sources[].workflowNavigationIdentity: string
+  $.receipt.sources[].workflowVersionId: string
+  $.receipt.status: integer {0 Applied, 1 AlreadyImported}
+  $.receipt.warnings[].code: string
+  $.receipt.warnings[].cycle[]: string
+  $.receipt.warnings[].guidance: string
+  $.receipt.warnings[].isError: boolean
+  $.receipt.warnings[].message: string
+  $.receipt.warnings[].metadata.*: string
+  $.receipt.warnings[].path: string
+  $.receipt.warnings[].pathSegments[].identity: string
+  $.receipt.warnings[].pathSegments[].kind: integer {0 SourceVersion, 1 Node, 2 DependencySourceDefinition, 3 DependencySourceVersion}
+  $.receipt.warnings[].pathSegments[].location: string
+  $.receipt.warnings[].severity: integer {0 Info, 1 Warning, 2 Error}
