@@ -236,7 +236,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
 
         // A type in a cast or pattern inside a factory is an implementation dependency.
         // Only a registration's own generic arguments, typeof values and created defaults are wiring.
-        if (!IsRegistrationType(name, invocation))
+        if (!IsRegistrationType(model, name, invocation, cancellationToken))
             return false;
 
         return registration.ContainingType.ToDisplayString() is
@@ -245,7 +245,8 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             "Microsoft.Extensions.DependencyInjection.ServiceDescriptor";
     }
 
-    private static bool IsRegistrationType(SyntaxNode name, InvocationExpressionSyntax invocation)
+    private static bool IsRegistrationType(SemanticModel model, SyntaxNode name, InvocationExpressionSyntax invocation,
+        CancellationToken cancellationToken)
     {
         var parameter = name.AncestorsAndSelf().FirstOrDefault(node =>
             node is TypeArgumentListSyntax or TypeOfExpressionSyntax or BaseObjectCreationExpressionSyntax);
@@ -256,22 +257,28 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             TypeOfExpressionSyntax type => type.Parent is ArgumentSyntax argument &&
                 argument.Parent == invocation.ArgumentList,
             ObjectCreationExpressionSyntax creation => (creation == name || creation.Type.Span.Contains(name.Span)) &&
-                SuppliesDefault(creation, invocation),
-            ImplicitObjectCreationExpressionSyntax creation => creation == name && SuppliesDefault(creation, invocation),
+                SuppliesDefault(model.GetOperation(creation, cancellationToken), invocation),
+            ImplicitObjectCreationExpressionSyntax creation => creation == name &&
+                SuppliesDefault(model.GetOperation(creation, cancellationToken), invocation),
             _ => false
         };
     }
 
-    private static bool SuppliesDefault(BaseObjectCreationExpressionSyntax creation, InvocationExpressionSyntax invocation)
+    private static bool SuppliesDefault(IOperation? value, InvocationExpressionSyntax invocation)
     {
-        if (creation.Parent is ArgumentSyntax argument)
-            return argument.Parent == invocation.ArgumentList;
+        // Follow the returned value, never a condition, discarded expression or constructor argument.
+        while (value?.Parent is IConversionOperation { OperatorMethod: null } or IParenthesizedOperation ||
+               value?.Parent is IConditionalOperation choice && choice.Condition != value)
+            value = value.Parent;
 
-        var factory = creation.Ancestors().FirstOrDefault(node =>
-            node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
-        return factory is AnonymousFunctionExpressionSyntax lambda &&
-            lambda.Parent is ArgumentSyntax parameter && parameter.Parent == invocation.ArgumentList &&
-            (lambda.Body == creation || creation.Parent is ReturnStatementSyntax);
+        if (value?.Parent is IReturnOperation result)
+        {
+            var factory = result.Syntax.AncestorsAndSelf().FirstOrDefault(node =>
+                node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+            return factory is AnonymousFunctionExpressionSyntax { Parent: ArgumentSyntax parameter } &&
+                parameter.Parent == invocation.ArgumentList;
+        }
+        return value?.Parent is IArgumentOperation { Parent: IInvocationOperation call } && call.Syntax == invocation;
     }
 
     private static bool IsRestricted(ISymbol? symbol) =>

@@ -362,8 +362,12 @@ public sealed class CapabilityBoundaryTests
     [InlineData("(Management.SecretAdministration)Resolve<object>()", false)]
     [InlineData("Resolve<object>() is Management.SecretAdministration", false)]
     [InlineData("{ _ = new Management.SecretAdministration(); return new object(); }", false)]
+    [InlineData("new Management.SecretAdministration() is object ? new object() : new object()", false)]
+    [InlineData("new System.Tuple<object>(new Management.SecretAdministration())", false)]
     [InlineData("new Management.SecretAdministration()", true)]
-    [InlineData("{ return new Management.SecretAdministration(); }", true)]
+    [InlineData("(new Management.SecretAdministration())", true)]
+    [InlineData("{ return (object)(new Management.SecretAdministration()); }", true)]
+    [InlineData("Resolve<bool>() ? new Management.SecretAdministration() : new object()", true)]
     public async Task A_registration_factory_can_create_only_the_private_default_it_returns(string expression, bool registersDefault)
     {
         var reference = Compile("Microsoft.Extensions.DependencyInjection.Abstractions", ("DI.cs", """
