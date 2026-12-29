@@ -154,7 +154,7 @@ export function SubscriptionEditor({
           <StudioAlert>These associations are live resources. Saving them does not save or publish a workflow draft and does not change its business graph.</StudioAlert>
           {trigger.http ? (
             <div className="wf-trigger-inline-banner">
-              <StatusChip tone="accent">HTTP</StatusChip>
+              <StatusChip tone="info">HTTP</StatusChip>
               <span>{trigger.http.mode === "WorkflowResponse" ? "One workflow owns the response" : `Acknowledge and start subscribers · ${trigger.http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}`}</span>
             </div>
           ) : null}
@@ -189,7 +189,7 @@ export function SubscriptionEditor({
           ) : null}
           {trigger.http ? (
             <div className="wf-trigger-inline-banner">
-              <StatusChip tone="accent">HTTP</StatusChip>
+              <StatusChip tone="info">HTTP</StatusChip>
               <span>{trigger.http.mode === "WorkflowResponse" ? "One workflow owns the response" : `Acknowledge and start subscribers · ${trigger.http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}`}</span>
             </div>
           ) : null}

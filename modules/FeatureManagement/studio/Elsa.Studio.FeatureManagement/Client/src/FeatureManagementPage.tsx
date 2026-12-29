@@ -623,7 +623,7 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
                       title={group.label}
                       description={group.description}
                       icon={<Layers size={18} aria-hidden="true" />}
-                      tone={group.problemCount > 0 ? "warning" : group.pendingCount > 0 ? "accent" : "neutral"}
+                      tone={group.problemCount > 0 ? "warning" : group.pendingCount > 0 ? "info" : "neutral"}
                       onClick={() => openCapability(group.id)}
                       footer={
                         <div className="feature-management-capability-footer">

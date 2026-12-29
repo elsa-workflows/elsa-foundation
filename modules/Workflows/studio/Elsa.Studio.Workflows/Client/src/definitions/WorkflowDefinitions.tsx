@@ -398,7 +398,7 @@ function DefinitionStatus({ definition }: { definition: WorkflowDefinitionSummar
     {definition.publicationState === "published" ? <StatusChip tone="success">Published</StatusChip>
       : definition.publicationState === "retracted" ? <StatusChip tone="warning">Retracted</StatusChip>
       : definition.publicationState === "retired" ? <StatusChip tone="neutral">Retired</StatusChip> : null}
-    {definition.draftId && (definition.publicationState !== "published" || definition.hasUnpublishedChanges) ? <StatusChip tone="accent">Draft</StatusChip> : null}
+    {definition.draftId && (definition.publicationState !== "published" || definition.hasUnpublishedChanges) ? <StatusChip tone="info">Draft</StatusChip> : null}
   </span>;
 }
 

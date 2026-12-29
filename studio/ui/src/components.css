@@ -61,19 +61,19 @@
   color: var(--studio-danger-fg);
 }
 
-.studio-status-chip[data-tone="accent"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 24%, transparent);
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
+.studio-status-chip[data-tone="info"] {
+  border-color: color-mix(in srgb, var(--studio-info) 24%, transparent);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
 }
 
 /* Without a tint to rely on, high contrast outlines the chip in its own color. */
 html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: currentColor; }
 
 .studio-alert {
-  border: 1px solid color-mix(in srgb, var(--studio-accent) 45%, var(--studio-border));
+  border: 1px solid color-mix(in srgb, var(--studio-info) 45%, var(--studio-border));
   border-radius: var(--studio-radius);
-  background: color-mix(in srgb, var(--studio-accent) 8%, var(--studio-surface));
+  background: color-mix(in srgb, var(--studio-info) 8%, var(--studio-surface));
   color: var(--studio-text);
   font-size: var(--studio-body-size);
   line-height: 1.5;
@@ -708,10 +708,10 @@ html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table
   color: var(--studio-danger-fg);
 }
 
-.studio-status-pill[data-tone="accent"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 55%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-accent) 8%, transparent);
-  color: var(--studio-accent);
+.studio-status-pill[data-tone="info"] {
+  border-color: color-mix(in srgb, var(--studio-info) 55%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-info) 8%, transparent);
+  color: var(--studio-info-fg);
 }
 
 .studio-action-notice {
@@ -803,7 +803,7 @@ html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table
 }
 
 .studio-toast {
-  --studio-toast-tone: var(--studio-accent);
+  --studio-toast-tone: var(--studio-info);
   position: relative;
   flex-shrink: 0;
   display: flex;
@@ -1135,7 +1135,7 @@ html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table
 }
 
 .studio-notification-entry {
-  --studio-notification-tone: var(--studio-accent);
+  --studio-notification-tone: var(--studio-info);
   position: relative;
   display: flex;
   align-items: flex-start;

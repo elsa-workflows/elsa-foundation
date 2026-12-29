@@ -1111,7 +1111,7 @@ describe("workflows module", () => {
     // The collection input renders the repeater (not a single text box) and starts empty.
     const repeater = container.querySelector(".wf-collection-editor");
     expect(repeater).toBeTruthy();
-    expect(repeater?.querySelector(".wf-collection-empty")).toBeTruthy();
+    expect(container.querySelector(".wf-expression-kind")?.textContent).toBe("No items");
 
     // Despite the "singleline" hint, the syntax picker stands above the list, not beside it.
     expect(container.querySelector(".wf-expression-field .wf-syntax-picker")).toBeTruthy();

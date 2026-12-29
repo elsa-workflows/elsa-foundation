@@ -612,7 +612,7 @@ function Fixture() {
           <ActivityPropertiesPanel
             activity={activity}
             descriptor={activeDescriptor}
-            editors={scalarInputsFixture || referenceFixture ? builtInPropertyEditors : []}
+            editors={scalarInputsFixture || referenceFixture || dictionaryFixture ? builtInPropertyEditors : []}
             expressionEditors={connectionReferenceFixture ? [connectionPickerExpressionEditor]
               : secretReferenceFixture ? [secretPickerExpressionEditor] : []}
             expressionDescriptors={connectionReferenceFixture

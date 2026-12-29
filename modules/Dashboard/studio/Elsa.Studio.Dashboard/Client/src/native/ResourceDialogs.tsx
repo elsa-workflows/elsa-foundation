@@ -134,7 +134,7 @@ export function HistoryDialog({ api, resource, onClose, onRestored, onAccessLost
     <StatusChip tone="warning">Definition withheld</StatusChip>
     <p>Definition details are withheld under your current access.</p>
   </> : <div className="named-history-detail">
-    <div><StatusChip tone={selected.revision === resource.revision ? "accent" : "neutral"}>{selected.revision === resource.revision ? "Current" : "Saved revision"}</StatusChip></div>
+    <div><StatusChip tone={selected.revision === resource.revision ? "info" : "neutral"}>{selected.revision === resource.revision ? "Current" : "Saved revision"}</StatusChip></div>
     <h4>{selected.name}</h4>
     <p>Revision {selected.revision} · <time dateTime={selected.updatedAt}>{formatStudioDate(selected.updatedAt)}</time></p>
     {selected.description ? <p>{selected.description}</p> : null}
@@ -166,7 +166,7 @@ export function HistoryDialog({ api, resource, onClose, onRestored, onAccessLost
         ariaLabel: `Inspect revision ${item.revision}`,
         title: `Revision ${item.revision}`,
         subtitle: <StudioTimestamp value={item.updatedAt} format="short" />,
-        status: item.revision === resource.revision ? <StatusChip tone="accent">Current</StatusChip> : undefined
+        status: item.revision === resource.revision ? <StatusChip tone="info">Current</StatusChip> : undefined
       }))}
       selectedId={selectedRevision}
       onSelect={inspect}

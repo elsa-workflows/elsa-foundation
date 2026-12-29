@@ -6,7 +6,8 @@ export interface StudioActionCardProps {
   title: string;
   description?: React.ReactNode;
   icon?: React.ReactNode;
-  tone?: StudioStatusTone;
+  /** A status, or `accent` to emphasise the card's action. */
+  tone?: StudioStatusTone | "accent";
   footer?: React.ReactNode;
   href?: string;
   onClick?: React.MouseEventHandler<HTMLElement>;

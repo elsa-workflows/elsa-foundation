@@ -77,6 +77,10 @@ is not readable as small text.
 | Success | `--studio-success` | `--studio-success-text` | `--studio-success-fg` |
 | Warning | `--studio-warning` | `--studio-warning-text` | `--studio-warning-fg` |
 | Danger | `--studio-danger` | `--studio-danger-text` | `--studio-danger-fg` |
+| Information | `--studio-info` | `--studio-info-text` | `--studio-info-fg` |
+
+Information is for a state that needs no attention, such as Running or Draft, and for neutral messages. Don't use the
+accent for it: a host's brand color replaces the accent, and a red one would make Running look like Faulted.
 
 `--studio-chart-1` to `--studio-chart-5` color series in charts. They carry no status.
 
@@ -113,7 +117,7 @@ makes a row taller.
 
 ### Navigation
 
-`--studio-nav-*` belongs to the shell. The navigation is dark in every mode, so these tokens don't combine with
+`--studio-nav-*` belongs to the shell. It has its own background, so these tokens don't combine with
 the surface and text tokens.
 
 ## Modes
