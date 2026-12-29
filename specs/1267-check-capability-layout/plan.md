@@ -1,6 +1,6 @@
 # Implementation Plan: Validate capability layout and project dependencies
 
-**Specification** [1267](spec.md) · Provisional · 29 December 2026
+**Specification** [1267](spec.md) · 29 December 2026
 
 ## Summary
 

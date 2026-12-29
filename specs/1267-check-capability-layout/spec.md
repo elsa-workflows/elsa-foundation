@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft — provisional pending agreement and integration of the applicable decisions.
+**Status**: Approved
 
 **Input**: A contributor can place an operation and its tests without copying a project-wide technical hierarchy. A reviewer can identify the exact new boundary violation even in a module that has older violations.
 

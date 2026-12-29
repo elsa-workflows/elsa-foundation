@@ -1,6 +1,6 @@
 # Tasks: Validate capability layout and project dependencies
 
-[Plan](plan.md) · [Acceptance](spec.md) · Provisional. Begin only after approval and integration of the applicable decisions and specification.
+[Plan](plan.md) · [Acceptance](spec.md) · Begin only after approval and integration of the applicable decisions and specification.
 
 ## Phase 1: Setup
 

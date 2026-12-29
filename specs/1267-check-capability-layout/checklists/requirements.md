@@ -1,6 +1,6 @@
 # Specification Quality Checklist: Validate capability layout and project dependencies
 
-**Purpose** Verify [the provisional specification](../spec.md) before implementation planning. Reviewed 29 December 2026.
+**Purpose** Verify [the specification](../spec.md) before implementation planning. Reviewed 29 December 2026.
 
 ## Content Quality
 
