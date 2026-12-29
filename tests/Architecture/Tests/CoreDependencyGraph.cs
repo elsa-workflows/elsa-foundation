@@ -17,6 +17,7 @@ internal static class CoreDependencyGraph
     private static bool RequiresHostOrProvider(string name) =>
         name.StartsWith("CShells.", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("Microsoft.AspNetCore.", StringComparison.OrdinalIgnoreCase) ||
+        PersistenceProviderNeutralityBoundary.IsConcreteProviderProject(name, string.Empty) ||
         PersistenceProviderNeutralityBoundary.IsConcreteProviderPackage(name);
 
     internal static string[] Differences(IEnumerable<string> known, IEnumerable<string> actual) =>
@@ -76,9 +77,9 @@ internal static class CoreDependencyGraph
                 };
                 if (allowed)
                 {
-                    CheckRuntimeAssets(path, node["runtime"], findings);
-                    CheckRuntimeAssets(path, node["runtimeTargets"], findings);
-                    CheckRuntimeAssets(path, node["native"], findings, native: true);
+                    CheckRuntimeAssets(path, name, node["runtime"], findings);
+                    CheckRuntimeAssets(path, name, node["runtimeTargets"], findings);
+                    CheckRuntimeAssets(path, name, node["native"], findings, native: true);
                 }
                 else
                     findings.Add(path);
@@ -96,7 +97,7 @@ internal static class CoreDependencyGraph
         return [.. findings.Order(StringComparer.Ordinal)];
     }
 
-    private static void CheckRuntimeAssets(string parent, JsonNode? assets, List<string> findings, bool native = false)
+    private static void CheckRuntimeAssets(string parent, string library, JsonNode? assets, List<string> findings, bool native = false)
     {
         if (assets is null)
             return;
@@ -107,8 +108,7 @@ internal static class CoreDependencyGraph
                 continue;
             var managed = !native && metadata?["assetType"]?.GetValue<string>() is null or "runtime"
                 && file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-            var assembly = Path.GetFileNameWithoutExtension(file);
-            if (!managed || !(AllowsProject(assembly) || AllowsPackage(assembly)))
+            if (!managed || !file.Equals(library + ".dll", StringComparison.OrdinalIgnoreCase))
                 findings.Add($"{parent} -> {asset}");
         }
     }

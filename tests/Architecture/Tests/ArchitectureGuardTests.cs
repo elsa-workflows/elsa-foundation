@@ -599,6 +599,8 @@ internal static class PersistenceProviderNeutralityBoundary
         IsPackageFamily(packageName, "SQLitePCLRaw") ||
         IsPackageFamily(packageName, "Microsoft.Data.SqlClient") ||
         IsPackageFamily(packageName, "System.Data.SqlClient") ||
+        packageName.StartsWith("MySqlConnector", StringComparison.OrdinalIgnoreCase) ||
+        packageName.StartsWith("MySql.Data", StringComparison.OrdinalIgnoreCase) ||
         IsPackageFamily(packageName, "Npgsql");
 
     public static bool IsConcreteProviderProject(string projectName, string relativePath) =>

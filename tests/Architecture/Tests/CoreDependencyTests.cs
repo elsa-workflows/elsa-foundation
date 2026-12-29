@@ -50,6 +50,20 @@ public sealed class CoreDependencyTests
     }
 
     [Fact]
+    public void A_provider_project_is_rejected_even_when_no_types_are_used()
+    {
+        var assets = RestoredCore();
+        const string provider = "Example.EFCore.Core";
+        var file = provider + ".csproj";
+        assets["project"]!["restore"]!["frameworks"]!["net10.0"]!["projectReferences"]![file] =
+            new JsonObject { ["projectPath"] = file };
+        assets["targets"]!["net10.0"]![provider + "/1.0"] = new JsonObject { ["type"] = "project" };
+
+        Assert.Equal([Root + " -> " + provider], CoreDependencyGraph.ReadPaths(Project, assets));
+        Assert.False(CoreDependencyGraph.AllowsProject(provider));
+    }
+
+    [Fact]
     public void An_implementation_project_is_visible_through_an_intrinsic_core_reference()
     {
         var assets = RestoredCore();
@@ -79,6 +93,9 @@ public sealed class CoreDependencyTests
     }
 
     [Theory]
+    [InlineData("runtime", "lib/net10.0/Example.EFCore.Core.dll")]
+    [InlineData("runtime", "lib/net10.0/Elsa.Primitives.dll")]
+    [InlineData("runtimeTargets", "runtimes/linux-x64/lib/net10.0/Example.Scheduler.Core.dll")]
     [InlineData("runtime", "lib/net10.0/CShells.Abstractions.dll")]
     [InlineData("runtimeTargets", "runtimes/linux-x64/lib/net10.0/Npgsql.dll")]
     [InlineData("runtimeTargets", "runtimes/linux-x64/native/libe_sqlite3.so")]
