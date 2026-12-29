@@ -31,7 +31,7 @@
     <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
-  <!-- The store's registrations, initializer, migrator, pruner and notices are internal; the Foundation domain's tests reach them. -->
+  <!-- The store's registrations, migrator, pruner and notices are internal; the Foundation domain's tests reach them. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Foundation.Identity.Tests" />
     <InternalsVisibleTo Include="Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests" />
