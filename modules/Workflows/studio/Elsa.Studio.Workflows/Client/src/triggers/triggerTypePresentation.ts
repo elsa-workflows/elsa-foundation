@@ -291,7 +291,7 @@ export function transportStateTone(state: string): StudioStatusTone {
     case "WriteCompleted":
       return "success";
     case "AwaitingResponse":
-      return "accent";
+      return "info";
     case "ClientDisconnected":
     case "TimedOut":
     case "WriteFailed":
@@ -307,7 +307,7 @@ export function mappingPreviewFieldTone(state: string): StudioStatusTone {
     case "Mapped":
       return "success";
     case "Defaulted":
-      return "accent";
+      return "info";
     case "Invalid":
       return "danger";
     case "Redacted":

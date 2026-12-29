@@ -68,9 +68,9 @@
 }
 
 .wf-publication-status[data-phase="publishing"] {
-  border-color: color-mix(in srgb, var(--wf-accent) 45%, var(--wf-border));
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
+  border-color: color-mix(in srgb, var(--studio-info) 45%, var(--wf-border));
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
 }
 
 .wf-publication-status[data-phase="validationBlocked"] {

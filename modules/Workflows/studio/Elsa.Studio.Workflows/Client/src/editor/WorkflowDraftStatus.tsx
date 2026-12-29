@@ -6,7 +6,7 @@ import { inSlot, type WorkflowPublicationStatus } from "./workflowPublicationSta
 export function WorkflowDraftStatus({ template, draftIsLive, mayEdit }: { template: boolean; draftIsLive: boolean; mayEdit: boolean }) {
   return <>
     {template ? <StatusChip tone="neutral">Template</StatusChip>
-      : draftIsLive ? <StatusChip tone="success">Published</StatusChip> : <StatusChip tone="accent">Draft</StatusChip>}
+      : draftIsLive ? <StatusChip tone="success">Published</StatusChip> : <StatusChip tone="info">Draft</StatusChip>}
     {mayEdit ? null : <StatusChip tone="neutral">Read-only</StatusChip>}
   </>;
 }

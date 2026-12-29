@@ -7,7 +7,7 @@ const views = [{ id: "all", label: "All" }, { id: "critical", label: "Critical" 
 const severities = {
   critical: { label: "Critical", tone: "danger" },
   warning: { label: "Warning", tone: "warning" },
-  info: { label: "Info", tone: "accent" }
+  info: { label: "Info", tone: "info" }
 } as const;
 export function AttentionWidget({ api, snapshot, size }: { api: ElsaStudioModuleApi } & StudioDashboardWidgetBodyProps<AttentionSnapshot, unknown>) {
   const [filter, setFilter] = useState("all"); const [preferences, setPreferences] = useState<AttentionPreferences>({ snoozes: [] });
