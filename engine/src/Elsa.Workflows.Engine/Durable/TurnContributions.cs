@@ -8,12 +8,12 @@ internal sealed class TurnContributions
     private readonly string _instance;
     private readonly long _creation;
     private readonly long _revision;
-    private readonly bool _requiresFinish;
+    internal bool RequiresFinish { get; }
 
     private TurnContributions(InstanceRow row, ImmutableArray<Entry> entries, bool requiresFinish)
     {
         (_instance, _creation, _revision) = (row.Id, row.Creation, row.Revision);
-        _requiresFinish = requiresFinish;
+        RequiresFinish = requiresFinish;
         ActorType = row.Model;
         Entries = entries;
     }
@@ -22,7 +22,7 @@ internal sealed class TurnContributions
         turn is { Delete: false, Row: { Retired: false } row } &&
         turn.Instance == _instance && row.Id == _instance && row.Creation == _creation &&
         row.Revision == _revision && row.Model == ActorType &&
-        (!_requiresFinish || row.Status == InstanceStatus.Finished && !turn.OpensPark && turn.FoundationRootOperator is null);
+        (!RequiresFinish || row.Status == InstanceStatus.Finished && !turn.OpensPark && turn.FoundationRootOperator is null);
 
     internal string ActorType { get; }
     internal ImmutableArray<Entry> Entries { get; }

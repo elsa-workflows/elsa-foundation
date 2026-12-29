@@ -133,7 +133,7 @@ internal static class NativeTenantEffectChecks
         {
             var model = new PrototypeEffectModel(new NativeExecutionModel(workflow, new NativeOptions()), effect => receiver.Receive(node, effect));
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model]),
-                supported: WorkflowContributions.Supported),
+                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
                 new WorkerOptions { Monotonic = () => now - start, Lease = TimeSpan.FromMilliseconds(100) });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");
         }

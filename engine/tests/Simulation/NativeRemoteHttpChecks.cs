@@ -183,7 +183,7 @@ internal static partial class NativeHttpEdgeChecks
 
         Worker NewOwner(string node, IWorkerStore ownedStore, TimeSpan ownerLease, IReplyTransport replyTransport) =>
             new(node, 0, ownedStore, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]),
-                (new Requests(node, flaws), node), supported: WorkflowContributions.Supported),
+                (new Requests(node, flaws), node), supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
                 new WorkerOptions { Lease = ownerLease, Monotonic = () => Now() - initial, Transport = replyTransport, Flaws = flaws });
     }
 

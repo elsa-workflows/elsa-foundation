@@ -52,8 +52,9 @@ public sealed partial class ActorContributionTests
         var store = new InMemoryStore(1, () => 1);
         var actor = new Contributor(_ => { }) { ContributionTypes = [rule.Data] };
 
-        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor, supported: [rule]));
-        _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported);
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor,
+            supported: [rule], mappings: WorkflowContributions.InMemory));
+        _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
     }
 
     [Fact]

@@ -1,15 +1,91 @@
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Xunit;
 using ActorCore = Elsa.Actors.Core;
-using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
+using ActorValueRecord = Elsa.Workflows.Engine.Core.ActorValueRecord;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
 
 public sealed partial class ActorContributionTests
 {
+    [Fact]
+    public async Task A_mapper_and_a_reader_cannot_change_published_rows()
+    {
+        var retained = new MutableRow([7]);
+        var mapping = InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value,
+            new Mapper((_, _, rows) => rows.Stage(retained)));
+        var (store, turn, _) = Admit("recording", "recording", mapping: mapping);
+        var lease = (await store.TakeAsync(0, "owner", Defaults.Lease))!;
+        var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
+        Assert.True((await store.CommitAsync(batch)).Landed);
+
+        retained.Payload[0] = 8;
+        var address = new CreationAddress(turn.Instance, 1);
+        var read = Assert.Single(store.ContributionRowsFor<MutableRow>(address));
+        Assert.Equal(7, read.Payload[0]);
+        read.Payload[0] = 9;
+        Assert.Equal(7, Assert.Single(store.ContributionRowsFor<MutableRow>(address)).Payload[0]);
+    }
+
+    [Fact]
+    public async Task A_mapper_cannot_omit_the_second_contribution_after_staging_two_rows_for_the_first()
+    {
+        var mapping = InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value,
+            new Mapper((_, context, rows) =>
+            {
+                if (context.Ordinal != 1) return;
+                rows.Stage(new MutableRow([1]));
+                rows.Stage(new MutableRow([2]));
+            }));
+        var (store, turn, creator) = Admit("recording", "recording", mapping: mapping);
+        var buffer = new TurnContributions.Builder();
+        buffer.Add(WorkflowRules, Omission);
+        buffer.Add(WorkflowRules, Omission with { Key = "second" });
+        turn = turn with { Contributions = buffer.Seal(turn.Row!) };
+        var lease = (await store.TakeAsync(0, "owner", Defaults.Lease))!;
+        var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitAsync(batch).AsTask());
+        Assert.Empty(store.ContributionRowsFor<MutableRow>(new(turn.Instance, 1)));
+        Assert.True(store.Messages.ContainsKey(creator));
+        Assert.Empty(store.Instances);
+        Assert.Empty(store.Journal);
+        Assert.Equal(lease.Position, store.Partitions[0].Position);
+    }
+
+    [Fact]
+    public async Task A_mapper_cannot_retake_the_partition_while_staging()
+    {
+        InMemoryStore? target = null;
+        var mapping = InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value,
+            new Mapper((_, _, rows) =>
+            {
+                rows.Stage(new MutableRow([1]));
+                _ = target!.TakeAsync(0, "owner", Defaults.Lease);
+            }));
+        var (store, turn, creator) = Admit("recording", "recording", mapping: mapping);
+        target = store;
+        var lease = (await store.TakeAsync(0, "owner", Defaults.Lease))!;
+        var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitAsync(batch).AsTask());
+        Assert.Empty(store.ContributionRowsFor<MutableRow>(new(turn.Instance, 1)));
+        Assert.True(store.Messages.ContainsKey(creator));
+        Assert.Empty(store.Instances);
+        Assert.Empty(store.Journal);
+        Assert.Equal(lease.Position, store.Partitions[0].Position);
+        Assert.Equal(lease.Epoch, store.Partitions[0].Epoch);
+        Assert.NotNull(await store.TakeAsync(0, "owner", Defaults.Lease));
+    }
+
+    private sealed record MutableRow(byte[] Payload) : IInMemoryContributionRow
+    {
+        public IInMemoryContributionRow Snapshot() => new MutableRow([.. Payload]);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -61,7 +137,8 @@ public sealed partial class ActorContributionTests
         await store.ReleaseAsync(0, lease.Epoch);
         var called = false;
         Actor wrong = model == "recording" ? new Actor("counter", _ => called = true) : new Contributor(_ => called = true);
-        var replacement = new ActorAdapter(store, wrong, supported: WorkflowContributions.Supported);
+        var replacement = new ActorAdapter(store, wrong,
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
         var worker = new Worker("replacement", 0, store, replacement);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         var message = new Message("signal", new(turn.Instance), "signal", TargetCreation: 1);
@@ -151,7 +228,7 @@ public sealed partial class ActorContributionTests
             offers++;
             ((ActorCore.IActorContributionSink)input).Add(Omission);
         });
-        _ = new ActorAdapter(store, recorder, supported: WorkflowContributions.Supported);
+        _ = new ActorAdapter(store, recorder, supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
         if (reuse)
         {
             Assert.Equal(FoundationKeyAdmission.Outcome.Accepted, Start("prior", counter.Type).Outcome);
@@ -197,7 +274,8 @@ public sealed partial class ActorContributionTests
     public async Task Waiting_for_a_registered_owner_does_not_block_local_work_or_leave_unknown_starts_pending()
     {
         var store = new InMemoryStore(1, () => 1);
-        _ = new ActorAdapter(store, new Contributor(_ => { }), supported: WorkflowContributions.Supported);
+        _ = new ActorAdapter(store, new Contributor(_ => { }),
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
         foreach (var model in new[] { "recording", "unknown", "counter" })
         {
             var receipt = store.AdmitFoundationKey("tenant", model, "start", Kinds.Start, null, new(model, "data"), null, null);
@@ -209,9 +287,13 @@ public sealed partial class ActorContributionTests
         Assert.Equal("recording", Assert.Single(store.Messages.Values, row => !row.Done).Message.Start?.Model);
     }
 
-    private static async Task Pump(InMemoryStore store, string node, Actor actor)
+    private static Task Pump(InMemoryStore store, string node, Actor actor) =>
+        Pump(store, node, new ActorAdapter(store, actor,
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
+
+    private static async Task Pump(InMemoryStore store, string node, ActorAdapter adapter)
     {
-        var worker = new Worker(node, 0, store, new ActorAdapter(store, actor, supported: WorkflowContributions.Supported));
+        var worker = new Worker(node, 0, store, adapter);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         for (var pass = 0; pass < 10; pass++)
         {
@@ -233,11 +315,13 @@ public sealed partial class ActorContributionTests
         Assert.False(called);
     }
 
-    private static (InMemoryStore Store, TurnCommit Turn, InboxKey Creator) Admit(string model, string checkpoint, bool finished = false, Func<long>? clock = null)
+    private static (InMemoryStore Store, TurnCommit Turn, InboxKey Creator) Admit(string model, string checkpoint,
+        bool finished = false, Func<long>? clock = null, InMemoryContributionMapping? mapping = null)
     {
         var store = new InMemoryStore(2, clock ?? (() => 1));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
-        _ = new ActorAdapter(store, new Contributor(_ => { }), supported: WorkflowContributions.Supported);
+        _ = new ActorAdapter(store, new Contributor(_ => { }),
+            supported: WorkflowContributions.Supported, mappings: mapping is null ? WorkflowContributions.InMemory : [mapping]);
         var target = InstanceRef.In(0, "actor");
         var spec = new StartSpec(model, "data", Creation: new(1, 0, "start"));
         var creator = new Message("start", target, Kinds.Start, Start: spec, TargetCreation: 1);

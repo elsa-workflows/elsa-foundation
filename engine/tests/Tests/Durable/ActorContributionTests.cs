@@ -273,7 +273,7 @@ public sealed partial class ActorContributionTests
             Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), plain, auxiliaryActor: actor,
                 supported: WorkflowContributions.Supported));
             Assert.Throws<NotSupportedException>(() => new ActorAdapter(new InMemoryStore(1, () => 1), actor,
-                supported: WorkflowContributions.Supported));
+                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
         }
     }
 
