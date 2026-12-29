@@ -134,6 +134,9 @@ for (const theme of ["light", "dark"]) {
     const add = variables.getByRole("button", { name: "Add variable", exact: true });
     await expect(add).toBeVisible();
     expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(30);
+    // The warning appears once validation is done, after "Add variable" in the tab order.
+    // When it appears between Tab and Shift+Tab, the focus comes back to the warning instead.
+    await expect(page.getByRole("button", { name: "1 warning" })).toBeVisible();
     await add.focus();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
