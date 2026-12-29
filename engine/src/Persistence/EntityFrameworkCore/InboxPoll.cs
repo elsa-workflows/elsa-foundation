@@ -49,7 +49,8 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         // MySQL also applies the limit of a join to its ordered side before it joins, so it would skip the messages of later partitions.
         var enough = Math.Max(limit, partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.
-        // MySQL reads in the order of an index, and then stops at the limit, only when the order also names the columns that have one value here.
+        // MySQL reads in the order of an index, and then stops at the limit, only when the order also names the partition and the workflow, although
+        // each has one value here.
         var sent = owned.SelectMany(partition => byDue.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch && row.Due <= 0)
                 .OrderBy(row => row.Partition).ThenBy(row => row.Due).ThenBy(row => row.Seq).Take(limit),
             (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
