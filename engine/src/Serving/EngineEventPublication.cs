@@ -20,13 +20,9 @@ internal static class EngineEventClaims
         ? []
         : starts.Select(start =>
         {
-            var key = RuntimeEventPublication.ReservationKey(plan.SlotId, start.Key);
             var metadata = new Dictionary<string, string> { [RuntimeEventPublication.PublishKeyMetadata] = start.Value.Key };
             if (mode == PersistenceMode.Durable) metadata.Add(RuntimeEventPublication.ModeMetadata, nameof(PersistenceMode.Durable));
-            return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, start.Key, key),
-                identity.ArtifactId, identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash,
-                start.Key, RuntimeEventPublication.ReservationType, key, null,
-                metadata,
-                createdAt, activationId, plan.SlotId, TriggerCardinality.ReservationOnly, IsActive: false);
+            return EnginePublicationClaim.Create(identity, activationId, plan.SlotId, start.Key, RuntimeEventPublication.ReservationType,
+                RuntimeEventPublication.ReservationKey(plan.SlotId, start.Key), metadata, createdAt);
         }).ToArray();
 }

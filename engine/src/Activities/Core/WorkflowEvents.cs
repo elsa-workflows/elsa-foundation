@@ -98,7 +98,20 @@ public enum TriggerReach
     Publish
 }
 
-public sealed record TriggerStart(string Key, TriggerReach Reach, Recurrence? Recurrence = null);
+public sealed record TriggerStart(string Key, TriggerReach Reach, Recurrence? Recurrence = null)
+{
+    /// <summary>
+    /// Where a request from outside reaches this start, for <see cref="TriggerReach.Request"/>. Each address has one owner on
+    /// a host: publishing claims it, and is refused when a standalone trigger or another published workflow has it.
+    /// </summary>
+    public IReadOnlyList<TriggerAddress> Addresses { get; init; } = [];
+}
+
+/// <summary>One address from outside, such as an HTTP method and route.</summary>
+/// <param name="StimulusType">The kind of address, which the standalone triggers of that kind claim too.</param>
+/// <param name="StimulusHash">Identifies the address among those of its kind.</param>
+/// <param name="Metadata">What the kind needs to find two addresses that take the same requests.</param>
+public sealed record TriggerAddress(string StimulusType, string StimulusHash, IReadOnlyDictionary<string, string> Metadata);
 
 public sealed record ServedTrigger(
     string Definition,

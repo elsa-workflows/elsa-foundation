@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Services.Triggers;
 
@@ -54,31 +53,14 @@ internal sealed partial class TriggerManagement
                     throw new TriggerOperationException("unavailable", "The reservation reader returned another physical namespace.");
                 if (row.Scope == access.Scope && row.OwnerKind == RuntimeIngressReservation.StandaloneTriggerOwner && row.OwnerId == trigger.Id) continue;
                 if (policy.Conflicts(descriptor, new(row.StimulusType, row.StimulusHash, row.Metadata)))
-                    throw new TriggerOperationException("route-conflict", "This source route is already reserved by another resource.");
+                    throw new TriggerOperationException("route-conflict", row.OwnerKind == RuntimeIngressReservation.StandaloneTriggerOwner
+                        ? "This source route is already reserved by another resource."
+                        : "This source route is already owned by a published workflow.");
             }
             after = page.Next;
             if (after is not null && !seen.Add(after))
                 throw new TriggerOperationException("unavailable", "The reservation reader did not advance its page.");
         } while (after is not null);
-        if (triggerBindings is null)
-            throw new TriggerOperationException("unavailable", "Published source routes cannot be inspected in this composition.");
-        IReadOnlyList<WorkflowTriggerBinding> active;
-        try { active = await triggerBindings.ListAllByStimulusTypeAsync(descriptor.StimulusType, ct); }
-        catch (NotSupportedException exception)
-        { throw new TriggerOperationException("unavailable", "Published source routes cannot be inspected in this composition.", innerException: exception); }
-        foreach (var binding in active)
-        {
-            // Exclude a publication known to live in another physical scope before interpreting its route metadata, as
-            // the physical publication writer does.
-            if (binding.ActivationId is { } activation && triggerSources is not null)
-            {
-                var source = await triggerSources.FindAsync(WorkflowActivationReferenceIdentity.Create(activation), ct);
-                if (source is not null && source.ActivationId == activation && source.SlotId == binding.SlotId &&
-                    source.ArtifactId == binding.ArtifactId && source.PublicationScope is { } physical && physical != access.Scope.Persistence) continue;
-            }
-            if (policy.Conflicts(descriptor, new(binding.StimulusType, binding.StimulusHash, binding.Metadata)))
-                throw new TriggerOperationException("route-conflict", "This source route is already owned by a published workflow.");
-        }
     }
 
     private async ValueTask<(TriggerHttpView View, bool Ready)> HttpReadinessAsync(TriggerAggregate aggregate, JsonElement http,

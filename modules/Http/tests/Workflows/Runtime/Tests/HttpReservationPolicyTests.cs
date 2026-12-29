@@ -13,11 +13,14 @@ public sealed class HttpReservationPolicyTests
     [InlineData("orders/{id}", "POST", "orders/{orderId}", "GET", false)]
     [InlineData("orders/{id:int}", "POST", "orders/{name:int}", "POST", true)]
     [InlineData("orders/{id:int}", "POST", "orders/{name:guid}", "POST", false)]
-    [InlineData("orders/{id}", null, "orders/{name}", "CUSTOM", true)]
-    [InlineData("orders/{id}", "*", "orders/{name}", "HEAD", true)]
+    [InlineData("files/{*rest}", "POST", "files/{**path}", "POST", true)]
+    [InlineData("files/{*rest}", "POST", "files/{path}", "POST", false)]
+    [InlineData("~user", "POST", "~user", "POST", true)]
+    [InlineData("", "POST", "", "POST", true)]
+    [InlineData("", "POST", "orders", "POST", false)]
     [InlineData("orders/{id}", "POST", "other/{name}", "POST", false)]
-    public void Registered_policy_matches_manifest_shapes_and_legacy_method_overlap(
-        string firstRoute, string? firstMethod, string secondRoute, string? secondMethod, bool expected)
+    public void Two_claims_conflict_when_they_take_the_same_requests(
+        string firstRoute, string firstMethod, string secondRoute, string secondMethod, bool expected)
     {
         using var provider = Provider(); var policy = Assert.Single(provider.GetServices<IIngressReservationPolicy>());
         var first = Claim(firstRoute, firstMethod); var second = Claim(secondRoute, secondMethod);
@@ -27,7 +30,7 @@ public sealed class HttpReservationPolicyTests
     }
 
     [Theory]
-    [InlineData("route")] [InlineData("syntax")] [InlineData("method")] [InlineData("type")]
+    [InlineData("route")] [InlineData("syntax")] [InlineData("no method")] [InlineData("method")] [InlineData("type")]
     public void Malformed_claims_refuse_with_a_contextual_domain_failure(string defect)
     {
         using var provider = Provider(); var policy = Assert.Single(provider.GetServices<IIngressReservationPolicy>());
@@ -35,6 +38,7 @@ public sealed class HttpReservationPolicyTests
         var metadata = first.Metadata.ToDictionary(item => item.Key, item => item.Value);
         if (defect == "route") metadata.Remove(HttpEndpointRouting.TemplateMetadataKey);
         if (defect == "syntax") metadata[HttpEndpointRouting.TemplateMetadataKey] = "orders/{";
+        if (defect == "no method") metadata.Remove(HttpEndpointRouting.MethodMetadataKey);
         if (defect == "method") metadata[HttpEndpointRouting.MethodMetadataKey] = "bad method";
         var malformed = first with { StimulusType = defect == "type" ? "foreign" : first.StimulusType, Metadata = metadata };
         var failure = Assert.Throws<TriggerOperationException>(() => policy.Conflicts(first, malformed));
@@ -52,10 +56,10 @@ public sealed class HttpReservationPolicyTests
 
     private static ServiceProvider Provider()
     { var services = new ServiceCollection(); new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services); return services.BuildServiceProvider(); }
-    private static RuntimeIngressReservationDescriptor Claim(string route, string? method)
-    {
-        var metadata = new Dictionary<string, string> { [HttpEndpointRouting.TemplateMetadataKey] = route };
-        if (method is not null) metadata[HttpEndpointRouting.MethodMetadataKey] = method;
-        return new(HttpEndpointRouting.StimulusType, "original-identity:" + route + ":" + method, metadata);
-    }
+    private static RuntimeIngressReservationDescriptor Claim(string route, string method) =>
+        new(HttpEndpointRouting.StimulusType, "original-identity:" + route + ":" + method, new Dictionary<string, string>
+        {
+            [HttpEndpointRouting.TemplateMetadataKey] = route,
+            [HttpEndpointRouting.MethodMetadataKey] = method
+        });
 }

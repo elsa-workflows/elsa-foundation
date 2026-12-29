@@ -417,7 +417,9 @@ public sealed class EngineCoordinatorTests
         Assert.Equal(["schedule:ticks:tick interval:PT1M ticks@1"], ServedSchedules(host));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.Bindings.FindActivationStateAsync("orders-1"));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("orders-1"));
+        var route = Assert.Single(await host.Bindings.ListAllByActivationAsync("orders-1"));
+        Assert.Equal(TriggerCardinality.ReservationOnly, route.Cardinality);
+        Assert.Equal("POST /orders", route.Metadata[TriggerStimulusDescriptor.SafeDisplayDescriptorMetadataKey]);
         var claim = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1"));
         Assert.Equal(TriggerCardinality.ReservationOnly, claim.Cardinality);
         Assert.True(claim.IsActive);

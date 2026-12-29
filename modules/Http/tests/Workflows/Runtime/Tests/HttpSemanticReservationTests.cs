@@ -53,49 +53,11 @@ public sealed class HttpSemanticReservationTests
         {
             await Put(services, "resource", "orders/{orderId}");
             var refused = await Publish(services, "definition", "first", "orders/{id}");
-            Assert.False(refused.Succeeded); Assert.Contains("equivalent endpoint", refused.Diagnostic ?? "");
+            Assert.False(refused.Succeeded); Assert.Contains("A standalone trigger already serves", refused.Diagnostic ?? "");
             Assert.Null((await services.GetRequiredService<IWorkflowActivationAuthority>().FindAsync("definition", "Published"))?.ActiveActivationId);
         }
         Assert.Single((await services.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
             new(HttpEndpointRouting.StimulusType))).Items);
-    }
-
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task Native_prepared_legacy_FanOut_HTTP_candidate_shares_semantic_ownership(bool publicationFirst)
-    {
-        await using var fixture = await Fixture.CreateAsync(); using var operation = fixture.Open(); var services = operation.ServiceProvider;
-        if (publicationFirst)
-        {
-            Assert.True((await Publish(services, "legacy", "legacy", "orders/{legacy}", legacyFanOut: true)).Succeeded);
-            Assert.Equal(TriggerCardinality.FanOut, Assert.Single(await services.GetRequiredService<IWorkflowTriggerBindingStore>()
-                .ListAllByStimulusTypeAsync(HttpEndpointRouting.StimulusType)).Cardinality);
-            Assert.Single((await services.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
-                new(HttpEndpointRouting.StimulusType))).Items);
-            Assert.Equal("route-conflict", (await Assert.ThrowsAsync<TriggerOperationException>(() => Put(services, "resource", "orders/{id}"))).Code);
-        }
-        else
-        {
-            await Put(services, "resource", "orders/{id}");
-            var result = await Publish(services, "legacy", "legacy", "orders/{legacy}", legacyFanOut: true);
-            Assert.False(result.Succeeded); Assert.Contains("equivalent endpoint", result.Diagnostic ?? "");
-            Assert.Null((await services.GetRequiredService<IWorkflowActivationAuthority>().FindAsync("legacy", "Published"))?.ActiveActivationId);
-        }
-    }
-
-    [Fact]
-    public async Task Native_legacy_binding_without_reservation_or_explicit_cardinality_still_blocks_equivalent_ownership()
-    {
-        await using var fixture = await Fixture.CreateAsync(); using var operation = fixture.Open(); var services = operation.ServiceProvider;
-        var metadata = Metadata("orders/{legacy}", null); // Legacy missing method is a wildcard; default cardinality is FanOut.
-        var bindings = services.GetRequiredService<IWorkflowTriggerBindingStore>();
-        await bindings.PrepareActivationAsync("legacy-activation", [new("legacy", "artifact", "definition", "1", "hash",
-            "root", HttpEndpointRouting.StimulusType, Identity("orders/{legacy}", "legacy"), null, metadata, Now, "legacy-activation", "legacy-slot")]);
-        await bindings.ActivateAsync("legacy-activation", null);
-        Assert.Empty((await services.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
-            new(HttpEndpointRouting.StimulusType))).Items);
-        Assert.Equal("route-conflict", (await Assert.ThrowsAsync<TriggerOperationException>(() => Put(services, "resource", "orders/{id}"))).Code);
-        Assert.Null(await services.GetRequiredService<IStandaloneTriggerStore>().FindAsync(Scope, "resource"));
     }
 
     [Fact]
@@ -111,6 +73,17 @@ public sealed class HttpSemanticReservationTests
         Assert.DoesNotContain(reservations, item => item.Metadata[HttpEndpointRouting.TemplateMetadataKey] == "orders/{id}");
         Assert.Contains(reservations, item => item.OwnerId == "resource" && item.OwnerRevision == 2 &&
             item.Metadata[HttpEndpointRouting.TemplateMetadataKey] == "orders/{orderId}");
+    }
+
+    [Fact]
+    public async Task Two_partitions_may_each_own_the_same_route()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using (var other = fixture.Open(new PersistenceScope("another-partition")))
+            Assert.True((await Publish(other.ServiceProvider, "definition", "publication", "orders/{id}")).Succeeded);
+
+        using var operation = fixture.Open();
+        await Put(operation.ServiceProvider, "resource", "orders/{name}");
     }
 
     [Fact]
@@ -138,7 +111,6 @@ public sealed class HttpSemanticReservationTests
         var result = await Publish(services, "definition", "ambiguous", "orders/{id}", alternativeRoute: "orders/{name}");
         Assert.False(result.Succeeded); Assert.Contains("ambiguous exclusive", result.Diagnostic ?? "");
         Assert.Null((await services.GetRequiredService<IWorkflowActivationAuthority>().FindAsync("definition", "Published"))?.ActiveActivationId);
-        Assert.Empty(await services.GetRequiredService<IWorkflowTriggerBindingStore>().ListAllByStimulusTypeAsync(HttpEndpointRouting.StimulusType));
         Assert.Empty((await services.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
             new(HttpEndpointRouting.StimulusType))).Items);
     }
@@ -154,32 +126,6 @@ public sealed class HttpSemanticReservationTests
             new(HttpEndpointRouting.StimulusType))).Items);
         Assert.Equal(first.Slot.SlotId, claim.OwnerId); Assert.Equal(second.Slot!.Revision, claim.OwnerRevision);
         Assert.Equal("orders/{name}", claim.Metadata[HttpEndpointRouting.TemplateMetadataKey]);
-        Assert.Single(await services.GetRequiredService<IWorkflowTriggerBindingStore>().ListAllByStimulusTypeAsync(HttpEndpointRouting.StimulusType));
-    }
-
-    [Fact]
-    public async Task Native_other_scope_is_excluded_before_decoding_its_malformed_legacy_binding_metadata()
-    {
-        await using var fixture = await Fixture.CreateAsync(); var other = new PersistenceScope("foreign-semantic-http");
-        using (var foreign = fixture.Open(other))
-        {
-            Assert.True((await Publish(foreign.ServiceProvider, "foreign", "foreign", "orders/{id}")).Succeeded);
-            var bindings = foreign.ServiceProvider.GetRequiredService<IWorkflowTriggerBindingStore>();
-            var binding = Assert.Single(await bindings.ListAllByStimulusTypeAsync(HttpEndpointRouting.StimulusType));
-            // Deliberate legacy corruption in another physical namespace must not be interpreted by this scope.
-            await bindings.PrepareActivationAsync("foreign-malformed", [binding with
-            {
-                TriggerBindingId = "foreign-malformed", ActivationId = "foreign-malformed", Metadata = Metadata("orders/{", "POST")
-            }]);
-            await bindings.ActivateAsync("foreign-malformed", null);
-        }
-        using var operation = fixture.Open();
-        await Put(operation.ServiceProvider, "resource", "orders/{name}");
-        Assert.Single((await operation.ServiceProvider.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
-            new(HttpEndpointRouting.StimulusType))).Items);
-        using var verifyForeign = fixture.Open(other);
-        Assert.Single((await verifyForeign.ServiceProvider.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(other,
-            new(HttpEndpointRouting.StimulusType))).Items);
     }
 
     [Fact]
@@ -190,7 +136,7 @@ public sealed class HttpSemanticReservationTests
         {
             using var operation = fixture.Open(); await start.Task;
             var result = await Publish(operation.ServiceProvider, "definition", "publication", "orders/{id}");
-            if (!result.Succeeded) Assert.Contains("equivalent endpoint", result.Diagnostic ?? "");
+            if (!result.Succeeded) Assert.Contains("A standalone trigger already serves", result.Diagnostic ?? "");
             return result.Succeeded;
         });
         var resource = Task.Run(async () =>
@@ -231,13 +177,12 @@ public sealed class HttpSemanticReservationTests
 
     /// <summary>
     /// Brings a candidate with route claims to the switch: stores its reference retired, prepares the claims and moves
-    /// the slot; a candidate the switch refuses is discarded. No shipped coordinator prepares route claims for a
-    /// publication (the engine's prepares schedule claims only), so this proves what the switch and the stores do with
-    /// them, not a path from a publish. The reference carries no tenant: a tenant other than the partition needs a
-    /// protected source, which no shipped coordinator stamps, and the conflicts here are between owner kinds, which
-    /// ignore the tenant.
+    /// the slot; a candidate the switch refuses is discarded. This proves what the switch and the stores do with the claims;
+    /// the engine's own tests prove that a publish prepares them. The reference carries no tenant: a tenant other than the
+    /// partition needs a protected source, which no shipped coordinator stamps, and the conflicts here are between owner
+    /// kinds, which ignore the tenant.
     /// </summary>
-    private static async Task<Publication> Publish(IServiceProvider services, string definition, string activation, string route, string? alternativeRoute = null, long expectedRevision = 0, bool legacyFanOut = false)
+    private static async Task<Publication> Publish(IServiceProvider services, string definition, string activation, string route, string? alternativeRoute = null, long expectedRevision = 0)
     {
         var artifactId = activation + "-artifact";
         var root = new ExecutableNode("root", "root", "test", "1", "test", JsonSerializer.SerializeToElement(new { }),
@@ -254,7 +199,7 @@ public sealed class HttpSemanticReservationTests
             var hash = Identity(claimed, "POST");
             return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activation, artifactId, "root", hash), artifactId, definition, "1", "hash",
                 "root", HttpEndpointRouting.StimulusType, hash, null, Metadata(claimed, "POST"), Now, activation, slotId,
-                legacyFanOut ? TriggerCardinality.FanOut : TriggerCardinality.Exclusive);
+                TriggerCardinality.ReservationOnly);
         }).ToArray();
         await services.GetRequiredService<IWorkflowTriggerBindingStore>().PrepareActivationAsync(activation, claims);
         await services.GetRequiredService<IRecurringTriggerScheduleStore>().PrepareActivationAsync(activation, []);
@@ -276,12 +221,8 @@ public sealed class HttpSemanticReservationTests
     private sealed record Publication(bool Succeeded, string? Diagnostic, WorkflowActivationSlot? Slot);
 
     private static string Identity(string route, string method) => "original:" + route + ":" + method;
-    private static Dictionary<string, string> Metadata(string route, string? method)
-    {
-        var metadata = new Dictionary<string, string> { [HttpEndpointRouting.TemplateMetadataKey] = route };
-        if (method is not null) metadata[HttpEndpointRouting.MethodMetadataKey] = method;
-        return metadata;
-    }
+    private static Dictionary<string, string> Metadata(string route, string method) => new()
+        { [HttpEndpointRouting.TemplateMetadataKey] = route, [HttpEndpointRouting.MethodMetadataKey] = method };
     private sealed class Fixture(string database, ServiceProvider provider) : IAsyncDisposable
     {
         internal static async Task<Fixture> CreateAsync()

@@ -947,6 +947,17 @@ Elsa.Activities.StructureMove.StructureMove(System.Text.Json.JsonElement from, S
 Elsa.Activities.StructureMove.To<T>() -> T?
 Elsa.Activities.TriggerActivityAttribute
 Elsa.Activities.TriggerActivityAttribute.TriggerActivityAttribute() -> void
+Elsa.Activities.TriggerAddress
+Elsa.Activities.TriggerAddress.<Clone>$() -> Elsa.Activities.TriggerAddress!
+Elsa.Activities.TriggerAddress.Deconstruct(out string! StimulusType, out string! StimulusHash, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Activities.TriggerAddress.Equals(Elsa.Activities.TriggerAddress? other) -> bool
+Elsa.Activities.TriggerAddress.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Activities.TriggerAddress.Metadata.init -> void
+Elsa.Activities.TriggerAddress.StimulusHash.get -> string!
+Elsa.Activities.TriggerAddress.StimulusHash.init -> void
+Elsa.Activities.TriggerAddress.StimulusType.get -> string!
+Elsa.Activities.TriggerAddress.StimulusType.init -> void
+Elsa.Activities.TriggerAddress.TriggerAddress(string! StimulusType, string! StimulusHash, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
 Elsa.Activities.TriggerCheck
 Elsa.Activities.TriggerCheck.<Clone>$() -> Elsa.Activities.TriggerCheck!
 Elsa.Activities.TriggerCheck.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.TriggerStart!>! Starts, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityFault!>! Refusals) -> void
@@ -962,6 +973,8 @@ Elsa.Activities.TriggerReach.Recurrence = 1 -> Elsa.Activities.TriggerReach
 Elsa.Activities.TriggerReach.Request = 0 -> Elsa.Activities.TriggerReach
 Elsa.Activities.TriggerStart
 Elsa.Activities.TriggerStart.<Clone>$() -> Elsa.Activities.TriggerStart!
+Elsa.Activities.TriggerStart.Addresses.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.TriggerAddress!>!
+Elsa.Activities.TriggerStart.Addresses.init -> void
 Elsa.Activities.TriggerStart.Deconstruct(out string! Key, out Elsa.Activities.TriggerReach Reach, out Elsa.Activities.Recurrence? Recurrence) -> void
 Elsa.Activities.TriggerStart.Equals(Elsa.Activities.TriggerStart? other) -> bool
 Elsa.Activities.TriggerStart.Key.get -> string!
@@ -1201,6 +1214,9 @@ override Elsa.Activities.ServedTrigger.ToString() -> string!
 override Elsa.Activities.StructureMigration.Equals(object? obj) -> bool
 override Elsa.Activities.StructureMigration.GetHashCode() -> int
 override Elsa.Activities.StructureMigration.ToString() -> string!
+override Elsa.Activities.TriggerAddress.Equals(object? obj) -> bool
+override Elsa.Activities.TriggerAddress.GetHashCode() -> int
+override Elsa.Activities.TriggerAddress.ToString() -> string!
 override Elsa.Activities.TriggerCheck.Equals(object? obj) -> bool
 override Elsa.Activities.TriggerCheck.GetHashCode() -> int
 override Elsa.Activities.TriggerCheck.ToString() -> string!
@@ -1354,6 +1370,8 @@ static Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.Fault(string! c
 static Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.Suspend(TState state, params Elsa.Activities.Wait![]! waits) -> Elsa.Activities.ActivityTransition!
 static Elsa.Activities.StructureMigration.operator !=(Elsa.Activities.StructureMigration? left, Elsa.Activities.StructureMigration? right) -> bool
 static Elsa.Activities.StructureMigration.operator ==(Elsa.Activities.StructureMigration? left, Elsa.Activities.StructureMigration? right) -> bool
+static Elsa.Activities.TriggerAddress.operator !=(Elsa.Activities.TriggerAddress? left, Elsa.Activities.TriggerAddress? right) -> bool
+static Elsa.Activities.TriggerAddress.operator ==(Elsa.Activities.TriggerAddress? left, Elsa.Activities.TriggerAddress? right) -> bool
 static Elsa.Activities.TriggerCheck.operator !=(Elsa.Activities.TriggerCheck? left, Elsa.Activities.TriggerCheck? right) -> bool
 static Elsa.Activities.TriggerCheck.operator ==(Elsa.Activities.TriggerCheck? left, Elsa.Activities.TriggerCheck? right) -> bool
 static Elsa.Activities.TriggerStart.operator !=(Elsa.Activities.TriggerStart? left, Elsa.Activities.TriggerStart? right) -> bool

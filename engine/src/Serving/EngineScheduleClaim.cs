@@ -9,20 +9,13 @@ namespace Elsa.Workflows.Engine.Serving;
 internal static class EngineScheduleClaim
 {
     internal static WorkflowTriggerBinding Create(WorkflowExecutableIdentity identity, string activationId,
-        string slotId, NativeSchedule schedule, DateTimeOffset createdAt)
-    {
-        var key = Key(schedule);
-        var metadata = new Dictionary<string, string>
-        {
-            [RuntimeScheduleControl.ScheduleKeyMetadata] = schedule.Key,
-            [RuntimeScheduleControl.ScheduleStimulusMetadata] = Stimulus(schedule)
-        };
-        return new(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, schedule.Node, key),
-            identity.ArtifactId, identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash,
-            schedule.Node, RuntimeScheduleOccurrence.ReservationType, key, null,
-            metadata, createdAt, activationId, slotId,
-            TriggerCardinality.ReservationOnly, IsActive: false);
-    }
+        string slotId, NativeSchedule schedule, DateTimeOffset createdAt) =>
+        EnginePublicationClaim.Create(identity, activationId, slotId, schedule.Node, RuntimeScheduleOccurrence.ReservationType, Key(schedule),
+            new Dictionary<string, string>
+            {
+                [RuntimeScheduleControl.ScheduleKeyMetadata] = schedule.Key,
+                [RuntimeScheduleControl.ScheduleStimulusMetadata] = Stimulus(schedule)
+            }, createdAt);
 
     internal static bool Matches(WorkflowTriggerBinding binding, EngineServedSlot slot, NativeSchedule schedule) =>
         binding.IsActive && binding.ActivationId == slot.ActivationId && binding.SlotId == slot.SlotId &&

@@ -1,4 +1,3 @@
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
@@ -44,21 +43,16 @@ internal static partial class RuntimeIngressReservationRules
         var sameOwner = existing.OwnerKind == candidate.OwnerKind && existing.OwnerId == candidate.OwnerId &&
             (existing.Scope.TenantId == candidate.Scope.TenantId || existing.OwnerKind == RuntimeIngressReservation.PublicationSlotOwner);
         if (sameOwner || !policy.Conflicts(Descriptor(existing), Descriptor(candidate))) return;
-        throw new TriggerOperationException("route-conflict", "Another source owns an equivalent endpoint reservation.");
+        throw OwnedByAnother(existing, candidate);
     }
 
-    internal static async ValueTask<IReadOnlyList<WorkflowTriggerBinding>> ConflictingBindingsAsync(
-        IWorkflowTriggerBindingStore bindings, RuntimeIngressReservation claim,
-        IReadOnlyDictionary<string, IIngressReservationPolicy> policies, CancellationToken cancellationToken = default,
-        Func<WorkflowTriggerBinding, bool>? exclude = null)
+    private static TriggerOperationException OwnedByAnother(RuntimeIngressReservation existing, RuntimeIngressReservation candidate)
     {
-        if (!policies.TryGetValue(claim.StimulusType, out var policy))
-            return (await bindings.ListAllByStimulusAsync(claim.StimulusType, claim.StimulusHash, cancellationToken))
-                .Where(binding => exclude?.Invoke(binding) != true).ToArray();
-        // Keep the ORIGINAL binding for physical-scope and same-slot checks; legacy rows need no new metadata stamp.
-        var current = await bindings.ListAllByStimulusTypeAsync(claim.StimulusType, cancellationToken);
-        return current.Where(binding => exclude?.Invoke(binding) != true && policy.Conflicts(Descriptor(claim),
-            new(binding.StimulusType, binding.StimulusHash, binding.Metadata))).ToArray();
+        // The reader may lack access to the other owner, so the message says what kind it is and not which one.
+        var owner = existing.OwnerKind == RuntimeIngressReservation.StandaloneTriggerOwner ? "A standalone trigger" : "A published workflow";
+        var endpoint = candidate.Metadata.GetValueOrDefault(TriggerStimulusDescriptor.SafeDisplayDescriptorMetadataKey) ??
+            existing.Metadata.GetValueOrDefault(TriggerStimulusDescriptor.SafeDisplayDescriptorMetadataKey) ?? "this endpoint";
+        return new("route-conflict", $"{owner} already serves {endpoint}. An endpoint has one owner: change this one, or remove the other.");
     }
 
     private static RuntimeIngressReservationDescriptor Descriptor(RuntimeIngressReservation value) =>
