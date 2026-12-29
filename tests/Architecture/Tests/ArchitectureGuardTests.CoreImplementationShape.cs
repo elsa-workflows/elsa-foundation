@@ -6,9 +6,9 @@ namespace Elsa.Architecture.Tests;
 
 public sealed partial class ArchitectureGuardTests
 {
-    // Project and package checks cannot see a provider DLL referenced directly by a Core assembly.
+    // A direct DLL reference can bypass both ProjectReference and PackageReference checks.
     [Fact]
-    public void Core_projects_do_not_compile_against_persistence_providers()
+    public void Core_projects_do_not_compile_against_implementation_or_provider_assemblies()
     {
         var projects = ProjectFiles()
             .Where(project => ModuleRoots.IsProductionPath(project.RelativePath)
@@ -17,7 +17,7 @@ public sealed partial class ArchitectureGuardTests
         Assert.NotEmpty(projects);
 
         var violations = projects.SelectMany(project =>
-            ProviderReferences(Assembly.Load(new AssemblyName(project.Name)))
+            ForbiddenCoreReferences(Assembly.Load(new AssemblyName(project.Name)))
                 .Select(reference => $"{project.RelativePath} -> {reference}"));
         Assert.Empty(violations);
     }
@@ -33,27 +33,29 @@ public sealed partial class ArchitectureGuardTests
             }
             """, [typeof(ILogger<>).Assembly]);
 
-        Assert.Empty(ProviderReferences(Assembly.Load(image)));
+        Assert.Empty(ForbiddenCoreReferences(Assembly.Load(image)));
     }
 
     [Theory]
     [InlineData(typeof(Microsoft.EntityFrameworkCore.DbContext))]
     [InlineData(typeof(MySqlConnector.MySqlConnection))]
+    [InlineData(typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEngineStoreProvider))]
+    [InlineData(typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation))]
     public void A_provider_reference_in_an_internal_default_is_still_a_Core_dependency(Type dependency)
     {
         var image = FixtureCompiler.Compile("Elsa.Example.Core", $$"""
-            internal sealed class OrderStore({{dependency.FullName}} provider)
+            internal sealed class OrderStore
             {
-                internal void Close() => provider.Dispose();
+                internal System.Type Provider => typeof({{dependency.FullName}});
             }
             """, [dependency.Assembly]);
 
-        Assert.Equal([dependency.Assembly.GetName().Name], ProviderReferences(Assembly.Load(image)));
+        Assert.Equal([dependency.Assembly.GetName().Name], ForbiddenCoreReferences(Assembly.Load(image)));
     }
 
-    private static IEnumerable<string> ProviderReferences(Assembly assembly) =>
+    private static IEnumerable<string> ForbiddenCoreReferences(Assembly assembly) =>
         assembly.GetReferencedAssemblies()
             .Select(reference => reference.Name!)
             .Where(name => IsDatabaseProviderPackage(name)
-                || PersistenceProviderNeutralityBoundary.IsConcreteProviderProject(name, string.Empty));
+                || ProjectGraph.IsElsa(name) && !IsCoreSafeReference(name));
 }
