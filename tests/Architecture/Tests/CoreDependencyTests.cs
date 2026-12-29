@@ -43,9 +43,9 @@ public sealed class CoreDependencyTests
         var assets = RestoredCore();
         var targets = assets["targets"]!;
         var platform = targets["net10.0"]!.DeepClone();
-        platform["Example.Abstractions/1.0"]!["frameworkReferences"] = new JsonArray(Web);
+        platform["Microsoft.Extensions.Logging.Abstractions/1.0"]!["frameworkReferences"] = new JsonArray(Web);
         targets["net10.0/linux-x64"] = platform;
-        Assert.Equal([Project + " [net10.0/linux-x64] -> Example.Abstractions -> " + Web],
+        Assert.Equal([Project + " [net10.0/linux-x64] -> Microsoft.Extensions.Logging.Abstractions -> " + Web],
             CoreDependencyGraph.ReadPaths(Project, assets));
     }
 
@@ -64,6 +64,7 @@ public sealed class CoreDependencyTests
     }
 
     [Theory]
+    [InlineData("Example.Abstractions")]
     [InlineData("CShells.Abstractions")]
     [InlineData("Microsoft.AspNetCore.Authorization")]
     [InlineData("Microsoft.EntityFrameworkCore.Abstractions")]
@@ -72,9 +73,9 @@ public sealed class CoreDependencyTests
     {
         var assets = RestoredCore();
         var target = assets["targets"]!["net10.0"]!;
-        target["Example.Abstractions/1.0"]!["dependencies"] = new JsonObject { [package] = "1.0" };
+        target["Microsoft.Extensions.Logging.Abstractions/1.0"]!["dependencies"] = new JsonObject { [package] = "1.0" };
         target[package + "/1.0"] = new JsonObject { ["type"] = "package" };
-        Assert.Equal([Root + " -> Example.Abstractions -> " + package], CoreDependencyGraph.ReadPaths(Project, assets));
+        Assert.Equal([Root + " -> Microsoft.Extensions.Logging.Abstractions -> " + package], CoreDependencyGraph.ReadPaths(Project, assets));
     }
 
     [Fact]
@@ -107,7 +108,7 @@ public sealed class CoreDependencyTests
         graph["Hidden/1.0"] = new JsonObject { ["type"] = "package" };
         Assert.Throws<InvalidDataException>(() => CoreDependencyGraph.ReadPaths(Project, assets));
         graph.Remove("Hidden/1.0");
-        graph.Remove("Example.Abstractions/1.0");
+        graph.Remove("Microsoft.Extensions.Logging.Abstractions/1.0");
         Assert.Throws<InvalidDataException>(() => CoreDependencyGraph.ReadPaths(Project, assets));
         assets["targets"]!.AsObject().Clear();
         Assert.Throws<InvalidDataException>(() => CoreDependencyGraph.ReadPaths(Project, assets));
@@ -120,14 +121,14 @@ public sealed class CoreDependencyTests
             "frameworks": {
               "net10.0": {
                 "frameworkReferences": {"Microsoft.NETCore.App": {}},
-                "dependencies": {"BuildTool": {"suppressParent": "All"}, "Example.Abstractions": {}}
+                "dependencies": {"BuildTool": {"suppressParent": "All"}, "Microsoft.Extensions.Logging.Abstractions": {}}
               }
             }
           },
           "targets": {
             "net10.0": {
               "BuildTool/1.0": {"type": "package", "build": {"tool.targets": {}}},
-              "Example.Abstractions/1.0": {"type": "package"}
+              "Microsoft.Extensions.Logging.Abstractions/1.0": {"type": "package"}
             }
           }
         }

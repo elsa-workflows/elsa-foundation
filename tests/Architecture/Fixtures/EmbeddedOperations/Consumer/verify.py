@@ -15,6 +15,37 @@ WEB = "Microsoft.AspNetCore.App"
 RUNTIME = "Microsoft.NETCore.App"
 
 
+# Exact inputs of this bounded example. The concrete container belongs to the consumer alone.
+CORE = "Elsa.Decisions.Core"
+CONTAINER = "Microsoft.Extensions.DependencyInjection"
+CORE_PACKAGES = {CORE, "Elsa.Serialization.Core", "Elsa.Events.Core", "Elsa.Pipelines.Core", "Elsa.Primitives",
+                 "Microsoft.Extensions.DependencyInjection.Abstractions"}
+
+
+def core_closure(target, stage):
+    """Trace real edges, including any introduced only by packaging."""
+    nodes = {key.split("/")[0]: (key, entry) for key, entry in target.items()}
+    require(len(nodes) == len(target), f"{stage} has ambiguous versions")
+    reached = set()
+
+    def visit(name, parents):
+        path = " -> ".join([stage, "Consumer", *parents, name])
+        require(name not in parents, f"Cyclic dependency {path}")
+        require(name in nodes, f"Missing dependency {path}")
+        require(name in CORE_PACKAGES, f"Unexpected dependency {path}")
+        key, entry = nodes[name]
+        reached.add(key)
+        for framework in entry.get("frameworkReferences", []):
+            require(framework == RUNTIME, f"Unexpected framework {path} -> {framework}")
+        for dependency in entry.get("dependencies", {}):
+            visit(dependency, parents + [name])
+
+    visit(CORE, [])
+    extra = set(nodes) - CORE_PACKAGES - {"Consumer", CONTAINER}
+    require(not extra, f"{stage} has unexpected consumer dependencies {sorted(extra)}")
+    return reached
+
+
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
@@ -43,10 +74,9 @@ def verify(root, feed, host, version, mode):
     for source in ("DecisionEngine.cs", "DecisionLanguage.cs", "DecisionXml.cs"):
         shutil.copy(REPO / "modules/Decisions/src/Elsa.Decisions" / source, consumer)
 
-    dependency = "Microsoft.Extensions.DependencyInjection"
-    item = ElementTree.parse(REPO / "Directory.Packages.props").find(f".//PackageVersion[@Include='{dependency}']")
+    item = ElementTree.parse(REPO / "Directory.Packages.props").find(f".//PackageVersion[@Include='{CONTAINER}']")
     references = (f'<PackageReference Include="Elsa.Decisions.Core" Version="[{version}]" />'
-                  f'<PackageReference Include="{dependency}" Version="[{item.attrib["Version"]}]" />')
+                  f'<PackageReference Include="{CONTAINER}" Version="[{item.attrib["Version"]}]" />')
     framework = f'<FrameworkReference Include="{WEB}" />'
     if mode == "direct":
         references += framework
@@ -63,8 +93,13 @@ def verify(root, feed, host, version, mode):
 
     assets = json.loads((consumer / "obj/project.assets.json").read_text())
     require([Path(folder).resolve() for folder in assets["packageFolders"]] == [packages.resolve()], "Shared package cache")
-    installed = json.loads((output / "Consumer.deps.json").read_text())["libraries"]
+    published = json.loads((output / "Consumer.deps.json").read_text())
+    installed = published["libraries"]
     require(f"Elsa.Decisions.Core/{version}" in installed, "Missing installed Core package")
+    if mode == "clean":
+        restored = core_closure(assets["targets"]["net10.0"], "Restore")
+        installed_closure = core_closure(published["targets"][published["runtimeTarget"]["name"]], "Published")
+        require(installed_closure == restored, f"Installed closure differs from restore {installed_closure ^ restored}")
     runtime = json.loads((output / "Consumer.runtimeconfig.json").read_text())["runtimeOptions"]
     frameworks = {entry["name"] for entry in runtime.get("frameworks", [runtime.get("framework")])}
     expected = {RUNTIME} if mode == "clean" else {RUNTIME, WEB}
@@ -72,12 +107,10 @@ def verify(root, feed, host, version, mode):
     launch = subprocess.run([host, output / "Consumer.dll"], cwd=output, env=environment, capture_output=True, text=True)
     if mode == "clean":
         require(all(entry["type"] == "package" for entry in assets["libraries"].values()), "Unexpected project input")
-        forbidden = [name for name in installed if name.lower().startswith(("cshells", "microsoft.aspnetcore"))
-                     or "entityframeworkcore" in name.lower()]
-        require(not forbidden, f"Unexpected installed dependencies {forbidden}")
         require(launch.returncode == 0 and launch.stdout.strip() == "Approved at the inclusive limit.",
                 f"Pure evaluation failed. {launch.stderr}")
         print(f"Consumer -> Elsa.Decisions.Core/{version} on {RUNTIME}. {launch.stdout.strip()}")
+        print("Source-compiled default and fixture DI passed. Package-provided registration remains unverified.")
         return
 
     if mode == "helper":

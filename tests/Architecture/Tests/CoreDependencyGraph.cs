@@ -11,7 +11,8 @@ internal static class CoreDependencyGraph
 
     internal static bool AllowsPackage(string name) =>
         name is "Microsoft.Extensions.Primitives" or "Microsoft.Extensions.Options" ||
-        name.EndsWith(".Abstractions", StringComparison.Ordinal) && !RequiresHostOrProvider(name);
+        name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal)
+        && name.EndsWith(".Abstractions", StringComparison.Ordinal) && !RequiresHostOrProvider(name);
 
     private static bool RequiresHostOrProvider(string name) =>
         name.StartsWith("CShells.", StringComparison.OrdinalIgnoreCase) ||
