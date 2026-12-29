@@ -377,13 +377,6 @@ Elsa.Foundation.Identity.Core.Authorization.Permission.Key.init -> void
 Elsa.Foundation.Identity.Core.Authorization.Permission.OwnerId.get -> string!
 Elsa.Foundation.Identity.Core.Authorization.Permission.OwnerId.init -> void
 Elsa.Foundation.Identity.Core.Authorization.Permission.Permission(string! Key, string! DisplayName, string! Category, string! Description) -> void
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement!
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.Deconstruct(out string! Permission) -> void
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.Equals(Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement? other) -> bool
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.Permission.get -> string!
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.Permission.init -> void
-Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.PermissionAuthorizationRequirement(string! Permission) -> void
 Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext
 Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext!
 Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.CancellationToken.get -> System.Threading.CancellationToken
@@ -436,12 +429,6 @@ Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
 Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode.All = 2 -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
 Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode.Any = 1 -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
 Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode.Single = 0 -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
-Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement
-Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement!
-Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.Equals(Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement? other) -> bool
-Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.Mode.get -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
-Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.PermissionSetAuthorizationRequirement(Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode mode, System.Collections.Generic.IReadOnlyList<string!>! permissions) -> void
-Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.Permissions.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Foundation.Identity.Core.Authorization.ReplacementContractAttribute
 Elsa.Foundation.Identity.Core.Authorization.ReplacementContractAttribute.ReplacementContractAttribute() -> void
 Elsa.Foundation.Identity.Core.Iam.ApplicationRecord
@@ -1081,9 +1068,6 @@ override Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRes
 override Elsa.Foundation.Identity.Core.Authorization.Permission.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Authorization.Permission.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Authorization.Permission.ToString() -> string!
-override Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.Equals(object? obj) -> bool
-override Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.GetHashCode() -> int
-override Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.ToString() -> string!
 override Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.ToString() -> string!
@@ -1096,9 +1080,6 @@ override Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyDescriptor.
 override Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult.ToString() -> string!
-override Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.Equals(object? obj) -> bool
-override Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.GetHashCode() -> int
-override Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.ToString() -> string!
 override Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.ToString() -> string!
@@ -1214,8 +1195,6 @@ static Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResul
 static Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult.operator ==(Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult? left, Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.Permission.operator !=(Elsa.Foundation.Identity.Core.Authorization.Permission? left, Elsa.Foundation.Identity.Core.Authorization.Permission? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.Permission.operator ==(Elsa.Foundation.Identity.Core.Authorization.Permission? left, Elsa.Foundation.Identity.Core.Authorization.Permission? right) -> bool
-static Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.operator !=(Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement? left, Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement? right) -> bool
-static Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement.operator ==(Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement? left, Elsa.Foundation.Identity.Core.Authorization.PermissionAuthorizationRequirement? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.operator !=(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext? left, Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.operator ==(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext? left, Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult.Denied(string? failure = null) -> Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult!
@@ -1234,8 +1213,6 @@ static Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyDescriptor.op
 static Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyDescriptor.operator ==(Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyDescriptor? left, Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyDescriptor? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult.operator !=(Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult? left, Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult.operator ==(Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult? left, Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult? right) -> bool
-static Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.operator !=(Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement? left, Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement? right) -> bool
-static Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement.operator ==(Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement? left, Elsa.Foundation.Identity.Core.Authorization.PermissionSetAuthorizationRequirement? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.operator !=(Elsa.Foundation.Identity.Core.Iam.ApplicationRecord? left, Elsa.Foundation.Identity.Core.Iam.ApplicationRecord? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.operator ==(Elsa.Foundation.Identity.Core.Iam.ApplicationRecord? left, Elsa.Foundation.Identity.Core.Iam.ApplicationRecord? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.CreateRoleRequest.operator !=(Elsa.Foundation.Identity.Core.Iam.CreateRoleRequest? left, Elsa.Foundation.Identity.Core.Iam.CreateRoleRequest? right) -> bool
