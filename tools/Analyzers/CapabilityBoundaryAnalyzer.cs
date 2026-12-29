@@ -71,7 +71,8 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (node is BaseObjectCreationExpressionSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax &&
-                model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol constructor && IsRestricted(constructor))
+                model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol constructor &&
+                (node is ImplicitObjectCreationExpressionSyntax || IsRestricted(constructor)))
                 Check(node, constructor);
 
             if (node is SimpleBaseTypeSyntax baseType &&
@@ -102,16 +103,21 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                 return;
 
             var endpoint = IsEndpoint(target, minimal, fast);
-            var privateType = IsInternal(target);
-            if (!endpoint && !privateType && !IsInternal(symbol))
+            var restriction = AssemblyRestriction(symbol);
+            if (!endpoint && restriction is null)
                 return;
 
             var enclosing = model.GetEnclosingSymbol(name.SpanStart, cancellationToken);
             var caller = (enclosing as INamedTypeSymbol ?? enclosing?.ContainingType)?.OriginalDefinition;
-            if (caller is null && name.Ancestors().FirstOrDefault(node =>
+            // Inside a nested type's base list the enclosing symbol can still be the outer class.
+            if ((caller is null || name is BaseTypeSyntax) && name.Ancestors().FirstOrDefault(node =>
                     node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax) is { } declaration)
                 caller = model.GetDeclaredSymbol(declaration, cancellationToken) as INamedTypeSymbol;
             if (caller is null || SymbolEqualityComparer.Default.Equals(caller, target))
+                return;
+
+            if (!endpoint && restriction?.DeclaredAccessibility == Accessibility.ProtectedOrInternal &&
+                HasProtectedAccess(model, name, caller, restriction, cancellationToken))
                 return;
 
             var sameProject = SymbolEqualityComparer.Default.Equals(caller.ContainingAssembly, target.ContainingAssembly);
@@ -134,7 +140,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             var rule = endpoint && !sameProject ? EndpointReference :
                 from is null || to is null ? UnknownOwner :
                 endpoint ? EndpointReference : PrivateReference;
-            var subject = endpoint || privateType ? target : symbol.OriginalDefinition;
+            var subject = endpoint || restriction is INamedTypeSymbol ? target : symbol.OriginalDefinition;
             if (seen.Add((rule.Id, caller.ToDisplayString(), subject.ToDisplayString())))
                 context.ReportDiagnostic(Diagnostic.Create(rule, name.GetLocation(), caller, subject));
         }
@@ -293,12 +299,55 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsRestricted(ISymbol? symbol) =>
-        symbol?.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedAndInternal;
+        symbol?.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedAndInternal or Accessibility.ProtectedOrInternal;
 
-    private static bool IsInternal(ISymbol symbol)
+    private static ISymbol? AssemblyRestriction(ISymbol symbol)
     {
-        for (ISymbol? current = symbol; current != null; current = current.ContainingType)
-            if (IsRestricted(current))
+        var restriction = IsRestricted(symbol) ? symbol : null;
+        // An internal type owns the whole dependency, including references to its members.
+        for (var current = symbol.ContainingType; current != null; current = current.ContainingType)
+        {
+            if (current.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedAndInternal)
+                return current;
+            if (restriction is null && current.DeclaredAccessibility == Accessibility.ProtectedOrInternal)
+                restriction = current;
+        }
+        return restriction;
+    }
+
+    // Protected internal permits two access paths. A derived caller can use the protected
+    // path on its own instances, but needs assembly access to use an arbitrary base instance.
+    private static bool HasProtectedAccess(SemanticModel model, SyntaxNode name, INamedTypeSymbol caller,
+        ISymbol member, CancellationToken cancellationToken)
+    {
+        for (var scope = caller; scope != null; scope = scope.ContainingType)
+        {
+            if (!DerivesFrom(scope, member.ContainingType))
+                continue;
+            if (member is IMethodSymbol { MethodKind: MethodKind.Constructor })
+                return name is not BaseObjectCreationExpressionSyntax;
+            if (member.IsStatic || member is INamedTypeSymbol)
+                return true;
+
+            var access = name.Parent is MemberAccessExpressionSyntax path && path.Name == name ? path : name;
+            if (access.Parent is InvocationExpressionSyntax call && call.Expression == access)
+                access = call;
+            var receiver = model.GetOperation(access, cancellationToken) switch
+            {
+                IMemberReferenceOperation reference => reference.Instance,
+                IInvocationOperation invocation => invocation.Instance,
+                _ => null
+            };
+            if (receiver?.Syntax is BaseExpressionSyntax || DerivesFrom(receiver?.Type, scope))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool DerivesFrom(ITypeSymbol? type, INamedTypeSymbol parent)
+    {
+        for (var current = type; current != null; current = current.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, parent.OriginalDefinition))
                 return true;
         return false;
     }

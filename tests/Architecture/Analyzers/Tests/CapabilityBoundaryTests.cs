@@ -161,6 +161,83 @@ public sealed class CapabilityBoundaryTests
             Assert.Empty(findings);
     }
 
+    [Theory]
+    [InlineData("Dispatch.Run(new Management.RotateSecret())", true)]
+    [InlineData("Dispatch.Run(new())", true)]
+    [InlineData("Dispatch.Describe(new())", false)]
+    public async Task Target_typed_creation_preserves_the_endpoint_boundary(string expression, bool usesEndpoint)
+    {
+        var findings = await AnalyzeAsync($$"""
+            using Dispatch = Example.Core.Management.Dispatch;
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() => {{expression}}; }
+            """, Api + """
+            namespace Example.Core.Management
+            {
+                public static class Dispatch
+                {
+                    public static void Run(RotateSecret endpoint) => endpoint.Execute();
+                    public static void Describe(PromptEndpoint model) { }
+                }
+            }
+            """);
+        if (usesEndpoint)
+            AssertFinding(findings, "ELSAARCH002", "Management.RotateSecret");
+        else
+            Assert.Empty(findings);
+    }
+
+    [Theory]
+    [InlineData("", "Management.Policy.Apply()", true)]
+    [InlineData(": Management.Policy", "Management.Policy.Apply()", false)]
+    [InlineData(": Management.Policy", "base.Check()", false)]
+    [InlineData(": Management.Policy", "other.Check()", false)]
+    [InlineData(": Management.Policy", "policy.Check()", true)]
+    [InlineData(": Management.Policy", "policy?.Check()", true)]
+    [InlineData(": Management.Policy", "policy.State = 1", true)]
+    [InlineData(": Management.Policy", "other.State = 1", false)]
+    [InlineData(": Management.Policy", "_ = new Management.Policy()", true)]
+    public async Task Protected_internal_access_requires_a_supported_protected_path_or_the_same_capability(
+        string inheritance, string statement, bool dependsOnAssembly)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            public class Report {{inheritance}}
+            {
+                public void Run(Report other, Management.Policy policy) { {{statement}}; }
+            }
+            """, """
+            namespace Example.Core.Management;
+            public class Policy
+            {
+                protected internal Policy() { }
+                protected internal static void Apply() { }
+                protected internal void Check() { }
+                public int State { get; protected internal set; }
+            }
+            internal class CheckPolicy { public void Run() => Policy.Apply(); }
+            """);
+        if (dependsOnAssembly)
+            AssertFinding(findings, "ELSAARCH001", "Management.Policy");
+        else
+            Assert.Empty(findings);
+    }
+
+    [Fact]
+    public async Task A_nested_converter_can_use_its_protected_base_constructor()
+    {
+        Assert.Empty(await AnalyzeAsync("""
+            namespace Example.Core.Reporting;
+            internal class Report
+            {
+                private sealed class Converter : Management.Converter<int> { }
+            }
+            """, """
+            namespace Example.Core.Management;
+            public abstract class Converter<T> { protected internal Converter() { } }
+            """));
+    }
+
     [Fact]
     public async Task An_endpoint_in_another_project_is_not_a_supported_service_even_in_the_same_namespace()
     {
