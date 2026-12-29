@@ -203,12 +203,11 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     [Fact]
-    public async Task Typed_whole_result_without_output_rows_has_literal_serialized_members_and_unchanged_catalog_hash()
+    public async Task Typed_whole_result_has_literal_serialized_members_and_unchanged_catalog_hash()
     {
         using var host = ResultHost(typeof(SerializedCustomer));
         var version = await host.VersionAsync();
         var originalHash = version.Hash;
-        Assert.Empty(version.Outputs);
 
         var shape = await host.Source.DescribeResultAsync(version, "$result", [], new());
         Assert.NotNull(shape);

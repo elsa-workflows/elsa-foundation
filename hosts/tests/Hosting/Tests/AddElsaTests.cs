@@ -26,6 +26,16 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
+    public async Task An_activity_class_needs_no_attributes()
+    {
+        await using var app = await StartAsync(elsa => elsa.AddActivity<PrintLabel>().AddWorkflow<LabelWorkflow>());
+
+        var result = await app.Runner.RunAsync<LabelWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: Token);
+
+        Assert.Equal((WorkflowRunStatus.Completed, "2 x A-1 on A6, Express"), (result.Status, result.Output));
+    }
+
+    [Fact]
     public async Task A_request_can_have_properties_of_types_that_no_activity_takes()
     {
         var request = new ShipmentRequest(new("Utrecht"), Shipping.Express, Fallback: null, [new("Breda")], [Shipping.Standard]);
