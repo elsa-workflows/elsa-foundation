@@ -184,9 +184,9 @@ for (const theme of ["light", "dark"]) {
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`input data wraps within narrow inspectors without horizontal scrolling in ${theme} theme`, async ({ page }) => {
-    await mockInputEvidence(page);
-    for (const width of [320, 390, 700, 1200]) {
+  for (const width of [320, 390, 700, 1200]) {
+    test(`input data wraps in the inspector without horizontal scrolling at ${width}px in ${theme} theme`, async ({ page }) => {
+      await mockInputEvidence(page);
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/?mode=input-evidence&theme=${theme}`);
       if (width < 1000) await page.getByRole("button", { name: "Select activity" }).click();
@@ -219,8 +219,8 @@ for (const theme of ["light", "dark"]) {
       expect(await inspector.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
       await captureVisibleInputs("open");
-    }
-  });
+    });
+  }
 }
 
 test("long captured text expands separately from source diagnostics", async ({ page }) => {
