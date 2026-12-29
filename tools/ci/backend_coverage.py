@@ -249,7 +249,8 @@ def other_test_suites(tree: affected_tests.Tree, packages: dict) -> list[str]:
 
 def rule_set() -> str:
     digest = hashlib.sha256()
-    for name in ("backend_coverage", "module_layout", "affected_tests", "new_mess", "local_tests", "test_tiers"):
+    for name in ("backend_coverage", "module_layout", "affected_tests", "change_scope", "new_mess",
+                 "local_tests", "test_results", "test_tiers"):
         digest.update(Path(__file__).with_name(name + ".py").read_text(encoding="utf-8").encode())
     return digest.hexdigest()
 
@@ -317,19 +318,30 @@ def reviewed(item: dict) -> bool:
     return all(text(item.get(key)) for key in ("reason", "reviewer", "proof"))
 
 
-def may_exclude(report: dict, name: str) -> bool:
-    if name not in RISK_CHECKS or report["mode"] == "full":
-        return False
-    if name == "studio-journeys" and report["studio"]["affectedTests"]:
-        return False
-    paths = report["changed"]
-    if name == "generated-clients" and any("/Api/" in path or "/Clients/" in path for path in paths):
-        return False
-    if name == "hosts" and any(path.startswith("hosts/") for path in paths):
-        return False
-    if name == "providers" and any("/Persistence/" in path or "/Migrations/" in path for path in paths):
-        return False
-    return True
+def evidence_subjects(report: dict) -> dict[str, list[str]]:
+    # These are minimum subjects, derived independently of the submitted receipts. A shared
+    # run can cover several paths. Naming one provider does not cover a second provider.
+    required = {name: set() for name in RISK_CHECKS}
+    required["dependencies"] = set(report.get("selected", []))
+    required["studio-journeys"].update(report["studio"]["affectedTests"])
+    paths = report["files"] if report["mode"] == "full" else report["changed"]
+    for path in paths:
+        parts = set(PurePosixPath(path).parts)
+        if "studio" in parts:
+            required["studio-journeys"].add(path)
+        if (path.startswith(("hosts/", "studio/src/apps/", "engine/src/Hosting/"))
+                or any(part.endswith((".Host", ".Hosting")) for part in parts)):
+            required["hosts"].add(path)
+        if (parts & {"Api", "Clients", "Endpoints"} or path.endswith(("Endpoint.cs", "Api.cs"))
+                or any(part.endswith((".Api", ".Client")) for part in parts)):
+            required["generated-clients"].add(path)
+        if parts & {"Persistence", "Migrations", "EntityFrameworkCore"} or re.search(
+                r"Sqlite|PostgreSQL|Npgsql|MySql|SqlServer|EntityFrameworkCore", path, re.I):
+            required["providers"].add(path)
+        if path.startswith(("engine/", "foundation/Actors/")):
+            required["execution"].add(path)
+            required["performance"].add(path)
+    return {name: sorted(values) for name, values in required.items()}
 
 
 def producer_results(report: dict, layout: dict, evidence: dict) -> list[str]:
@@ -343,19 +355,29 @@ def producer_results(report: dict, layout: dict, evidence: dict) -> list[str]:
              and isinstance(evidence.get("checks"), dict))
     checks = evidence["checks"] if valid else {}
     report["checks"] = {}
+    report["requiredSubjects"] = evidence_subjects(report)
     for name in CHECKS:
         check = checks.get(name)
-        if not isinstance(check, dict) or check.get("head") != report["head"]:
+        if (not isinstance(check, dict) or check.get("head") != report["head"]
+                or any(key in check and check[key] != report[key] for key in ("base", "mode", "ruleSet"))):
             incomplete.append(f"{name}: missing or stale result")
             continue
         report["checks"][name] = check
+        required = report["requiredSubjects"].get(name, [])
         if check.get("status") == "inapplicable":
-            if not may_exclude(report, name) or not reviewed(check) or check.get("findings"):
+            if (report["mode"] == "full" or name not in RISK_CHECKS or required
+                    or not reviewed(check) or check.get("findings")):
                 incomplete.append(f"{name}: required or without a reviewed reason")
         elif check.get("status") != "passed":
             incomplete.append(f"{name}: {check.get('status', 'unknown outcome')}")
         elif type(check.get("examined")) is not int or check["examined"] <= 0 or not text(check.get("proof")):
             incomplete.append(f"{name}: empty selection or missing proof")
+        elif required:
+            sources = check.get("subjects", [])
+            if not names(sources, empty=True):
+                incomplete.append(f"{name}: invalid list of covered subjects")
+            elif missing := set(required) - set(sources):
+                incomplete.append(f"{name}: no evidence for {', '.join(sorted(missing))}")
         if "findings" in check:
             add_findings(report, check, name, incomplete)
     return incomplete
@@ -452,6 +474,8 @@ def test_inventory(projects: dict, other_suites: list[str], suites: dict, commit
                 or not names(suite.get("skipped", []), empty=True) or not isinstance(suite.get("observations", []), list)):
             raise ValueError(f"{project}: invalid or incomplete test discovery at {commit}")
         skipped = set(suite.get("skipped", []))
+        if len(skipped) == len(suite["cases"]):
+            raise ValueError(f"{project}: all cases skipped at {commit}")
         if not skipped.issubset(suite["cases"]):
             raise ValueError(f"{project}: skipped case missing from discovery at {commit}")
         for name in suite["cases"]:

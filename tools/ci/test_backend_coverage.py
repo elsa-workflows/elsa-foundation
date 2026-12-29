@@ -253,7 +253,7 @@ class InventoryTests(unittest.TestCase):
         tip = self.commit({target: TEST_PROJECT})
         receipt = {"base": self.head, "head": tip, "mode": "change"}
         evidence = receipt | {"ruleSet": coverage.rule_set(),
-            "checks": passed_checks(receipt["head"]),
+            "checks": passed_checks(receipt["head"], receipt["base"]),
             "projectChanges": {SECOND: {"to": [target], "proof": "review/moved"}},
             "testMoves": {SECOND + "::Previous.read": {"to": target + "::Orders.read", "proof": "review/names"}},
             "tests": {self.head: {SHARED: suite("keep"), SECOND: suite("Previous.read")},
@@ -354,12 +354,17 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(2, run(fixed, reviews={key: review})[0])
         outcome, report = run(fixed)
         self.assertEqual((0, []), (outcome, report["findings"]))
+        skipped = suite("keep") | {"skipped": ["keep"]}
+        self.assertEqual(2, run(fixed, tests={fixed: {SHARED: skipped}})[0])
+        stale = passed_checks(fixed)
+        stale["semantic"].update(mode="change", base=self.base, ruleSet="obsolete")
+        self.assertEqual(2, run(fixed, checks=stale)[0])
 
     def test_the_complete_cli_distinguishes_open_and_clean_from_unexamined(self):
         for base, expected in ((self.base, 1), (self.head, 0)):
             receipt = {"base": base, "head": self.head, "mode": "change"}
             layout = receipt | {"findings": []}
-            evidence = receipt | {"ruleSet": coverage.rule_set(), "checks": passed_checks(receipt["head"])}
+            evidence = receipt | {"ruleSet": coverage.rule_set(), "checks": passed_checks(receipt["head"], receipt["base"])}
             current = {SHARED: suite("keep"), SECOND: suite("new")}
             evidence["tests"] = {base: {SHARED: suite("keep")}, self.head: current}
             Path("results.json").write_text(json.dumps(evidence))
@@ -371,8 +376,10 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(["clean", "open"][expected], json.loads(output.getvalue())["outcome"])
 
 
-def passed_checks(head):
-    return {name: {"status": "passed", "head": head, "proof": f"{name}.trx", "examined": 1}
+def passed_checks(head, base=None):
+    subjects = coverage.evidence_subjects(coverage.inventory(head, base))
+    return {name: {"status": "passed", "head": head, "proof": f"{name}.trx", "examined": 1,
+                   "subjects": subjects.get(name, [])}
             for name in coverage.CHECKS}
 
 
@@ -455,6 +462,11 @@ class ReconciliationTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.evidence["tests"][self.base][SHARED] = self.old | change
                 self.assertIn(SHARED, self.problems())
+
+    def test_a_wholly_skipped_suite_does_not_count_as_exercised(self):
+        self.old["skipped"] = self.old["cases"]
+        self.new["skipped"] = self.new["cases"]
+        self.assertIn("all cases skipped", self.problems())
 
     def test_skipped_or_unknown_cases_cannot_be_surviving_proof(self):
         self.new["skipped"] = ["cancel_by_provider"]
@@ -563,6 +575,48 @@ class ProducerTests(unittest.TestCase):
                 problems = coverage.producer_results(self.report, self.layout | {"findings": []},
                                                      self.evidence | {"checks": checks})
                 self.assertTrue(any(name in problem for problem in problems))
+
+    def test_the_rule_identifier_changes_with_the_transitive_selection_policy(self):
+        original = Path.read_text
+        previous = coverage.rule_set()
+
+        def read(path, **args):
+            source = original(path, **args)
+            return source + "\\n# fixture policy" if path.name == "change_scope.py" else source
+
+        with mock.patch.object(Path, "read_text", read):
+            self.assertNotEqual(previous, coverage.rule_set())
+
+    def test_a_receipt_cannot_contradict_its_parent_scope(self):
+        for key, stale in [("mode", "full"), ("base", None), ("ruleSet", "obsolete")]:
+            with self.subTest(key=key):
+                self.evidence["checks"]["semantic"][key] = stale
+                self.assertIn("semantic", " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+                del self.evidence["checks"]["semantic"][key]
+
+    def test_composed_dotnet_hosts_studio_extensions_and_embedded_endpoints_are_in_scope(self):
+        for name, path in [
+            ("hosts", "studio/src/apps/Elsa.Studio.Workbench.Host/StudioFeatureAssemblies.cs"),
+            ("studio-journeys", "studio/src/apps/Elsa.Studio.Workbench.Host/Program.cs"),
+            ("studio-journeys", "modules/Secrets/studio/Elsa.Studio.Secrets/SecretsStudioFeature.cs"),
+            ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretEndpoint.cs"),
+        ]:
+            with self.subTest(name=name, path=path):
+                self.report["changed"] = [path]
+                check = {"status": "inapplicable", "head": self.report["head"], "reason": "No pnpm input",
+                         "reviewer": "reviewer", "proof": "review/9"}
+                evidence = self.evidence | {"checks": self.evidence["checks"] | {name: check}}
+                self.assertIn(name, " ".join(coverage.producer_results(self.report, self.layout, evidence)))
+
+    def test_one_provider_receipt_needs_to_name_each_changed_provider_it_covers(self):
+        sqlite = "engine/src/Persistence/Sqlite/SqliteFileStore.cs"
+        postgres = "engine/src/Persistence/EntityFrameworkCore/PostgreSqlCommitDialect.cs"
+        self.report["changed"] = [sqlite, postgres]
+        check = self.evidence["checks"]["providers"]
+        check["subjects"] = [sqlite]
+        self.assertIn(postgres, " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+        check["subjects"].append(postgres)
+        self.assertFalse(any("providers" in gap for gap in coverage.producer_results(self.report, self.layout, self.evidence)))
 
     def test_a_passing_summary_cannot_mask_one_stale_provider_or_missing_consumer(self):
         for name in ("providers", "hosts", "generated-clients", "studio-journeys"):
