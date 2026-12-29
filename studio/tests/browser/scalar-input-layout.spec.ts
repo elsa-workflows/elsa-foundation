@@ -5,7 +5,7 @@ for (const [theme, width] of [["light", 900], ["dark", 900], ["dark", 320]] as c
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=scalar-inputs&theme=${theme}`);
 
-    for (const name of ["Policy reference", "Proposed premium", "Renewal count", "Rate", "Duration", "Priority", "Identifier"]) {
+    for (const name of ["Policy reference", "Proposed premium", "Renewal count", "Rate", "Duration", "Priority", "Content type", "Identifier"]) {
       const field = page.getByLabel(name, { exact: true });
       const picker = page.getByRole("button", { name: new RegExp(`^${name} expression syntax:`) });
       await field.scrollIntoViewIfNeeded();
@@ -62,6 +62,35 @@ test("pasted line breaks become spaces, and the paste keeps the caret and can be
   await expect(field).toHaveValue("startA B C!end");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(field).toHaveValue("startend");
+});
+
+for (const theme of ["light", "dark"]) test(`offers common values in a combo box and takes any other text (${theme})`, async ({ page }, info) => {
+  await page.goto(`/?mode=scalar-inputs&theme=${theme}`);
+  const field = page.getByRole("combobox", { name: "Content type", exact: true });
+  const list = page.getByRole("listbox", { name: "Content type suggestions" });
+
+  await field.click();
+  await expect(list.getByRole("option")).toHaveText(["application/json", "text/plain", "text/html"]);
+  await page.screenshot({ path: info.outputPath("combo-box.png") });
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await expect(field).toHaveValue("application/json");
+  await expect(list).toHaveCount(0);
+
+  await field.fill("text/");
+  await expect(list.getByRole("option")).toHaveText(["text/plain", "text/html"]);
+  await field.fill("application/vnd.acme+json");
+  await expect(list).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show Content type suggestions" }).click();
+  await expect(list.getByRole("option")).toHaveCount(3);
+  await field.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("application/vnd.acme+json");
+  await page.getByRole("button", { name: "Show Content type suggestions" }).click();
+  await list.getByRole("option", { name: "text/html" }).click();
+  await expect(field).toHaveValue("text/html");
 });
 
 test("keeps numeric validation below the input without stretching its syntax picker", async ({ page }) => {

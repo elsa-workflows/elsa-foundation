@@ -13,7 +13,7 @@ import type {
 import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPropertiesPanel";
 import { ActivityDataBrowser } from "../ActivityDataChooser";
 import { activityDataMemberReferenceContribution, activityResultReferenceContribution } from "../activityResultReferenceContribution";
-import type { ActivityDataSelectionHost, ActivityDataInputFinding } from "../activityDataSelection";
+import { offersActivityData, type ActivityDataSelectionHost, type ActivityDataInputFinding } from "../activityDataSelection";
 import type { ActivityDataContextResult, ActivityDataShape, ActivityDataSourceFacts, ActivityDataSourceQuery, ActivityDataTarget } from "../activityDataSelectionApi";
 import type { ActivityNode } from "../../workflow-model/workflowTypes";
 import { chooseFieldAction, fieldAction } from "../../__tests__/fieldMenu";
@@ -534,6 +534,10 @@ describe("Choose data for an activity input", () => {
   ])("does not offer Choose data on %s", (_name, protectedInput) => {
     const container = render({ inputs: [protectedInput] });
     expect(chooseData(container)).toBeNull();
+  });
+
+  it("offers Choose data on a combo box, which takes any text", () => {
+    expect(offersActivityData(input("ContentType", { uiHint: "combobox" }), false, "studio.property.combobox")).toBe(true);
   });
 
   it("offers nothing on a read-only document or without the owner's source analysis", () => {

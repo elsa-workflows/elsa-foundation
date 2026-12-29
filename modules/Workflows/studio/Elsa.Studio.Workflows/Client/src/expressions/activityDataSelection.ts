@@ -123,6 +123,7 @@ const builtInPropertyEditorIds = new Set([
   "studio.property.checkbox",
   "studio.property.timespan",
   "studio.property.dropdown",
+  "studio.property.combobox",
   "studio.property.multiselect"
 ]);
 

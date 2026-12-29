@@ -35,7 +35,7 @@ export interface AnchoredPopoverPosition {
 
 export type AnchoredPopoverDismissReason = "anchor-hidden" | "outside-pointer" | "escape";
 
-export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLAttributes<HTMLDivElement>, "role" | "aria-label" | "onKeyDown"> {
+export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLAttributes<HTMLDivElement>, "role" | "aria-label" | "onKeyDown" | "onMouseDown"> {
   anchorRef: RefObject<HTMLElement | null>;
   open: boolean;
   children: ReactNode;
@@ -95,6 +95,7 @@ export function AnchoredPopover({
   role,
   "aria-label": ariaLabel,
   onKeyDown,
+  onMouseDown,
   ...options
 }: AnchoredPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -225,6 +226,7 @@ export function AnchoredPopover({
       role={role}
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
+      onMouseDown={onMouseDown}
       className={["studio-anchored-popover", className].filter(Boolean).join(" ")}
       data-placement={position?.placement}
       style={style}

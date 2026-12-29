@@ -270,6 +270,34 @@ describe("text property editors", () => {
   });
 });
 
+describe("combo box activity property editor", () => {
+  const contentType: StudioActivityInputDescriptor = {
+    name: "ContentType",
+    typeName: "System.String",
+    uiHint: "combobox",
+    uiSpecifications: { options: [{ label: "JSON", value: "application/json" }] }
+  };
+  const winner = (scope: "element" | "collection") => [...builtInPropertyEditors]
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+    .find(editor => resolves(editor.id, contentType, scope))?.id;
+
+  it("takes the value of a listed option and any other text", () => {
+    const changes: unknown[] = [];
+    const input = renderTypedEditor("studio.property.combobox", contentType, { onChange: change => changes.push(change) });
+
+    flushSync(() => input.click());
+    flushSync(() => document.querySelector<HTMLElement>("[role='option']")!.click());
+    typeInto(input, "text/calendar");
+
+    expect(changes).toEqual(["application/json", "text/calendar"]);
+  });
+
+  it("edits a single value and each item of a list, not the list as a whole", () => {
+    expect(winner("element")).toBe("studio.property.combobox");
+    expect(winner("collection")).toBeUndefined();
+  });
+});
+
 describe("enum text fallback", () => {
   it("adds a title hint when an enum input has no options payload", () => {
     const input = renderTypedEditor("studio.property.singleline", {

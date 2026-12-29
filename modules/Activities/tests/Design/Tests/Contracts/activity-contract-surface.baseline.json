@@ -1786,7 +1786,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "combobox",
           "defaultValue": "text/plain",
           "defaultSyntax": "Literal",
           "uiSpecifications": {
@@ -1798,6 +1798,14 @@
               {
                 "label": "application/json",
                 "value": "application/json"
+              },
+              {
+                "label": "application/x-www-form-urlencoded",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "label": "application/xml",
+                "value": "application/xml"
               }
             ]
           }
@@ -2136,10 +2144,37 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "combobox",
           "defaultValue": null,
           "defaultSyntax": null,
-          "uiSpecifications": null
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "application/json",
+                "value": "application/json"
+              },
+              {
+                "label": "application/problem+json",
+                "value": "application/problem+json"
+              },
+              {
+                "label": "text/plain",
+                "value": "text/plain"
+              },
+              {
+                "label": "text/html",
+                "value": "text/html"
+              },
+              {
+                "label": "text/csv",
+                "value": "text/csv"
+              },
+              {
+                "label": "application/xml",
+                "value": "application/xml"
+              }
+            ]
+          }
         },
         {
           "key": "Headers",

@@ -280,6 +280,23 @@ public sealed class ActivityRegistryTests
     {
         Assert.Contains("offers 'many'", Refusal<UploadWithUnreadableParts>(), StringComparison.Ordinal);
         Assert.Contains("offers 'auto'", Refusal<UploadWithUnreadableRetries>(), StringComparison.Ordinal);
+        Assert.Contains("is not a text input", Refusal<UploadWithComboBoxForNumber>(), StringComparison.Ordinal);
+        Assert.Contains("is sensitive", Refusal<UploadWithComboBoxForSecret>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_enum_input_offers_its_members_unless_it_declares_options_or_combines_flags()
+    {
+        var inputs = Describe<UploadWithEnums>().Inputs.ToDictionary(input => input.Key);
+
+        Assert.Equal([("Never", "Never"), ("When Newer", "WhenNewer")], Offered("Existing"));
+        Assert.Equal([("Never", "Never")], Offered("Declared"));
+        Assert.Empty(Offered("Provided"));
+        Assert.Empty(Offered("Combined"));
+        Assert.Equal([("Small", "Small"), ("Extra Large", "ExtraLarge")], Offered("Renamed"));
+        Assert.Equal([("Small", "s"), ("Extra Large", "xl")], Offered("Converted"));
+
+        IEnumerable<(string, string?)> Offered(string key) => inputs[key].Options.Select(option => (option.Label, option.Value.GetString()));
     }
 
     private static string Refusal<TActivity>() where TActivity : class, IActivity =>
@@ -428,6 +445,50 @@ public sealed class ActivityRegistryTests
         [ActivityInput(Options = ["auto"])]
         public int Retries { get; set; }
     }
+
+    [Activity("Acme.UploadWithComboBoxForNumber"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForNumber : UploadBase
+    {
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox)]
+        public int Retries { get; set; }
+    }
+
+    [Activity("Acme.UploadWithComboBoxForSecret"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForSecret : UploadBase
+    {
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox, IsSensitive = true)]
+        public string? Token { get; set; }
+    }
+
+    [Activity("Acme.UploadWithEnums"), Version("1.0.0")]
+    private sealed class UploadWithEnums : UploadBase
+    {
+        [ActivityInput]
+        public Overwrite? Existing { get; set; }
+
+        [ActivityInput, ActivityInputOption("Never", Overwrite.Never)]
+        public Overwrite Declared { get; set; }
+
+        [ActivityInput(OptionsProvider = "acme.overwrite")]
+        public Overwrite Provided { get; set; }
+
+        [ActivityInput]
+        public FileShare Combined { get; set; }
+
+        [ActivityInput]
+        public RenamedSize Renamed { get; set; }
+
+        [ActivityInput]
+        public ConvertedSize Converted { get; set; }
+    }
+
+    private enum Overwrite { Never, WhenNewer }
+
+    // A run ignores this name, because the enum has no converter of its own.
+    private enum RenamedSize { Small, [JsonStringEnumMemberName("xl")] ExtraLarge }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    private enum ConvertedSize { [JsonStringEnumMemberName("s")] Small, [JsonStringEnumMemberName("xl")] ExtraLarge, Largest = ExtraLarge }
 
     private sealed class CountConverter : JsonConverter<int>
     {
