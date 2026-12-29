@@ -49,6 +49,21 @@ test("wraps and grows single-line text, without taking line breaks", async ({ pa
   expect(await field.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
 });
 
+test("pasted line breaks become spaces, and the paste keeps the caret and can be undone", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/?mode=scalar-inputs&theme=light");
+  const field = page.getByLabel("Identifier", { exact: true });
+  await field.click();
+  await page.keyboard.type("startend");
+  for (let index = 0; index < 3; index++) await page.keyboard.press("ArrowLeft");
+  await page.evaluate(() => navigator.clipboard.writeText("A\nB\r\nC"));
+  await page.keyboard.press("ControlOrMeta+v");
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue("startA B C!end");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(field).toHaveValue("startend");
+});
+
 test("keeps numeric validation below the input without stretching its syntax picker", async ({ page }) => {
   await page.goto("/?mode=scalar-inputs&theme=dark");
   const field = page.getByLabel("Renewal count", { exact: true });
@@ -65,11 +80,9 @@ test("keeps numeric validation below the input without stretching its syntax pic
   await picker.click();
   await page.getByRole("option", { name: "JavaScript", exact: true }).click();
   await expect(picker).toHaveAttribute("title", "JavaScript");
-  // The name is longer than "fx": the button grows away from the end of the field.
-  await expect(picker).toHaveText("JavaScript");
+  await expect(picker).toHaveText("JS");
   const named = (await picker.boundingBox())!;
   expect(named.x + named.width).toBeCloseTo(before.x + before.width, 0);
-  expect(named.width).toBeGreaterThan(before.width);
   expect([named.y, named.height]).toEqual([before.y, before.height]);
   await expect(page.getByLabel("Renewal count expression", { exact: true })).toHaveValue("2");
   await expect(page.getByRole("button", { name: "Open expanded Renewal count editor" })).toBeVisible();

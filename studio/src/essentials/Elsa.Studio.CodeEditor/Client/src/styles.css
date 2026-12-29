@@ -127,16 +127,13 @@
   cursor: text;
   display: flex;
   font-family: var(--studio-font-mono);
-  gap: 0.5rem;
-  justify-content: space-between;
   text-align: start;
   inline-size: 100%;
 }
 
 .studio-code-editor-preview code {
   max-block-size: 12lh;
-  min-inline-size: 0;
-  overflow: auto;
+  overflow: hidden;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

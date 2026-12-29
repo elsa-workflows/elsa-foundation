@@ -64,6 +64,18 @@ public sealed class ExpressionDescriptorEndpointTests
     }
 
     [Fact]
+    public async Task Expression_descriptor_response_includes_the_texts_a_language_registers()
+    {
+        var descriptor = Descriptor("Query", "Query language", ExpressionEditingMode.Text);
+        descriptor.Properties = new Dictionary<string, object> { ["ShortName"] = "QL", ["Description"] = "Queries orders." };
+        var handler = new ListExpressionDescriptorsRequestHandler(new StubExpressionDescriptorRegistry([descriptor]));
+
+        var response = await handler.Handle(new ListExpressionDescriptors(), CancellationToken.None);
+
+        Assert.Contains(new ExpressionDescriptorView("Query", "Query language", "Queries orders.", ExpressionEditingModeView.Text, "QL"), response.Items);
+    }
+
+    [Fact]
     public async Task Intrinsic_authoring_modes_win_contributed_type_collisions_and_each_type_is_emitted_once()
     {
         var descriptors = new IExpressionDescriptor[]

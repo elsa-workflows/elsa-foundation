@@ -206,7 +206,15 @@ function SinglelineEditor({ descriptor, value, disabled, onChange }: StudioActiv
       onKeyDown={event => {
         if (event.key === "Enter") event.preventDefault();
       }}
-      // Text that already has line breaks, from code or a file, keeps them.
+      onPaste={event => {
+        const pasted = event.clipboardData.getData("text/plain");
+        if (text.includes("\n") || !/[\r\n]/.test(pasted)) return;
+        // Inserted by the browser, unlike a corrected value, so that the caret stays and Undo works.
+        // It waits for this event to end, because React then puts the old value back, which clears the undo history.
+        event.preventDefault();
+        queueMicrotask(() => document.execCommand("insertText", false, pasted.replace(/\r\n?|\n/g, " ")));
+      }}
+      // Dropped text can still hold line breaks. Text that already has them, from code or a file, keeps them.
       onChange={event => onChange(text.includes("\n") ? event.target.value : event.target.value.replace(/\n/g, " "))}
     /></StudioField>
   );
@@ -306,7 +314,7 @@ function PasswordField({ descriptor, value, disabled, onChange }: StudioActivity
 function MultilineEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
   return (
     <StudioField label={accessibleName(descriptor)}><textarea
-      className="studio-growing-text"
+      className="studio-growing-text studio-growing-text--multiline"
       aria-label={accessibleName(descriptor)}
       value={value == null ? "" : String(value)}
       disabled={disabled}

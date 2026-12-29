@@ -1,6 +1,6 @@
 import { ExpressionEditorWithDataInsertion } from "../expressions/ExpressionEditorWithDataInsertion";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
-import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, X } from "lucide-react";
 import { StudioButton, AdvancedSection, AnchoredPopover, StudioField, StudioFieldAdornmentProvider, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
@@ -1489,8 +1489,12 @@ function PropertyRow({
     variant="inline"
     onChange={setSyntax}
   /> : null;
+  const mark = syntaxMark(syntax, expressionDescriptor);
   // The code editor keeps its text clear of the picker, which lies on top of it.
-  const syntaxMarkWidth = { "--wf-syntax-mark-length": Math.min(10, syntaxMark(syntax, expressionDescriptor).length) } as CSSProperties;
+  useLayoutEffect(() => {
+    const picker = rowRef.current?.querySelector<HTMLElement>(".wf-syntax-picker.inline");
+    if (picker) rowRef.current!.style.setProperty("--wf-expression-picker-width", `${picker.offsetWidth}px`);
+  }, [mark, holdsPicker]);
   const canRevealConversion = !!wrapped && !secretOnly;
   const inputBindingKind = isActivityDefinitionGraph ? "activity input" : "workflow input";
   const menuItems: OverflowMenuItem[] = [];
@@ -1545,7 +1549,7 @@ function PropertyRow({
       </div>
       {input.description ? <p>{input.description}</p> : null}
       {syntaxPicker && holdsPicker ? (
-        <div className={`wf-expression-field${editorPresentsField ? "" : " wf-expression-field--boxed"}`} style={syntaxMarkWidth}>
+        <div className={`wf-expression-field${editorPresentsField ? "" : " wf-expression-field--boxed"}`}>
           <div className="wf-expression-editor">
             {fieldEditor}
             {renderExpressionDiagnostics(inlineDiagnostics)}
@@ -1554,7 +1558,7 @@ function PropertyRow({
         </div>
       ) : (
         <>
-          {syntaxPicker ? <div className="wf-expression-field wf-expression-field--boxed" style={syntaxMarkWidth}>
+          {syntaxPicker ? <div className="wf-expression-field wf-expression-field--boxed">
             <span className="wf-expression-editor wf-expression-kind">{isCollectionEditor ? dictionaryType ? "Dictionary" : "List" : null}</span>
             {syntaxPicker}
           </div> : null}

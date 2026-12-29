@@ -126,12 +126,17 @@
 /* Native editor owners retain their read-only/record resize policy. */
 :where(.studio-field.studio-form-field > .studio-form-control) textarea:where([data-studio-field-control]) { resize: vertical; }
 .studio-field.studio-form-field > .studio-form-control textarea[data-studio-field-control] { padding-block: 6px; }
+.studio-field.studio-form-field > .studio-form-control textarea.studio-growing-text { padding-block: calc((var(--field-control-height) - 1.4em) / 2); }
 /* As tall as its text, up to a limit. A browser without field-sizing keeps the resize handle. */
 @supports (field-sizing: content) {
   .studio-field.studio-form-field > .studio-form-control textarea.studio-growing-text {
     max-block-size: calc(12lh + 12px);
     field-sizing: content;
     resize: none;
+  }
+
+  .studio-field.studio-form-field > .studio-form-control textarea.studio-growing-text--multiline {
+    min-block-size: calc(3lh + 12px);
   }
 }
 .studio-field.studio-form-field > .studio-form-control select[data-studio-field-control]:not([multiple]):not([size]) { padding-inline-end: 30px; }

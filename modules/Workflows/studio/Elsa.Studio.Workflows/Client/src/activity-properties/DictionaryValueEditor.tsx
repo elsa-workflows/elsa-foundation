@@ -520,7 +520,7 @@ function DictionaryRowEditor({
           onKeyDown={event => {
             if (event.key !== "Enter") return;
             event.preventDefault();
-            event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
+            event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value textarea, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
           }}
         />
       </label>

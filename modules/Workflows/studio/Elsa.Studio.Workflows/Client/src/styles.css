@@ -3331,7 +3331,6 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
 
 /* The value, and at the end of its first line the syntax picker. */
 .wf-expression-field {
-  --wf-expression-picker-width: calc(var(--wf-syntax-mark-length) * 0.58 * var(--studio-label-size) + 18px);
   position: relative;
   min-width: 0;
 }
@@ -3476,7 +3475,8 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
   flex: 0 0 auto;
   align-self: flex-start;
   box-sizing: border-box;
-  width: var(--wf-expression-picker-width);
+  width: auto;
+  max-width: 104px;
   height: calc(var(--studio-control-height) - 2px);
   padding: 3px;
 }
@@ -3490,7 +3490,7 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
   background: var(--studio-accent-soft);
   color: var(--studio-accent);
   font-weight: 500;
-  padding: 0 4px;
+  padding: 0 6px;
 }
 
 .wf-syntax-picker-trigger.inline.literal {
@@ -5127,7 +5127,13 @@ fieldset.wf-container-variables {
 
   .wf-expression-field {
     --studio-control-height: 44px;
-    --wf-expression-picker-width: max(44px, calc(var(--wf-syntax-mark-length) * 0.58 * var(--studio-label-size) + 18px));
+  }
+
+  .wf-syntax-picker.inline {
+    min-width: 44px;
+    height: var(--studio-control-height);
+    margin-block: -1px;
+    padding: 0;
   }
 }
 

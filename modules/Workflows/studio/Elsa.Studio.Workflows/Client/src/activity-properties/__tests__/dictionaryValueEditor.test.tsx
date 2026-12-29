@@ -32,6 +32,12 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, "clipboard");
 });
 
+const textAreaEditor: StudioActivityPropertyEditorContribution = {
+  id: "test.text-area",
+  supports: () => true,
+  component: ({ value }) => <textarea value={String(value)} readOnly />
+};
+
 describe("DictionaryValueEditor", () => {
   it("keeps a newly added blank row as a private draft", () => {
     const onChange = vi.fn();
@@ -54,6 +60,14 @@ describe("DictionaryValueEditor", () => {
     fill(valueInputs()[0], "application/json");
 
     expect(onChange).toHaveBeenLastCalledWith({ "Content-Type": "application/json" });
+  });
+
+  it("moves from the key to a value in a text area with Enter", () => {
+    renderEditor({ value: { Accept: "text/plain" }, editors: [textAreaEditor] });
+
+    flushSync(() => { keyInputs()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+
+    expect(document.activeElement).toBe(container.querySelector(".wf-dictionary-cell.value textarea"));
   });
 
   it("does not emit a case-insensitive duplicate-key edit", () => {

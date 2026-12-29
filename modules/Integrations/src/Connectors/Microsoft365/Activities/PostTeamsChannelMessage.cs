@@ -19,13 +19,13 @@ public sealed class PostTeamsChannelMessage(
     [ActivityInput(Key = nameof(ChannelId), DisplayName = "Channel id", Tier = InputTier.Essential)]
     public string ChannelId { get; set; } = "";
 
-    [ActivityInput(Key = nameof(Content), DisplayName = "Content", Tier = InputTier.Essential)]
+    [ActivityInput(Key = nameof(Content), DisplayName = "Content", Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
     public string Content { get; set; } = "";
 
     [ActivityInput(Key = nameof(ContentType), DisplayName = "Content type", Tier = InputTier.Optional, Description = "text or html. Default text. Attachments require html.")]
     public string? ContentType { get; set; }
 
-    [ActivityInput(Key = nameof(Attachments), DisplayName = "Attachments", Tier = InputTier.Optional, Description = "Optional JSON array of Teams attachments. Requires Content type html and a matching <attachment id=\"...\"></attachment> tag in Content for each id.")]
+    [ActivityInput(Key = nameof(Attachments), DisplayName = "Attachments", Tier = InputTier.Optional, Description = "Optional JSON array of Teams attachments. Requires Content type html and a matching <attachment id=\"...\"></attachment> tag in Content for each id.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Attachments { get; set; }
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

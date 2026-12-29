@@ -481,7 +481,9 @@ function editingBookmark(state: EditorState, entry: CodeMirrorSessionEntry): Stu
 }
 
 function presentationExtensions(profile: StudioCodeEditorEngineProps["profile"]) {
-  return profile === "expanded" ? [lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine()] : [EditorView.lineWrapping];
+  return profile === "expanded" ? [lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine()]
+    // The tab index says that the scrolling text can be reached with the keyboard.
+    : [EditorView.lineWrapping, EditorView.contentAttributes.of({ tabindex: "0" })];
 }
 
 function editabilityExtensions(readOnly: boolean, ariaLabel: string) {
