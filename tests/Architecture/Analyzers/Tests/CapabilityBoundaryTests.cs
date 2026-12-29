@@ -22,8 +22,8 @@ public sealed class CapabilityBoundaryTests
         """;
 
     private const string Transport = """
-        namespace MinimalEndpoints { public abstract class ApiEndpointBase { } }
-        namespace FastEndpoints { public abstract class BaseEndpoint { } }
+        namespace MinimalEndpoints { public abstract class ApiEndpointBase { } public abstract class ApiEndpoint<T> : ApiEndpointBase { } }
+        namespace FastEndpoints { public abstract class BaseEndpoint { } public abstract class Endpoint<T> : BaseEndpoint { } }
         """;
 
     private const string Api = """
@@ -103,6 +103,62 @@ public sealed class CapabilityBoundaryTests
             internal class Report { public void Run() { {{call}}; } }
             """, Api);
         AssertFinding(findings, "ELSAARCH002", target);
+    }
+
+    [Theory]
+    [InlineData("MinimalEndpoints.ApiEndpoint<string>")]
+    [InlineData("FastEndpoints.Endpoint<string>")]
+    public async Task Inheriting_a_framework_base_does_not_invoke_an_endpoint(string frameworkBase)
+    {
+        Assert.Empty(await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report : {{frameworkBase}} { }
+            """));
+    }
+
+    [Theory]
+    [InlineData("new { Version = 1 }.Version", false)]
+    [InlineData("new { Job = new Management.SecretAdministration() }.Job", true)]
+    public async Task An_anonymous_projection_has_no_capability_but_its_values_are_checked(string expression, bool usesPrivateType)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report { public object Read() => {{expression}}; }
+            """, Management);
+        if (usesPrivateType)
+            AssertFinding(findings, "ELSAARCH001", "Management.SecretAdministration");
+        else
+            Assert.Empty(findings);
+    }
+
+    [Theory]
+    [InlineData("routes.MapEndpoint<Management.RotateSecret>()", false)]
+    [InlineData("MinimalEndpoints.ApiEndpointMapper.MapEndpoint<Management.RotateSecret>(routes)", false)]
+    [InlineData("Local.MapEndpoint<Management.RotateSecret>()", true)]
+    [InlineData("routes.MapEndpoint<Management.RotateSecret>(new Management.RotateSecret().ToString())", true)]
+    public async Task Only_the_framework_registration_can_name_an_endpoint_without_calling_it(string statement, bool violatesBoundary)
+    {
+        var reference = Compile("MinimalEndpoints", ("Transport.cs", Transport), ("Mapper.cs", """
+            namespace MinimalEndpoints;
+            public class EndpointGroup { }
+            public static class ApiEndpointMapper
+            {
+                public static void MapEndpoint<T>(this EndpointGroup group, string route = "") { }
+            }
+            """)).ToMetadataReference();
+        var findings = await AnalyzeAsync($$"""
+            using MinimalEndpoints;
+            namespace Example.Core.Reporting;
+            internal static class Local
+            {
+                private static void MapEndpoint<T>() { }
+                public static void Register(EndpointGroup routes) => {{statement}};
+            }
+            """, Api, reference: reference);
+        if (violatesBoundary)
+            AssertFinding(findings, "ELSAARCH002", "Management.RotateSecret");
+        else
+            Assert.Empty(findings);
     }
 
     [Fact]

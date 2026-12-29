@@ -14,7 +14,8 @@ namespace Elsa.Architecture.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
 {
-    // The change comparison needs observations on both revisions, including legacy violations.
+    // Keep legacy findings available to the IDE and compiler error log. The change report
+    // distinguishes new violations without printing the full backlog on every build.
     private static readonly DiagnosticDescriptor PrivateReference = Rule("ELSAARCH001",
         "Reference to a private capability implementation",
         "'{0}' uses private implementation '{1}'. Use the owning capability's supported service");
@@ -29,7 +30,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         "Review the owners of '{0}' and '{1}'. Align their namespaces with their projects and capabilities");
 
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
-        new(id, title, message, "Architecture", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+        new(id, title, message, "Architecture", DiagnosticSeverity.Info, isEnabledByDefault: true);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         ImmutableArray.Create(PrivateReference, EndpointReference, StandaloneRole, UnknownOwner);
@@ -97,7 +98,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         void Check(SyntaxNode name, ISymbol symbol)
         {
             var target = (symbol as INamedTypeSymbol ?? symbol.ContainingType)?.OriginalDefinition;
-            if (target is null || target.TypeKind == TypeKind.Error)
+            if (target is null || target.TypeKind == TypeKind.Error || target.IsAnonymousType)
                 return;
 
             var endpoint = IsEndpoint(target, minimal, fast);
@@ -125,7 +126,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                     return;
             }
 
-            if (sameProject && !endpoint && IsCompositionMetadata(model, name, symbol, target, cancellationToken))
+            if (sameProject && IsCompositionMetadata(model, name, symbol, target, endpoint, cancellationToken))
                 return;
 
             // An assembly grant permits a sibling to compile. It does not tell us whether this use
@@ -216,8 +217,18 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
     // Wiring a default and supplying JSON metadata need the actual type. Resolving a private
     // service or invoking a member, even inside a registration factory, gets no such exception.
     private static bool IsCompositionMetadata(SemanticModel model, SyntaxNode name,
-        ISymbol symbol, INamedTypeSymbol target, CancellationToken cancellationToken)
+        ISymbol symbol, INamedTypeSymbol target, bool endpoint, CancellationToken cancellationToken)
     {
+        // Only the module's own MapEndpoint<T> argument is metadata. An endpoint call
+        // inside a route expression must still be checked.
+        if (endpoint)
+            return symbol is INamedTypeSymbol &&
+                name.FirstAncestorOrSelf<TypeArgumentListSyntax>()?.Parent is GenericNameSyntax methodName &&
+                model.GetSymbolInfo(methodName, cancellationToken).Symbol is IMethodSymbol { Name: "MapEndpoint", Arity: 1 } method &&
+                method.ContainingAssembly.Name == "MinimalEndpoints" &&
+                method.ContainingType.ToDisplayString() == "MinimalEndpoints.ApiEndpointMapper" &&
+                SymbolEqualityComparer.Default.Equals(method.TypeArguments[0].OriginalDefinition, target);
+
         if (name.FirstAncestorOrSelf<AttributeSyntax>() is { } attribute &&
             model.GetSymbolInfo(attribute, cancellationToken).Symbol is IMethodSymbol constructor)
         {
@@ -295,6 +306,11 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
     private static bool IsEndpoint(INamedTypeSymbol type, INamedTypeSymbol? minimal, INamedTypeSymbol? fast)
     {
         if (minimal is null && fast is null)
+            return false;
+
+        // A framework's generic base class is transport infrastructure, not an operation.
+        if (type.IsAbstract && (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, minimal?.ContainingAssembly) ||
+                                SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, fast?.ContainingAssembly)))
             return false;
 
         for (var parent = type.BaseType; parent != null; parent = parent.BaseType)
