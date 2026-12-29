@@ -15,9 +15,6 @@ public sealed partial class ArchitectureGuardTests
     /// <summary>Package-id prefixes of the actor frameworks admitted only as membership providers.</summary>
     private static readonly string[] ActorFrameworkPackagePrefixes = ["Microsoft.Orleans", "Orleans.", "Proto.Actor", "Proto.Cluster", "Proto.Remote", "Akka"];
 
-    /// <summary>Database drivers <see cref="PersistenceProviderNeutralityBoundary"/> does not already recognize.</summary>
-    private static readonly string[] AdditionalDatabaseDriverPrefixes = ["MySqlConnector", "MySql.Data"];
-
     /// <summary>
     /// The membership contract takes no provider dependency, declared or transitive: no EF Core, database engine, actor
     /// framework or membership provider project (#2097, Acceptance). Swapping the provider must
@@ -207,10 +204,6 @@ public sealed partial class ArchitectureGuardTests
     }
 
     private static bool IsMembershipProviderPackage(string package) =>
-        IsDatabaseProviderPackage(package) ||
-        ActorFrameworkPackagePrefixes.Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-
-    private static bool IsDatabaseProviderPackage(string package) =>
         PersistenceProviderNeutralityBoundary.IsConcreteProviderPackage(package) ||
-        AdditionalDatabaseDriverPrefixes.Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        ActorFrameworkPackagePrefixes.Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 }
