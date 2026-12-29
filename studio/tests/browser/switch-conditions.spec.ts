@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { untilNextUndoStep } from "../workflowEditor";
 
 test.setTimeout(60_000);
 const owner = (page: Page) => page.locator('.wf-sequence-step[data-id="collection-owner"], .react-flow__node[data-id="collection-owner"] .wf-node-content, .react-flow__node[data-id="collection-element"]');
@@ -43,6 +44,7 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await expect(cases(page).locator(".wf-slot-collection-item").nth(1).getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true })).toContainText("1 + 1 === 2");
     const mode = cases(page).getByRole("combobox", { name: "Match mode", exact: true });
     await expect(mode).toHaveValue("MatchFirst");
+    await untilNextUndoStep(page);
     await mode.selectOption("MatchAny");
     await expect(cases(page)).toContainText("completes after all selected activities finish");
     await page.getByRole("button", { name: "Undo", exact: true }).click();
