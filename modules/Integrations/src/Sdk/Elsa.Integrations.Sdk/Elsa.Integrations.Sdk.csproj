@@ -15,6 +15,14 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
+  <!-- The package brings the generator, which warns about an activity input that looks like a secret and isn't marked as one. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Workflows\src\Design\CodeGeneration\Elsa.Workflows.Design.CodeGeneration.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\..\..\..\Workflows\src\Design\CodeGeneration\bin\$(Configuration)\netstandard2.0\Elsa.Workflows.Design.CodeGeneration.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Http" />

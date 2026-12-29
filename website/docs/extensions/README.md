@@ -10,6 +10,10 @@ A host only gets a module when its composition includes it: a module being in th
 
 > *Good to know:* these links describe the current development branch. Check your Elsa version and your host's composition before relying on a module or extension point.
 
+## Write an activity
+
+An activity is a C# class that derives from `Activity<TResult>`. Its public properties are its inputs, and it needs no attributes. You can also make many activities from data, such as an API description, with an `IActivitySource`. The [guide for .NET apps](https://github.com/elsa-workflows/elsa-foundation/blob/main/hosts/src/Hosting/Elsa.Hosting/README.md#write-a-workflow) shows both.
+
 ## Find Elsa 4 preview packages for a custom activity
 
 For a standalone activity like `SampleLeaf`, reference the `Elsa.Activities.Core` package and add `using Elsa.Activities;`. For the test, also reference the `Elsa.Activities.Testing` package and add `using Elsa.Activities.Testing;`.

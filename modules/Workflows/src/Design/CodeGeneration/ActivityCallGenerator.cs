@@ -57,7 +57,15 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     {
         var activities = context.CompilationProvider.Select(
             static (compilation, cancellationToken) => ReadActivities(compilation, cancellationToken));
-        context.RegisterSourceOutput(activities, static (output, candidates) => Emit(output, candidates));
+        // A connector package has activities and no workflow builder. It gets the warnings and no methods.
+        var hasWorkflowBuilder = context.CompilationProvider.Select(
+            static (compilation, _) => !compilation.GetTypesByMetadataName("Elsa.Workflows.ISequenceBuilder").IsEmpty);
+        context.RegisterSourceOutput(activities, static (output, candidates) => WarnAboutSecrets(output, candidates));
+        context.RegisterSourceOutput(activities.Combine(hasWorkflowBuilder), static (output, source) =>
+        {
+            if (source.Right)
+                Emit(output, source.Left);
+        });
     }
 
     private static ImmutableArray<ActivityMetadata> ReadActivities(
@@ -256,6 +264,13 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         // JsonIgnoreCondition.Always, which is also what an attribute without a condition means.
         ignore.NamedArguments.Where(argument => argument.Key == "Condition").All(argument => argument.Value.Value is 1);
 
+    private static void WarnAboutSecrets(SourceProductionContext context, ImmutableArray<ActivityMetadata> activities)
+    {
+        foreach (var input in activities.SelectMany(activity => activity.Inputs))
+            if (input.UnmarkedSecret is { } secret)
+                context.ReportDiagnostic(Diagnostic.Create(UnmarkedSecret, secret, input.Key));
+    }
+
     private static void Emit(SourceProductionContext context, ImmutableArray<ActivityMetadata> candidates)
     {
         if (candidates.IsDefaultOrEmpty)
@@ -280,10 +295,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
                 candidate.ActivityDisplayName,
                 error));
         }
-
-        foreach (var input in ordered.SelectMany(candidate => candidate.Inputs))
-            if (input.UnmarkedSecret is { } secret)
-                context.ReportDiagnostic(Diagnostic.Create(UnmarkedSecret, secret, input.Key));
 
         foreach (var group in ordered.GroupBy(candidate => candidate.MethodName, StringComparer.Ordinal))
         {

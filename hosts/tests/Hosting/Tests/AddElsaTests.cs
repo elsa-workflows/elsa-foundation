@@ -175,9 +175,24 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
-    public async Task The_HelloElsa_sample_runs()
+    public async Task The_HelloElsa_sample_runs() =>
+        Assert.Contains("Completed: Hello, Ada!", await RunSampleAsync("HelloElsa"), StringComparison.Ordinal);
+
+    [Fact]
+    public async Task The_ApiActivities_sample_calls_with_a_secret_and_finishes_its_wait_after_a_restart()
     {
-        var start = new ProcessStartInfo("dotnet", [Path.Join(AppContext.BaseDirectory, "HelloElsa.dll")])
+        Assert.Equal(["Price: 12.5", "Suspended", "ORDER-1 is on its way with TRACK-1"],
+            (await RunSampleAsync("ApiActivities")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+        var databases = _directory.GetFiles();
+        Assert.NotEmpty(databases);
+        Assert.All(databases, database =>
+            Assert.DoesNotContain("s3cret-shop-key", File.ReadAllText(database.FullName), StringComparison.Ordinal));
+    }
+
+    private async Task<string> RunSampleAsync(string name)
+    {
+        var start = new ProcessStartInfo("dotnet", [Path.Join(AppContext.BaseDirectory, $"{name}.dll")])
         {
             WorkingDirectory = _directory.FullName,
             RedirectStandardOutput = true
@@ -187,7 +202,7 @@ public sealed class AddElsaTests : IDisposable
         await sample.WaitForExitAsync(Token);
 
         Assert.Equal(0, sample.ExitCode);
-        Assert.Contains("Completed: Hello, Ada!", output, StringComparison.Ordinal);
+        return output;
     }
 
     public void Dispose()
