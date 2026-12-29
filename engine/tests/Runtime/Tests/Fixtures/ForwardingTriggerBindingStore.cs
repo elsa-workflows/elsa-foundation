@@ -13,9 +13,6 @@ namespace Elsa.Workflows.Runtime.Tests.Fixtures;
 /// </remarks>
 internal abstract class ForwardingTriggerBindingStore(IWorkflowTriggerBindingStore inner) : IWorkflowTriggerBindingStore
 {
-    public virtual ValueTask<WorkflowTriggerBinding> SaveAsync(WorkflowTriggerBinding binding, CancellationToken cancellationToken = default) =>
-        inner.SaveAsync(binding, cancellationToken);
-
     public virtual ValueTask PrepareActivationAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> bindings, CancellationToken cancellationToken = default) =>
         inner.PrepareActivationAsync(activationId, bindings, cancellationToken);
 
@@ -30,9 +27,6 @@ internal abstract class ForwardingTriggerBindingStore(IWorkflowTriggerBindingSto
 
     public virtual ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) =>
         inner.DeleteByActivationAsync(activationId, cancellationToken);
-
-    public virtual ValueTask<int> DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default) =>
-        inner.DeleteByArtifactAsync(artifactId, cancellationToken);
 
     public virtual ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) =>
         inner.ListByStimulusAsync(query, cancellationToken);

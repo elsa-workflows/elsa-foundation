@@ -88,8 +88,10 @@ public sealed class HttpSemanticReservationTests
     {
         await using var fixture = await Fixture.CreateAsync(); using var operation = fixture.Open(); var services = operation.ServiceProvider;
         var metadata = Metadata("orders/{legacy}", null); // Legacy missing method is a wildcard; default cardinality is FanOut.
-        await services.GetRequiredService<IWorkflowTriggerBindingStore>().SaveAsync(new("legacy", "artifact", "definition", "1", "hash",
-            "root", HttpEndpointRouting.StimulusType, Identity("orders/{legacy}", "legacy"), null, metadata, Now));
+        var bindings = services.GetRequiredService<IWorkflowTriggerBindingStore>();
+        await bindings.PrepareActivationAsync("legacy-activation", [new("legacy", "artifact", "definition", "1", "hash",
+            "root", HttpEndpointRouting.StimulusType, Identity("orders/{legacy}", "legacy"), null, metadata, Now, "legacy-activation", "legacy-slot")]);
+        await bindings.ActivateAsync("legacy-activation", null);
         Assert.Empty((await services.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
             new(HttpEndpointRouting.StimulusType))).Items);
         Assert.Equal("route-conflict", (await Assert.ThrowsAsync<TriggerOperationException>(() => Put(services, "resource", "orders/{id}"))).Code);
@@ -165,7 +167,11 @@ public sealed class HttpSemanticReservationTests
             var bindings = foreign.ServiceProvider.GetRequiredService<IWorkflowTriggerBindingStore>();
             var binding = Assert.Single(await bindings.ListAllByStimulusTypeAsync(HttpEndpointRouting.StimulusType));
             // Deliberate legacy corruption in another physical namespace must not be interpreted by this scope.
-            await bindings.SaveAsync(binding with { Metadata = Metadata("orders/{", "POST") });
+            await bindings.PrepareActivationAsync("foreign-malformed", [binding with
+            {
+                TriggerBindingId = "foreign-malformed", ActivationId = "foreign-malformed", Metadata = Metadata("orders/{", "POST")
+            }]);
+            await bindings.ActivateAsync("foreign-malformed", null);
         }
         using var operation = fixture.Open();
         await Put(operation.ServiceProvider, "resource", "orders/{name}");

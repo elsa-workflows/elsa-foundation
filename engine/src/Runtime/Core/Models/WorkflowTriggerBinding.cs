@@ -33,8 +33,7 @@ public sealed record WorkflowTriggerBinding(
     /// Builds the deterministic, collision-resistant binding id for a single trigger stimulus on a node in an
     /// artifact. Length-prefixed parts are hashed into one portable bounded identifier. The stimulus hash is part
     /// of the key because one node can emit several descriptors (e.g. one HTTP method each); two descriptors on
-    /// the same node must not collide. The id is a pure function of its inputs (no randomness) so republish's
-    /// delete-and-resave, which keys on the artifact, deterministically supersedes the prior generation.
+    /// the same node must not collide. The id is a pure function of its inputs (no randomness).
     /// </summary>
     public static string BuildId(string artifactId, string executableNodeId, string stimulusHash)
     {

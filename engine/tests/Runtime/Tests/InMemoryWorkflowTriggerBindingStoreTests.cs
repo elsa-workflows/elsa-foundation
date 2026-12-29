@@ -29,18 +29,6 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public async Task Save_RejectsAnIdThatExceedsThePortableBound()
-    {
-        var store = new InMemoryWorkflowTriggerBindingStore();
-        var binding = Binding("artifact-1", "node-a") with
-        {
-            TriggerBindingId = new string('x', WorkflowTriggerBinding.MaximumIdLength + 1)
-        };
-
-        await Assert.ThrowsAsync<ArgumentException>(async () => await store.SaveAsync(binding));
-    }
-
-    [Fact]
     public async Task PreparePublication_RejectsAnIdThatExceedsThePortableBound()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
@@ -56,26 +44,12 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public async Task Save_IsUpsertKeyedByBindingId()
-    {
-        // The binding id is now (artifact, node, stimulusHash); re-saving the same triple upserts, while a
-        // different stimulus hash on the same node is a distinct binding (a node can carry several descriptors).
-        var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-1", "node-a", stimulusType: "Event", stimulusHash: "sha256:v1"));
-        await store.SaveAsync(Binding("artifact-1", "node-a", stimulusType: "Signal", stimulusHash: "sha256:v1"));
-
-        var bindings = await store.ListAllByArtifactAsync("artifact-1");
-
-        var binding = Assert.Single(bindings);
-        Assert.Equal("Signal", binding.StimulusType);
-    }
-
-    [Fact]
-    public async Task Save_KeepsDistinctBindings_ForMultipleHashesOnOneNode()
+    public async Task Prepare_KeepsDistinctBindings_ForMultipleHashesOnOneNode()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-1", "node-a", stimulusHash: "sha256:v1"));
-        await store.SaveAsync(Binding("artifact-1", "node-a", stimulusHash: "sha256:v2"));
+        await PrepareAsync(store, "publication-1",
+            Binding("artifact-1", "node-a", stimulusHash: "sha256:v1"),
+            Binding("artifact-1", "node-a", stimulusHash: "sha256:v2"));
 
         var bindings = await store.ListAllByArtifactAsync("artifact-1");
 
@@ -89,9 +63,10 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulus_MatchesAcrossArtifacts_ButFiltersByType()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-1", "node-a", stimulusType: "Event", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-2", "node-a", stimulusType: "Event", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-3", "node-a", stimulusType: "Signal", stimulusHash: "sha256:shared"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-1", "node-a", stimulusType: "Event", stimulusHash: "sha256:shared"),
+            Binding("artifact-2", "node-a", stimulusType: "Event", stimulusHash: "sha256:shared"),
+            Binding("artifact-3", "node-a", stimulusType: "Signal", stimulusHash: "sha256:shared"));
 
         var matches = (await store.ListByStimulusAsync(
             new WorkflowTriggerBindingPageQuery("Event", "sha256:shared"))).Items;
@@ -105,10 +80,11 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulus_PagesOnlyActiveMatchesInStableBindingOrder()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-c", "node", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusHash: "sha256:shared") with { IsActive = false });
-        await store.SaveAsync(Binding("artifact-d", "node", stimulusHash: "sha256:shared"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-c", "node", stimulusHash: "sha256:shared"),
+            Binding("artifact-a", "node", stimulusHash: "sha256:shared"),
+            Binding("artifact-d", "node", stimulusHash: "sha256:shared"));
+        await PrepareAsync(store, "publication-prepared", Binding("artifact-b", "node", stimulusHash: "sha256:shared"));
 
         var first = await store.ListByStimulusAsync(
             new WorkflowTriggerBindingPageQuery("Event", "sha256:shared", limit: 2));
@@ -131,8 +107,9 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulus_RejectsAContinuationFromAnotherStimulus()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusHash: "sha256:shared"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-a", "node", stimulusHash: "sha256:shared"),
+            Binding("artifact-b", "node", stimulusHash: "sha256:shared"));
         var first = await store.ListByStimulusAsync(
             new WorkflowTriggerBindingPageQuery("Event", "sha256:shared", limit: 1));
 
@@ -148,8 +125,9 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulus_RejectsATamperedContinuationChecksum()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusHash: "sha256:shared"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-a", "node", stimulusHash: "sha256:shared"),
+            Binding("artifact-b", "node", stimulusHash: "sha256:shared"));
         var first = await store.ListByStimulusAsync(
             new WorkflowTriggerBindingPageQuery("Event", "sha256:shared", limit: 1));
         var continuation = Assert.IsType<string>(first.NextContinuationToken);
@@ -167,13 +145,15 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulus_ResumesAfterTheBoundaryAcrossConcurrentChanges()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-d", "node", stimulusHash: "sha256:shared"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-b", "node", stimulusHash: "sha256:shared"),
+            Binding("artifact-d", "node", stimulusHash: "sha256:shared"));
         var first = await store.ListByStimulusAsync(
             new WorkflowTriggerBindingPageQuery("Event", "sha256:shared", limit: 1));
 
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusHash: "sha256:shared"));
-        await store.SaveAsync(Binding("artifact-c", "node", stimulusHash: "sha256:shared"));
+        await ServeAsync(store, "publication-2",
+            Binding("artifact-a", "node", stimulusHash: "sha256:shared"),
+            Binding("artifact-c", "node", stimulusHash: "sha256:shared"));
         var resumed = await store.ListByStimulusAsync(
             new WorkflowTriggerBindingPageQuery(
                 "Event",
@@ -198,11 +178,12 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulusType_PagesOnlyActiveMatchesInStableBindingOrder()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-c", "node", stimulusType: "Event"));
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusType: "Event"));
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusType: "Event") with { IsActive = false });
-        await store.SaveAsync(Binding("artifact-d", "node", stimulusType: "Event"));
-        await store.SaveAsync(Binding("artifact-signal", "node", stimulusType: "Signal"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-c", "node", stimulusType: "Event"),
+            Binding("artifact-a", "node", stimulusType: "Event"),
+            Binding("artifact-d", "node", stimulusType: "Event"),
+            Binding("artifact-signal", "node", stimulusType: "Signal"));
+        await PrepareAsync(store, "publication-prepared", Binding("artifact-b", "node", stimulusType: "Event"));
 
         var first = await store.ListByStimulusTypeAsync(
             new WorkflowTriggerBindingTypePageQuery("Event", limit: 2));
@@ -231,8 +212,9 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListByStimulusType_RejectsAContinuationFromAnotherType()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusType: "Event"));
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusType: "Event"));
+        await ServeAsync(store, "publication-1",
+            Binding("artifact-a", "node", stimulusType: "Event"),
+            Binding("artifact-b", "node", stimulusType: "Event"));
         var first = await store.ListByStimulusTypeAsync(
             new WorkflowTriggerBindingTypePageQuery("Event", limit: 1));
 
@@ -248,9 +230,10 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task PublicationAndArtifactPages_AreOrderedBoundedAndQueryBound()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-c", "node", stimulusHash: "sha256:c") with { ActivationId = "publication-a", SlotId = "default" });
-        await store.SaveAsync(Binding("artifact-a", "node", stimulusHash: "sha256:a") with { ActivationId = "publication-a", SlotId = "default" });
-        await store.SaveAsync(Binding("artifact-b", "node", stimulusHash: "sha256:b") with { ActivationId = "publication-a", SlotId = "default" });
+        await PrepareAsync(store, "publication-a",
+            Binding("artifact-c", "node", stimulusHash: "sha256:c"),
+            Binding("artifact-a", "node", stimulusHash: "sha256:a"),
+            Binding("artifact-b", "node", stimulusHash: "sha256:b"));
 
         var first = await store.ListByActivationAsync(
             new WorkflowTriggerBindingActivationPageQuery("publication-a", limit: 2));
@@ -276,17 +259,8 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListAllByPublicationAndArtifact_TraversesEveryBoundedPage()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        for (var index = 0; index <= WorkflowTriggerBindingPageQuery.MaximumLimit; index++)
-        {
-            await store.SaveAsync(Binding(
-                "artifact-shared",
-                $"node-{index:D3}",
-                stimulusHash: $"sha256:{index:D3}") with
-            {
-                ActivationId = "publication-shared",
-                SlotId = "default"
-            });
-        }
+        await PrepareAsync(store, "publication-shared", Enumerable.Range(0, WorkflowTriggerBindingPageQuery.MaximumLimit + 1)
+            .Select(index => Binding("artifact-shared", $"node-{index:D3}", stimulusHash: $"sha256:{index:D3}")).ToArray());
 
         var publication = await store.ListAllByActivationAsync("publication-shared");
         var artifact = await store.ListAllByArtifactAsync("artifact-shared");
@@ -336,13 +310,8 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListAllByStimulus_TraversesEveryBoundedPage()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        for (var index = 0; index <= WorkflowTriggerBindingPageQuery.MaximumLimit; index++)
-        {
-            await store.SaveAsync(Binding(
-                $"artifact-{index:D3}",
-                "node",
-                stimulusHash: "sha256:shared"));
-        }
+        await ServeAsync(store, "publication-1", Enumerable.Range(0, WorkflowTriggerBindingPageQuery.MaximumLimit + 1)
+            .Select(index => Binding($"artifact-{index:D3}", "node", stimulusHash: "sha256:shared")).ToArray());
 
         var matches = await store.ListAllByStimulusAsync("Event", "sha256:shared");
 
@@ -354,15 +323,9 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
     public async Task ListAllByStimulusType_TraversesEveryBoundedPage()
     {
         var store = new InMemoryWorkflowTriggerBindingStore();
-        for (var index = 0; index <= WorkflowTriggerBindingTypePageQuery.MaximumLimit; index++)
-        {
-            await store.SaveAsync(Binding(
-                $"artifact-{index:D3}",
-                "node",
-                stimulusType: "Event",
-                stimulusHash: $"sha256:event:{index:D3}"));
-        }
-        await store.SaveAsync(Binding("ignored-artifact", "node", stimulusType: "Signal"));
+        await ServeAsync(store, "publication-1", Enumerable.Range(0, WorkflowTriggerBindingTypePageQuery.MaximumLimit + 1)
+            .Select(index => Binding($"artifact-{index:D3}", "node", stimulusType: "Event", stimulusHash: $"sha256:event:{index:D3}"))
+            .Append(Binding("ignored-artifact", "node", stimulusType: "Signal")).ToArray());
 
         var matches = await store.ListAllByStimulusTypeAsync("Event");
 
@@ -371,32 +334,14 @@ public sealed class InMemoryWorkflowTriggerBindingStoreTests
         Assert.Equal(matches.Count, matches.Select(binding => binding.TriggerBindingId).Distinct().Count());
     }
 
-    [Fact]
-    public async Task DeleteByArtifact_RemovesOnlyThatArtifactsBindings_AndReturnsCount()
+    private static async Task ServeAsync(InMemoryWorkflowTriggerBindingStore store, string activationId, params WorkflowTriggerBinding[] bindings)
     {
-        var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.SaveAsync(Binding("artifact-1", "node-a"));
-        await store.SaveAsync(Binding("artifact-1", "node-b"));
-        await store.SaveAsync(Binding("artifact-2", "node-a"));
-
-        var removed = await store.DeleteByArtifactAsync("artifact-1");
-
-        Assert.Equal(2, removed);
-        Assert.Empty(await store.ListAllByArtifactAsync("artifact-1"));
-        Assert.Single(await store.ListAllByArtifactAsync("artifact-2"));
+        await PrepareAsync(store, activationId, bindings);
+        await store.ActivateAsync(activationId, replacedActivationId: null);
     }
 
-    [Fact]
-    public async Task DeleteByArtifact_RemovesTheActivationProjectionStateOfTheDeletedRows()
-    {
-        var store = new InMemoryWorkflowTriggerBindingStore();
-        await store.PrepareActivationAsync("publication-1", [Binding("artifact-1", "node-a") with { ActivationId = "publication-1", SlotId = "default" }]);
-        Assert.Equal(WorkflowActivationProjectionState.Prepared, await store.FindActivationStateAsync("publication-1"));
-
-        await store.DeleteByArtifactAsync("artifact-1");
-
-        Assert.Equal(WorkflowActivationProjectionState.Missing, await store.FindActivationStateAsync("publication-1"));
-    }
+    private static ValueTask PrepareAsync(InMemoryWorkflowTriggerBindingStore store, string activationId, params WorkflowTriggerBinding[] bindings) =>
+        store.PrepareActivationAsync(activationId, bindings.Select(binding => binding with { ActivationId = activationId, SlotId = "default" }).ToArray());
 
     private WorkflowTriggerBinding Binding(
         string artifactId,

@@ -29,11 +29,12 @@ internal static class TriggerConflictSupport
         var transition = await authority.TryActivateAsync(new WorkflowActivationSlotRequest(
             definitionId, slotName, activationId, WorkflowActivationSource.Publishing, current?.Revision ?? 0, now));
         Assert.True(transition.Succeeded, transition.Diagnostic);
-        await triggerStore.SaveAsync(ExclusiveBinding(definitionId, $"artifact-{slotName}", $"{slotName}-node", now) with
+        await triggerStore.PrepareActivationAsync(activationId, [ExclusiveBinding(definitionId, $"artifact-{slotName}", $"{slotName}-node", now) with
         {
             ActivationId = activationId,
             SlotId = WorkflowActivationSlotIdentity.Create(definitionId, slotName)
-        });
+        }]);
+        await triggerStore.ActivateAsync(activationId, replacedActivationId: null);
         extractor.ClaimsExclusiveTrigger = true;
     }
 

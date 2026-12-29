@@ -41,24 +41,16 @@ internal static class RuntimeWorkflowTriggerBindingProviderSmoke
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor($"native-{Guid.NewGuid():N}"));
         var binding = new WorkflowTriggerBinding(
-            WorkflowTriggerBinding.BuildId("artifact-a", "node-a", "native-event"), "artifact-a", "definition-a", "1", "artifact-hash", "node-a", "Event", "native-event", null, new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
+            WorkflowTriggerBinding.BuildId("native-activation", "artifact-a", "node-a", "native-event"), "artifact-a", "definition-a", "1", "artifact-hash", "node-a", "Event", "native-event", null, new Dictionary<string, string>(), DateTimeOffset.UnixEpoch, "native-activation", "slot-a");
         var second = new WorkflowTriggerBinding(
-            WorkflowTriggerBinding.BuildId("artifact-b", "node-b", "native-event-2"), "artifact-b", "definition-a", "1", "artifact-hash", "node-b", "Event", "native-event-2", null, new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
-        await store.SaveAsync(binding);
-        await store.SaveAsync(second);
+            WorkflowTriggerBinding.BuildId("native-activation", "artifact-b", "node-b", "native-event-2"), "artifact-b", "definition-a", "1", "artifact-hash", "node-b", "Event", "native-event-2", null, new Dictionary<string, string>(), DateTimeOffset.UnixEpoch, "native-activation", "slot-a");
+        await store.PrepareActivationAsync("native-activation", [binding, second]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.PrepareActivationAsync("native-activation", [binding with { StimulusHash = "different" }, second]).AsTask());
+        await store.ActivateAsync("native-activation", null);
         var firstPage = await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1));
         Assert.NotNull(firstPage.NextContinuationToken);
         Assert.Single((await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1, firstPage.NextContinuationToken))).Items);
         Assert.Single((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "native-event"))).Items);
-
-        var activationBinding = binding with
-        {
-            TriggerBindingId = WorkflowTriggerBinding.BuildId("native-activation", "artifact-a", "node-a", "native-event"),
-            ActivationId = "native-activation", SlotId = "slot-a", IsActive = true
-        };
-        await store.PrepareActivationAsync("native-activation", [activationBinding]);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.PrepareActivationAsync("native-activation", [activationBinding with { StimulusHash = "different" }]).AsTask());
-        await store.ActivateAsync("native-activation", null);
     }
 
     private sealed class Accessor(string scope) : IPersistenceAccessContextAccessor
