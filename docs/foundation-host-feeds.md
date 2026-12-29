@@ -27,10 +27,11 @@ defaults to `elsa-engine.db` and resolves against the process working directory.
 database and tenant. To use PostgreSQL, set `Provider` to `PostgreSQL`, clear `SqlitePath`, and
 provide `ConnectionString`. The shell's EF control-plane connection remains separately configured.
 
-`shells.json` names the features of this commit's source, while the versions in `appsettings.json` can only name published
-packages. The versions there now are older than the move to `Elsa.Persistence.EntityFrameworkCore`, and the host refuses
-packages from before it, so a host built from this commit doesn't start with its default feeds. Give it feeds with
-newer packages, as the Essentials image does. The versions are raised after the next publish.
+The published `elsaworkflows/elsa-foundation-host` image downloads the packages of this shell at startup. Its build
+resolves [`docker/profiles/foundation/packages.txt`](../docker/profiles/foundation/packages.txt) and writes the exact
+versions into the feeds of `/app/appsettings.json`. A host that you build from source names no packages, because a commit
+can't know the versions that are published after it. Give it a feed with packages of the same commit.
+The shell is a demo: it signs in with a known password, so it starts only with `ASPNETCORE_ENVIRONMENT=Development`.
 
 For a shell that enables Runtime artifact persistence, supply the recovery continuation signing key in operator
 configuration. The default shell's environment key is

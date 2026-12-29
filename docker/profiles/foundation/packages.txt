@@ -1,0 +1,23 @@
+# The packages that hold the features of the Foundation host's default shell (hosts/src/Elsa.Foundation.Host/shells.json).
+# The host image downloads them at startup, at the versions of the packages it was built with. The host itself supplies ModularityApi.
+@workflow-engine
+Elsa.Activities.DispatchWorkflow.Design
+Elsa.Activities.Http
+Elsa.Activities.Scheduling
+Elsa.Attention.Api
+Elsa.Expressions.Api
+Elsa.Expressions.JavaScript
+Elsa.Foundation.Identity.Api
+Elsa.Foundation.Identity.Oidc
+Elsa.Foundation.Identity.OpenIddict
+Elsa.Http
+Elsa.Secrets
+Elsa.Secrets.Persistence.EntityFrameworkCore
+Elsa.Studio.Dashboard.Api
+Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore
+Elsa.Workflows.Dashboard.Queries
+Elsa.Workflows.Dashboard.Retained
+Elsa.Workflows.Design.JavaScript
+Elsa.Workflows.Runtime.Api.JavaScript
+Elsa.Workflows.Runtime.Http

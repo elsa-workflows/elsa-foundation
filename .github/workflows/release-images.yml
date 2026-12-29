@@ -142,13 +142,19 @@ jobs:
             --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
 
       # An image is named by what docker load reports: a tag on the classic image store, an id on the containerd store.
-      - name: Smoke the Essentials pair offline
+      - name: Smoke the images
         id: smoke
         run: |
           load() {
             python3 tools/docker-profiles/oci_layout.py loadable --tag "$1:smoke" "$IMAGES/$1.oci.tar" "$RUNNER_TEMP/$1.tar" > /dev/null
             docker load --input "$RUNNER_TEMP/$1.tar" | sed -E 's/^Loaded image( ID)?: //'
           }
+          # Downloads its packages. A candidate's are not published yet; a preview's are on Feedz.
+          packages=()
+          [[ "$GITHUB_REF_NAME" == main ]] || packages=(--packages "$RUNNER_TEMP/packages/nuget")
+          foundation=$(load elsa-foundation-host)
+          python3 tools/docker-profiles/smoke.py "$foundation" --variant foundation --timeout 300 "${packages[@]}"
+
           server=$(load elsa-essentials-host)
           python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300 \
             --migration-tool "$RUNNER_TEMP/elsa-cli"

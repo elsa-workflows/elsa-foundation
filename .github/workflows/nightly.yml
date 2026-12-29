@@ -614,6 +614,13 @@ jobs:
             --migration-tool "$RUNNER_TEMP/elsa-cli" --converted "$RUNNER_TEMP/converted/migrated" \
             --converted-output "discount v1"
 
+      # The packages of this run are not published, so the image takes them from the folder they were packed in.
+      - name: Start the Foundation base image with its default configuration
+        run: |
+          source "$RUNNER_TEMP"/profile/*/demo.env
+          python3 tools/docker-profiles/smoke.py "$ELSA_BASE_IMAGE" --variant foundation --timeout 300 \
+            --packages "$ELSA_PROFILE_LAB/local-feed"
+
   published-image-pair:
     if: github.event_name == 'schedule' || inputs.suite == 'published-images'
     name: Exercise pinned published images in a real browser

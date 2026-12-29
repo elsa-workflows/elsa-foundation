@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Elsa.Versioning.Calculator;
 using Elsa.Versioning.Calculator.Tests.Support;
 using Elsa.Versioning.Publisher.Tests.Support;
@@ -21,7 +20,6 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         Repo.MoveDirectory("src", "essentials/src");
         Repo.MoveDirectory("tests", "essentials/tests");
         host = Repo.AddProject(ReleasePackages.HostProjectPath, packable: false);
-        WriteDefaultFeed();
         CommitReleaseList("");
     }
 
@@ -137,40 +135,21 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         await BootstrapAsync();
         Repo.Write($"{ReleasePackages.ProfilesDirectory}core/packages.txt", "@pack\nElsa.Http # why\nNpgsql [10.0.0]");
         host.References.Add("essentials/src/Events/Core/Elsa.Events.Core.csproj");
-        WriteDefaultFeed("Jint [4.9.1]", "Elsa.Specifications.PackageManifests [0.0.1]", "Elsa.Tasks [4.0.0-preview]");
         Repo.Write(ReleasePackages.AdditionsPath, "dotnet-elsa");
         CommitAndPush();
 
         var git = new GitRepository(Repo.Root);
-        Assert.Equal(["Elsa.Events.Core", "Elsa.Http", "dotnet-elsa"], ReleasePackages.ReadBuiltFromSource(git, Repo.Head).Order(StringComparer.Ordinal));
-        Assert.Equal(["Elsa.Tasks"], ReleasePackages.ReadDefaultFeed(git, Repo.Head));
+        Assert.Equal(["Elsa.Events.Core", "Elsa.Http", "dotnet-elsa"], ReleasePackages.Read(git, Repo.Head).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The default feed pins published previews, so it still names a package after the source merged or renamed it.</summary>
-    [Fact]
-    public async Task A_default_feed_package_the_source_no_longer_has_is_left_out()
-    {
-        await BootstrapAsync();
-        WriteDefaultFeed("Elsa.Tasks [4.0.0-preview]", "Elsa.Retired [4.0.0-preview]");
-        CommitAndPush();
-
-        var run = PlanAndPack(reference: ReleaseBranch, candidate: true);
-
-        Assert.Equal(["Elsa.Events.Core.4.0.1.nupkg", "Elsa.Primitives.4.0.1.nupkg", "Elsa.Tasks.4.0.1.nupkg"],
-            Directory.EnumerateFiles(Path.Join(run.Directory, PlanFiles.Packages)).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-    }
-
-    /// <summary>
-    /// Deleting or renaming a package must fail here, not when the release is cut. The Foundation host's default feed is
-    /// left out: it pins published versions and only moves to new packages once those are published.
-    /// </summary>
+    /// <summary>Deleting or renaming a package must fail here, not when the release is cut.</summary>
     [Fact]
     public void Every_package_the_images_are_built_from_exists_in_this_commit()
     {
         var git = new GitRepository(RepositoryRoot.Path);
-        var ids = ReleasePackages.ReadBuiltFromSource(git, "HEAD");
+        var ids = ReleasePackages.Read(git, "HEAD");
 
-        var candidate = VersionCalculator.ComputeCandidate(git, "HEAD", new PublishedVersions(null, []), ids, []);
+        var candidate = VersionCalculator.ComputeCandidate(git, "HEAD", new PublishedVersions(null, []), ids);
 
         Assert.Empty(ids.Except(candidate.Packages.Select(package => package.PackageId), StringComparer.OrdinalIgnoreCase));
     }
@@ -183,8 +162,4 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         Repo.Write(ReleasePackages.AdditionsPath, list);
         CommitAndPush();
     }
-
-    private void WriteDefaultFeed(params string[] patterns) =>
-        Repo.Write(ReleasePackages.HostSettingsPath,
-            JsonSerializer.Serialize(new { Nuplane = new { Setup = new { Feeds = new[] { new { IncludePatterns = patterns } } } } }));
 }

@@ -303,11 +303,12 @@ feed and `--remote` at a scratch repository, which then holds the record.
 ## Release candidate
 
 A manual Packages run from a release branch with `candidate: true` packs the packages of a stable release at their final
-versions (spec 150 GA-001, GA-002). It holds what the server images ship: the packages the
-[profiles](../../docker/profiles) install, the Foundation host's project references and the packages it downloads by
-default, unless the source no longer builds them. [`release-packages.txt`](release-packages.txt) adds the few that no
-image contains. Every first-party package these reference comes along, and all of Line A when one member is among them.
-Each one advances past its last published version and carries no prerelease label: `4.0.31-preview` becomes `4.0.32`.
+versions (spec 150 GA-001, GA-002). It holds what the server images ship: the packages that the
+[profiles](../../docker/profiles) install, those that the Foundation host downloads by default
+([`foundation/packages.txt`](../../docker/profiles/foundation/packages.txt)), and its project references.
+[`release-packages.txt`](release-packages.txt) adds the few that no image contains. Every first-party package these
+reference comes along, and all of Line A when one member is among them. Each one advances past its last published
+version and carries no prerelease label: `4.0.31-preview` becomes `4.0.32`.
 Every other package stays a preview and is left out. The versions follow `publish-state`'s tip, so a preview published
 afterwards makes the candidate stale; compare the `state_commit` in its `plan.json`.
 
