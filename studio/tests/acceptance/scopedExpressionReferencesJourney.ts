@@ -164,9 +164,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await page.keyboard.press("Enter");
   await expect(insertTextData).toHaveAttribute("aria-expanded", "true");
   const data = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
-  const boundOutput = data.getByRole("group", { name: "Activity outputs", exact: true }).getByRole("option").filter({
-    has: page.locator(".wf-data-chooser-option-label", { hasText: /› Sum$/ })
-  });
+  const boundOutput = data.getByRole("option", { name: /^Sum\b/ });
   await expect(boundOutput).toBeVisible();
   await capture(page, info, "write-line-picker");
   await expect(boundOutput).toBeEnabled();

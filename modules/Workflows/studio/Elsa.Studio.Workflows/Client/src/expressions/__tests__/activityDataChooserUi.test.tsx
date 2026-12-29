@@ -986,7 +986,8 @@ function nestedHost(overrides: Partial<ActivityDataSelectionHost> = {}) {
   return { root, memberBinding, answerFor, dataHost: host({ requestSources: vi.fn(async (_target, _signal, _skip, query) => answerFor(query)), ...overrides }) };
 }
 function dataOption(text: string) {
-  return [...document.querySelectorAll<HTMLButtonElement>(".wf-data-members [role='option']")].find(option => option.textContent?.includes(text));
+  return [...document.querySelectorAll<HTMLButtonElement>(".wf-data-members [role='option']")].find(option =>
+    option.textContent?.includes(text) || option.closest("[role='group']")?.getAttribute("aria-label")?.includes(text));
 }
 
 describe("Choose data with member capability", () => {
@@ -1236,7 +1237,7 @@ describe("Choose data with member capability", () => {
     await vi.waitFor(() => expect(dataOption("customerId")).toBeDefined());
     expect([...document.querySelectorAll("[role='option']")].every(option => !option.querySelector("button,input,select"))).toBe(true);
     expect(document.querySelector(".wf-data-member-use")?.textContent).toBe("Use whole value");
-    expect(document.querySelector(".wf-data-members")?.textContent).toContain("Input type: String");
+    expect(document.querySelector(".wf-data-chooser-heading")?.textContent).toContain("Input type: String");
     flushSync(() => dataOption("customerId")!.click());
     await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
     expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: memberBinding.expressionType, value: memberBinding.value });
@@ -1720,7 +1721,7 @@ describe("Expression insertion and member reads", () => {
     const onInsert = vi.fn();
     renderExpressionBrowser(dataHost, onInsert);
     await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
-    expect(document.querySelector(".wf-data-chooser")?.textContent).toContain("Earlier outputs, workflow inputs and variables.");
+    expect(document.querySelector(".wf-data-chooser")?.textContent).toContain("Input type: ");
     expect(dataOption("Get customer")!.getAttribute("aria-disabled")).not.toBe("true");
     expect.soft(document.querySelectorAll(".wf-data-members [role='option'] svg")).toHaveLength(0);
     flushSync(() => dataOption("Get customer")!.click());

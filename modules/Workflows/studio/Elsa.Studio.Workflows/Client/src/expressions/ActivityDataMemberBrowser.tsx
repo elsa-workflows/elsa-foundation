@@ -1,10 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SkeletonRows, StudioButton, StudioField, StudioSearchInput } from "@elsa-workflows/studio-ui";
 import { matchesMemberOffer, matchesParameterOffer, type ActivityDataParameterSource, type ActivityDataBinding, type ActivityDataContextResult, type ActivityDataSourceFacts, type ActivityDataTarget } from "./activityDataSelectionApi";
 import type { ActivityDataSelectionHost } from "./activityDataSelection";
 import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataTypeLabel, appendActivityDataMember,
-  describeActivityDataMemberFinding, groupActivityDataSources, isPlainMemberName, plainMemberNameGuidance } from "./activityDataPickerModel";
+  describeActivityDataMemberFinding, groupActivityDataSources, isPlainMemberName, isSameActivityDataType, plainMemberNameGuidance, withDisambiguation } from "./activityDataPickerModel";
 
 interface Selection {
   source?: ActivityDataBinding;
@@ -16,6 +16,9 @@ interface Selection {
   chosenFrom?: Selection | null;
 }
 type Packet = { selection: Selection; result: ActivityDataContextResult; source: ActivityDataSourceFacts };
+
+/** A shorter list is read at a glance. */
+const searchThreshold = 8;
 
 /** The member-enabled branch of the source browser. Navigation is transient; only a fresh server offer commits. */
 export function ActivityDataMemberBrowser({ host, target, result, current, docked, refreshing, onSelect, onRefusal, onRefresh, expression }: {
@@ -48,10 +51,11 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
   // member in the expression, which is the host's own guidance, so it keeps every literal name.
   const plainMemberNames = host.plainMemberNames === true && !expression?.type;
   const labels = { expressionType, plainMemberNames, describeActivity: host.describeActivity, describeScope: (scope: string) => host.describeActivity(scope)?.label ?? null };
-  const allFamilies = groupActivityDataSources(result, labels);
+  const allGroups = groupActivityDataSources(result, labels);
   const wanted = search.trim().toLowerCase();
-  const families = wanted ? allFamilies.map(family => ({ ...family, options: family.options.filter(option => option.label.toLowerCase().includes(wanted)) }))
-    .filter(family => family.options.length > 0) : allFamilies;
+  const groups = wanted ? allGroups.map(group => ({ ...group, options: group.options.filter(option => option.label.toLowerCase().includes(wanted)) }))
+    .filter(group => group.options.length > 0) : allGroups;
+  const searchable = allGroups.length > 0 && (docked || allGroups.reduce((count, group) => count + group.options.length, 0) > searchThreshold);
 
   const { documentRevision, baseRevision, requestSources, ownerContext } = host;
   const { nodeId, inputKey } = target;
@@ -193,36 +197,41 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
   };
 
   return <div ref={rootRef} className="wf-data-members" aria-busy={pending || refreshing || undefined}>
-    {result.target?.type && !docked ? <p className="wf-data-chooser-note">Input type: {activityDataTypeLabel(result.target.type)}</p> : null}
     {shown ? <>
       <div className="wf-data-member-heading">
-        <StudioButton type="button" size="sm" onClick={goBack}>Back</StudioButton>
+        <StudioButton type="button" size="sm" variant="ghost" onClick={goBack}><ChevronLeft size={14} aria-hidden="true" />Back</StudioButton>
         <strong>{shown.label}</strong>
       </div>
       {memberNavigation && shown.path.length ? <nav aria-label="Member path" className="wf-data-member-path">
-        {activityDataBreadcrumbs(shown.path).map(crumb => <StudioButton key={crumb.key} type="button"
+        {activityDataBreadcrumbs(shown.path).map(crumb => <StudioButton key={crumb.key} type="button" size="sm" variant="ghost"
           aria-current={crumb.memberPath.length === shown.path.length ? "location" : undefined}
           onClick={() => changePath(crumb.memberPath)}>{crumb.label}</StudioButton>)}
       </nav> : null}
-      <StudioButton type="button" className="wf-data-member-use" disabled={!!model?.reason || !(expressionType ? packet?.source.parameterSource : packet?.source.binding)}
-        onClick={() => changePath(shown.path, true)}>{shown.path.length ? "Use this value" : "Use whole value"}</StudioButton>
-      {model?.typeLabel ? <p className="wf-data-chooser-note">{model.typeLabel}{model.typeKnowledge === "deferred" ? " · Checked when the workflow runs" : ""}</p> : null}
+      <div className="wf-data-member-choice">
+        <StudioButton type="button" size="sm" variant={!expressionType && isSameActivityDataType(packet?.source.type, result.target?.type) ? "primary" : "default"}
+          className="wf-data-member-use" disabled={!!model?.reason || !(expressionType ? packet?.source.parameterSource : packet?.source.binding)}
+          onClick={() => changePath(shown.path, true)}>{shown.path.length ? "Use this value" : "Use whole value"}</StudioButton>
+        {model?.typeLabel ? <span className="wf-data-chooser-option-type" title={model.typeLabel}>{model.typeLabel}</span> : null}
+      </div>
+      {model?.typeLabel && model.typeKnowledge === "deferred" ? <p className="wf-data-chooser-note">Checked when the workflow runs.</p> : null}
       {error ? <div className="wf-data-chooser-notice" role="alert"><span>{error}</span>
-        <StudioButton type="button" onClick={() => selection && setSelection({ ...selection })}>Retry</StudioButton></div> : null}
+        <StudioButton type="button" size="sm" onClick={() => selection && setSelection({ ...selection })}>Retry</StudioButton></div> : null}
       {!packet && pending ? <SkeletonRows rows={3} label="Loading members" /> : null}
       {model ? <>
         {model.information ? <p className="wf-data-chooser-note" role={model.reason ? "status" : undefined}>{model.information}</p> : null}
-        {model.members.length ? <p className="wf-data-chooser-group-label">Or choose a part of it</p> : null}
-        {model.members.length ? <div className="wf-data-chooser-list" role="listbox" aria-label="Members">
-          {model.members.map((member, index) => <StudioButton key={member.key} type="button" role="option" aria-selected={false} tabIndex={docked && index === 0 ? 0 : -1}
-            aria-disabled={!!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
-              if (!member.unavailableReason) changePath(member.memberPath, !member.hasParts);
-            }}>
-            <span className="wf-data-chooser-option-label">{member.serializedName === "" ? '"" (empty name)' : member.serializedName}</span>
-            <span className="wf-data-chooser-option-type" title={activityDataTypeLabel(member.shape.type) ?? undefined}>{activityDataTypeLabel(member.shape.type)}</span>
-            {member.unavailableReason ? <small>{member.unavailableReason}</small>
-              : member.hasParts ? <ChevronRight size={12} aria-hidden="true" /> : null}
-          </StudioButton>)}
+        {model.members.length ? <div className="wf-data-chooser-group">
+          <div className="wf-data-chooser-group-label">Or choose a part of it</div>
+          <div role="listbox" aria-label="Members">
+            {model.members.map((member, index) => <StudioButton key={member.key} type="button" role="option" aria-selected={false} tabIndex={docked && index === 0 ? 0 : -1}
+              aria-disabled={!!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
+                if (!member.unavailableReason) changePath(member.memberPath, !member.hasParts);
+              }}>
+              <span className="wf-data-chooser-option-label">{member.serializedName === "" ? '"" (empty name)' : member.serializedName}</span>
+              <span className="wf-data-chooser-option-type" title={activityDataTypeLabel(member.shape.type) ?? undefined}>{activityDataTypeLabel(member.shape.type)}</span>
+              {member.unavailableReason ? <small>{member.unavailableReason}</small>
+                : member.hasParts ? <ChevronRight size={12} aria-hidden="true" /> : null}
+            </StudioButton>)}
+          </div>
         </div> : null}
         {model.allowLiteral ? <div className="wf-data-member-literal">
           <StudioField label="Member name"><input aria-label="Member name" value={literal}
@@ -231,31 +240,33 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
               if (event.key === "Enter") { event.preventDefault(); if (literalPath) changePath(literalPath); }
             }} /></StudioField>
           {literalRefused ? <p ref={literalGuidanceRef} id={literalGuidanceId} className="wf-data-chooser-note" role="status">{plainMemberNameGuidance}</p> : null}
-          <StudioButton type="button" disabled={!literalPath}
+          <StudioButton type="button" size="sm" disabled={!literalPath}
             onClick={() => { if (literalPath) changePath(literalPath); }}>
             {literal === "" && !plainMemberNames ? "Open empty member" : "Open member"}
           </StudioButton>
         </div> : null}
       </> : null}
     </> : <>
-      {docked && allFamilies.length ? <StudioSearchInput aria-label="Search data" placeholder="Search data" value={search} onChange={event => setSearch(event.target.value)} /> : null}
-      {families.map(family => <div key={family.family} className="wf-data-chooser-group" role="group" aria-label={family.label}>
-        <div className="wf-data-chooser-group-label">{family.label}</div>
-        <div role="listbox" aria-label={family.label}>
-          {family.options.map((option, index) => <StudioButton key={option.source.id} type="button" role="option" aria-selected={false} tabIndex={docked && index === 0 ? 0 : -1}
+      {searchable ? <StudioSearchInput aria-label="Search data" placeholder="Search data" value={search} onChange={event => setSearch(event.target.value)} /> : null}
+      {groups.map(group => <div key={group.key} className="wf-data-chooser-group" role="group" aria-label={group.label}>
+        <div className="wf-data-chooser-group-label">{group.label}</div>
+        <div role="listbox" aria-label={group.label}>
+          {group.options.map((option, index) => <StudioButton key={option.source.id} type="button" role="option" aria-selected={false} tabIndex={docked && index === 0 ? 0 : -1}
             className="wf-data-chooser-option" aria-disabled={!!option.unavailableReason || undefined} onKeyDown={activateOption}
             onClick={() => {
               if (option.unavailableReason || !(expressionType ? option.source.parameterSource : option.source.binding)) return;
               open(option.source.binding ?? undefined, option.source.id, option.label, [],
                 !memberNavigation || !option.hasParts, option.source.parameterSource ?? undefined);
             }}>
-            <span className="wf-data-chooser-option-label">{option.label}{option.disambiguation ? ` · ${option.disambiguation}` : ""}{option.shadowed ? " (outer scope)" : ""}</span>
-            <span className="wf-data-chooser-option-type" title={option.typeLabel ?? undefined}>{option.typeLabel}</span>
+            <span className="wf-data-chooser-option-label">{option.source.activityResultSource ? option.name : withDisambiguation(option.name, option)}{option.shadowed ? " (outer scope)" : ""}</span>
+            {group.key === "same-type"
+              ? <span className="wf-data-chooser-option-type">{option.source.activityResultSource ? withDisambiguation(option.origin, option) : option.origin}</span>
+              : <span className="wf-data-chooser-option-type" title={option.typeLabel ?? undefined}>{option.typeLabel}</span>}
             {option.unavailableReason ? <small>{option.unavailableReason}</small> : memberNavigation && option.hasParts ? <ChevronRight size={12} aria-hidden="true" /> : null}
           </StudioButton>)}
         </div>
       </div>)}
-      {families.length === 0 ? <p className="wf-data-chooser-note">{wanted ? "No data has this name." : "No earlier data is available for this input."}</p> : null}
+      {groups.length === 0 ? <p className="wf-data-chooser-note">{wanted ? "No data has this name." : "No earlier data is available for this input."}</p> : null}
       {result.hasMoreSources ? <p className="wf-data-chooser-note">More sources exist than this browser can show.</p> : null}
     </>}
     {(docked ? pending && host.saving && packet?.selection !== selection : pending || refreshing) ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}

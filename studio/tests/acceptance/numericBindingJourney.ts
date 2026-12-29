@@ -45,7 +45,7 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
 
   await s.open(caller);
   await s.openChooser();
-  await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /(?:^| › )Sum$/ }) }).press("Enter");
+  await s.chooser().getByRole("option", { name: /^Sum\b/ }).press("Enter");
   await expect(s.chooser()).toHaveCount(0);
   await expect.poll(() => s.stored(caller)).toEqual(binding);
   const reference = page.locator(".wf-data-reference");

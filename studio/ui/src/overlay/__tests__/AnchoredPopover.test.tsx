@@ -58,6 +58,23 @@ describe("calculateAnchoredPopoverPosition", () => {
   });
 });
 
+describe("calculateAnchoredPopoverPosition beside a form row", () => {
+  const anchor = rect({ top: 300, right: 990, bottom: 320, left: 970, width: 20, height: 20 });
+  const row = rect({ top: 300, right: 990, bottom: 500, left: 700, width: 290, height: 200 });
+
+  it("stands at the start side of the row, level with the anchor and inside the window", () => {
+    expect(calculateAnchoredPopoverPosition(anchor, { width: 100, height: 200 }, { width: 1000, height: 600 }, { minWidth: 360 }, row))
+      .toEqual({ placement: "start", top: 300, left: 334, width: 360, maxHeight: 584 });
+    expect(calculateAnchoredPopoverPosition(anchor, { width: 100, height: 900 }, { width: 1000, height: 600 }, { minWidth: 360, maxHeight: 420 }, row))
+      .toMatchObject({ top: 172, maxHeight: 420 });
+  });
+
+  it("goes below the anchor when the window has no room beside the row", () => {
+    expect(calculateAnchoredPopoverPosition(anchor, { width: 100, height: 200 }, { width: 1000, height: 600 }, { minWidth: 700 }, row))
+      .toMatchObject({ placement: "bottom", top: 326 });
+  });
+});
+
 describe("AnchoredPopover", () => {
   it("portals, coalesces viewport events, and reports anchor-hidden dismissal", () => {
     vi.stubGlobal("ResizeObserver", class {
