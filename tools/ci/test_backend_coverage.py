@@ -212,6 +212,18 @@ class InventoryTests(unittest.TestCase):
                 self.assertIn(response, required[area])
                 self.assertIn(metadata, required[area])
 
+    def test_query_models_bound_by_the_endpoint_do_not_need_a_json_registration_to_affect_studio(self):
+        folder = "modules/Orders/src/Orders/List/"
+        query = folder + "ListOrdersRequest.cs"
+        base = self.commit({query: "internal record ListOrdersRequest(int PageSize);",
+                            folder + "ListOrdersEndpoint.cs":
+                                "internal class ListOrdersEndpoint() : MinimalEndpoints.ApiEndpoint<\n"
+                                "    ListOrdersRequest, Page<Order>> {}"})
+        head = self.commit({query: "internal record ListOrdersRequest(int Limit);"})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        self.assertIn(query, required["generated-clients"])
+        self.assertIn(query, required["studio-journeys"])
+
     def test_an_unreadable_workspace_or_package_cannot_hide_a_consumer(self):
         client = "modules/Orders/studio/Client/package.json"
         for name, contents in [(client, value) for value in (

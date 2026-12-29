@@ -225,7 +225,10 @@ def module_wire_models(tree: affected_tests.Tree) -> set[str]:
         # Shared contract files can contain several records. A file name is only one possible match.
         names = {PurePosixPath(path).stem, *(match[1] for match in new_mess.TYPE.finditer(source))}
         declarations[path] = {(module, name) for name in names}
-        for declared in re.findall(r"\bJsonSerializable(?:Attribute)?\s*\(\s*typeof\s*\(([^)]+)\)", source):
+        # A query bound by the endpoint need never pass through a JSON serializer.
+        registrations = re.findall(r"\bJsonSerializable(?:Attribute)?\s*\(\s*typeof\s*\(([^)]+)\)", source)
+        bindings = re.findall(r"\b(?:Api)?Endpoint(?:WithoutRequest|WithResult)?\s*<([^;{}]+)>", source)
+        for declared in registrations + bindings:
             contracts.update((module, name) for name in re.findall(r"\b[A-Z]\w*\b", declared))
     return {path for path, names in declarations.items() if not names.isdisjoint(contracts)}
 
