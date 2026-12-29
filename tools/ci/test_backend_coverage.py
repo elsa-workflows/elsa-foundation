@@ -252,8 +252,8 @@ class InventoryTests(unittest.TestCase):
         Path(SECOND).unlink()
         tip = self.commit({target: TEST_PROJECT})
         receipt = {"base": self.head, "head": tip, "mode": "change"}
-        evidence = receipt | {
-            "checks": {name: {"status": "passed", "proof": f"{name}.trx", "examined": 1} for name in coverage.CHECKS},
+        evidence = receipt | {"ruleSet": coverage.rule_set(),
+            "checks": passed_checks(receipt["head"]),
             "projectChanges": {SECOND: {"to": [target], "proof": "review/moved"}},
             "testMoves": {SECOND + "::Previous.read": {"to": target + "::Orders.read", "proof": "review/names"}},
             "tests": {self.head: {SHARED: suite("keep"), SECOND: suite("Previous.read")},
@@ -323,12 +323,43 @@ class InventoryTests(unittest.TestCase):
         self.assertIn(python + "::dropped mutation", " ".join(gaps))
         self.assertIn(other + "::select", " ".join(gaps))
 
+    def test_full_review_links_a_justification_and_rechecks_a_fix_without_claiming_release_authority(self):
+        def run(head, **extra):
+            receipt = {"head": head, "base": None, "mode": "full"}
+            evidence = receipt | {"ruleSet": coverage.rule_set(), "tests": {head: {SHARED: suite("keep")}},
+                                  "checks": passed_checks(head)} | extra
+            Path("results.json").write_text(json.dumps(evidence))
+            output = io.StringIO()
+            with mock.patch.object(coverage, "run_layout", return_value=receipt | {"findings": []}), \
+                    contextlib.redirect_stdout(output):
+                outcome = coverage.main(["--full", "--head", head, "--json", "--evidence", "results.json"])
+            return outcome, json.loads(output.getvalue())
+
+        outcome, report = run(self.base)
+        self.assertEqual(1, outcome)
+        self.assertEqual(1, report["open"])
+        self.assertEqual("open", report["findings"][0]["disposition"])
+        key = report["findings"][0]["id"]
+        review = {"status": "justified", "head": self.base, "proof": "review/32",
+                  "reviewer": "reviewer", "reason": "The package is exercised in a standalone build"}
+        outcome, report = run(self.base, reviews={key: review})
+        self.assertEqual(0, outcome)
+        self.assertIn("release authorization", report["scope"])
+        self.assertEqual("justified", report["findings"][0]["disposition"])
+        self.assertEqual(2, run(self.base, reviews=[])[0])
+        self.assertEqual(2, run(self.base, ruleSet="obsolete")[0])
+        self.assertEqual(2, run(self.base, tests={})[0])
+        Path(SECOND).unlink()
+        fixed = self.commit({"Elsa.Server.slnx": solution(CORE, ACTORS, ENGINE, SHARED, FIRST)})
+        self.assertEqual(2, run(fixed, reviews={key: review})[0])
+        outcome, report = run(fixed)
+        self.assertEqual((0, []), (outcome, report["findings"]))
+
     def test_the_complete_cli_distinguishes_open_and_clean_from_unexamined(self):
         for base, expected in ((self.base, 1), (self.head, 0)):
             receipt = {"base": base, "head": self.head, "mode": "change"}
             layout = receipt | {"findings": []}
-            evidence = receipt | {"checks": {name: {"status": "passed", "proof": f"{name}.trx", "examined": 1}
-                                             for name in coverage.CHECKS}}
+            evidence = receipt | {"ruleSet": coverage.rule_set(), "checks": passed_checks(receipt["head"])}
             current = {SHARED: suite("keep"), SECOND: suite("new")}
             evidence["tests"] = {base: {SHARED: suite("keep")}, self.head: current}
             Path("results.json").write_text(json.dumps(evidence))
@@ -338,6 +369,11 @@ class InventoryTests(unittest.TestCase):
                     contextlib.redirect_stdout(output):
                 self.assertEqual(expected, coverage.main(args))
                 self.assertEqual(["clean", "open"][expected], json.loads(output.getvalue())["outcome"])
+
+
+def passed_checks(head):
+    return {name: {"status": "passed", "head": head, "proof": f"{name}.trx", "examined": 1}
+            for name in coverage.CHECKS}
 
 
 def suite(*cases, observations=()):
@@ -494,14 +530,16 @@ class ReconciliationTests(unittest.TestCase):
 class ProducerTests(unittest.TestCase):
     def setUp(self):
         self.report = {"head": "b" * 40, "mode": "change", "base": "a" * 40,
-                       "files": {CORE: {}, ENGINE: {}}, "findings": []}
+                       "ruleSet": "test-version", "files": {CORE: {"blob": "c" * 40}, ENGINE: {"blob": "d" * 40}}, "findings": [],
+                       "studio": {"affectedTests": []}, "changed": []}
         self.layout = {key: self.report[key] for key in ("head", "base", "mode")}
         self.layout["findings"] = [{"path": CORE, "rule": "namespace", "owner": CORE,
                                     "subject": "Order", "observed": "Old", "advice": "Use Orders"}]
-        self.evidence = {key: self.report[key] for key in ("head", "base", "mode")}
+        self.evidence = {key: self.report[key] for key in ("head", "base", "mode", "ruleSet")}
         self.evidence["checks"] = {
-            name: {"status": "passed", "proof": f"results/{name}.txt", "examined": 1}
-            for name in ("semantic", "core-dependencies", "installed-consumer", "protected-operations", "stored-contracts")
+            name: {"status": "passed", "head": self.report["head"], "proof": f"results/{name}.txt", "examined": 1}
+            for name in ("semantic", "core-dependencies", "installed-consumer", "protected-operations", "stored-contracts",
+                         "dependencies", "hosts", "execution", "performance", "providers", "generated-clients", "studio-journeys")
         }
 
     def test_a_layout_finding_is_preserved_including_the_owner_and_advice(self):
@@ -525,6 +563,74 @@ class ProducerTests(unittest.TestCase):
                 problems = coverage.producer_results(self.report, self.layout | {"findings": []},
                                                      self.evidence | {"checks": checks})
                 self.assertTrue(any(name in problem for problem in problems))
+
+    def test_a_passing_summary_cannot_mask_one_stale_provider_or_missing_consumer(self):
+        for name in ("providers", "hosts", "generated-clients", "studio-journeys"):
+            with self.subTest(name=name):
+                check = self.evidence["checks"][name]
+                check["head"] = self.report["base"]
+                self.assertIn(name, " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+                check["head"] = self.report["head"]
+
+    def test_inapplicable_is_limited_to_reviewed_change_risks_and_cannot_waive_a_required_suite(self):
+        check = {"status": "inapplicable", "head": self.report["head"], "reason": "No Studio inputs",
+                 "reviewer": "reviewer", "proof": "review/9"}
+        for name in ("studio-journeys", "protected-operations", "stored-contracts"):
+            with self.subTest(name=name):
+                checks = self.evidence["checks"] | {name: check}
+                problems = coverage.producer_results(self.report, self.layout, self.evidence | {"checks": checks})
+                self.assertEqual(name == "studio-journeys", not problems)
+        self.evidence["checks"]["studio-journeys"] = check
+        for key in ("reason", "reviewer", "proof"):
+            with self.subTest(key=key):
+                original = check.pop(key)
+                self.assertIn("studio-journeys", " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+                check[key] = original
+        self.report["studio"]["affectedTests"] = ["studio/ui"]
+        self.assertIn("studio-journeys", " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+        for record in (self.report, self.layout, self.evidence):
+            record.update(mode="full", base=None)
+        self.report["studio"]["affectedTests"] = []
+        self.assertIn("studio-journeys", " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+
+    def test_a_passed_check_can_still_report_an_open_diagnostic(self):
+        finding = self.layout["findings"][0] | {"rule": "ELSAARCH004"}
+        self.evidence["checks"]["semantic"]["findings"] = [finding]
+        self.assertEqual([], coverage.producer_results(self.report, self.layout, self.evidence))
+        self.assertIn(finding, self.report["findings"])
+        self.evidence["checks"]["semantic"]["findings"] = [{"path": "missing.cs"}]
+        self.assertIn("semantic", " ".join(coverage.producer_results(self.report, self.layout, self.evidence)))
+
+    def test_an_exception_names_one_current_observation_and_cannot_follow_changed_code(self):
+        self.report["findings"] = [self.layout["findings"][0].copy()]
+        self.assertEqual([], coverage.review_findings(self.report, self.evidence))
+        finding = self.report["findings"][0]
+        self.assertEqual("open", finding["disposition"])
+        review = {"status": "justified", "head": self.report["head"], "proof": "review/3",
+                  "reviewer": "reviewer", "reason": "The host owns the integration"}
+        self.evidence["reviews"] = {finding["id"]: review}
+        self.assertEqual([], coverage.review_findings(self.report, self.evidence))
+        self.assertEqual("justified", finding["disposition"])
+        self.assertEqual("review/3", finding["review"]["proof"])
+        self.report["files"][CORE]["blob"] = "e" * 40
+        self.assertTrue(coverage.review_findings(self.report, self.evidence))
+        self.assertEqual("open", finding["disposition"])
+        self.assertNotIn("review", finding)
+
+    def test_neither_a_live_failure_nor_a_missing_owner_can_be_signed_off_as_fixed(self):
+        for owner in (None, CORE):
+            self.report["findings"] = [self.layout["findings"][0] | {"owner": owner}]
+            coverage.review_findings(self.report, self.evidence)
+            finding = self.report["findings"][0]
+            for status in ("fixed", "justified"):
+                with self.subTest(owner=owner, status=status):
+                    if owner and status == "justified":
+                        continue
+                    review = {"status": status, "head": self.report["head"], "proof": "review/3",
+                              "reviewer": "reviewer", "reason": "Already fixed"}
+                    problems = coverage.review_findings(self.report, self.evidence | {"reviews": {finding["id"]: review}})
+                    self.assertTrue(problems)
+                    self.assertEqual("open", finding["disposition"])
 
     def test_empty_unavailable_or_skipped_suites_are_incomplete(self):
         check = self.evidence["checks"]["protected-operations"]

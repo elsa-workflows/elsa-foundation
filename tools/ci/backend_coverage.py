@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare tracked backend inputs or inspect a complete revision. A clean diff is not a full review."""
 import argparse
+import hashlib
 import json
 import posixpath
 import re
@@ -246,6 +247,13 @@ def other_test_suites(tree: affected_tests.Tree, packages: dict) -> list[str]:
     return sorted(suites)
 
 
+def rule_set() -> str:
+    digest = hashlib.sha256()
+    for name in ("backend_coverage", "module_layout", "affected_tests", "new_mess", "local_tests", "test_tiers"):
+        digest.update(Path(__file__).with_name(name + ".py").read_text(encoding="utf-8").encode())
+    return digest.hexdigest()
+
+
 def inventory(head: str, base: str | None = None) -> dict:
     previous = snapshot(revision(base)) if base is not None else None
     current = snapshot(revision(head))
@@ -265,6 +273,7 @@ def inventory(head: str, base: str | None = None) -> dict:
         findings = [item for item in findings if item not in previous.findings]
     packages = {name: package | {"uses": sorted(package["uses"])} for name, package in current.packages.items()}
     return dict(mode="change" if previous else "full", base=previous.commit if previous else None,
+                ruleSet=rule_set(), changed=changed if previous else None,
                 previousProjects=previous.projects if previous else None,
                 otherTestSuites=current.other_suites,
                 previousOtherTestSuites=previous.other_suites if previous else None,
@@ -275,7 +284,9 @@ def inventory(head: str, base: str | None = None) -> dict:
 
 # The layout check supplies structured findings. The other suites run in a build or a clean
 # installation. Their producer records what ran and where to inspect it, including stored-data CI.
-CHECKS = ("semantic", "core-dependencies", "installed-consumer", "protected-operations", "stored-contracts")
+RISK_CHECKS = ("hosts", "execution", "performance", "providers", "generated-clients", "studio-journeys")
+CHECKS = ("semantic", "core-dependencies", "installed-consumer", "protected-operations", "stored-contracts",
+          "dependencies") + RISK_CHECKS
 
 
 def same_revision(report: dict, result: dict) -> bool:
@@ -287,34 +298,96 @@ def text(value) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def add_findings(report: dict, result: dict, name: str, incomplete: list[str]):
+    items = result.get("findings")
+    if not isinstance(items, list):
+        incomplete.append(f"{name}: missing or invalid findings")
+        return
+    for item in items:
+        if (not isinstance(item, dict)
+                or not all(text(item.get(key)) for key in ("path", "rule", "subject", "observed", "advice"))
+                or item["path"] not in report["files"] or "owner" not in item
+                or item["owner"] is not None and not text(item["owner"])):
+            incomplete.append(f"{name}: invalid finding or path outside the inventory")
+            return
+        report["findings"].append({key: item[key] for key in ("path", "rule", "subject", "observed", "advice", "owner")})
+
+
+def reviewed(item: dict) -> bool:
+    return all(text(item.get(key)) for key in ("reason", "reviewer", "proof"))
+
+
+def may_exclude(report: dict, name: str) -> bool:
+    if name not in RISK_CHECKS or report["mode"] == "full":
+        return False
+    if name == "studio-journeys" and report["studio"]["affectedTests"]:
+        return False
+    paths = report["changed"]
+    if name == "generated-clients" and any("/Api/" in path or "/Clients/" in path for path in paths):
+        return False
+    if name == "hosts" and any(path.startswith("hosts/") for path in paths):
+        return False
+    if name == "providers" and any("/Persistence/" in path or "/Migrations/" in path for path in paths):
+        return False
+    return True
+
+
 def producer_results(report: dict, layout: dict, evidence: dict) -> list[str]:
     incomplete = []
-    if not same_revision(report, layout) or not isinstance(layout.get("findings"), list):
+    if not same_revision(report, layout):
         incomplete.append("layout: missing, invalid or stale result")
     else:
-        for item in layout["findings"]:
-            if (not isinstance(item, dict)
-                    or not all(text(item.get(key)) for key in ("path", "rule", "subject", "observed", "advice"))
-                    or item["path"] not in report["files"] or "owner" not in item
-                    or item["owner"] is not None and not text(item["owner"])):
-                incomplete.append("layout: invalid finding or path outside the inventory")
-                break
-            report["findings"].append(item)
+        add_findings(report, layout, "layout", incomplete)
 
-    valid = same_revision(report, evidence) and isinstance(evidence.get("checks"), dict)
+    valid = (same_revision(report, evidence) and evidence.get("ruleSet") == report["ruleSet"]
+             and isinstance(evidence.get("checks"), dict))
     checks = evidence["checks"] if valid else {}
     report["checks"] = {}
     for name in CHECKS:
         check = checks.get(name)
-        if not isinstance(check, dict):
+        if not isinstance(check, dict) or check.get("head") != report["head"]:
             incomplete.append(f"{name}: missing or stale result")
             continue
         report["checks"][name] = check
-        if check.get("status") != "passed":
+        if check.get("status") == "inapplicable":
+            if not may_exclude(report, name) or not reviewed(check) or check.get("findings"):
+                incomplete.append(f"{name}: required or without a reviewed reason")
+        elif check.get("status") != "passed":
             incomplete.append(f"{name}: {check.get('status', 'unknown outcome')}")
         elif type(check.get("examined")) is not int or check["examined"] <= 0 or not text(check.get("proof")):
             incomplete.append(f"{name}: empty selection or missing proof")
+        if "findings" in check:
+            add_findings(report, check, name, incomplete)
     return incomplete
+
+
+def review_findings(report: dict, evidence: dict) -> list[str]:
+    # No receipt may mark a still-reproducing finding fixed. A fix is verified by rerunning its rule.
+    reviews = evidence.get("reviews", {}) if same_revision(report, evidence) else {}
+    problems, seen = [], set()
+    if not isinstance(reviews, dict):
+        problems.append("Invalid finding reviews")
+        reviews = {}
+    for finding in report["findings"]:
+        path = finding["path"]
+        subject = [report["ruleSet"], path, report["files"].get(path, {}).get("blob"),
+                   finding["owner"], finding["rule"], finding.get("subject"), finding.get("observed"),
+                   finding.get("evidence")]
+        key = hashlib.sha256(json.dumps(subject, sort_keys=True).encode()).hexdigest()
+        finding.update(id=key, disposition="open")
+        finding.pop("review", None)
+        seen.add(key)
+        if key not in reviews:
+            continue
+        review = reviews[key]
+        if (not isinstance(review, dict) or review.get("status") != "justified" or not text(finding["owner"])
+                or review.get("head") != report["head"] or not reviewed(review)):
+            problems.append(f"{path}: stale, ownerless or unsupported justification for {finding['rule']}")
+            continue
+        finding.update(disposition="justified", review=review)
+    for key in sorted(reviews.keys() - seen):
+        problems.append(f"Stale review for an absent or changed observation: {key}")
+    return problems
 
 
 def names(value, *, empty=False) -> bool:
@@ -535,13 +608,22 @@ def main(args=None) -> int:
         report = inventory(head, base)
         evidence = json.loads(options.evidence[0].read_text(encoding="utf-8")) if options.evidence else {}
         report["incomplete"] = producer_results(report, run_layout(report), evidence)
+        report["incomplete"].extend(review_findings(report, evidence))
+        report["findings"].sort(key=lambda row: (row["path"], row["rule"], row["id"]))
+        report["open"] = sum(row["disposition"] == "open" for row in report["findings"])
         if report["mode"] == "change":
             report["incomplete"].extend(reconcile(report, evidence))
-        report["findings"].sort(key=lambda row: (row["path"], row["rule"], row.get("subject", "")))
+        elif same_revision(report, evidence) and isinstance(evidence.get("tests"), dict):
+            cases = test_inventory(report["projects"], report["otherTestSuites"], evidence["tests"].get(report["head"]),
+                                   report["head"])
+            report["discoveredTests"] = len(cases)
+        else:
+            report["incomplete"].append("Missing or stale full test inventory")
     except (ValueError, OSError, subprocess.CalledProcessError, test_tiers.ManifestError) as error:
-        report["incomplete"] = [str(error)]
+        report.setdefault("incomplete", []).append(str(error))
 
-    outcome = 2 if report["incomplete"] else 1 if report["findings"] else 0
+    outcome = 2 if report["incomplete"] else 1 if report["open"] else 0
+    report["scope"] = "Verification evidence only. Secrets acceptance, backend sign-off and release authorization are separate."
     report["outcome"] = ("clean", "open", "incomplete")[outcome]
     if options.json:
         print(json.dumps(report, indent=2, sort_keys=True))
@@ -550,11 +632,13 @@ def main(args=None) -> int:
         if "projects" in report:
             print(f"{len(report['files'])} files, {len(report['projects'])} projects, "
                   f"{len(report['selected'])} selected, {len(report['findings'])} findings. Use --json for all inputs.")
+        print(report["scope"])
         for problem in report["incomplete"]:
             print(f"Incomplete: {problem}")
         for item in report.get("findings", []):
             evidence = item.get("observed") or ", ".join(item["evidence"])
-            print(f"{item['path']} [{item['rule']}] {item.get('owner') or 'unresolved'}: {evidence}")
+            print(f"{item['path']} [{item['rule']}, {item.get('disposition', 'open')}] "
+                  f"{item.get('owner') or 'unresolved'}: {evidence}")
     return outcome
 
 

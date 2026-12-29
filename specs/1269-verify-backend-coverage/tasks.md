@@ -26,8 +26,8 @@
 
 ## Phase 5: User Story 3 - Judge readiness from evidence
 
-- [ ] T007 [US3] Add stale, skipped, unavailable, failed and complete examples for required evidence in `tools/ci/test_backend_coverage.py` (FR-005–006).
-- [ ] T008 [US3] Aggregate results in `tools/ci/backend_coverage.py`. Keep human decisions explicit. Report unresolved owners and separate tool completeness from release readiness.
+- [X] T007 [US3] Add stale, skipped, unavailable, failed and complete examples for required evidence in `tools/ci/test_backend_coverage.py` (FR-005–006).
+- [X] T008 [US3] Aggregate results in `tools/ci/backend_coverage.py`. Keep human decisions explicit. Report unresolved owners and separate tool completeness from release readiness.
 - [ ] T009 [US3] Write a reproducible walkthrough in `docs/contributing/backend-conventions.md` and link it from `docs/contributing/review-checklist.md`. Include one affected client and Studio journey example.
 
 **Independent check** Review a mixed inventory of fixed, justified, open, stale and unchecked findings. A contributor can follow the walkthrough from a finding to its proof and reproduce the outcome without a private inventory or a running release environment.
