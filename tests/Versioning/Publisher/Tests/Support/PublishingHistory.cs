@@ -59,7 +59,7 @@ public abstract class PublishingHistory : SyntheticHistory
         bool bootstrap = false, string reference = PublishPlan.MainRef, string? commit = null, ForcedAdvance? forced = null, IPublishState? state = null)
     {
         var run = PlanAndPack(bootstrap, reference, commit, forced);
-        return run.Plan.Mode is PublishMode.Publish or PublishMode.Bootstrap ? run with { Report = await PublishAsync(run, state) } : run;
+        return run.Plan.Pushes ? run with { Report = await PublishAsync(run, state, reference) } : run;
     }
 
     /// <summary>The pack job: plans into a fresh directory and packs what the plan publishes.</summary>

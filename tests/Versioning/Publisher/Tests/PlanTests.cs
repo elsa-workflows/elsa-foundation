@@ -17,7 +17,8 @@ public sealed class PlanTests : PublishingHistory
         { "refs/heads/main", false, true, PublishMode.Publish },
         { "refs/heads/feat/issue-2082", false, false, PublishMode.Branch },
         { "refs/heads/feat/issue-2082", false, true, PublishMode.Branch },
-        { "refs/heads/release/4.0", false, true, PublishMode.Branch }
+        { "refs/heads/release/4.0", false, true, PublishMode.Branch },
+        { "refs/heads/preview-fix/4001.1", false, true, PublishMode.PreviewFix }
     };
 
     [Theory]

@@ -39,6 +39,7 @@ public sealed record PlanOptions(
 /// <item>A branch build computes against the newest revision of the record whose latest publish its commit descends from,
 /// so a branch cut before a publish still builds (FR-021 holds for it as for main), and against an empty record when
 /// none is; it never pushes.</item>
+/// <item>A preview fix computes against that revision too, which must be the publish its branch starts from.</item>
 /// <item>A release candidate computes against <c>publish-state</c>'s tip, so its versions follow every published one.</item>
 /// </list>
 /// </remarks>
@@ -58,12 +59,15 @@ public static class PlanCommand
         var stateCommit = mode switch
         {
             PublishMode.Publish or PublishMode.Candidate => tip,
-            PublishMode.Branch when tip is not null => state.Revisions(tip).FirstOrDefault(revision => Descends(git, commit, state.Read(revision))),
+            PublishMode.Branch or PublishMode.PreviewFix when tip is not null => state.Revisions(tip).FirstOrDefault(revision => Descends(git, commit, state.Read(revision))),
             _ => null
         };
 
         var plan = new PublishPlan(mode, options.Ref, commit, stateCommit, options.Forced);
-        var computation = Compute(git, plan, RecordFor(plan, state));
+        var record = RecordFor(plan, state);
+        if (mode == PublishMode.PreviewFix)
+            RequireStartAtPublish(git, commit, record);
+        var computation = Compute(git, plan, record);
         var label = plan.LabelFor(computation);
         var packProperties = PackProperties.Render(computation, plan.Branch, label);
 
@@ -90,6 +94,19 @@ public static class PlanCommand
         plan.Mode == PublishMode.Candidate
             ? VersionCalculator.ComputeCandidate(git, plan.Commit, record, ReleasePackages.Read(git, plan.Commit))
             : VersionCalculator.Compute(git, plan.Commit, record, plan.Forced);
+
+    /// <summary>
+    /// A preview fix may hold nothing of <c>main</c> that the preview it fixes didn't have, so its branch must leave
+    /// <c>main</c> exactly at the commit that was published.
+    /// </summary>
+    private static void RequireStartAtPublish(GitRepository git, string commit, PublishedVersions record)
+    {
+        var start = git.MergeBase($"{GitPublishState.DefaultRemote}/{PrereleaseLabel.MainBranch}", commit);
+        if (record.LastPublishCommit != start)
+            throw new PublishRefusedException(
+                $"A preview fix starts at the commit of the preview it fixes, but this branch leaves main at {start}, and the last publish it contains is " +
+                $"{record.LastPublishCommit ?? "none"}. Create the branch at the preview's commit and cherry-pick the fix.");
+    }
 
     private static bool Descends(GitRepository git, string commit, PublishedVersions record) =>
         record.LastPublishCommit is not { } latest || (git.HasCommit(latest) && git.IsAncestorOrSelf(latest, commit));

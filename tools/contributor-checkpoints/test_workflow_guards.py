@@ -84,7 +84,8 @@ class WorkflowGuardTests(unittest.TestCase):
             ("feedz-preview", "true", "branch", "main", "4.0.0-preview.18", "4.0.0-preview.18"),
             ("feedz-preview", "false", "branch", "main", "4.0.0-preview.18", None),
             ("feedz-preview", "true", "branch", "release/4.0", "4.0.0-preview.18", None),
-            ("feedz-preview", "true", "branch", "preview-fix/4001.1", "4.0.0-preview.18", None),
+            ("feedz-preview", "true", "branch", "preview-fix/4001.1", "", "4.0.0-preview.4001.1"),
+            ("feedz-preview", "true", "branch", "feat/some_fix", "", None),
         )
         for target, enabled, ref_type, ref_name, preview, version in cases:
             with self.subTest(target=target, enabled=enabled, ref=ref_name), tempfile.TemporaryDirectory() as directory:
@@ -117,16 +118,17 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn("name: elsa-foundation-nuget-packages", pack)
 
         guard = (
-            "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' "
-            "&& github.event_name == 'workflow_dispatch' "
+            "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch' "
+            "&& ((inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main' "
             "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') "
-            "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) "
+            "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')))) "
             "&& needs.pack.outputs.affected != '0' }}"
         )
         # A release candidate is attested too, and published by the Release workflow.
         attest_guard = (
             "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch' "
-            "&& (needs.pack.outputs.mode == 'candidate' || (github.ref == 'refs/heads/main' "
+            "&& (needs.pack.outputs.mode == 'candidate' "
+            "|| (inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main' "
             "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') "
             "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')))) "
             "&& needs.pack.outputs.affected != '0' }}"

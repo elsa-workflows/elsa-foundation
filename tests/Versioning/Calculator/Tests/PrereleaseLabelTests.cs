@@ -31,6 +31,19 @@ public sealed class PrereleaseLabelTests
         Assert.Equal(expected, PrereleaseLabel.For(branch, string.Empty));
     }
 
+    /// <summary>
+    /// A preview fix's label sorts below <c>preview</c>, and keeps the fix's number an identifier of its own, which SemVer
+    /// orders as a number.
+    /// </summary>
+    [Fact]
+    public void A_preview_fix_carries_its_numbers_below_mains_label()
+    {
+        var label = PrereleaseLabel.For("refs/heads/preview-fix/4001.10", "preview");
+
+        Assert.Equal("fix.4001.10", label);
+        Assert.True(string.CompareOrdinal(label, "preview") < 0);
+    }
+
     /// <summary>A long name keeps its first 40 characters, without a trailing '-', so a whole version stays within 64.</summary>
     [Fact]
     public void A_long_branch_name_is_cut_to_forty_characters()
@@ -52,6 +65,9 @@ public sealed class PrereleaseLabelTests
     [InlineData("feat", "branch-lookalike")]
     [InlineData("///", "preview")]
     [InlineData("refs/heads/", "preview")]
+    [InlineData("preview-fix/4001", "preview")]
+    [InlineData("preview-fix/4001.01", "preview")]
+    [InlineData("preview-fix/4001.1-retry", "preview")]
     public void A_label_that_cannot_be_made_is_refused(string branch, string mainLabel) =>
         Assert.Throws<InvalidOperationException>(() => PrereleaseLabel.For(branch, mainLabel));
 }

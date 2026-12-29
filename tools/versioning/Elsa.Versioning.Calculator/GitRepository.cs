@@ -57,6 +57,13 @@ public sealed partial class GitRepository
         };
     }
 
+    /// <summary>The latest commit both histories contain.</summary>
+    public string MergeBase(string first, string second)
+    {
+        var result = Run("merge-base", first, second);
+        return result.ExitCode == 0 ? result.Text : throw new InvalidOperationException($"git merge-base {first} {second} failed: {result.Error}");
+    }
+
     /// <summary>Every file and submodule in the commit's tree, with repository-relative paths.</summary>
     public IReadOnlyList<TreeEntry> ListTree(string commit)
     {

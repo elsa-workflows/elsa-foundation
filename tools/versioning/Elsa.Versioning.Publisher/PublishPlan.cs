@@ -10,7 +10,7 @@ namespace Elsa.Versioning.Publisher;
 [JsonConverter(typeof(JsonStringEnumConverter<PublishMode>))]
 public enum PublishMode
 {
-    /// <summary>A build from any branch but <c>main</c>: packed for CI artifacts, never pushed (spec 150 FR-008).</summary>
+    /// <summary>A build from any other branch: packed for CI artifacts, never pushed (spec 150 FR-008).</summary>
     [JsonStringEnumMemberName("branch")] Branch,
 
     /// <summary>
@@ -32,7 +32,13 @@ public enum PublishMode
     /// A manually dispatched build of the packages <see cref="ReleasePackages"/> reads, at final versions without a
     /// prerelease label, from a release branch: packed for qualification, never pushed (spec 150 GA-002).
     /// </summary>
-    [JsonStringEnumMemberName("candidate")] Candidate
+    [JsonStringEnumMemberName("candidate")] Candidate,
+
+    /// <summary>
+    /// A build from a <c>preview-fix/*</c> branch, which fixes an earlier preview at its own commit: the affected set is
+    /// pushed but never recorded, because the record must not name a commit <c>main</c> doesn't contain (FR-021).
+    /// </summary>
+    [JsonStringEnumMemberName("preview-fix")] PreviewFix
 }
 
 public static class PublishModeNames
@@ -53,10 +59,11 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
 {
     public const int SchemaVersion = 1;
 
-    /// <summary>The only branch whose builds may push (spec 150 FR-008, FR-021).</summary>
+    /// <summary>The only branch whose publishes are recorded (spec 150 FR-008, FR-021).</summary>
     public const string MainRef = "refs/heads/" + PrereleaseLabel.MainBranch;
 
     private const string BranchRefPrefix = "refs/heads/";
+    private const string PreviewFixRefPrefix = BranchRefPrefix + PrereleaseLabel.PreviewFixBranchPrefix;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -72,13 +79,17 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
     /// <summary>The branch the ref names, without <c>refs/heads/</c>.</summary>
     public string Branch => Ref[BranchRefPrefix.Length..];
 
+    /// <summary>True when the publish job may push this plan's packages.</summary>
+    public bool Pushes => Mode is PublishMode.Publish or PublishMode.Bootstrap or PublishMode.PreviewFix;
+
     /// <summary>The prerelease label this plan's packages carry; a release candidate's carry none.</summary>
     public string? LabelFor(VersionComputation computation) => Mode == PublishMode.Candidate ? null : PackProperties.LabelFor(computation, Branch);
 
     /// <summary>
     /// The mode a run takes. A branch build only packs. On <c>main</c>, whether <c>publish-state</c> exists decides:
-    /// with it, a run publishes the affected set; without it, a run is a dry run unless it is the bootstrap. A release
-    /// candidate comes from any other branch: the publish job accepts only runs from <c>main</c>, so it cannot pick one up.
+    /// with it, a run publishes the affected set; without it, a run is a dry run unless it is the bootstrap. A
+    /// <c>preview-fix/*</c> branch publishes too, without a record. A release candidate comes from any other branch: the
+    /// publish job takes no candidate, so it cannot pick one up.
     /// </summary>
     /// <param name="reference">The ref being built, as <c>GITHUB_REF</c> gives it.</param>
     /// <param name="bootstrap">True for the manually dispatched bootstrap.</param>
@@ -86,15 +97,17 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
     /// <param name="stateExists">True when <c>publish-state</c> exists on the remote.</param>
     /// <exception cref="ArgumentException">The ref names no branch.</exception>
     /// <exception cref="PublishRefusedException">
-    /// The bootstrap was asked for off <c>main</c>, or after the record exists; or a candidate from <c>main</c>, or before it exists.
+    /// The bootstrap was asked for off <c>main</c>, or after the record exists; or a candidate from <c>main</c> or a
+    /// <c>preview-fix/*</c> branch, or before it exists.
     /// </exception>
     public static PublishMode Decide(string reference, bool bootstrap, bool candidate, bool stateExists)
     {
         if (!reference.StartsWith(BranchRefPrefix, StringComparison.Ordinal) || reference.Length == BranchRefPrefix.Length)
             throw new ArgumentException($"'{reference}' names no branch; packages are packed from a branch ref such as {MainRef}.");
 
+        var previewFix = reference.StartsWith(PreviewFixRefPrefix, StringComparison.Ordinal);
         if (candidate)
-            return bootstrap || reference == MainRef || !stateExists
+            return bootstrap || reference == MainRef || previewFix || !stateExists
                 ? throw new PublishRefusedException(
                     $"A release candidate is built from a release branch, against an existing {GitPublishState.DefaultBranch}, and is not a bootstrap (spec 150 GA-002).")
                 : PublishMode.Candidate;
@@ -102,8 +115,8 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
         if (reference != MainRef)
             return bootstrap
                 ? throw new PublishRefusedException(
-                    $"The bootstrap runs from main only. {reference} is a branch build, which packs for CI artifacts and never pushes (spec 150 FR-008).")
-                : PublishMode.Branch;
+                    $"The bootstrap runs from main only (spec 150 FR-014); this is {reference}.")
+                : previewFix ? PublishMode.PreviewFix : PublishMode.Branch;
 
         if (stateExists)
             return bootstrap
