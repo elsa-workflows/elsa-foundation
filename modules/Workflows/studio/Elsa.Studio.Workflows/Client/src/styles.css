@@ -4022,7 +4022,7 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
   overflow: hidden;
 }
 
-@container (max-width: 300px) {
+@container (max-width: 260px) {
   .wf-dictionary-head {
     display: none;
   }

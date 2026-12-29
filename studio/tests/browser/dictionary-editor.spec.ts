@@ -79,7 +79,7 @@ test("dictionary rows stack in a narrow inspector", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 760 });
   await page.goto("/?theme=dark&mode=dictionary");
 
-  await page.getByRole("complementary", { name: "Activity inspector" }).evaluate(inspector => { inspector.style.width = "300px"; });
+  await page.getByRole("complementary", { name: "Activity inspector" }).evaluate(inspector => { inspector.style.width = "260px"; });
   const row = page.locator(".wf-dictionary-row").first();
   const key = row.locator(".wf-dictionary-cell.key");
   const value = row.locator(".wf-dictionary-cell.value");
