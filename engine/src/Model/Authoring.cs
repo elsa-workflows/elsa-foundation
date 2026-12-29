@@ -102,8 +102,8 @@ internal sealed record ExpressionBinding(string Text) : Binding;
 // ---- the graph -----------------------------------------------------------------------------------------------------
 
 /// <summary>
-/// What a GraphActivity declares, as the old core's pinned descriptor does for a placed reusable activity: its inputs,
-/// its local variables, its outputs and the outcomes it completes with. The body is the boundary's one child.
+/// What a GraphActivity declares: its inputs, its local variables, its outputs and the outcomes it completes with. The
+/// body is the boundary's one child.
 /// </summary>
 internal sealed record GraphBoundary
 {
@@ -130,7 +130,7 @@ internal sealed record GraphVariable(string Name, Binding? Value = null, NativeV
 
 /// <summary>
 /// An output of a GraphActivity: its mapping, read where its inputs and variables are visible when it completes, or, with
-/// none, what a Set Output in its body assigns it. A required one with neither faults the boundary, as on the old core.
+/// none, what a Set Output in its body assigns it. A required one with neither faults the boundary.
 /// </summary>
 internal sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false, NativeValueStorage? Storage = null);
 

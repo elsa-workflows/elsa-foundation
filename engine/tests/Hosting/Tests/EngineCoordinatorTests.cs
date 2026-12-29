@@ -29,7 +29,7 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// The engine coordinator on the old runtime's in-memory slot authority, switch, projection stores and executable store.
+/// The engine coordinator on the Runtime's in-memory slot authority, switch, projection stores and executable store.
 /// It serves schedules and checks their claims; the schedule owner that applies them has its own tests.
 /// </summary>
 public sealed class EngineCoordinatorTests

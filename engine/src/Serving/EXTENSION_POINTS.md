@@ -35,7 +35,7 @@ module's availability reason for the pinned activity version.
 ### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; engine implementation here)*
 - **Kind:** Replacement (one extractor derives trigger bindings from a published executable).
 - **Implementation:** `EngineTriggerBindingExtractor`, internal, a singleton as the default is: it is stateless. It reports no
-  old-core triggers, since the engine serves routes and schedules itself, so the publication preflight checks only the slot.
+  trigger bindings, since the engine serves routes and schedules itself, so the publication preflight checks only the slot.
 - **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
 
 ## Consumed contributions

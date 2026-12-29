@@ -70,7 +70,7 @@ internal static class LabelChecks
             $"a null clears a label, and the labels outlive the run ({clearedHeader.Status}; {string.Join(", ", clearedHeader.Labels.Keys)})");
         var blank = await Start("blank");
         await driver.PassAll(4);
-        check(!(await Header(blank)).Labels.ContainsKey(NativeLabels.CorrelationId), "a blank value clears a label, as on the old core");
+        check(!(await Header(blank)).Labels.ContainsKey(NativeLabels.CorrelationId), "a blank value clears a label");
 
         // Both labels beside a migration plan's answer, in either order: the actor's own labels are the definition, the
         // executable and the answered plan, so a model's still fit the header.

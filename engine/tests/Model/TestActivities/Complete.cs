@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>
-/// The old core's graph Complete: ends the nearest enclosing GraphActivity with the boundary outcomes it names, from any
+/// Ends the nearest enclosing GraphActivity with the boundary outcomes it names, from any
 /// depth in its body. It is unrelated to Break. It names them in one of three ways, exclusively:
 /// <list type="bullet">
 /// <item><see cref="Outcome"/>: one reference key the boundary declares;</item>

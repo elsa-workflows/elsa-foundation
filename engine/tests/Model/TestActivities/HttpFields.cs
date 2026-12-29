@@ -28,7 +28,7 @@ internal static class HttpFields
 
     /// <summary>
     /// Request headers that carry credentials. They are not kept: instance state, journals and history are readable by
-    /// operators, so a workflow does not receive them (the old core's standalone HTTP trigger drops the same set).
+    /// operators, so a workflow does not receive them (the standalone HTTP trigger drops the same set).
     /// </summary>
     public static readonly FrozenSet<string> Credentials =
         new[] { "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);

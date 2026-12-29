@@ -161,7 +161,7 @@ public sealed class EngineRunListTests
     [Fact]
     public void A_run_reads_the_correlation_id_and_instance_name_its_labels_hold()
     {
-        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them where the old core did.
+        // Correlate and Set Name label the instance (Native.NativeLabels); a run read shows them as its correlation id and name.
         var plain = Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500);
         var labelled = plain with
         {

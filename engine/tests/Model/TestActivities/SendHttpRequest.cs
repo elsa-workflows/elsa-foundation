@@ -29,7 +29,7 @@ internal sealed record HttpResponseResult(int StatusCode, JsonObject Headers, Js
 /// (<see cref="NativeHttpOptions"/>). The effect key goes out as the <c>Idempotency-Key</c> header, unless the author sets
 /// that header: the job runs at least once, and a receiver that keeps the keys it has seen drops a repeat.
 /// <list type="bullet">
-/// <item>Outcomes, as on the old core: one per <see cref="ExpectedStatusCodes"/> entry and <c>Unmatched status code</c>;
+/// <item>Outcomes: one per <see cref="ExpectedStatusCodes"/> entry and <c>Unmatched status code</c>;
 /// without expected codes, <c>Done</c> for a 2xx and <c>Failed</c> otherwise. A transport error is <c>Failed</c>, the
 /// <see cref="Timeout"/> passing (the HTTP client's or the job's own deadline) is <c>Timeout</c>, and a body over the host's
 /// <see cref="NativeHttpOptions.MaxResponseBytes"/> is <c>ResponseTooLarge</c>, with the status and headers and no body.</item>
@@ -50,7 +50,7 @@ internal sealed class SendHttpRequest : Activity<HttpResponseResult?>
     public const string UnmatchedOutcome = "Unmatched status code";
     public const string TooLargeOutcome = "ResponseTooLarge";
 
-    /// <summary>The timeout when <see cref="Timeout"/> is unbound, as the old core's default: 60 seconds.</summary>
+    /// <summary>The timeout when <see cref="Timeout"/> is unbound: 60 seconds.</summary>
     public const long DefaultTimeoutMilliseconds = 60_000;
 
     /// <summary>The longest <see cref="Timeout"/>: one day.</summary>
@@ -237,7 +237,7 @@ internal sealed class SendHttpRequest : Activity<HttpResponseResult?>
             request.Dispose();
             return null;
         }
-        // An empty string sends no content, as the old core's empty Content does.
+        // An empty string sends no content.
         if (Body is not null && !(Body is JsonValue empty && empty.TryGetValue<string>(out var none) && none.Length == 0))
         {
             // A string is sent as its text, whatever the media type says; any other value as JSON. Without a content type a

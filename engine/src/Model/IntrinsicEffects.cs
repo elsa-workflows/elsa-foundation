@@ -108,7 +108,7 @@ internal sealed partial class Burst
             ? new ActivityFault("workflow.label.refused", $"'{frame.Node}' sets {label} to a value longer than {NativeLabels.MaxValueBytes:N0} UTF-8 bytes.")
             : null;
 
-    /// <summary>Sets a label; a blank value clears it, as the old core reads a blank correlation id or name as none.</summary>
+    /// <summary>Sets a label; a blank value clears it, so a blank correlation id or name reads as none.</summary>
     private ActivityFault? ApplyLabel(string label, string? text)
     {
         var normalized = NormalizeLabel(text);

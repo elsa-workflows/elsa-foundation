@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>
 /// An expression for the host to evaluate, as a <see cref="HostExpressionBinding"/> carries it. The result type is the alias
-/// of the type the reading input expects, as the old core's portable evaluator receives it; no handler reads more of it.
+/// of the type the reading input expects; no handler reads more of it.
 /// </summary>
 internal sealed record HostExpression(string Language, string Text, string? ResultType, JsonObject? Options)
 {

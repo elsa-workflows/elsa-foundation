@@ -1,7 +1,7 @@
 # Elsa.Workflows.Engine.Serving
 
 Runs workflows designed in Studio and published through the definitions API on the engine. It reads the
-old core's compiled contracts (`Elsa.Workflows.Runtime.Core`), which layer 3 does not reference, and turns them into
+Runtime's compiled contracts (`Elsa.Workflows.Runtime.Core`), which layer 3 does not reference, and turns them into
 the Native model's definitions.
 
 What is public: `WorkflowsEngineFeature`, which composes the engine into a shell, and `EngineRuns`, the run reads.
@@ -27,7 +27,7 @@ Everything else below is internal. The feature builds the coordinator and the tr
 - The coordinator sets and stops no schedule. The activation switch commits a claim and a control for each schedule
   in the slot's transaction, the coordinator checks that the claims of what it serves are active, and the schedule
   owner of `Elsa.Workflows.Engine.Hosting` (`EngineScheduleReconciliationWorker`) applies the committed controls.
-- `EngineTriggerBindingExtractor` reports no old-core triggers, so the publication preflight checks only the slot.
+- `EngineTriggerBindingExtractor` reports no trigger bindings, so the publication preflight checks only the slot.
 - `WorkflowsEngineFeature` (`WorkflowsEngine`) composes the engine into a shell. After every other feature
   has registered, it registers the engine's activation coordinator and replaces the default trigger extractor with the engine's.
   A shell that registers any other implementation of either is refused with that implementation named, since one
@@ -42,8 +42,8 @@ Everything else below is internal. The feature builds the coordinator and the tr
   - without child workflows, a Dispatch Workflow, waited or not: "Dispatch Workflow is unavailable on this host. Start
     the other workflow from an event or an HTTP endpoint."
   - with an edge that serves no wait routes (`RequestWaits: false`), an HTTP Endpoint that waits: one anywhere but where
-    the workflow begins, or one there whose start-a-workflow option (`CanStartWorkflow`) is off, as it is by default on
-    the old core: "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the
+    the workflow begins, or one there whose start-a-workflow option (`CanStartWorkflow`) is off, as it is by
+    default: "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the
     workflow does. Turn on its start-a-workflow option and put it where the workflow begins, or wait for an event
     instead."
   - without self-sends, nothing is refused: a turn that reaches the activity cap cannot continue in a self-send, so the
@@ -68,10 +68,10 @@ The mapping rules are in [definitions on the engine](../../../docs/architecture/
 Each is refused with the node and input named, and the refusal says what to change.
 
 - Delay takes a literal duration only, in the form publishing writes a time span (`00:00:05`). Publishing reads an
-  authored bare number such as `5` as days and writes `5.00:00:00`, so both cores wait five days.
+  authored bare number such as `5` as days and writes `5.00:00:00`, so the run waits five days.
 - HttpEndpoint takes one HTTP method.
 - HttpEndpoint and Event take `CanStartWorkflow` (Start new workflows) as a literal: false makes them waits, also where
-  a run begins. Unbound, an HttpEndpoint only waits and an Event may start a run, as on the old core.
+  a run begins. Unbound, an HttpEndpoint only waits and an Event may start a run.
 - A loop body reads its own loop's item or index, or an outer loop's.
 - The Flowchart module supplies the compiled graph and trigger entry paths. It refuses an explicit start with an
   inbound connection when another child has none.
@@ -81,8 +81,8 @@ Each is refused with the node and input named, and the refusal says what to chan
   absent. The flag is read by the host from the registration, so the designer still publishes the same input shape.
 - A result read the mapper has no path for is refused, such as an HttpEndpoint's whole result; the reads it maps are in
   [definitions on the engine](../../../docs/architecture/definitions-on-the-engine.md#mapping-rules). An
-  HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core reads
-  null and Native the body.
+  HttpEndpoint's ParsedContent reads alike for a JSON or text body; a body with no content type is read
+  as JSON.
 - A container variable whose protection policy this host cannot keep. The other variables that a Sequence, a Flowchart or
   another composite with scoped variables declares run.
 - A Parallel with a threshold and an empty branch.
@@ -106,8 +106,6 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
   (`ambiguous`). [Spec 1255](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1255-dispatch-computed-target/spec.md) FR-008 lists the reasons.
   A Dispatch never reaches a stored artifact by its own id: the registry and `ResolveWorkflow` serve turns and jobs of
   instances that exist.
-- The old core refuses to publish a workflow whose Dispatch names a definition that is not published. An engine host
-  publishes it, and the Dispatch faults when it runs (the owner's choice).
 - When a host starts, `ServeActiveSlotsAsync` finds the definitions with activations from the live activation source
   references, and their slots from the slot authority. It serves each active slot as `EnsureServingAsync` does. A host
   runs it before its node runs a turn, so a due turn of an instance in flight finds its workflow served.

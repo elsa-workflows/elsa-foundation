@@ -1570,7 +1570,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         foreach (var (at, scope) in VisibleScopeEntries(frame))
             if (scope.TryGetValue(name, out var value)) { NoteRead(frame, at + name, value); return value; }
-        // A GraphActivity's body sees only what its boundary declares, as the old core's closed graph scope does.
+        // A GraphActivity's body sees only what its boundary declares.
         if (BodyScope(frame) is not null) return null;
         var read = _s.Variables.GetValueOrDefault(name);
         NoteRead(frame, WorkflowLocation + name, read);

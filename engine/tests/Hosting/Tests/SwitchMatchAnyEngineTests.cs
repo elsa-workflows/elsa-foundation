@@ -8,8 +8,8 @@ using Contract = Elsa.Actors.Core;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// #6726, spec 1208 FR-031 and spec 1233: the run half of the removed core's <c>SwitchMatchAnyTests</c> on the engine
-/// host (#6801). A Switch in <c>MatchAny</c> mode selects every matching case, or <c>Default</c> when none match; every
+/// #6726, spec 1208 FR-031 and spec 1233 on the engine host (#6801). A Switch in <c>MatchAny</c> mode selects every
+/// matching case, or <c>Default</c> when none match; every
 /// matching case with a body runs it once, a matching empty case still selects its label, and <c>MatchFirst</c> (the
 /// default) keeps selecting the first match. The Switch sits in a Flowchart whose connections from each label set a
 /// workflow output. These cases verify routing through the committed outputs. The stock Workbench restart test also
