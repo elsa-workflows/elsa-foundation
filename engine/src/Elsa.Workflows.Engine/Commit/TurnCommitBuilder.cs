@@ -93,7 +93,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             FoundationRecoveryPage = unit.FoundationRecoveryPage,
             FoundationRetry = unit.FoundationRetry,
             FoundationRecoveryTimers = unit.FoundationRecoveryTimers,
-            FoundationRootTimerRearms = unit.FoundationRootTimerRearms,
             FoundationRecoveryJobs = unit.FoundationRecoveryJobs,
             FoundationRecoverySubscriptions = unit.FoundationRecoverySubscriptions,
             FoundationCatchUpStep = unit.FoundationCatchUpStep,
@@ -111,23 +110,32 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     {
         if (unit.FoundationParkedJob is { } result) return new SaveParkedJobResult(result);
         if (unit.FoundationRootRefusedInput is { } refused) return new RefuseInput(refused);
+        var publication = PublicationOf(unit);
+        if (publication is not null && !unit.OpensPark)
+            return unit.FoundationCatchUpFailed is { } failed ? new FailPublishedEvent(publication, failed.Attempts >= failed.Limit)
+                : new DeliverPublishedEvent(publication, unit.FoundationCatchUpBefore!.Value);
         if (unit.Delete) return new DeleteActor(rootOperator);
         if (unit.Row is null)
         {
-            // A fenced event step has no row either: the worker delivers a kept or published event to its subscribers, or records
-            // that the delivery failed. It is not a command yet.
-            var eventStep = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null ||
-                unit.FoundationPublicationSequence is not null;
-            return eventStep ? null : new SettleWithoutTurn(rootOperator);
+            // Only the in-memory store delivers events to a new wait in steps of their own. It reads no command for them.
+            var catchesUp = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null;
+            return catchesUp ? null : new SettleWithoutTurn(rootOperator);
         }
-        // The recovery of a parked actor is not a command yet. That includes one whose turn failed: the store refuses to park for it.
-        if (rootOperator is { Kind: Kinds.Recover }) return null;
+        if (unit.OperatorRefusal is { } reason) return new RefuseOperatorCommand(rootOperator!, reason);
+        // A recovery never parks. One whose turn failed is still sent as a recovery, and the store refuses it.
+        if (rootOperator is { Kind: Kinds.Recover }) return new RecoverParkedActor(rootOperator, unit.FoundationRootTimerRearms);
         if (unit.OpensPark || kept is { Count: > 0 })
             return new ParkActor(
                 unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),
-                inMemoryStart);
+                inMemoryStart, publication);
+        if (rootOperator is { Operator.RootParkMark: not null }) return new EndParkedActor(rootOperator);
         return null;
     }
+
+    /// <summary>The attempt to deliver a published event that this turn made or gave up, if it did.</summary>
+    private static PublicationAttempt? PublicationOf(TurnOutcome unit) => unit.FoundationPublicationSequence is not { } sequence ? null
+        : unit.FoundationCatchUpFailed is { } failed ? new(failed.Key, sequence, failed.Attempts)
+        : new(unit.FoundationCatchUpStep!.Value, sequence, unit.FoundationCatchUpExpected!.Value);
 
     private static InlineParkWitness? InlinePark(TurnOutcome unit, RootCreatorWitness? promotion, IReadOnlyDictionary<InboxKey, Delivery> held)
     {

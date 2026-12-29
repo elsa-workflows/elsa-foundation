@@ -637,9 +637,10 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_step_that_delivers_a_published_event_is_not_the_command_to_settle()
+    public void A_step_that_delivers_a_kept_event_is_not_the_command_to_settle()
     {
-        var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [Row("publish")], FoundationPublicationSequence = 7 };
+        var ticket = Row("meet");
+        var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [ticket], FoundationCatchUpStep = ticket.Message.InboxKey };
 
         Assert.Null(Build(turn).Command);
     }
@@ -679,12 +680,94 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
+    public void A_recovery_is_committed_as_the_command_to_recover_the_actor_with_the_timers_to_set_again()
+    {
+        var asked = ParkCommand(Kinds.Recover);
+        ParkTimerRecipe[] rearms = [new("remind", "timer", null, Due: 500)];
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked], FoundationRootTimerRearms = rearms };
+
+        var command = Assert.IsType<RecoverParkedActor>(Build(turn).Command);
+
+        Assert.Same(asked.Message, command.Operator);
+        Assert.Same(rearms, command.Rearms);
+    }
+
+    [Fact]
     public void A_recovery_that_fails_is_not_the_command_to_park()
     {
-        var recover = Row("recover", message => message with { Kind = Kinds.Recover, TargetCreation = 1, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [recover], FoundationKeep = ParkKeepReason.Consumed };
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Consumed = [ParkCommand(Kinds.Recover)], FoundationKeep = ParkKeepReason.Consumed, FoundationRootTimerRearms = []
+        };
 
-        Assert.Null(Build(turn).Command);
+        Assert.IsType<RecoverParkedActor>(Build(turn).Command);
+    }
+
+    [Theory]
+    [InlineData(Kinds.Recover)]
+    [InlineData(Kinds.Terminate)]
+    [InlineData(Kinds.Suspend)]
+    public void A_refused_operator_command_is_committed_as_the_command_to_refuse_it_whatever_it_asked_for(string kind)
+    {
+        var asked = ParkCommand(kind);
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Expected = 7, Consumed = [asked], OperatorRefusal = OperatorRefusal.Selection };
+
+        var command = Assert.IsType<RefuseOperatorCommand>(Build(turn).Command);
+
+        Assert.Same(asked.Message, command.Operator);
+        Assert.Equal(OperatorRefusal.Selection, command.Reason);
+    }
+
+    [Theory]
+    [InlineData(InstanceStatus.Faulted)]
+    [InlineData(InstanceStatus.Cancelled)]
+    public void A_Terminate_that_names_the_park_is_committed_as_the_command_to_end_the_parked_actor(InstanceStatus after)
+    {
+        var asked = ParkCommand(Kinds.Terminate);
+        var turn = new TurnOutcome(Workflow) { Row = RootRun() with { Status = after }, Expected = 7, Consumed = [asked] };
+
+        Assert.Same(asked.Message, Assert.IsType<EndParkedActor>(Build(turn).Command).Operator);
+    }
+
+    [Fact]
+    public void A_page_of_a_published_event_is_committed_as_the_command_to_deliver_it_before_the_deadline()
+    {
+        var ticket = Row("publish");
+        var turn = new TurnOutcome(Workflow)
+        {
+            Status = null, Consumed = [ticket], FoundationPublicationSequence = 7,
+            FoundationCatchUpStep = ticket.Message.InboxKey, FoundationCatchUpExpected = 2, FoundationCatchUpBefore = 900
+        };
+
+        var command = Assert.IsType<DeliverPublishedEvent>(Build(turn).Command);
+
+        Assert.Equal((new PublicationAttempt(ticket.Message.InboxKey, Sequence: 7, Attempts: 2), 900), (command.Attempt, command.Deadline));
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void A_failed_delivery_of_a_published_event_is_committed_as_the_command_to_count_it(int attempts, bool isLast)
+    {
+        var key = Row("publish").Message.InboxKey;
+        var turn = new TurnOutcome(Workflow) { Status = null, FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(key, attempts, Limit: 3) };
+
+        var command = Assert.IsType<FailPublishedEvent>(Build(turn).Command);
+
+        Assert.Equal((new PublicationAttempt(key, Sequence: 7, attempts), isLast), (command.Attempt, command.IsLast));
+    }
+
+    [Fact]
+    public void An_actor_that_parks_because_its_event_could_not_be_delivered_names_the_last_attempt()
+    {
+        var ticket = Row("publish", message => message with { TargetCreation = 1 });
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Consumed = [ticket], OpensPark = true, FoundationKeep = ParkKeepReason.Consumed,
+            FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(ticket.Message.InboxKey, Attempts: 3, Limit: 3)
+        };
+
+        Assert.Equal(new PublicationAttempt(ticket.Message.InboxKey, Sequence: 7, Attempts: 3), Assert.IsType<ParkActor>(Build(turn).Command).FailedPublication);
     }
 
     private TurnCommit Build(TurnOutcome turn, IActorType? type = null, RootCreatorWitness? promotion = null) =>
@@ -692,6 +775,10 @@ public sealed class TurnCommitBuilderTests
 
     /// <summary>What the command to park carries for an actor that was started in memory, or null.</summary>
     private static InlineParkWitness? InMemoryStart(TurnCommit commit) => (commit.Command as ParkActor)?.InMemoryStart;
+
+    /// <summary>An operator's command that names the park of the workflow.</summary>
+    private Delivery ParkCommand(string kind) =>
+        Row("command", message => message with { Kind = kind, TargetCreation = 1, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
 
     private static Message Send(string id) => new(id, new InstanceRef(Workflow), "note");
 

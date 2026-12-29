@@ -1245,7 +1245,7 @@ internal static class ServerRootParkedOperatorChecks
         {
             const string operation = "delete-with-reused-operation";
             var selection = await set.ParkSelectionAsync(root, 2);
-            var unavailable = FoundationRootParkFacts.ProtectionRefusal(operation);
+            var unavailable = OperatorRefusal.Unavailable.Entry(operation);
             set.Probe.Unreadable.Add(root.Id);
             Check(await set.OperateAsync(root, operation, ActorCore.Kinds.Delete, selection, keepFor: TimeSpan.Zero),
                 "an unreadable source refuses the first Delete before Open, with a short-lived receipt");
@@ -2075,7 +2075,7 @@ internal static class ServerRootParkedOperatorChecks
                 {
                     // Every turn goes without its command first. A park also goes as the park of a start in memory, which is
                     // written with that start and not here.
-                    TurnCommand?[] wrong = turn.Command is ParkActor park ? [null, new ParkActor(park.Inputs, new(null, []))] : [null];
+                    TurnCommand?[] wrong = turn.Command is ParkActor park ? [null, new ParkActor(park.Inputs, new(null, []), park.FailedPublication)] : [null];
                     foreach (var command in wrong)
                     {
                         var changed = batch with { Turns = [.. batch.Turns.Select(other => ReferenceEquals(other, turn) ? turn with { Command = command } : other)] };
@@ -2115,6 +2115,24 @@ internal static class ServerRootParkedOperatorChecks
                 (await set.InputsAsync(parking)).Select(input => input.KeptBy).SequenceEqual(
                     [(short?)ParkKeepReason.Consumed, (short?)ParkKeepReason.Arrived]),
                 "the store refused the park and the arrival at the parked root, each without its command and as the park of a start in memory, and then kept both inputs with them");
+
+            refused.Clear();
+            Check(await set.OperateAsync(parking, "cmd-recover", ActorCore.Kinds.Recover, await set.ParkSelectionAsync(parking, 2)) &&
+                await set.TerminateAsync(parking, "cmd-too-late", await set.ParkSelectionAsync(parking, 2)),
+                "a Recover and a Terminate that name the park are admitted");
+            await set.DriveAsync(parking, image => image is { Status: InstanceStatus.Running });
+            await set.SettledInputsAsync(parking);
+            Check(refused.SequenceEqual([typeof(RecoverParkedActor), typeof(RefuseOperatorCommand)]),
+                "the store refused the recovery, and the refusal of the Terminate that named the park it had ended, without their commands");
+
+            refused.Clear();
+            Check(await set.SendAsync(parking, "cmd-fail-again", "fail"), "an input that fails the recovered root is admitted");
+            var parkedAgain = await set.DriveAsync(parking, image => image is { Status: InstanceStatus.Faulted });
+            Check(await set.TerminateAsync(parking, "cmd-end-parked", await set.ParkSelectionAsync(parking, parkedAgain.Revision)),
+                "a Terminate that names the second park is admitted");
+            await set.DriveAsync(parking, image => image is { Status: InstanceStatus.Cancelled });
+            Check(refused.SequenceEqual([typeof(ParkActor), typeof(ParkActor), typeof(EndParkedActor)]),
+                "the store refused the end of the parked root without its command, and then ended it with it");
         }
 
         async Task RereadAfterKeepSet()
