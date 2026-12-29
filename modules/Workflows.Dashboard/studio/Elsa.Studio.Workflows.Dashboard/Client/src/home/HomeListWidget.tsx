@@ -1,5 +1,5 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
+import { formatStudioDate, formatStudioShortDate } from "@elsa-workflows/studio-sdk";
 import React from "react";
 import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, Clock3, Database, Inbox, Network, Play, Workflow, type LucideIcon } from "lucide-react";
 import { qualifyStudioBackendPath, type StudioDashboardWidgetBodyProps, type StudioDashboardWidgetSize } from "@elsa-workflows/studio-sdk";
@@ -127,7 +127,7 @@ function RecordTime({ value, label }: { value?: string; label: string }) {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return <time dateTime={value} title={formatStudioDate(date)}>{label} {formatStudioDate(date)}</time>;
+  return <time dateTime={value} title={formatStudioDate(date)}>{label} {formatStudioShortDate(date)}</time>;
 }
 
 function HomeEmptyState({ icon: Icon, title, description, action, tone }: { icon: LucideIcon; title: string; description: string; action?: { href: string; label: string }; tone?: string }) {

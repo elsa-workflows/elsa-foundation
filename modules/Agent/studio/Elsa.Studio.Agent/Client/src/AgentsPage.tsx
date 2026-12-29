@@ -70,7 +70,7 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
         { id: "status", header: "Status", kind: "status", render: row => <AgentStatus row={row} /> },
         { id: "latest", header: "Latest version", render: latestVersion },
         { id: "source", header: "Defined in", render: definedIn },
-        { id: "updated", header: "Updated", priority: "low", render: row => <StudioTimestamp value={row.updatedAt} format="date-time" fallback="Unavailable" invalidFallback="Unavailable" /> }
+        { id: "updated", header: "Updated", priority: "low", render: row => <StudioTimestamp value={row.updatedAt} format="short" fallback="Unavailable" invalidFallback="Unavailable" /> }
       ]} />
     {creating && authoring ? <CreateAgentForm context={context} authoring={authoring} onCancel={() => setCreating(false)}
       onCreated={(definitionId, draftId) => { setCreating(false); navigate(agentWorkspaceDraftPath(definitionId, draftId)); }} /> : null}

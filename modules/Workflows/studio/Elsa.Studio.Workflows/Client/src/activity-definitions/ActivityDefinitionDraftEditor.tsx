@@ -185,7 +185,7 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   if (loading || failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <StudioEditorPage
     title={definitionQuery.data?.definition.displayName?.trim() || "Activity"}
     subject="activity"
-    breadcrumbs={<StudioShellBreadcrumbs items={[editorHome(backTo, workspaceContribution, agentWorkspace)]} current="Activity"
+    breadcrumbs={<StudioShellBreadcrumbs items={[editorHome(backTo, workspaceContribution, agentWorkspace)]}
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => onBack()}>{item.label}</StudioLink>} />}
     loading={loading}
     error={loading ? null : `The server did not return this ${openedPublishedDraft ? "activity" : draftId ? "draft" : "version"}. It may have been removed, or you may not have access to it.`}
@@ -329,6 +329,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const boundaryElements = useRef<Partial<Record<ContractView, HTMLElement | null>>>({});
   const providerEditorRef = useRef<HTMLElement | null>(null);
   const variablesEditorRef = useRef<HTMLElement | null>(null);
+  const [revealedVariable, setRevealedVariable] = useState<{ index: number }>();
   const publicationNotificationGuardRef = useRef<(() => boolean) | null>(null);
   const diagnosticFocusRequestRef = useRef(0);
   const setPublicationPendingLock = useCallback((pending: boolean) => {
@@ -747,12 +748,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       result = focusContractDiagnostic(contractElements.current[view] ?? null, location.jsonPointer, location.referenceKey, contractHandles.current[view] ?? null);
     } else if (location.providerKey === draft.provider.providerKey && location.jsonPointer?.startsWith("/variables")) {
+      const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
       setActiveView("variables");
+      if (index !== undefined) setRevealedVariable({ index: Number(index) });
       await waitForNextFrame();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
-      const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
       const findCell = () => index === undefined ? variablesEditorRef.current
-        : variablesEditorRef.current?.querySelector<HTMLElement>(`[data-variable-index="${index}"] [data-variable-default]`) ?? null;
+        : variablesEditorRef.current?.querySelector<HTMLElement>("[data-declaration-default]") ?? null;
       // The field stays disabled until the data types are loaded.
       const target = await waitForSettingTarget(() => {
         const cell = findCell();
@@ -1093,10 +1095,10 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     <StudioEditorPage
       title={draftHeaderTitle(definitionDisplayName, draft)}
       subject="activity"
-      breadcrumbs={<StudioShellBreadcrumbs items={[home]} current={draftHeaderTitle(definitionDisplayName, draft)}
+      breadcrumbs={<StudioShellBreadcrumbs items={[home]}
         renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => { void leave(() => onBack(true)); }}>{item.label}</StudioLink>} />}
       status={<><StatusChip tone="neutral">{draftStatusLabel(draft.status)}</StatusChip>{readOnly ? <StatusChip tone="neutral">Read-only</StatusChip> : null}</>}
-      live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : "Not published" : publishedVersion ? `Version ${publishedVersion}` : undefined}
+      live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : undefined : publishedVersion ? `Version ${publishedVersion}` : undefined}
       save={save}
       history={documentEditable ? { canUndo: canStepBack && history.canUndo, canRedo: canStepBack && history.canRedo, onUndo: history.undo, onRedo: history.redo } : undefined}
       secondaryAction={mayTestRun ? {
@@ -1131,10 +1133,9 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         { id: "inputs", label: "Inputs", count: draft.contract.inputs.length, content: contractView("inputs", "input") },
         { id: "outputs", label: "Outputs", count: draft.contract.outputs.length, content: contractView("outputs", "output") },
         { id: "outcomes", label: "Outcomes", count: draft.contract.outcomes.length, content: contractView("outcomes", "outcome") },
-        ...(hasGraphVariables ? [{ id: "variables", label: "Variables", count: graphVariableCount(draft.provider.payload), content: <section ref={variablesEditorRef} className="wf-properties-view ad-variables-view">
-          <p className="wf-muted">Only the steps of this activity can use these variables. Every run starts with its own values.</p>
+        ...(hasGraphVariables ? [{ id: "variables", label: "Variables", count: graphVariableCount(draft.provider.payload), content: <section ref={variablesEditorRef} className="wf-data-view">
           <WorkflowLazyBoundary label="the variables" onFailure={() => setProviderEditorFailed(true)}>
-            <ActivityGraphVariablesEditor context={context} value={implementationProps.value} readOnly={providerReadOnly} onChange={updateImplementation} />
+            <ActivityGraphVariablesEditor context={context} contract={implementationProps.contract} value={implementationProps.value} readOnly={providerReadOnly} reveal={revealedVariable} onChange={updateImplementation} />
           </WorkflowLazyBoundary>
         </section> }] : []),
         { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={providerReadOnly} onApply={scheduleSave} onBufferStateChange={updateCodeBufferState} /> }

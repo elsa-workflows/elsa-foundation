@@ -142,6 +142,14 @@ function expenseDraft(): WorkflowDraft {
   };
 }
 
+const allCollections = ["Single", "List", "Array", "HashSet"];
+const valueTypes = [
+  { alias: "String", displayName: "String", defaultEditor: "text", supportedCollectionKinds: allCollections },
+  { alias: "Boolean", displayName: "Boolean", defaultEditor: "checkbox", supportedCollectionKinds: allCollections },
+  { alias: "Int32", displayName: "Integer", defaultEditor: "number", supportedCollectionKinds: allCollections },
+  { alias: "Any", displayName: "JSON", defaultEditor: "json", supportedCollectionKinds: ["Single"] }
+];
+
 function editorDraft(): WorkflowDraft {
   if (expenseFixture) return expenseDraft();
   const composition = new URLSearchParams(window.location.search).get("composition");
@@ -467,12 +475,12 @@ export function createEditorContext(live?: { status: string; disconnected: boole
               {
                 id: "elsa.api.activity-design",
                 contractVersion: "1",
-                links: [{ rel: "activity-catalog", href: "design/activities/catalog" }]
+                links: [{ rel: "activity-catalog", href: "design/activities/catalog" }, { rel: "activity-authoring-capabilities", href: "design/activities/authoring-capabilities" }]
               },
               {
                 id: "elsa.api.expressions",
                 contractVersion: "1",
-                links: [{ rel: "expression-descriptors", href: "expressions/descriptors" }]
+                links: [{ rel: "expression-descriptors", href: "expressions/descriptors" }, { rel: "variable-types", href: "expressions/variable-types" }]
               }
             ]
           };
@@ -502,6 +510,11 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         if (url === "/design/activities/catalog") {
           return { activities: catalog };
         }
+        if (url === "/expressions/variable-types") return { items: valueTypes };
+        if (url === "/design/activities/authoring-capabilities") return {
+          types: valueTypes.map(type => ({ ...type, supportsDurability: true, compatibleStorageDriverKeys: ["elsa.json", "elsa.memory"] })),
+          storageDriverKeys: ["elsa.json", "elsa.memory"]
+        };
         if (url === "/expressions/descriptors") {
           return {
             items: [

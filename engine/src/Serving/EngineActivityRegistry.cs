@@ -30,7 +30,7 @@ internal sealed class EngineActivityRegistry(IEnumerable<ActivityRegistration> r
         IReadOnlyList<(string Slot, string Child)> children, out string? refusal)
     {
         refusal = null;
-        if (services is null || registration.Create(services) is not CompositeActivity activity) return [];
+        if (services is null || registration.Descriptor.Kind != ActivityKind.Composite || registration.Create(services) is not CompositeActivity activity) return [];
         activity.TryGetPublicationStartChildren(structure, inputs.ToHashSet(StringComparer.Ordinal), children, out var entries, out refusal);
         return entries;
     }

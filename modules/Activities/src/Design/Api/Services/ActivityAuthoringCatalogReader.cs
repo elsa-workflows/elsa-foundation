@@ -50,9 +50,9 @@ internal sealed class ActivityAuthoringCatalogReader(
         {
             var available = item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey);
             var registration = registry?.Find(item.Definition.ActivityTypeKey, item.Version.Version);
-            // Only an activity with a class has a providing feature. Others, such as graph activities, keep source provenance only.
-            var featureId = registration?.ImplementationType is { } implementation
-                ? await featureAttributionResolver.ResolveProvidingFeatureAsync(implementation, cancellationToken)
+            // Only a registered activity has a providing feature. Others, such as graph activities, keep source provenance only.
+            var featureId = registration?.ProvidedBy is { } provider
+                ? await featureAttributionResolver.ResolveProvidingFeatureAsync(provider, cancellationToken)
                 : null;
             var result = registration?.Descriptor.Result is { } registeredResult
                 ? new ActivityTypeReferenceView(registeredResult.Type, registeredResult.CollectionKind ?? CollectionKind.Single.ToString())

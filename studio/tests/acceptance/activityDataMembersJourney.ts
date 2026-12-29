@@ -11,8 +11,8 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
   expect(catalog.contract.outputs[0]).toMatchObject({ referenceKey: "Customer", type: { alias: "Elsa.Workbench.ActivityDataSelectionProof.Customer" } });
   await attachActivityDataJson(info, "customer-catalog.json", catalog);
   const expected: Binding = { expressionType: "ActivityResultMember", value: { producerNodeId: "producer", projectionKey: "Customer", isOptional: false, memberPath: ["customerId"] } };
-  const customer = () => s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /› Customer$/ }) });
-  const whole = () => s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /› Whole output$/ }) });
+  const customer = () => s.chooser().getByRole("option", { name: /^Customer\b/ });
+  const whole = () => s.chooser().getByRole("option", { name: /^Whole output/ });
   const member = () => s.chooser().getByRole("option", { name: /^customerId/ });
   for (const kind of ["sequence", "flowchart"]) {
     const producer: Node = { nodeId: "producer", activityVersionId: producerVersion, inputs: [], outputs: [] };

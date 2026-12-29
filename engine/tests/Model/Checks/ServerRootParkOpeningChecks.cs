@@ -328,7 +328,7 @@ internal static class ServerRootParkOpeningChecks
                     throw;
                 }
             }
-            static bool Recovers(TurnCommit turn) => turn.FoundationRootOperator?.Kind == ActorCore.Kinds.Recover &&
+            static bool Recovers(TurnCommit turn) => turn.Command?.Operator?.Kind == ActorCore.Kinds.Recover &&
                 turn.Row?.Status == InstanceStatus.Running;
             if (recovery && !recoverControlsRan && batch.Turns.SingleOrDefault(Recovers) is { } recovering)
             {
@@ -340,7 +340,7 @@ internal static class ServerRootParkOpeningChecks
             staleRecoverSettled |= committed.Landed && staleRecover is not null &&
                 batch.Turns.Any(turn => turn.Row is null && turn.Done.Any(key => key.Id == staleRecover));
             if (recovery && committed.Landed && staleRecover is null &&
-                batch.Turns.FirstOrDefault(turn => turn.FoundationRootOperator?.Id == "recover-2" && turn.Row?.Status == InstanceStatus.Running) is { } second)
+                batch.Turns.FirstOrDefault(turn => turn.Command?.Operator?.Id == "recover-2" && turn.Row?.Status == InstanceStatus.Running) is { } second)
             {
                 await using var db = Open();
                 staleRecover = await db.Database.SqlQuery<string>($"""
@@ -348,7 +348,7 @@ internal static class ServerRootParkOpeningChecks
                         AND "Id" >= 'operator/' AND "Id" < 'operator0' AND NOT "Done"
                     """).SingleAsync(token);
             }
-            secondRecoverLanded |= committed.Landed && batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "recover-again");
+            secondRecoverLanded |= committed.Landed && batch.Turns.Any(turn => turn.Command?.Operator?.Id == "recover-again");
             if (recovery && committed.Landed && recoveredAt is null && batch.Turns.Any(Recovers))
             {
                 recoveredAt = probe.Delivered.Count;

@@ -527,11 +527,11 @@ internal static class ServerRootParkedOperatorChecks
             long due = 0;
             set.Write = async (owner, batch, token) =>
             {
-                var command = batch.Turns.SingleOrDefault(turn => turn.FoundationRootOperator is { } input &&
+                var command = batch.Turns.SingleOrDefault(turn => turn.Command?.Operator is { } input &&
                     input.Id is operation or ordinaryOperation && turn.Expected is not null);
                 if (command is not null)
                 {
-                    var selected = command.FoundationRootOperator!;
+                    var selected = command.Command!.Operator!;
                     attemptedExpected.Add(selected.Id, command.Expected);
                     if (selected.Id == operation)
                     {
@@ -652,7 +652,7 @@ internal static class ServerRootParkedOperatorChecks
             TimedInboxRow[] priorRows = [];
             set.Write = async (writer, batch, token) =>
             {
-                if (batch.Turns.Any(turn => turn is { Row: null, FoundationRootOperator.Id: operation }))
+                if (batch.Turns.Any(turn => turn is { Row: null, Command.Operator.Id: operation }))
                 {
                     before = await set.ImageAsync(root);
                     priorRows = await ReadJobRowsAsync(before.Actor.Id);
@@ -907,7 +907,7 @@ internal static class ServerRootParkedOperatorChecks
             {
                 var result = await writer.CommitAsync(batch, token);
                 if (result.Landed && parked is { } before &&
-                    batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "recover" &&
+                    batch.Turns.Any(turn => turn.Command?.Operator?.Id == "recover" &&
                         turn.Journal?.StartsWith("""{"Outcome":"recovered",""", StringComparison.Ordinal) == true))
                 {
                     // Mature the older delayed control after Recover lands and before the restored inputs run.
@@ -919,7 +919,7 @@ internal static class ServerRootParkedOperatorChecks
                     admittedAfterRecover = await set.SendAsync(recovering, "after-recover", "after-recover");
                 }
                 if (result.Landed && withheldPark is { } withheld &&
-                    batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "recover-withheld" &&
+                    batch.Turns.Any(turn => turn.Command?.Operator?.Id == "recover-withheld" &&
                         turn.Journal?.StartsWith("""{"Outcome":"recovered",""", StringComparison.Ordinal) == true))
                 {
                     await using var write = OpenJoint();
@@ -929,7 +929,7 @@ internal static class ServerRootParkedOperatorChecks
                         """, token) == 2, "the earlier ordinary input and stale selected Terminate mature on the recovered withholding root");
                 }
                 if (result.Landed && staleRecoverActor is { } suspendedActor &&
-                    batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "recover-before-suspend"))
+                    batch.Turns.Any(turn => turn.Command?.Operator?.Id == "recover-before-suspend"))
                 {
                     await using var write = OpenJoint();
                     Check(await write.Database.ExecuteSqlInterpolatedAsync($"""
@@ -937,7 +937,7 @@ internal static class ServerRootParkedOperatorChecks
                         WHERE "Target" = {suspendedActor} AND "Kind" = {Kinds.Suspend} AND NOT "Done"
                         """, token) == 1, "the earlier Suspend matures between the two Recover commands");
                 }
-                if (result.Landed && batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "old-park-terminate"))
+                if (result.Landed && batch.Turns.Any(turn => turn.Command?.Operator?.Id == "old-park-terminate"))
                     heldBeforeControl = set.Probe.Saw(recovering, "held-before-park") && !set.Probe.Saw(recovering, "arrival-1");
                 if (result.Landed && clearingSelection is { } selected &&
                     batch.Turns.Any(turn => turn.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true))
@@ -1563,15 +1563,15 @@ internal static class ServerRootParkedOperatorChecks
             async ValueTask<Committed> Write(EfStore store, CommitBatch batch, CancellationToken token)
             {
                 if (ReferenceEquals(store, frozen)) return new Committed(false, 0, []);
-                var clear = batch.Turns.SingleOrDefault(turn => turn.FoundationRootOperator?.Id == "clear-large");
-                var page = clear is { Journal: null } && clear.FoundationRootOperator!.Operator!.RootParkClear;
+                var clear = batch.Turns.SingleOrDefault(turn => turn.Command?.Operator?.Id == "clear-large");
+                var page = clear is { Journal: null } && clear.Command!.Operator!.Operator!.RootParkClear;
                 if (page && !pageChecked)
                     Check(!(await store.CommitAsync(batch with { Epoch = batch.Epoch - 1 }, token)).Landed, "a page under a stale epoch is refused");
                 var committed = await store.CommitAsync(batch, token);
                 if (!committed.Landed) return committed;
                 foreach (var turn in batch.Turns) settled.AddRange(turn.Done.Select(key => key.Id));
                 if (clear is not null && clear.Row?.Status == InstanceStatus.Faulted) cleared.Add((await set.ClearingAsync(large)).Cleared);
-                if (holdAfterOpen is { } hold && batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "ahead-terminate" &&
+                if (holdAfterOpen is { } hold && batch.Turns.Any(turn => turn.Command?.Operator?.Id == "ahead-terminate" &&
                         turn.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true))
                 {
                     // The next page's Park facts wait until the read-ahead input is due, so it comes due mid-clearing.
@@ -1741,12 +1741,12 @@ internal static class ServerRootParkedOperatorChecks
             async ValueTask<Committed> Write(EfStore store, CommitBatch batch, CancellationToken token)
             {
                 if (ReferenceEquals(store, frozen)) return new Committed(false, 0, []);
-                var clear = batch.Turns.SingleOrDefault(turn => turn.FoundationRootOperator?.Id == "td-large");
+                var clear = batch.Turns.SingleOrDefault(turn => turn.Command?.Operator?.Id == "td-large");
                 var committed = await store.CommitAsync(batch, token);
                 if (!committed.Landed) return committed;
                 if (clear is { Journal: { } entry } && entry.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal))
                     foreach (var arrival in arrivals) Check(await set.SendAsync(large, arrival, "ordinary"), $"the clearing root admits {arrival} after Open");
-                if (clear is { Journal: null } && clear.FoundationRootOperator!.Operator!.RootParkClear && !pageSeen)
+                if (clear is { Journal: null } && clear.Command!.Operator!.Operator!.RootParkClear && !pageSeen)
                 {
                     // After the first page this owner dies: none of its commits lands, and the next control waits in the inbox.
                     pageSeen = true;
@@ -2015,10 +2015,10 @@ internal static class ServerRootParkedOperatorChecks
             async ValueTask<Committed> Write(EfStore store, CommitBatch batch, CancellationToken token)
             {
                 if (ReferenceEquals(store, frozen)) return new Committed(false, 0, []);
-                var turn = batch.Turns.SingleOrDefault(turn => turn.FoundationRootOperator?.Id is { } id && during.ContainsKey(id));
+                var turn = batch.Turns.SingleOrDefault(turn => turn.Command?.Operator?.Id is { } id && during.ContainsKey(id));
                 var committed = await store.CommitAsync(batch, token);
                 if (!committed.Landed) return committed;
-                if (batch.Turns.FirstOrDefault(turn => turn.FoundationRootOperator?.Id == "del-kept-large" &&
+                if (batch.Turns.FirstOrDefault(turn => turn.Command?.Operator?.Id == "del-kept-large" &&
                         turn.Journal?.Contains("\"Reason\":\"unavailable\"", StringComparison.Ordinal) == true) is { Journal: { } refused })
                 {
                     // The refusal's commit: the clearing, the kept rows, the next control's delay, and admission while it waits.
@@ -2034,15 +2034,15 @@ internal static class ServerRootParkedOperatorChecks
                     retries.Add((refused, await set.ClearingAsync(keptLarge), (await set.InputsAsync(keptLarge)).Count(row => row.KeptBy is not null),
                         delay, await set.OperateAsync(keptLarge, $"del-kept-retry-{retries.Count}", ActorCore.Kinds.Delete, parkUnreadableShared!)));
                 }
-                if (batch.Turns.FirstOrDefault(turn => turn.FoundationRootOperator?.Id is { } id && opened.ContainsKey(id) &&
+                if (batch.Turns.FirstOrDefault(turn => turn.Command?.Operator?.Id is { } id && opened.ContainsKey(id) &&
                         turn.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true) is { } open)
                 {
                     // The protection changes after the Open, before the next page.
-                    opened[open.FoundationRootOperator!.Id]();
-                    opened.Remove(open.FoundationRootOperator.Id);
+                    opened[open.Command!.Operator!.Id]();
+                    opened.Remove(open.Command.Operator.Id);
                 }
                 if (turn is null) return committed;
-                var operation = turn.FoundationRootOperator!.Id;
+                var operation = turn.Command!.Operator!.Id;
                 var (root, park, arrivals) = during[operation];
                 if (turn.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true)
                 {
@@ -2051,7 +2051,7 @@ internal static class ServerRootParkedOperatorChecks
                             !await set.TerminateAsync(root, operation + "-during-terminate", park),
                         "admission refuses a Delete and a Terminate with the Park selection while the Park is being cleared");
                 }
-                if (root.Id == large.Id && turn is { Journal: null } && turn.FoundationRootOperator.Operator!.RootParkClear && !pageSeen)
+                if (root.Id == large.Id && turn is { Journal: null } && turn.Command!.Operator!.Operator!.RootParkClear && !pageSeen)
                 {
                     // After the first page this owner dies: none of its commits lands, and the next control waits in the inbox.
                     pageSeen = true;
@@ -2061,7 +2061,8 @@ internal static class ServerRootParkedOperatorChecks
             }
         }
 
-        // The owner says what kind of turn a commit is, and the store does not guess a kind that is a command.
+        // The owner says what kind of turn a commit is. The store does not guess it: it refuses a commit that does not say,
+        // and one of a kind it does not know.
         async Task CommandsSet()
         {
             var options = new DbContextOptionsBuilder<EngineDb>()
@@ -2071,22 +2072,34 @@ internal static class ServerRootParkedOperatorChecks
             await using var set = new Set("parked-commands", OpenCommands, tenant, stop);
             set.Write = async (store, batch, token) =>
             {
-                foreach (var turn in batch.Turns.Where(turn => turn.Command is not null))
+                foreach (var turn in batch.Turns)
                 {
-                    // Every turn goes without its command first. A park also goes as the park of a start in memory, which is
-                    // written with that start and not here.
-                    TurnCommand?[] wrong = turn.Command is ParkActor park ? [null, new ParkActor(park.Inputs, new(null, []), park.FailedPublication)] : [null];
-                    foreach (var command in wrong)
+                    // Every turn goes without its command first, and as a kind the store does not know. Then as the kind next to
+                    // its own: a park as the park of a start in memory, which is written with that start and not here, a start
+                    // as a later turn and the reverse, and an operator's command as a turn that no operator asked for.
+                    List<(TurnCommand? Command, string Described)> wrong =
+                        [(null, "without its command"), (new UnknownCommand(), "as a kind the store does not know")];
+                    switch (turn.Command)
+                    {
+                        case ParkActor park:
+                            wrong.Add((new ParkActor(park.Inputs, new(null, []), park.FailedPublication, park.Operator), "as the park of a start in memory"));
+                            break;
+                        case StartActor: wrong.Add((new ContinueActor(), "as a later turn")); break;
+                        case ContinueActor: wrong.Add((new StartActor(), "as a first turn")); break;
+                        case ApplyOperatorCommand: wrong.Add((new ContinueActor(), "as a turn that no operator asked for")); break;
+                    }
+                    foreach (var (command, described) in wrong)
                     {
                         var changed = batch with { Turns = [.. batch.Turns.Select(other => ReferenceEquals(other, turn) ? turn with { Command = command } : other)] };
                         try
                         {
                             await store.CommitAsync(changed, token);
-                            throw new InvalidOperationException(
-                                $"A {turn.Command!.GetType().Name} turn committed {(command is null ? "without its command" : "as the park of a start in memory")}.");
+                            throw new InvalidOperationException($"A {turn.Command!.GetType().Name} turn committed {described}.");
                         }
-                        catch (NotSupportedException) { refused.Add(turn.Command!.GetType()); }
+                        catch (StoreShapeRefusal) { }
                     }
+                    // Reached only when the store refused every wrong form of this turn.
+                    refused.Add(turn.Command!.GetType());
                 }
                 return await store.CommitAsync(batch, token);
             };
@@ -2102,8 +2115,8 @@ internal static class ServerRootParkedOperatorChecks
             Check(await set.OperateAsync(root, "cmd-delete", ActorCore.Kinds.Delete, await set.SelectionAsync(root)),
                 "a Delete of the ended root is admitted");
             await set.RetiredAsync(root);
-            Check(refused.SequenceEqual([typeof(SettleWithoutTurn), typeof(DeleteActor)]),
-                "the store refused the late input's settlement and the deletion without their commands, and then took both with them");
+            Check(refused.SequenceEqual([typeof(StartActor), typeof(ApplyOperatorCommand), typeof(SettleWithoutTurn), typeof(DeleteActor)]),
+                "the store refused every wrong form of the start, the Terminate, the late input's settlement and the deletion, and then took each as it was");
 
             refused.Clear();
             var parking = await set.StartAsync("cmd-parking");
@@ -2111,10 +2124,10 @@ internal static class ServerRootParkedOperatorChecks
             await set.DriveAsync(parking, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             Check(await set.SendAsync(parking, "cmd-arrives", "ordinary"), "an input for the parked root is admitted");
             await set.DriveAsync(parking, image => image is { Revision: 3, Status: InstanceStatus.Faulted });
-            Check(refused.SequenceEqual(Enumerable.Repeat(typeof(ParkActor), 4)) &&
+            Check(refused.SequenceEqual([typeof(StartActor), typeof(ParkActor), typeof(ParkActor)]) &&
                 (await set.InputsAsync(parking)).Select(input => input.KeptBy).SequenceEqual(
                     [(short?)ParkKeepReason.Consumed, (short?)ParkKeepReason.Arrived]),
-                "the store refused the park and the arrival at the parked root, each without its command and as the park of a start in memory, and then kept both inputs with them");
+                "the store refused every wrong form of the start, the park and the arrival at the parked root, and then kept both inputs with them");
 
             refused.Clear();
             Check(await set.OperateAsync(parking, "cmd-recover", ActorCore.Kinds.Recover, await set.ParkSelectionAsync(parking, 2)) &&
@@ -2122,8 +2135,8 @@ internal static class ServerRootParkedOperatorChecks
                 "a Recover and a Terminate that name the park are admitted");
             await set.DriveAsync(parking, image => image is { Status: InstanceStatus.Running });
             await set.SettledInputsAsync(parking);
-            Check(refused.SequenceEqual([typeof(RecoverParkedActor), typeof(RefuseOperatorCommand)]),
-                "the store refused the recovery, and the refusal of the Terminate that named the park it had ended, without their commands");
+            Check(refused.SequenceEqual([typeof(RecoverParkedActor), typeof(ContinueActor), typeof(RefuseOperatorCommand)]),
+                "the store refused every wrong form of the recovery, of the turn for the input that had arrived at the park, and of the refusal of the Terminate that named the park it had ended");
 
             refused.Clear();
             Check(await set.SendAsync(parking, "cmd-fail-again", "fail"), "an input that fails the recovered root is admitted");
@@ -2131,8 +2144,8 @@ internal static class ServerRootParkedOperatorChecks
             Check(await set.TerminateAsync(parking, "cmd-end-parked", await set.ParkSelectionAsync(parking, parkedAgain.Revision)),
                 "a Terminate that names the second park is admitted");
             await set.DriveAsync(parking, image => image is { Status: InstanceStatus.Cancelled });
-            Check(refused.SequenceEqual([typeof(ParkActor), typeof(ParkActor), typeof(EndParkedActor)]),
-                "the store refused the end of the parked root without its command, and then ended it with it");
+            Check(refused.SequenceEqual([typeof(ParkActor), typeof(EndParkedActor)]),
+                "the store refused every wrong form of the second park and of the end of the parked root, and then ended it");
         }
 
         async Task RereadAfterKeepSet()
@@ -2772,6 +2785,9 @@ internal static class ServerRootParkedOperatorChecks
         }
 
     }
+
+    /// <summary>A kind of turn that no store handles.</summary>
+    private sealed class UnknownCommand : TurnCommand;
 
     private sealed class OperatorReceiptInsertBarrier : DbCommandInterceptor
     {

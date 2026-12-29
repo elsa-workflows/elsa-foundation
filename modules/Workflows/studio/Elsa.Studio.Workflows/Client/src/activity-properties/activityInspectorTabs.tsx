@@ -10,7 +10,7 @@ import type {
   StudioExpressionToolingClient
 } from "@elsa-workflows/studio-sdk";
 import { AdvancedSection, CopyableIdentifier, StudioButton } from "@elsa-workflows/studio-ui";
-import type { ActivityAvailabilityDiagnosticEntry, ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, VariableDefinition, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
+import type { ActivityAvailabilityDiagnosticEntry, ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
 import type { ActivityDefinitionVersionView, RecommendedActivityDefinition } from "../activity-definitions/activityDefinitionTypes";
 import type { ScopedVariableAnalysis } from "../workflow-model/workflowDesignApi";
 import { hasSwitchCaseOutgoingConnections, slotCrumbLabel, type ChildSlot } from "../workflow-model/workflowAdapter";
@@ -26,7 +26,7 @@ import type { ActivityDataSelectionHost } from "../expressions/activityDataSelec
 import { ActivityOutputsPanel } from "./ActivityOutputsPanel";
 import { IntrinsicInspector } from "./IntrinsicInspector";
 import { readIntrinsicDescriptor } from "../workflow-model/intrinsicActivities";
-import { ScopedVariablesEditor } from "../editor/WorkflowPropertiesView";
+import { ScopedVariablesEditor } from "../declarations/WorkflowDataView";
 import { readContainerVariables, shadowingWarningMap, writeContainerVariables } from "../variables/scopedVariables";
 import { describeSlotContents } from "../editor/editorHelpers";
 import { ConnectMenu } from "../canvas/graph";
@@ -136,7 +136,7 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
   if (props.selectedSupportsScopedVariables) tabs.push({
     id: "variables",
     label: "Variables",
-    content: lockable(<ContainerVariables {...props} />)
+    content: <ContainerVariables {...props} />
   });
   if (selectedSlots.length || collections.length) tabs.push({
     id: "slots",
@@ -151,8 +151,7 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
 /** All tabs of an activity below each other, without the inputs or outputs it doesn't have. */
 export function ActivityInspectorSections({ tabs }: { tabs: ActivityInspectorTab[] }) {
   return tabs.filter(tab => tab.count !== 0).map(tab => <section key={tab.id} className="wf-inspector-part" aria-label={tab.label}>
-    {/* The editor of the variables has a heading of its own, beside its button. */}
-    {tab.id === "variables" ? null : <h4>{tab.label}</h4>}
+    <h4>{tab.label}</h4>
     {tab.content}
   </section>);
 }
@@ -204,18 +203,17 @@ function ActivityInputs({ inputDescriptor, catalogItem, ...props }: ActivityInsp
     : <ActivityPropertiesPanel {...shared} activityDataSelection={props.activityDataSelection} />;
 }
 
-function ContainerVariables({ context, selectedNode, scopedVariableAnalysis, onSelectedActivityChange }: ActivityInspectorProps) {
-  return (
-    <div className="wf-container-variables">
-      <ScopedVariablesEditor
-        context={context}
-        variables={readContainerVariables(selectedNode)}
-        emptyLabel="Only the activities inside this one can use a variable that you add here."
-        warnings={shadowingWarningMap(scopedVariableAnalysis.shadowingWarnings, selectedNode.nodeId)}
-        onChange={next => onSelectedActivityChange(writeContainerVariables(selectedNode, next as VariableDefinition[]))}
-      />
-    </div>
-  );
+function ContainerVariables({ context, selectedNode, readOnly, scopedVariableAnalysis, onSelectedActivityChange }: ActivityInspectorProps) {
+  return <ScopedVariablesEditor
+    // Another activity starts afresh: a variable that is still being typed belongs to this one.
+    key={selectedNode.nodeId}
+    context={context}
+    variables={readContainerVariables(selectedNode)}
+    description="Only the activities inside this one can use these variables."
+    readOnly={readOnly}
+    warnings={shadowingWarningMap(scopedVariableAnalysis.shadowingWarnings, selectedNode.nodeId)}
+    onChange={next => onSelectedActivityChange(writeContainerVariables(selectedNode, next))}
+  />;
 }
 
 /** The open menu to choose another activity. It holds only the ID of the slot, because the slot can change or leave while the menu is open. */

@@ -21,7 +21,7 @@ public sealed partial class EfStore
             command.Operator?.RootParkClear == true && !retries ||
             turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
-                turn.Journal, Held: turn.Held) { Command = refusal, FoundationRootOperator = command })
+                turn.Journal, Held: turn.Held) { Command = refusal })
             throw RootShape();
 
         var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
@@ -79,7 +79,7 @@ public sealed partial class EfStore
             turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
                 turn.Journal, Unsubscribe: ends, Held: turn.Held)
                 {
-                    Command = end, FoundationRootOperator = command, FoundationRootChildSends = turn.FoundationRootChildSends,
+                    Command = end, FoundationRootChildSends = turn.FoundationRootChildSends,
                     FoundationCascade = turn.FoundationCascade
                 } ||
             turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 })

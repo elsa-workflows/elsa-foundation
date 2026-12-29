@@ -63,6 +63,16 @@ public sealed class ElsaBuilder
     }
 
     /// <summary>
+    /// Adds the activities that a source returns, for example one for each operation of an imported API, so they need no class each.
+    /// The source can take the app's own services in its constructor.
+    /// </summary>
+    public ElsaBuilder AddActivitySource<TSource>() where TSource : class, IActivitySource
+    {
+        _workflows.AddActivitySource<TSource>();
+        return this;
+    }
+
+    /// <summary>
     /// Adds an activation strategy of your own. A workflow chooses it by its alias. One instance serves all starts,
     /// so it can take singleton services of the app in its constructor.
     /// </summary>

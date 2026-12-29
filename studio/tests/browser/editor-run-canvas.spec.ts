@@ -189,9 +189,14 @@ for (const theme of ["light", "dark"]) {
     const views = editorViews(page);
     for (const view of ["Properties", "Variables", "Inputs", "Outputs"]) {
       await views.getByRole("tab", { name: view, exact: true }).click();
-      const sections = page.locator(".wf-snapshot-properties");
-      await expect(sections).not.toHaveCount(0);
-      await expect(sections.and(page.locator(":enabled"))).toHaveCount(0);
+      const panel = page.getByRole("tabpanel", { name: new RegExp(`^${view}`) });
+      if (view === "Properties") {
+        await expect(panel.locator("fieldset")).not.toHaveCount(0);
+        await expect(panel.locator("fieldset:enabled")).toHaveCount(0);
+      } else {
+        await expect(panel.getByRole("region", { name: view, exact: true })).toBeVisible();
+        await expect(panel.getByRole("button", { name: /^Add / })).toHaveCount(0);
+      }
       await expect(page.getByRole("status").filter({ hasText: "You can't change it here" })).toBeVisible();
     }
     await page.getByRole("tab", { name: "Code", exact: true }).click();

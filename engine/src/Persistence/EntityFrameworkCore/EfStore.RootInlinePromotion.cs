@@ -114,7 +114,12 @@ public sealed partial class EfStore : IInlineRootStore
         if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
         // A start in memory has no stored message that its park could keep.
-        var inMemoryStart = turn.Command is ParkActor { Inputs.Count: 0, InMemoryStart: { } failedStart } ? failedStart : null;
+        var inMemoryStart = turn.Command switch
+        {
+            StartActor => null,
+            ParkActor { Inputs.Count: 0, InMemoryStart: { } failedStart, Operator: null } => failedStart,
+            _ => throw RootShape()
+        };
         var parked = inMemoryStart is not null;
         // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does, publications included, where
         // this store's roots end Cancelled and the end has no cascade, send, wait or recall. A detached child the turn started
@@ -144,7 +149,7 @@ public sealed partial class EfStore : IInlineRootStore
             turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: ended || parked, Held: turn.Held)
         {
             Header = header,
-            Command = parked ? turn.Command : null,
+            Command = turn.Command,
             OpensPark = parked,
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
             FoundationRootChildSends = turn.FoundationRootChildSends,

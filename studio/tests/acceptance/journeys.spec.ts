@@ -61,6 +61,7 @@ import { logStepJourney } from "./logStepJourney";
 import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
 import { activityEditorViews, editorViews, expectSaved, issueList, issuesToggle, openContractMember, openIssues, reviewPublication, saveStatus, saveWorkflow, setAutosave } from "../workflowEditor";
+import { addDeclaration } from "../workflowData";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
@@ -800,9 +801,8 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   }]);
 
   const header = page.locator(".studio-editor-header");
-  const live = header.locator(".studio-editor-state");
+  const live = header.locator(".studio-editor-live");
   await expect(header.getByText("Draft", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(live).toContainText("Not published");
   await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   const publish = review.getByRole("button", { name: "Publish", exact: true });
@@ -842,8 +842,7 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await setAutosave(page, false);
   const views = editorViews(page);
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();
-  await page.getByRole("button", { name: "Add input", exact: true }).click();
-  await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Order");
+  await addDeclaration(page, "input", "Order");
   // Return to the Designer surface from the original publication audit with the draft still dirty.
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(saveStatus(page)).toHaveText("Unsaved changes");

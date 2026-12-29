@@ -1,4 +1,4 @@
-import { useStudioTimeZone, formatStudioDate } from "@elsa-workflows/studio-sdk";
+import { useStudioTimeZone, formatStudioDate, formatStudioShortDate } from "@elsa-workflows/studio-sdk";
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, X } from "lucide-react";
@@ -235,7 +235,7 @@ function NotificationEntryRow({ entry, index, controller, navigate, now, onClose
           <span className="studio-notification-sr-only">{`${entry.read ? "" : "Unread, "}${notificationLevelLabel[entry.level]}: `}</span>
           <span className="studio-notification-entry-title">{entry.title}</span>
           {entry.message ? <span className="studio-notification-entry-message">{entry.message}</span> : null}
-          <span className="studio-notification-time" title={formatStudioDate(entry.updatedAt)}>{formatRelativeTime(entry.updatedAt, now)} · {formatStudioDate(entry.updatedAt)}</span>
+          <span className="studio-notification-time" title={formatStudioDate(entry.updatedAt)}>{formatRelativeTime(entry.updatedAt, now)} · {formatStudioShortDate(new Date(entry.updatedAt), new Date(now))}</span>
         </button>
         {link || action ? (
           <div className="studio-notification-entry-actions">

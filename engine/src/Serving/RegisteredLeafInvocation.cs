@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -29,9 +30,8 @@ internal sealed class RegisteredLeafInvocation
     /// <summary>The most bytes the workflow engine takes in one event. A larger one would fail the turn without a reason the user can read.</summary>
     private const int MaxEventBytes = 16_621_568;
 
-    private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
-    private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
-    private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
+    private static readonly ConcurrentDictionary<Type, Inputs> ClassInputs = new();
+    private static readonly ConditionalWeakTable<Activities.ActivityRegistration, Inputs> SourceInputs = new();
     private static readonly JsonElement ExplicitJsonNull = JsonSerializer.SerializeToElement<object?>(null);
 
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
@@ -176,24 +176,23 @@ internal sealed class RegisteredLeafInvocation
         if (call.ActivationRegistration is not Activities.ActivityRegistration registration)
             return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {call.PinnedVersion}.");
 
-        var activity = registration.Create(activation ?? services);
-        var type = activity.GetType();
+        var inputs = InputsOf(registration);
+        // A class has its object before its inputs. Without one the values come first, and the factory takes them.
+        var target = registration.ImplementationType is null
+            ? new InputTarget(null, new Dictionary<string, object?>(call.Inputs.Count, StringComparer.Ordinal))
+            : new InputTarget(registration.Create(activation ?? services), null);
+        var activity = target.Activity;
         try
         {
-            var properties = InputProperties.GetOrAdd(type, Discover);
-            // Checked on the type the host created before hydration.
+            // Checked before any input is set.
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
-            if (!appliesConnections && BoundConnection(properties, call) is { } connection)
-                return NotAdmitted(type, connection);
-            // A registration without a class does not disclose the member conversions its factory's activity declares.
-            if (registration is { ImplementationType: null } &&
-                call.Inputs.Select(input => input.Key).FirstOrDefault(key =>
-                    properties.TryGetValue(key, out var member) && HasMemberConversion(member)) is { } unbound)
-                return Fault("hosted.input-conversion-unbound", $"Input '{unbound}' has member conversion without a class-bound factory.");
-            if (Hydrate(activity, properties, call) is { } invalid) return invalid;
+            if (!appliesConnections && BoundConnection(inputs, call) is { } connection)
+                return NotAdmitted(inputs, connection);
+            if (SetInputs(target, inputs, call) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
-                await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
+                await SetSecretsAsync(target, inputs, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
+            activity ??= registration.Create(activation ?? services, new Activities.ActivityInputs(registration.Descriptor, target.Values!));
             if (activity is Activities.IActivity registered)
                 return await RunRegisteredAsync(registered, services, call, cancellationToken);
             if (activity is Activities.IStatefulActivity waiting && call.WaitCallback is { } callback)
@@ -433,31 +432,29 @@ internal sealed class RegisteredLeafInvocation
     // Spec 1263: each credential input bound to a secret gets the secret's current value, resolved now, under the tenant whose
     // secrets this run may read (the one whose connections it gets), and registered with the mask before it is set, so the
     // fault this host records is masked. A message names the input and a code, never a value or the store's error text.
-    private static async ValueTask<Native.Transition?> SetSecretsAsync(object activity, IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call,
+    private static async ValueTask<Native.Transition?> SetSecretsAsync(InputTarget target, Inputs inputs, Native.NativeHostedCall call,
         IServiceProvider services, IRuntimeSecretMask? mask, string invocation, string? tenant, CancellationToken cancellationToken)
     {
-        var type = activity.GetType();
         var secrets = call.Secrets.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
         // Every key is checked before any secret is resolved, so a stale key costs no store call.
         foreach (var (key, _) in secrets)
-            if (!properties.TryGetValue(key, out var candidate) ||
-                candidate.GetCustomAttribute<Activities.ActivityInputAttribute>()?.IsCredential != true)
-                return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");
+            if (!inputs.ByKey.TryGetValue(key, out var candidate) || !candidate.IsCredential)
+                return Fault("hosted.input-unknown", $"{inputs.Owner} has no credential input '{key}'. Republish the workflow against the installed activity.");
         foreach (var (key, reference) in secrets)
         {
-            var property = properties[key];
+            var input = inputs.ByKey[key];
             if (mask is null)
                 return Fault(SecretUnavailableCode,
-                    $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret mask, so the secret could leak into a fault. Compose one, or unbind the input.");
+                    $"{inputs.Owner}'s credential input '{key}' takes a secret, and this host composes no secret mask, so the secret could leak into a fault. Compose one, or unbind the input.");
             RuntimeSecretResolution resolution;
             try
             {
                 if (services.GetService<IRuntimeSecretResolver>() is not { } resolver)
                     return Fault(SecretUnavailableCode,
-                        $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
+                        $"{inputs.Owner}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
                 if (tenant is null)
                     return Fault(SecretNotAdmittedCode,
-                        $"{type.Name}'s credential input '{key}' takes a secret of this host, and this run does not belong to the host's tenant, so the secret is not resolved.");
+                        $"{inputs.Owner}'s credential input '{key}' takes a secret of this host, and this run does not belong to the host's tenant, so the secret is not resolved.");
                 resolution = await resolver.ResolveAsync(new RuntimeSecretResolutionRequest(tenant,
                     new Elsa.Workflows.Runtime.Core.Models.RuntimeSecretReference(reference.Name, reference.TypeName, reference.Scope)), cancellationToken);
             }
@@ -467,32 +464,30 @@ internal sealed class RegisteredLeafInvocation
                 resolution = RuntimeSecretResolution.Failure("ResolverFailed", isRetryable: false);
             }
             if (!resolution.Succeeded || resolution.Value is not { } value)
-                return Fault(SecretUnresolvedCode, $"{type.Name}'s credential input '{key}' was not resolved: {resolution.FailureCode}.");
+                return Fault(SecretUnresolvedCode, $"{inputs.Owner}'s credential input '{key}' was not resolved: {resolution.FailureCode}.");
             mask.Register(invocation, reference.Name, value);
             try
             {
-                property.SetValue(activity, Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input))
-                    .Read(JsonSerializer.SerializeToElement(value), property.PropertyType, report: null));
+                target.Set(input, input.Conversion.Read(JsonSerializer.SerializeToElement(value), input.Type, report: null));
             }
             // The conversion's own message could quote the value, so it is not passed on.
             catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException or FormatException)
             {
-                return Fault("hosted.input-invalid", $"{type.Name}'s credential input '{key}' cannot hold its secret as {property.PropertyType.Name}.");
+                return Fault("hosted.input-invalid", $"{inputs.Owner}'s credential input '{key}' cannot hold its secret as {input.Type.Name}.");
             }
         }
         return null;
     }
 
     // The key of the first connection input of type the call binds to a value, or null.
-    private static string? BoundConnection(IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call) =>
+    private static string? BoundConnection(Inputs inputs, Native.NativeHostedCall call) =>
         call.Inputs.Where(input => input.Value is not null).Select(input => input.Key)
-            .FirstOrDefault(key => properties.TryGetValue(key, out var property) &&
-                Attribute.IsDefined(property, typeof(Activities.ActivityConnectionAttribute), inherit: true));
+            .FirstOrDefault(key => inputs.ByKey.TryGetValue(key, out var input) && input.IsConnection);
 
     /// <summary>The fault of an installed activity whose connection input is bound in a run the host applies no connections to.</summary>
-    private static Native.Transition NotAdmitted(Type type, string input) =>
+    private static Native.Transition NotAdmitted(Inputs inputs, string input) =>
         Fault(Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode,
-            Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedMessage($"{type.Name}'s connection input '{input}'"));
+            Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedMessage($"{inputs.Owner}'s connection input '{input}'"));
 
     // Spec 1260: what an activity throws when a connection applicator refuses it for the closed admission (a connector's
     // ConnectionUnavailableException) carries the not-admitted code. It faults the step with that code and its own message,
@@ -518,29 +513,17 @@ internal sealed class RegisteredLeafInvocation
             ? transition with { Fault = fault with { Message = mask.Mask(invocation, fault.Message) } }
             : transition;
 
-    private static bool HasMemberConversion(PropertyInfo property) =>
-        property.IsDefined(typeof(JsonConversionAttribute), inherit: true) ||
-        property.IsDefined(typeof(JsonConverterAttribute), inherit: true);
-
-    private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties,
-        Native.NativeHostedCall call)
+    private static Native.Transition? SetInputs(InputTarget target, Inputs inputs, Native.NativeHostedCall call)
     {
-        var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
-            if (!properties.TryGetValue(key, out var property))
-                return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
-            var hasMemberConverter = property.IsDefined(typeof(JsonConverterAttribute), inherit: true);
+            if (!inputs.ByKey.TryGetValue(key, out var input))
+                return Fault("hosted.input-unknown", $"{inputs.Owner} has no input '{key}'. Republish the workflow against the installed activity.");
             var admitted = value;
-            // A nullable JSON element distinguishes an unbound CLR slot from a bound JSON null.
-            if (admitted is null && property.PropertyType == typeof(JsonElement?))
+            if (admitted is null && input.AcceptsNull)
             {
-                property.SetValue(activity, ExplicitJsonNull);
-                continue;
-            }
-            if (admitted is null && AcceptsNull.GetOrAdd(property, AcceptsNullValue))
-            {
-                property.SetValue(activity, null);
+                // A nullable JSON element distinguishes an input without a value from a bound JSON null.
+                target.Set(input, input.HoldsJson ? ExplicitJsonNull : null);
                 continue;
             }
             // Spec 1207 FR-012 (#6795): a JSON member the input's type does not match is a warning on the step, naming the
@@ -553,63 +536,55 @@ internal sealed class RegisteredLeafInvocation
             };
             try
             {
-                var conversion = Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input));
                 // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
                 // where it has one, and otherwise faults the activity before it runs.
                 if (admitted is null)
                 {
                     // A member converter may give JSON null a concrete meaning while its CLR property stays non-nullable.
-                    if (hasMemberConverter &&
-                        conversion.Read(ExplicitJsonNull, property.PropertyType, report) is { } convertedNull)
+                    if (input.HasConverter && input.Conversion.Read(ExplicitJsonNull, input.Type, report) is { } convertedNull)
                     {
-                        property.SetValue(activity, convertedNull);
+                        target.Set(input, convertedNull);
                         continue;
                     }
-                    if (!call.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out var typeDefault))
-                        return Fault(Native.NullInputCodes.Refused, $"{Native.NullInputCodes.Refused}: {type.Name}'s input '{key}' does not accept null.");
-                    admitted = JsonSerializer.SerializeToNode(typeDefault, property.PropertyType);
+                    if (!call.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(input.Type, out var typeDefault))
+                        return Fault(Native.NullInputCodes.Refused, $"{Native.NullInputCodes.Refused}: {inputs.Owner}'s input '{key}' does not accept null.");
+                    admitted = JsonSerializer.SerializeToNode(typeDefault, input.Type);
                     call.Warn?.Invoke(new Native.NativeWarning(Native.NullInputCodes.Defaulted,
-                        $"{type.Name}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
+                        $"{inputs.Owner}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
                 }
                 // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio
                 // offers. The input's own contract reads that, and a conversion or converter the property declares.
-                property.SetValue(activity, admitted is null ? null : conversion.Read(JsonSerializer.SerializeToElement(admitted), property.PropertyType, report));
+                target.Set(input, admitted is null ? null : input.Conversion.Read(JsonSerializer.SerializeToElement(admitted), input.Type, report));
             }
             catch (JsonException error) when (error is IRuntimeFaultClassification { FailureCode: { } code })
             {
-                return Fault(code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
+                return Fault(code, isProtected ? $"{inputs.Owner}'s protected input '{key}' could not be read." : error.Message);
             }
-            catch (JsonConversionException error) when (hasMemberConverter)
+            catch (JsonConversionException error) when (input.HasConverter)
             {
-                return Fault(error.Code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
+                return Fault(error.Code, isProtected ? $"{inputs.Owner}'s protected input '{key}' could not be read." : error.Message);
             }
             catch (Exception error) when (error is JsonException or NotSupportedException)
             {
-                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' cannot be read as {property.PropertyType.Name}: {error.Message}");
+                return Fault("hosted.input-invalid", $"{inputs.Owner}'s input '{key}' cannot be read as {input.Type.Name}: {error.Message}");
             }
         }
         return null;
     }
 
-    private static IReadOnlyDictionary<string, PropertyInfo> Discover(Type type) =>
-        Activities.ActivityInputAttribute.InputsOf(type)
-            .Where(input => input.Property.SetMethod is { IsPublic: true })
-            .ToDictionary(input => input.Key, input => input.Property, StringComparer.Ordinal);
-
-    // These bound nulls would always be refused by Hydrate. Identify them without activating the CLR activity or
+    // These bound nulls would always be refused by SetInputs. Identify them without creating the activity or
     // running converters so the model can refuse the input before it starts a frame.
-    internal static IReadOnlyDictionary<string, string> RequiredNullRefusals(Type activity, Activities.ActivityDescriptor descriptor,
-        bool defaultOnNull)
+    internal static IReadOnlyDictionary<string, string> RequiredNullRefusals(Activities.ActivityRegistration registration, bool defaultOnNull)
     {
+        var descriptor = registration.Descriptor;
         if (!descriptor.Inputs.Any(input => input.Required && !input.IsNullable))
             return Native.HostedActivityRef.NoRequiredNullRefusals;
-        var properties = InputProperties.GetOrAdd(activity, Discover);
-        return descriptor.Inputs.Where(input => input.Required && !input.IsNullable &&
-                properties.GetValueOrDefault(input.Key) is { } property && !AcceptsNull.GetOrAdd(property, AcceptsNullValue) &&
-                !property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
-                (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out _)))
+        var inputs = InputsOf(registration);
+        return descriptor.Inputs.Where(declared => declared.Required && !declared.IsNullable &&
+                inputs.ByKey.GetValueOrDefault(declared.Key) is { AcceptsNull: false, HasConverter: false } input &&
+                (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(input.Type, out _)))
             .OrderBy(input => input.Key, StringComparer.Ordinal)
-            .ToDictionary(input => input.Key, input => $"{activity.Name}'s input '{input.Key}'", StringComparer.Ordinal);
+            .ToDictionary(input => input.Key, input => $"{inputs.Owner}'s input '{input.Key}'", StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -618,19 +593,59 @@ internal sealed class RegisteredLeafInvocation
     /// </summary>
     internal static bool RefusesNull(Type activity, string key, [NotNullWhen(true)] out Type? type)
     {
-        type = null;
-        if (!InputProperties.GetOrAdd(activity, Discover).TryGetValue(key, out var property) ||
-            property.IsDefined(typeof(JsonConverterAttribute), inherit: true) || AcceptsNull.GetOrAdd(property, AcceptsNullValue))
-            return false;
-        type = property.PropertyType;
-        return true;
+        type = ClassInputs.GetOrAdd(activity, ReadClass).ByKey.GetValueOrDefault(key) is { AcceptsNull: false, HasConverter: false } input ? input.Type : null;
+        return type is not null;
     }
 
-    // An input may be null when it is a nullable value type, or a reference type whose setter is not
-    // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.
-    private static bool AcceptsNullValue(PropertyInfo property) =>
+    private static Inputs InputsOf(Activities.ActivityRegistration registration) => registration.ImplementationType is { } activity
+        ? ClassInputs.GetOrAdd(activity, ReadClass)
+        : SourceInputs.GetValue(registration, ReadDescriptor);
+
+    private static Inputs ReadClass(Type activity) => new(activity.Name, Activities.ActivityInputAttribute.InputsOf(activity)
+        .Where(input => input.Property.SetMethod is { IsPublic: true })
+        .ToDictionary(input => input.Key, input => new Input(input.Key, input.Property.PropertyType, input.Property)
+        {
+            AcceptsNull = AcceptsNull(input.Property),
+            HasConverter = input.Property.IsDefined(typeof(JsonConverterAttribute), inherit: true),
+            IsCredential = input.Property.GetCustomAttribute<Activities.ActivityInputAttribute>()?.IsCredential is true,
+            IsConnection = Attribute.IsDefined(input.Property, typeof(Activities.ActivityConnectionAttribute), inherit: true)
+        }, StringComparer.Ordinal));
+
+    private static Inputs ReadDescriptor(Activities.ActivityRegistration registration) => new(registration.Descriptor.Type, registration.Descriptor.Inputs
+        .ToDictionary(input => input.Key, input => new Input(input.Key, registration.FindInputType(input.Key)!, Member: null)
+        {
+            AcceptsNull = input.IsNullable || Nullable.GetUnderlyingType(registration.FindInputType(input.Key)!) is not null,
+            IsCredential = input.IsCredential,
+            IsConnection = input.ConnectionType is not null
+        }, StringComparer.Ordinal));
+
+    // An input may be null when it is a nullable value type, or a reference type whose setter is not annotated non-null.
+    private static bool AcceptsNull(PropertyInfo property) =>
         Nullable.GetUnderlyingType(property.PropertyType) is not null ||
         !property.PropertyType.IsValueType && new NullabilityInfoContext().Create(property).WriteState is not NullabilityState.NotNull;
+
+    /// <summary>The inputs that a run sets, and the name that messages give the activity.</summary>
+    private sealed record Inputs(string Owner, IReadOnlyDictionary<string, Input> ByKey);
+
+    private sealed record Input(string Key, Type Type, PropertyInfo? Member)
+    {
+        public JsonConversionContract Conversion => field ??= JsonConversionContract.For(Type, Member);
+        public bool HoldsJson { get; } = Type == typeof(JsonElement) || Type == typeof(JsonElement?);
+        public bool AcceptsNull { get; init; }
+        public bool HasConverter { get; init; }
+        public bool IsCredential { get; init; }
+        public bool IsConnection { get; init; }
+    }
+
+    /// <summary>Where the values go: the properties of the activity, or the values that a factory receives.</summary>
+    private readonly record struct InputTarget(Activities.IActivityImplementation? Activity, Dictionary<string, object?>? Values)
+    {
+        public void Set(Input input, object? value)
+        {
+            if (Activity is null) Values![input.Key] = value;
+            else input.Member!.SetValue(Activity, value);
+        }
+    }
 
     private static Native.Transition Fault(string code, string message) =>
         new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));

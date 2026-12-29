@@ -29,7 +29,7 @@ import {
   storageDriverLabel
 } from "./activityContractAuthoring";
 import { getDialogs } from "../../shared/dialogs";
-import { WorkflowPropertyActionsCell, WorkflowPropertySection } from "../../editor/WorkflowPropertiesView";
+import { ContractMemberActionsCell, ContractMemberTable } from "./ContractMemberTable";
 import "./activityContractEditor.css";
 
 type ValueMember = ActivityInputContract | ActivityOutputContract;
@@ -262,8 +262,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
     {capabilitiesUnavailable ? <div className="ad-inline-error" role="alert"><span>The available types can't be loaded, so nothing can be changed here now.</span></div>
       : capabilities && authorableTypes.length === 0 ? <div className="ad-inline-error" role="alert">This server offers no types for inputs and outputs, so none can be added.</div> : null}
     {sourceVersionId && baselineUnavailable ? <div className="ad-contract-baseline-warning" role="alert"><AlertTriangle size={16} aria-hidden /><span>The published version can't be loaded, so Studio can't tell which changes affect workflows that use it.</span></div> : null}
-    <WorkflowPropertySection
-      className="wf-arguments-section"
+    <ContractMemberTable
       title={title}
       description={description}
       addLabel={`Add ${memberKind}`}
@@ -280,16 +279,16 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
           <tr data-contract-row-kind={memberKind} data-contract-kind={memberKind} data-contract-index={index} data-contract-reference-key={referenceKey}>
             <td data-label="Name"><CommittedTextField label="Name" field="name" value={name} readOnly={locked || isProviderRequired(member)} onCommit={next => changeMember(member, renameMember(member, next))} /></td>
             {renderCells(member)}
-            <WorkflowPropertyActionsCell removeLabel={isProviderRequired(member) ? undefined : `Remove ${memberKind} ${name}`} disabled={readOnly} onRemove={() => void removeMember(member)}>
+            <ContractMemberActionsCell removeLabel={isProviderRequired(member) ? undefined : `Remove ${memberKind} ${name}`} disabled={readOnly} onRemove={() => void removeMember(member)}>
               <button type="button" className="ad-contract-details-toggle" aria-label={`${selected ? "Hide" : "Show"} ${memberKind} details for ${name}`} aria-expanded={selected}
                 data-member-kind={memberKind} data-member-reference-key={referenceKey} onClick={() => setSelectedKey(selected ? null : referenceKey)}>{selected ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}</button>
-            </WorkflowPropertyActionsCell>
+            </ContractMemberActionsCell>
           </tr>
           <tr hidden={!selected} className="ad-contract-detail-row"><td colSpan={headers.length + 1}>{renderDetails(member, index)}</td></tr>
         </Fragment>;
       })}
       {creating ? <tr><td colSpan={headers.length + 1}><CreateMemberForm kind={memberKind} disabled={!canAdd} onAdd={addMember} onCancel={closeCreateForm} /></td></tr> : null}
-    </WorkflowPropertySection>
+    </ContractMemberTable>
   </section>;
 });
 

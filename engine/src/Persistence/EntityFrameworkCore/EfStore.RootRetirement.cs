@@ -68,7 +68,7 @@ public sealed partial class EfStore
             turn.Consumed.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 ||
             turn.Held is { Count: > 0 } || turn != new TurnCommit(turn.Instance, marker, turn.Expected, turn.Consumed, turn.Done,
                 turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, true, turn.Held, true)
-                { Command = delete, FoundationRootOperator = command, FoundationRetainedResponse = termination ? turn.FoundationRetainedResponse : null })
+                { Command = delete, FoundationRetainedResponse = termination ? turn.FoundationRetainedResponse : null })
             throw RootShape();
 
         await using var db = create();

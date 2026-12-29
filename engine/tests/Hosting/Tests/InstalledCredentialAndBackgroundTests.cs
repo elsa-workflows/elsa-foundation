@@ -705,7 +705,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         new Declared.ActivityRegistry([new Declared.ActivityRegistration(
             new Declared.ActivityDescriptor(Alias, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done", "Found"], [], null, false,
                 Declared.SideEffectProfile.External, false, false, background, new(Alias)),
-            _ => throw new InvalidOperationException("Not created while mapping."))]);
+            (_, _) => throw new InvalidOperationException("Not created while mapping."))]);
 
     public sealed class SecretLog
     {

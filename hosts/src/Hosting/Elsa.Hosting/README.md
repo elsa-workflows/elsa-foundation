@@ -17,7 +17,7 @@ await app.RunAsync();
 
 ## Write a workflow
 
-A workflow takes a request and returns a result. Both are ordinary C# types. An activity is a class that does one step.
+A workflow takes a request and returns a result. Both are ordinary C# types. An activity is a class that does one step, or comes from a source that you add with `AddActivitySource<T>()`.
 
 ```csharp
 using Elsa.Activities;

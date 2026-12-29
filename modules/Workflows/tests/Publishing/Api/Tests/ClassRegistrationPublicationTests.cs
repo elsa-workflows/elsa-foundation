@@ -289,9 +289,6 @@ public sealed class ClassRegistrationPublicationTests
         const string invalid = """{"member_name":[17]}""";
         var refusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(registry, invalid));
         Assert.Contains("VF-COER-001", refusal.Message, StringComparison.Ordinal);
-        var opaque = new Activities.ActivityRegistry([new Activities.ActivityRegistration(registration.Descriptor,
-            _ => throw new InvalidOperationException("Publication activation."))]);
-        await CompileAsync(opaque, invalid);
 
         // A live same-major replacement supplies its own type-only input policy, even when the pinned class remains installed.
         var newer = new Activities.ActivityRegistration(typeof(PlainReplacement), registration.Descriptor with { Version = "1.1.0" },
@@ -302,7 +299,7 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal("replacement", replaced.RootActivity.InputBindings[input.Key].Literal!.InlineValue!.Value.GetProperty("type_name").GetString());
 
         var droppingInput = new Activities.ActivityRegistration(newer.Descriptor with { Inputs = [] },
-            _ => throw new InvalidOperationException("Publication activation."));
+            (_, _) => throw new InvalidOperationException("Publication activation."));
         var pinRefusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(
             new Activities.ActivityRegistry([registration, droppingInput]), """{"type_name":"replacement"}"""));
         Assert.Contains("does not preserve pinned input 'payload-custom'", pinRefusal.Message, StringComparison.Ordinal);

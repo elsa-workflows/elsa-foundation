@@ -20,7 +20,7 @@ internal sealed class InstalledActivities(ClrActivityReconciliationSource instal
 
     public async Task<ActivityDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default) =>
         (await ReadAsync(cancellationToken)).GetValueOrDefault(versionId)
-        ?? throw new EntityNotFoundException($"Activity version '{versionId}' is not installed in this app. Add its class with AddActivity<T>().");
+        ?? throw new EntityNotFoundException($"Activity version '{versionId}' is not installed in this app. Add its class with AddActivity<T>(), or its source with AddActivitySource<T>().");
 
     public async Task<ActivityDefinitionVersion?> FindByDefinitionAndSortKeyAsync(string definitionId, string semVerSortKey,
         CancellationToken cancellationToken = default) =>

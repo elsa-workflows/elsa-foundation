@@ -24,10 +24,10 @@ for (const mode of ["light", "dark"] as const) {
       await page.mouse.wheel(0, 10000);
       await expect.poll(() => properties.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
       if (width < 600) await page.mouse.wheel(0, 10000);
-      const lastSection = properties.locator(".wf-properties-section").last();
-      await expect(lastSection).toBeInViewport();
-      const lastSectionBox = (await lastSection.boundingBox())!;
-      expect(lastSectionBox.y + lastSectionBox.height).toBeLessThan((await bottomPanel.boundingBox())!.y);
+      const lastField = properties.getByRole("checkbox", { name: "Record step values", exact: true });
+      await expect(lastField).toBeInViewport();
+      const lastFieldBox = (await lastField.boundingBox())!;
+      expect(lastFieldBox.y + lastFieldBox.height).toBeLessThan((await bottomPanel.boundingBox())!.y);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
       // Focusing a field above the fold must scroll the same content pane back into view.

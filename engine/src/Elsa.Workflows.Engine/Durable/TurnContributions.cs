@@ -22,7 +22,7 @@ internal sealed class TurnContributions
         turn is { Delete: false, Row: { Retired: false } row } &&
         turn.Instance == _instance && row.Id == _instance && row.Creation == _creation &&
         row.Revision == _revision && row.Model == ActorType &&
-        (!RequiresFinish || row.Status == InstanceStatus.Finished && !turn.OpensPark && turn.FoundationRootOperator is null);
+        (!RequiresFinish || row.Status == InstanceStatus.Finished && !turn.OpensPark && turn.Command?.Operator is null);
 
     internal string ActorType { get; }
     internal ImmutableArray<Entry> Entries { get; }

@@ -276,7 +276,7 @@ internal static partial class SqliteHostLifetimeChecks
             NextJobGeneration = 0,
             FoundationDispatchHeader = new(scope.Tenant, root.Id, header)
         };
-        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header };
+        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header, Command = new StartActor() };
         var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
 
         await using var db = OpenDb(path);

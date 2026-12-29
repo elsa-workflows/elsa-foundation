@@ -260,7 +260,7 @@ public sealed class Elsa3FlowchartConversionTests
     [Fact]
     public async Task Break_inside_a_flowchart_converts_and_its_outbound_connection_is_removed()
     {
-        // US4.5 and US4.6: Break ends the flowchart in both engines; a connection after it never fires.
+        // US4.5 and US4.6: Elsa 3 ends the flowchart at Break and never follows a connection after it, so the conversion drops it.
         var chart = Elsa3FlowchartDiagnosticsTests.Flowchart("root",
             Elsa3FlowchartDiagnosticsTests.Write("a"), Activity("stop", "Elsa.Break"), Elsa3FlowchartDiagnosticsTests.Write("never"));
         chart.Connections = [Elsa3FlowchartDiagnosticsTests.Connect("a", "Done", "stop"), Elsa3FlowchartDiagnosticsTests.Connect("stop", "Done", "never")];

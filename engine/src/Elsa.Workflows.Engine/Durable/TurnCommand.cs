@@ -13,6 +13,21 @@ namespace Elsa.Workflows.Engine.Durable;
 internal abstract class TurnCommand
 {
     private protected TurnCommand() { }
+
+    /// <summary>The operator's message that this turn answers or keeps, if it has one. A store compares it with the stored message.</summary>
+    public virtual Message? Operator => null;
+}
+
+/// <summary>Writes an actor for the first time, with what its turns so far made of it.</summary>
+internal sealed class StartActor : TurnCommand;
+
+/// <summary>A later turn of an actor: the messages it took, the state it has now, and what it sent, started and waits for.</summary>
+internal sealed class ContinueActor : TurnCommand;
+
+/// <summary>Applies an operator's command to an actor that is not parked: suspends it, resumes it or ends it.</summary>
+internal sealed class ApplyOperatorCommand(Message @operator) : TurnCommand
+{
+    public override Message Operator { get; } = @operator;
 }
 
 /// <summary>Refuses one message without a turn, for example the start of a workflow that no host can run.</summary>
@@ -25,7 +40,7 @@ internal sealed class RefuseInput(Message refused) : TurnCommand
 /// <param name="operator">The operator's message that asked for it. Null on a host whose store does not check operator messages.</param>
 internal sealed class DeleteActor(Message? @operator) : TurnCommand
 {
-    public Message? Operator { get; } = @operator;
+    public override Message? Operator { get; } = @operator;
 }
 
 /// <summary>
@@ -36,7 +51,7 @@ internal sealed class DeleteActor(Message? @operator) : TurnCommand
 /// <param name="operator">The operator's message among them whose caller waits for an answer, if there is one.</param>
 internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
 {
-    public Message? Operator { get; } = @operator;
+    public override Message? Operator { get; } = @operator;
 }
 
 /// <summary>
@@ -46,8 +61,11 @@ internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
 /// <param name="inputs">The kept messages as they were delivered.</param>
 /// <param name="inMemoryStart">Set when the actor was started in memory and no row of it is written yet: what this commit writes in its place.</param>
 /// <param name="failedPublication">Set when the actor parks because an event that it published could not be delivered: the last attempt.</param>
-internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness? inMemoryStart, PublicationAttempt? failedPublication) : TurnCommand
+/// <param name="operator">Set when the turn that failed was an operator's command: the park opens without it, and the command stays in the inbox.</param>
+internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness? inMemoryStart, PublicationAttempt? failedPublication,
+    Message? @operator) : TurnCommand
 {
+    public override Message? Operator { get; } = @operator;
     public IReadOnlyList<Message> Inputs { get; } = inputs;
     public InlineParkWitness? InMemoryStart { get; } = inMemoryStart;
     public PublicationAttempt? FailedPublication { get; } = failedPublication;
@@ -58,7 +76,7 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness
 /// <param name="rearms">The timers the actor still waits for and that are no longer in its inbox.</param>
 internal sealed class RecoverParkedActor(Message @operator, IReadOnlyList<ParkTimerRecipe> rearms) : TurnCommand
 {
-    public Message Operator { get; } = @operator;
+    public override Message Operator { get; } = @operator;
     public IReadOnlyList<ParkTimerRecipe> Rearms { get; } = rearms;
 }
 
@@ -70,13 +88,13 @@ internal sealed class RecoverParkedActor(Message @operator, IReadOnlyList<ParkTi
 /// <param name="operator">The operator's message that asked for it, or the message to itself with which the actor goes on clearing.</param>
 internal sealed class EndParkedActor(Message @operator) : TurnCommand
 {
-    public Message Operator { get; } = @operator;
+    public override Message Operator { get; } = @operator;
 }
 
 /// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
 internal sealed class RefuseOperatorCommand(Message @operator, OperatorRefusal reason) : TurnCommand
 {
-    public Message Operator { get; } = @operator;
+    public override Message Operator { get; } = @operator;
     public OperatorRefusal Reason { get; } = reason;
 }
 

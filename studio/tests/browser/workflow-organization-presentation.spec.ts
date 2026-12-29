@@ -6,9 +6,10 @@ for (const dark of [false, true]) for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const query = `organization-surface=properties&tags=empty&theme=${dark ? "dark" : "light"}`;
     await page.goto(`/?mode=workflow-library&${query}`);
-    const entry = page.getByRole("region", { name: "Workflow organization", exact: true });
-    await expect(entry.getByRole("button", { name: "Move to folder", exact: true })).toBeVisible();
-    const edit = entry.getByRole("button", { name: "Tags", exact: true });
+    const move = page.getByRole("button", { name: "Change folder", exact: true });
+    await expect(move).toBeVisible();
+    await expect(page.getByText("No tags", { exact: true })).toBeVisible();
+    const edit = page.getByRole("button", { name: "Change tags", exact: true });
     await edit.click();
     const dialog = page.getByRole("dialog", { name: "Tags for Welcome new customer", exact: true });
     await expect(dialog.getByRole("button", { name: "Move to folder", exact: true })).toHaveCount(0);
@@ -28,16 +29,28 @@ for (const dark of [false, true]) for (const width of [1280, 320]) {
     await dialog.getByRole("button", { name: "Save tags", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(edit).toBeFocused();
+    await expect(page.getByText("Customer-facing", { exact: true })).toBeVisible();
     await edit.click();
     await expect(dialog.getByRole("button", { name: "Remove Customer-facing", exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-    await entry.getByRole("button", { name: "Move to folder", exact: true }).click();
-    const move = page.getByRole("dialog", { name: "Move workflow definitions", exact: true });
-    await move.getByRole("radio", { name: "Finance", exact: true }).check();
-    await move.getByRole("button", { name: "Move", exact: true }).click();
+    await move.click();
+    const folders = page.getByRole("dialog", { name: "Move workflow definitions", exact: true });
+    await folders.getByRole("radio", { name: "Finance", exact: true }).check();
+    await folders.getByRole("button", { name: "Move", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("Finance", { exact: true })).toBeVisible();
   });
 }
+
+test("the folder and tags take the same space while they load", async ({ page }) => {
+  await page.goto("/?mode=workflow-library&organization-surface=properties&organization=held");
+  const fields = page.locator(".wf-properties-facts");
+  await expect(fields.getByText("Loading…", { exact: true })).toHaveCount(2);
+  const loading = await fields.boundingBox();
+  await page.evaluate(() => (window as unknown as { releaseOrganization(): void }).releaseOrganization());
+  await expect(page.getByRole("button", { name: "Change tags", exact: true })).toBeVisible();
+  expect(await fields.boundingBox()).toEqual(loading);
+});
 
 for (const width of [1280, 320]) test(`tag suggestions stay bounded with long content at ${width}`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 740 });

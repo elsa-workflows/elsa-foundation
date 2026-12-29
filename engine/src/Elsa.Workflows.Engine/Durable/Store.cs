@@ -133,13 +133,14 @@ public sealed record TurnCommit(
     string Instance, InstanceRow? Row, long? Expected, IReadOnlyList<InboxKey> Consumed, IReadOnlyList<InboxKey> Done, IReadOnlyList<Message> Sent,
     IReadOnlyList<SubscriptionRow> Subscribed, IReadOnlyList<SubscriptionRow> Unsubscribed, string? Journal, bool Unsubscribe = false, IReadOnlyList<InboxKey>? Held = null, bool Delete = false)
 {
-    /// <summary>What kind of turn this is, with what only that kind writes. Null for a kind that still travels in the properties below.</summary>
+    /// <summary>
+    /// What kind of turn this is, with what only that kind writes. <c>TurnCommitBuilder</c> sets it on every commit that reaches a
+    /// database store, and that store refuses a worker's commit without one. The in-memory store does not read it.
+    /// </summary>
     internal TurnCommand? Command { get; init; }
 
     internal FoundationHeaderChange? Header { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
-    // The qualified writer compares the exact envelope the owner dispatched with the locked occurrence.
-    internal Message? FoundationRootOperator { get; init; }
     internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }
