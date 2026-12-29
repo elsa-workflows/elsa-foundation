@@ -53,9 +53,15 @@ public sealed partial class ArchitectureGuardTests
         Assert.Equal([dependency.Assembly.GetName().Name], ForbiddenCoreReferences(Assembly.Load(image)));
     }
 
+    [Fact]
+    public void A_third_party_provider_is_recognized_by_its_EFCore_assembly_name() =>
+        Assert.True(IsForbiddenCoreReference("Example.EFCore.Sqlite"));
+
     private static IEnumerable<string> ForbiddenCoreReferences(Assembly assembly) =>
-        assembly.GetReferencedAssemblies()
-            .Select(reference => reference.Name!)
-            .Where(name => IsDatabaseProviderPackage(name)
-                || ProjectGraph.IsElsa(name) && !IsCoreSafeReference(name));
+        assembly.GetReferencedAssemblies().Select(reference => reference.Name!).Where(IsForbiddenCoreReference);
+
+    private static bool IsForbiddenCoreReference(string name) =>
+        IsDatabaseProviderPackage(name)
+        || PersistenceProviderNeutralityBoundary.IsConcreteProviderProject(name, string.Empty)
+        || ProjectGraph.IsElsa(name) && !IsCoreSafeReference(name);
 }
