@@ -27,7 +27,7 @@ internal sealed record DirectMessage(string Tenant, string Reference, string Id,
 }
 
 /// <summary>The rules that admit a message for one workflow.</summary>
-internal sealed class MessageAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+internal sealed class MessageAdmission(IDeliveryStore<IMessageTransaction> store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>
     /// Admits the message. Null when its caller stopped waiting first; nothing is written then. <paramref name="reserved"/> is an

@@ -32,7 +32,7 @@ internal sealed record OperatorCommandRequest(string Tenant, string Reference, s
 /// The rules that admit an operator command. The workflow's owner checks the
 /// command against the checkpoint again before it applies it.
 /// </summary>
-internal sealed class OperatorAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+internal sealed class OperatorAdmission(IDeliveryStore<IOperatorTransaction> store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>How many commands of one workflow may wait with a caller on the line.</summary>
     internal const int HeldCallerLimit = 64;
