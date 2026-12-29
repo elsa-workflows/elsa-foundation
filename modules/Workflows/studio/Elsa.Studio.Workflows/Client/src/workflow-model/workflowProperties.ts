@@ -256,8 +256,8 @@ function parseNumericDefault(alias: string, draft: string): { value?: unknown; e
   if (error) return { error };
   const text = draft.trim();
   const number = Number(text);
-  if (/^-?\d+$/.test(text) ? !Number.isSafeInteger(number) : !hasSafeNumericPrecision(text)) return { error: "Number exceeds safe precision." };
-  return { value: number };
+  if (/^-?\d+$/.test(text)) return Number.isSafeInteger(number) ? { value: number } : { error: "Integer exceeds safe range." };
+  return hasSafeNumericPrecision(text) ? { value: number } : { error: "Number exceeds safe precision." };
 }
 
 function hasSafeJsonNumbers(source: string): boolean {
