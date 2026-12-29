@@ -116,7 +116,8 @@ internal sealed class TestHost(HostSide side) : IAsyncDisposable
     {
         if (_owner is null)
         {
-            _worker = new Worker("owner", 0, side.Owner, side.Adapt(Workflows, Schedules));
+            // Nothing here renews the lease, so it must outlast a case on a slow machine.
+            _worker = new Worker("owner", 0, side.Owner, side.Adapt(Workflows, Schedules), new WorkerOptions { Lease = TimeSpan.FromHours(1) });
             _owner = await new DurableHost([_worker]).ActivateAsync(0) ?? throw new ConformanceException("the owner could not take its partition");
         }
         await _owner.WokenAsync(null);
