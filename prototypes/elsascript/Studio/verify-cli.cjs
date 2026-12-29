@@ -35,8 +35,18 @@ verify(async ({ serve, visit, capture, temp }) => {
     await expect(result).toContainText("Hello, Studio",{timeout:65000});
     await capture(p,"draft");
     await button(p,"Back to editor").click();
+    // Keep the new run out of the first three snapshots to exercise delayed visibility.
+    let snapshots = 0;
+    await p.route("**/innovation/history", async route => {
+      if (++snapshots > 3) return route.continue();
+      const response = await route.fetch();
+      const previous = (await response.json()).filter(row => row.report.run === hello.run);
+      await route.fulfill({response,json:previous});
+    });
     await button(p,"Publish and run").click();
     await expect(result).toContainText("Hello, Studio",{timeout:65000});
+    expect(snapshots).toBeGreaterThan(3);
+    await capture(p,"published");
     await p.close();
   },{executable:true});
   const runs = invoke(single,"list").runs;

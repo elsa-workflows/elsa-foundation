@@ -136,9 +136,10 @@ export function RunHistory({load, initialRun = "", back, decide, cancel, draft}:
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {
     if (!back || busy || error || (!awaiting && (!report || ["Faulted", "Finished", "Cancelled"].includes(report.status)))) return;
+    // A newly admitted run may still be missing from several snapshots. Re-arm on each response.
     const timer = setTimeout(() => void refresh(true), 1200);
     return () => clearTimeout(timer);
-  }, [back, busy, error, awaiting, report]);
+  }, [back, busy, error, awaiting, report, items]);
   async function complete(approve: boolean) {
     if (!report || !task || !decide) return;
     requestId.current++;
