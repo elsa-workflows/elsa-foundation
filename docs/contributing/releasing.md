@@ -27,21 +27,25 @@ The environment `release` must require the owner's approval, because nothing els
 
 ### Fix an earlier preview
 
-A preview can be fixed without what `main` got after it. This publishes only the Essentials Server and Studio images, which
-carry their packages. The packages themselves go to no feed, so it doesn't help the bare hosts or a module that needs the
-fixed package. The fix must leave the database schema alone, so that the preview keeps its data.
-The workflows run from the branch itself, so this works for previews from 4001 on.
+A preview can be fixed without what `main` got after it. The result is a preview like any other: the same images and
+packages, from a branch at that preview's commit. The fix must leave the database schema alone, so that the preview keeps
+its data. The workflows run from the branch itself, so this works for previews from 4001 on.
 
-1. Create the branch `preview-fix/4001.1` at the commit of preview 4001. The name gives the version,
-   `4.0.0-preview.4001.1`. A second fix gets a new branch, `preview-fix/4001.2`, from the first one.
-2. Fix it on `main` first when `main` still has the defect, and cherry-pick that commit. Review what goes on the branch as
-   any other change.
-3. Run **CI** on the branch with tier `all`. When it has passed, start **Packages** on the branch with no input set, and
-   **Studio Packages** with target `none`. Neither signs or publishes anything. If the Packages summary says that no
+1. Create the branch `preview-fix/4001.1` at the commit of preview 4001, which its announcement names, and never merge
+   `main` into it. The name gives the version of the images and Studio packages, `4.0.0-preview.4001.1`. The Elsa
+   packages that changed keep their own numbers, such as `4.0.41-fix.4001.1` ([how they sort](../../tools/versioning/README.md#preview-fix)). A second fix gets a new branch,
+   `preview-fix/4001.2`, from the first one.
+2. When `main` still has the defect, fix it there first and cherry-pick that commit. Review what goes on the branch as any
+   other change.
+3. Run **CI** on the branch with tier `all`. When it has passed, start **Packages** on the branch with `publish: true`,
+   and **Studio Packages** with target `feedz-preview` and no `preview_version`. If the Packages summary says that no
    package changed, start it again with `force_advance: dotnet-elsa` and a reason.
-4. Run **Release images** on the branch with the two run ids. The owner approves the push, as for a preview. If the
-   `release` environment limits its branches, it must allow `preview-fix/*`.
-5. Announce the number with a link to [Take a fix](../try-a-preview.md#take-a-fix-of-your-preview).
+4. Continue as for a preview, from step 3: run **Release images** on the branch with the two run ids, and the owner
+   approves the push.
+5. Announce the number and the Elsa packages that changed, with their versions from the Packages summary, and link to
+   [Take a fix](../try-a-preview.md#take-a-fix-of-your-preview).
+
+The environments `studio-publish` and `release` must accept the branch: if one limits its branches, allow `preview-fix/*`.
 
 ## Before the release branch
 

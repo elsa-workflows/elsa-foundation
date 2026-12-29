@@ -183,6 +183,7 @@ because the calculator refuses an import whose path it cannot resolve statically
   branch carries `branch-<name>`: a leading `refs/heads/` dropped, lowercased, every run of characters other than
   `a-z` and `0-9` made one `-`, `-` trimmed from both ends, cut to 40 characters and trimmed again. `feat/Issue_2080`
   gives `4.0.9-branch-feat-issue-2080`. No `main` build carries that prefix, and it sorts below `preview`.
+  A [preview fix](#preview-fix) carries `fix.<preview>.<fix>`, such as `4.0.9-fix.4001.1`.
   [`PrereleaseLabel`](Elsa.Versioning.Calculator/PrereleaseLabel.cs) is the one implementation. A branch build packs
   for CI artifacts and never pushes: its label names the branch, not the commit.
 - **Ranges (FR-007), on Elsa packages only.** Every range on a project reference stops below its floor's
@@ -242,27 +243,28 @@ with an empty `--force-reason` means none, so the workflow passes its dispatch i
 
 The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
 would push, as a check, and publishes nothing. Release images builds from the artifact of a manual
-run with `publish` or `candidate`, or of a plain run on a `preview-fix/*` branch
-([Fix an earlier preview](../../docs/contributing/releasing.md#fix-an-earlier-preview)). Those runs, and one with
-`bootstrap`, refuse at once unless `Build & test` has passed on their commit (#4002).
+run with `publish` or `candidate`. Those runs, and one with `bootstrap`, refuse at once unless `Build & test` has
+passed on their commit (#4002).
 
 **`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
 it is never taken for "no") and decides the run's mode:
 
 | Run | `publish-state` | Mode | Computed against | Pushes |
 |---|---|---|---|---|
-| Any branch but `main` | either | `branch` | the newest record revision whose latest publish the commit descends from, else an empty record | never (FR-008) |
+| Any other branch | either | `branch` | the newest record revision whose latest publish the commit descends from, else an empty record | never (FR-008) |
 | `main` | absent | `dry-run` | an empty record: the bootstrap's versions | nothing; the job summary says the bootstrap is pending |
 | `main`, `bootstrap: true` | absent | `bootstrap` | an empty record | every package, then creates the record |
 | `main` | exists | `publish` | its tip | the affected set |
+| `preview-fix/*` | exists | `preview-fix` | as `branch` | the affected set, without recording it |
 
 The bootstrap is refused off `main` and once `publish-state` exists. The plan writes `plan.json`, the calculator's
 `computation.json`, its `package-versions.props` for the branch, and `packages.slnf`, a solution filter holding
 exactly the affected set, which the workflow restores, builds and packs through the props file into `nuget/`.
 
-**`publish`**, the publish job, pushes only for a plan of `main` in the `publish` or `bootstrap` mode. Before pushing
-anything it asks the remote for `publish-state` again, and refuses when a publish finds it moved since the plan (the
-versions may no longer be the ones to publish) or the bootstrap finds it existing; it recomputes and requires the
+**`publish`**, the publish job, pushes only for a plan of `main` in the `publish` or `bootstrap` mode, or for a
+[preview fix](#preview-fix). Before pushing anything it asks the remote for `publish-state` again, and refuses when a
+publish finds it moved since the plan (the versions may no longer be the ones to publish) or the bootstrap finds it
+existing; it recomputes and requires the
 calculator's output to be the plan's bytes, which runs the forward-only gate (FR-021) again; and it requires the
 packages to be exactly the affected set, each at its computed version with its computed fingerprint. Then:
 
@@ -301,6 +303,21 @@ package artifact or feed write; the release path does not pack or publish it.
 To rehearse against a scratch feed, run `plan`, pack as the workflow does, and `publish` with `--feed` at the scratch
 feed and `--remote` at a scratch repository, which then holds the record.
 
+## Preview fix
+
+A Packages run with `publish: true` from a branch such as `preview-fix/4001.1` publishes a fix of an earlier preview,
+without what `main` got since. The steps are in
+[Fix an earlier preview](../../docs/contributing/releasing.md#fix-an-earlier-preview).
+
+- **The branch starts at the preview's commit.** Both package workflows read that commit from the preview's image and refuse a
+  branch that left `main` anywhere else, or that merged `main`, because it would publish work that the preview didn't have.
+- **The version sorts between the preview and the next one.** `4.0.40-preview` is fixed by `4.0.41-fix.4001.1`, then by
+  `4.0.41-fix.4001.2`, and `main` publishes `4.0.41-preview` once it changes that package. So the fix must be on `main`
+  before the next preview, or that preview keeps `4.0.40-preview`, below the fix.
+- **`publish-state` doesn't change**, because the record may only name commits that `main` contains (FR-021). A publish
+  that stopped part way is run again and finds what it pushed by its fingerprint.
+- To verify a package, pass its branch: `verify.py <package> --source-ref refs/heads/preview-fix/4001.1`.
+
 ## Release candidate
 
 A manual Packages run from a release branch with `candidate: true` packs the packages of a stable release at their final
@@ -315,8 +332,8 @@ afterwards makes the candidate stale; compare the `state_commit` in its `plan.js
 
 The run uploads the packages, their SBOMs and the plan, attests them, and publishes nothing. To verify a candidate or
 released package, pass its branch: `verify.py <package> --source-ref refs/heads/release/4.0`. NuGet.org adds a
-signature to the archive, so verify the file from the release artifact. It is refused on `main`, because the publish job
-takes runs from `main` only. Packing fails when a stable package depends on a prerelease one
+signature to the archive, so verify the file from the release artifact. It is refused on `main` and `preview-fix/*`, whose runs
+the publish job takes. Packing fails when a stable package depends on a prerelease one
 (NU5104). `publish` refuses versions without a prerelease label, so emptying `ElsaPrereleaseLabel` cannot start a
 stable release by accident. After the Release workflow has pushed the packages, `record-release --plan-dir <dir>`
 writes their versions to `publish-state`, once. The order of a whole release is in [Releasing Elsa

@@ -100,9 +100,10 @@ public sealed class ReleaseCandidateTests : PublishingHistory
 
     [Theory]
     [InlineData(PublishPlan.MainRef, false, true)]
+    [InlineData("refs/heads/preview-fix/4001.1", false, true)]
     [InlineData(ReleaseBranch, true, true)]
     [InlineData(ReleaseBranch, false, false)]
-    public void A_candidate_from_main_as_a_bootstrap_or_before_the_record_is_refused(string reference, bool bootstrap, bool stateExists) =>
+    public void A_candidate_from_main_or_a_preview_fix_as_a_bootstrap_or_before_the_record_is_refused(string reference, bool bootstrap, bool stateExists) =>
         Assert.Throws<PublishRefusedException>(() => PublishPlan.Decide(reference, bootstrap, candidate: true, stateExists));
 
     [Fact]

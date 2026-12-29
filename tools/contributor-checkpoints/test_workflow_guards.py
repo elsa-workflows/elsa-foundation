@@ -1,5 +1,6 @@
 """Tests of the release guard that Packages runs, and of who may publish packages."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -84,7 +85,8 @@ class WorkflowGuardTests(unittest.TestCase):
             ("feedz-preview", "true", "branch", "main", "4.0.0-preview.18", "4.0.0-preview.18"),
             ("feedz-preview", "false", "branch", "main", "4.0.0-preview.18", None),
             ("feedz-preview", "true", "branch", "release/4.0", "4.0.0-preview.18", None),
-            ("feedz-preview", "true", "branch", "preview-fix/4001.1", "4.0.0-preview.18", None),
+            ("feedz-preview", "true", "branch", "preview-fix/4001.1", "", "4.0.0-preview.4001.1"),
+            ("feedz-preview", "true", "branch", "feat/some_fix", "", None),
         )
         for target, enabled, ref_type, ref_name, preview, version in cases:
             with self.subTest(target=target, enabled=enabled, ref=ref_name), tempfile.TemporaryDirectory() as directory:
@@ -108,6 +110,26 @@ class WorkflowGuardTests(unittest.TestCase):
                     self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                     self.assertIn(f"version={version}\n", output.read_text())
 
+    def test_a_preview_fix_must_start_at_its_preview(self) -> None:
+        repo = SCRIPT.parents[2]
+        for workflow, first_use in (("packages.yml", "id: plan"), ("studio-packages.yml", "id: version")):
+            text = (repo / ".github/workflows" / workflow).read_text()
+            self.assertLess(text.index("tools/versioning/require-preview-start.sh"), text.index(first_use), workflow)
+
+        with tempfile.TemporaryDirectory() as directory:
+            for name, output in (
+                ("docker", json.dumps({"linux/amd64": {"config": {"Labels": {"org.opencontainers.image.revision": "a" * 40}}}})),
+                ("git", "$START"),
+            ):
+                command = Path(directory) / name
+                command.write_text(f"#!/bin/sh\ncat <<END\n{output}\nEND\n")
+                command.chmod(0o755)
+            for start, code in (("a" * 40, 0), ("b" * 40, 1)):
+                result = subprocess.run(["bash", str(repo / "tools/versioning/require-preview-start.sh")], env=os.environ | {
+                    "PATH": f"{directory}:{os.environ['PATH']}", "GITHUB_REF_NAME": "preview-fix/4001.1", "START": start,
+                }, capture_output=True, text=True, check=False)
+                self.assertEqual(code, result.returncode, result.stdout + result.stderr)
+
     def test_packages_nightly_validates_but_writers_require_manual_inputs(self) -> None:
         workflow = (SCRIPT.parents[2] / ".github/workflows/packages.yml").read_text()
         self.assertNotIn("\n  push:", workflow.split("\njobs:\n", 1)[0])
@@ -117,16 +139,17 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn("name: elsa-foundation-nuget-packages", pack)
 
         guard = (
-            "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' "
-            "&& github.event_name == 'workflow_dispatch' "
+            "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch' "
+            "&& ((inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main' "
             "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') "
-            "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) "
+            "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')))) "
             "&& needs.pack.outputs.affected != '0' }}"
         )
         # A release candidate is attested too, and published by the Release workflow.
         attest_guard = (
             "${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch' "
-            "&& (needs.pack.outputs.mode == 'candidate' || (github.ref == 'refs/heads/main' "
+            "&& (needs.pack.outputs.mode == 'candidate' "
+            "|| (inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main' "
             "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') "
             "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')))) "
             "&& needs.pack.outputs.affected != '0' }}"
