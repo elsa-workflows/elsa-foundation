@@ -10,7 +10,7 @@ Status: accepted (owner decisions 2026-10-10). Sipke Schoorstra decided every to
 review. This ADR records those decisions; it does not reopen them. The program that delivers them cites them by
 number (for example "ADR 0080 D3").
 
-> [Proposed amendment in ADR 0106](0106-backend-capabilities-work-without-an-http-host.md). The accepted decision remains in force until the amendment is agreed and lands.
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
 
 ## Context
 

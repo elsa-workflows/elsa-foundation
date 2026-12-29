@@ -9,7 +9,7 @@ decision_context: Endpoint framework spike #1329, program slice #1343, the endpo
 One record for how first-party REST APIs are built. It replaces ADRs 0068, 0070 and 0071; where a
 section came from one of the latter two it says so.
 
-> [Proposed amendment in ADR 0106](0106-backend-capabilities-work-without-an-http-host.md). The accepted decision remains in force until the amendment is agreed and lands.
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
 
 ## Context
 

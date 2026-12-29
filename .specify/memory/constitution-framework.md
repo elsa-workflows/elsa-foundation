@@ -1,19 +1,18 @@
 <!--
-SYNC IMPACT REPORT — proposed 7.0.0 -> 8.0.0 (2026-12-29)
+SYNC IMPACT REPORT — 7.0.0 -> 8.0.0 (2026-12-29)
 MAJOR. ADR 0106 changes which code belongs in Core and how modules expose behavior.
 §§2.1–2.2, 2.5–2.6 and 2.20 move from type shape to dependency and activation boundaries.
 §2.6.7 adds protected calls. §§2.8–2.9 and 2.16–2.18 replace mechanical size and reuse tests
 with ownership and provider rules. §§2.21 and 2.23 add evidence for embedded use and distinct risks.
 No section removed. No change to the status of §2.24, governance or package versioning.
-Synchronized in this proposal: derived constitution, glossary, review checklist, plan, spec and task templates.
-Pending before adoption: architecture agreement, guard replacements and their regression fixtures.
+Synchronized with this amendment: derived constitution, glossary, review checklist, plan, spec and task templates.
+Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
+Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 
 # Modular Software Design Framework Constitution
 
-**Version:** 7.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-24
-
-**Proposed version 8.0.0** · 2026-12-29 · [ADR 0106](../../docs/adr/0106-backend-capabilities-work-without-an-http-host.md). The status below applies to the effective version. The proposed rules take effect only on adoption.
+**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-29
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. A section marked draft (§2.24) is **not** covered by it.
 

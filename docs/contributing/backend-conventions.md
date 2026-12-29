@@ -1,8 +1,8 @@
 # Backend conventions
 
 Use these defaults when changing a capability. Start with the [architecture decision](../adr/0106-backend-capabilities-work-without-an-http-host.md)
-and [review checklist](review-checklist.md) for boundaries, authorization and tests. The examples below
-describe the proposed rules. Existing gates remain in force until adoption.
+and [review checklist](review-checklist.md) for boundaries, authorization and tests. Keep existing automated
+checks in place until the replacement checks pass their regression tests.
 
 ## Trace an operation
 

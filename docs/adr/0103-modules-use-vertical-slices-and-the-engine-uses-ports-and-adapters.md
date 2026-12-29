@@ -7,7 +7,7 @@ amends: ADR 0068 (one API assembly per domain)
 
 # Modules use vertical slices and the engine uses ports and adapters
 
-> [Proposed amendment in ADR 0106](0106-backend-capabilities-work-without-an-http-host.md). The accepted decision remains in force until the amendment is agreed and lands.
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
 
 ## Context
 

@@ -1,18 +1,16 @@
 <!--
-SYNC IMPACT REPORT — proposed 8.0.0 -> 9.0.0 (2026-12-29)
-MAJOR. Re-pin to the proposed framework v8.0.0 and apply ADR 0106.
+SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-29)
+MAJOR. Re-pin to framework v8.0.0 and apply ADR 0106.
 Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
 No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
-Synchronized in this proposal: contributor conventions, review checklist, plan, spec and task templates.
-Pending before adoption: architecture agreement and verification of the new gates. Update the effective
-version, framework pin, amendment date and AGENTS.md together only at ratification.
+Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
+Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
+Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-28 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
-
-**Proposed version 9.0.0** · 2026-12-29 · derives from proposed framework **v8.0.0** under [ADR 0106](../../docs/adr/0106-backend-capabilities-work-without-an-http-host.md). The status below applies to the effective version. The proposed rules take effect only on adoption.
+**Version:** 9.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-29 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 

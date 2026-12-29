@@ -1,9 +1,12 @@
 ---
-status: proposed
+status: accepted
+date: 2026-12-29
 amends: ADR 0103 (module layout and rollout), ADR 0068 (HTTP adapters), ADR 0080 (D3 and D5), framework and Elsa constitutions
 ---
 
 # Backend capabilities work without an HTTP host
+
+Status: accepted (29 December 2026)
 
 ## Context
 
