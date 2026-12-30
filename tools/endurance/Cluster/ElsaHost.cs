@@ -43,7 +43,7 @@ internal sealed class ElsaHost : IAsyncDisposable
 
     /// <summary>
     /// Starts a new container, which has only its host id in common with the one before it, and waits until it can work. A host that doesn't reach
-    /// PostgreSQL while it starts ends, and gets another try, as an orchestrator gives it.
+    /// PostgreSQL while it starts has to wait for it: one that ends would be restarted over and over by an orchestrator.
     /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -54,8 +54,8 @@ internal sealed class ElsaHost : IAsyncDisposable
         while (!await IsHealthyAsync(client, cancellationToken))
         {
             if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} is not ready after five minutes. See the logs in {_settings.Output}.");
+            if (_process!.HasExited) throw new TimeoutException($"{Name} never gets ready: it ended while it was starting. See the logs in {_settings.Output}.");
             await Task.Delay(500, cancellationToken);
-            if (_process!.HasExited) Run();
         }
 
         IsReady = true;
@@ -126,7 +126,6 @@ internal sealed class ElsaHost : IAsyncDisposable
         string[] run =
         [
             "docker", "run", "--rm", "--name", _container, "--network", "host",
-            "--volume", $"{_configuration.ShellsFile}:/app/shells.json:ro",
             "--env-file", _configuration.EnvironmentFile,
             "--env", $"ASPNETCORE_URLS={Address}",
             "--env", $"Elsa__Cluster__Membership__HostId={Name}",

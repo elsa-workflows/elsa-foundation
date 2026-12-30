@@ -41,16 +41,17 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   (FR-033); use PostgreSQL, SQL Server or MySQL across machines.
 - **Locks.** A lock excludes only the processes that reach the same lock store, so a cluster composes
   `DatabaseDistributedLocking` (`Elsa.Locking.Database`), which holds its locks in the shared PostgreSQL, SQL Server or
-  MySQL database (#2192). A shell that composes `FileSystemDistributedLocking` on its default, node-local folder refuses to
-  start once the durable provider is enabled, naming both ways out: the database lock, or a `LocksFolderPath` every host
-  shares. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
+  MySQL database (#2192). It takes over from `FileSystemDistributedLocking` in a shell that has both. A shell whose locks stay in
+  the default, node-local folder of the latter refuses to start once the durable provider is enabled or
+  `Elsa:Persistence:EntityFramework:Provider` or the default persistence resource is a database server, naming both ways out: the database lock, or a
+  `LocksFolderPath` every host shares. A database that only a module's own `Provider` or a shell's own resource names isn't seen. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
   definition: several processes on that machine share one explicit `LocksFolderPath`. What a lock guarantees to a
   `[SingleNodeTask]` is one at a time, at shell start, and no more; see the [Tasks extension points](../../foundation/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md).
   The git workflow export takes no lock at all: every Writer node exports, and the fast-forward-only push keeps one
   writer per branch (#2197; see the section "Several Writer nodes of one catalog" in
   `modules/Git/src/Elsa.Workflows.Design.Reconciliation.Git/README.md`).
 - **Migrations.** The membership table is an EF module of its own (`Cluster.Membership`). Under the default policy the
-  first host to start creates it; under `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` a host refuses to start
+  first host to start creates it; under `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` a host isn't ready
   until `dotnet elsa persistence apply` has created it, like any other module.
 - **Half a configuration is refused.** Settings under `EntityFrameworkCore` without `Enabled` stop the host at startup,
   naming the key, because a host that meant to join a cluster and silently stayed a cluster of one is exactly the failure

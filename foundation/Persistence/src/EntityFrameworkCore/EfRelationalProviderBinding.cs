@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Logging;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -224,6 +225,13 @@ public static class EfRelationalProviderBinding
         var configure = BuildRelationalConfigure(actionType, historyTableName, migrationsAssembly, schema);
         method.Invoke(null, [builder, connectionString, configure]);
         builder.ReplaceService<IModelSource, EfRelationalModelSource>();
+        // EF logs these as errors before the store has seen them. Hosts that start together lose races for the same rows
+        // as a matter of course, and the store then reads the winner; a failure nobody handles is logged by who gives up.
+        builder.ConfigureWarnings(warnings => warnings.Log(
+            (RelationalEventId.CommandError, LogLevel.Debug),
+            (RelationalEventId.TransactionError, LogLevel.Debug),
+            (CoreEventId.QueryIterationFailed, LogLevel.Debug),
+            (CoreEventId.SaveChangesFailed, LogLevel.Debug)));
         // Microsoft.Data.Sqlite can lend one pooled connection to two opens that check out at once (#2209).
         if (engine == SqliteEngine)
             EfSqliteSerialOpenInterceptor.EnsureAdded(builder);

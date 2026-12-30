@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json.Nodes;
 
 namespace Elsa.Endurance.Cluster;
 
@@ -15,10 +14,9 @@ internal sealed class HostConfiguration
 
     public HostConfiguration(EnduranceSettings settings)
     {
-        File.WriteAllText(ShellsFile = Path.GetFullPath(Path.Combine(settings.Output, "shells.json")), Shells());
         File.WriteAllLines(EnvironmentFile = Path.GetFullPath(Path.Combine(settings.Output, "hosts.env")),
         [
-            .. File.ReadLines(Preset("postgresql.env")),
+            .. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Essentials", "postgresql.env")),
             "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate",
             "Elsa__Cluster__Membership__EntityFrameworkCore__Enabled=true",
             "Elsa__Cluster__Membership__EntityFrameworkCore__Provider=PostgreSql",
@@ -39,21 +37,7 @@ internal sealed class HostConfiguration
         ]);
     }
 
-    public string ShellsFile { get; }
     public string EnvironmentFile { get; }
-
-    private static string Shells()
-    {
-        var shells = JsonNode.Parse(File.ReadAllText(Preset("shells.json")))!;
-        var features = shells["CShells"]!["Shells"]!["default"]!["Features"]!.AsObject();
-
-        // Hosts can't share locks through their own disks. An environment variable can't take a feature away, so this needs the file.
-        features.Remove("FileSystemDistributedLocking");
-        features["DatabaseDistributedLocking"] = new JsonObject { ["Provider"] = "PostgreSql" };
-        return shells.ToJsonString();
-    }
-
-    private static string Preset(string file) => Path.Combine(AppContext.BaseDirectory, "Essentials", file);
 
     private static string SigningKey()
     {

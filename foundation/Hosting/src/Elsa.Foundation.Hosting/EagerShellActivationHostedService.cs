@@ -185,7 +185,7 @@ internal sealed class EagerShellActivationHostedService(
         if (attempt.Outcome == ShellActivationAttemptOutcome.Succeeded)
         {
             tracker.ObserveSettlement(attempt.ShellName);
-            logger.LogInformation("Eagerly activated shell '{Shell}' at boot.", attempt.ShellName);
+            logger.LogInformation("Eagerly activated shell '{Shell}' at boot in {DurationMs} ms.", attempt.ShellName, DurationMs(attempt));
             return ValueTask.CompletedTask;
         }
 
@@ -263,24 +263,26 @@ internal sealed class EagerShellActivationHostedService(
         if (attempt.Outcome == ShellActivationAttemptOutcome.NotCurrent)
         {
             logger.LogWarning(
-                "Eager activation of shell '{Shell}' failed because the returned shell was not current (attempt {Attempt}); trying again in {Delay}.",
-                attempt.ShellName, recorded.Attempts, recorded.RetryDelay);
+                "Eager activation of shell '{Shell}' failed because the returned shell was not current (attempt {Attempt}, {DurationMs} ms); trying again in {Delay}.",
+                attempt.ShellName, recorded.Attempts, DurationMs(attempt), recorded.RetryDelay);
         }
         else if (refusal is null)
         {
             logger.LogWarning(attempt.Exception,
-                "Eager activation of shell '{Shell}' failed (attempt {Attempt}); trying again in {Delay}.",
-                attempt.ShellName, recorded.Attempts, recorded.RetryDelay);
+                "Eager activation of shell '{Shell}' failed (attempt {Attempt}) after {DurationMs} ms; trying again in {Delay}.",
+                attempt.ShellName, recorded.Attempts, DurationMs(attempt), recorded.RetryDelay);
         }
         else
         {
             logger.LogWarning(
-                "Eager activation of shell '{Shell}' was refused (attempt {Attempt}) and waits for an operator; checking again in {Delay}. {Error}",
-                attempt.ShellName, recorded.Attempts, recorded.RetryDelay, details.Error);
+                "Eager activation of shell '{Shell}' was refused (attempt {Attempt}) after {DurationMs} ms and waits for an operator; checking again in {Delay}. {Error}",
+                attempt.ShellName, recorded.Attempts, DurationMs(attempt), recorded.RetryDelay, details.Error);
         }
 
         return ValueTask.CompletedTask;
     }
+
+    private static long DurationMs(ShellActivationAttempt attempt) => (long)(attempt.CompletedAt - attempt.StartedAt).TotalMilliseconds;
 
     private static FailureDetails ReadFailureDetails(string shell, Exception? exception)
     {

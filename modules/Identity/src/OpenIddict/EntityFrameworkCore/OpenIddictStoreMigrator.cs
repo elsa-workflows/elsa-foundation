@@ -8,8 +8,8 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 
 /// <summary>
-/// Prepares the token store at the host's start, under the same <see cref="EfMigrateOptions"/> as every other Elsa store: it
-/// applies the pending migrations, or refuses to start on them under <see cref="EfMigratePolicy.Validate"/>. The in-memory demo
+/// Prepares the token store before a shell uses it, under the same <see cref="EfMigrateOptions"/> as every other Elsa store: it
+/// applies the pending migrations, or refuses to go on without them under <see cref="EfMigratePolicy.Validate"/>. The in-memory demo
 /// store has no migrations and is created.
 /// </summary>
 internal sealed class OpenIddictStoreMigrator(

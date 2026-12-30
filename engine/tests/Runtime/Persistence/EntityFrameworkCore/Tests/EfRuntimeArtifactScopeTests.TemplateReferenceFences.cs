@@ -82,7 +82,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
     }
 
     [Fact]
-    public async Task Adoption_refuses_a_source_revision_advanced_by_actual_SQL_before_its_save_and_rolls_back_the_unit()
+    public async Task Adoption_that_loses_the_source_revision_before_its_save_rolls_back_the_unit_and_adopts_on_the_next_attempt()
     {
         await using var database = await Database.CreateAsync();
         var template = Template("template", "template-hash"); var reference = Reference("source", template.TemplateId);
@@ -94,27 +94,25 @@ public sealed partial class EfRuntimeArtifactScopeTests
             original = await seed.Context.WorkflowExecutableSourceReferences.AsNoTracking().SingleAsync();
         }
         var advance = new AdvanceAdoptedSourceRevision(original.Id);
-        await using (var failing = database.Open("tenant-a", advance))
-        {
-            var failure = await Assert.ThrowsAsync<RuntimeArtifactEntityFrameworkPersistenceException>(() =>
-                new EfActivityPublicationRuntimeCommit(failing.Template, failing.Store).CommitAsync(template, reference).AsTask());
-            Assert.IsType<DbUpdateConcurrencyException>(EfRelationalExceptionClassifier.FindSaveFailure(failure));
-        }
+        await using (var racing = database.Open("tenant-a", advance))
+            Assert.False(await new EfActivityPublicationRuntimeCommit(racing.Template, racing.Store).CommitAsync(template, reference));
         Assert.Equal(1, advance.Changed);
         await using var fresh = database.Open("tenant-a");
-        Assert.Equal(materialRevision, (await fresh.Context.ExecutableActivityTemplates.AsNoTracking().SingleAsync()).Revision);
+        // One step each: the lost attempt left nothing behind.
+        Assert.Equal(materialRevision + 1, (await fresh.Context.ExecutableActivityTemplates.AsNoTracking().SingleAsync()).Revision);
         var after = await fresh.Context.WorkflowExecutableSourceReferences.AsNoTracking().SingleAsync();
-        Assert.Equal(original.Revision, after.Revision); Assert.Equal(original.ContentJson, after.ContentJson);
-        Assert.True(WorkflowExecutableSourceReferenceComparer.SameSnapshot(reference, (await fresh.Store.FindAsync("source"))!));
-        Assert.False(await new EfActivityPublicationRuntimeCommit(fresh.Template, fresh.Store).CommitAsync(template, reference));
+        Assert.Equal(original.Revision + 1, after.Revision); Assert.Equal(original.ContentJson, after.ContentJson);
     }
 
+    /// <summary>Lets the first save lose the source revision it read, as a racing publication would.</summary>
     private sealed class AdvanceAdoptedSourceRevision(string id) : SaveChangesInterceptor
     {
         public int Changed { get; private set; }
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
+            if (Changed > 0)
+                return result;
             var owner = (RuntimeDbContext)eventData.Context!;
             Changed = await owner.WorkflowExecutableSourceReferences.Where(row => row.Id == id)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Revision, row => row.Revision + 1), cancellationToken);

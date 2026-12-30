@@ -7,15 +7,15 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Cluster.EntityFrameworkCore;
 
 /// <summary>
-/// Drives the host's member through the host's own lifecycle: it joins while the host
-/// starts, becomes active once the host has started, heartbeats on a fixed interval, drains as the host begins to stop,
+/// Drives the host's member through the host's own lifecycle: it joins as the host
+/// is prepared, becomes active once the host has started, heartbeats on a fixed interval, drains as the host begins to stop,
 /// and leaves once it has stopped. Registered after the module's migrator, so the table exists before the join.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The join waits while another incarnation of the host id is still live, one heartbeat interval between attempts, each
 /// refusal logged as a warning naming the incarnation it waits on. If that incarnation renews in the meantime, it is a
-/// live duplicate: the join throws, and so the host refuses to start rather than retrying forever.
+/// live duplicate: the join throws and stops the host rather than retrying forever.
 /// </para>
 /// <para>
 /// The heartbeat never backs off. A failed one is followed by the next one a heartbeat interval later, so a store outage
@@ -59,6 +59,13 @@ internal sealed class EfClusterMembershipLifecycle(
             catch (ClusterMembershipJoinRefusedException)
             {
                 await Task.Delay(heartbeatInterval, clock, cancellationToken);
+            }
+            catch (ClusterMembershipDuplicateHostIdException)
+            {
+                // Whoever starts this service may try a failed start again. A host id that another live process holds is no
+                // reason to wait: it takes other settings.
+                StopHost(new MemberLapse(MemberLapseReason.DuplicateHostId, clock.GetUtcNow()));
+                throw;
             }
         }
 
@@ -133,12 +140,17 @@ internal sealed class EfClusterMembershipLifecycle(
             "The host stops, so nothing goes on working under an identity the fleet no longer counts; start it again under a host id of its own, " +
             "or after the other process has stopped.",
             standing.Identity, lapse.Reason, standing.Identity.HostId);
+        StopHost(lapse);
+        return true;
+    }
+
+    private void StopHost(MemberLapse lapse)
+    {
         hostStop.Record(lapse);
         if (lifetime is null)
-            logger.LogCritical("Cluster member {Member} has no host lifetime to stop; its host keeps running until it is stopped.", standing.Identity);
+            logger.LogCritical("Cluster member {Member} has no host lifetime to stop; its host keeps running until it is stopped.", member.GetLocalStanding().Identity);
         else
             lifetime.StopApplication();
-        return true;
     }
 
     private async Task StopHeartbeatsAsync()

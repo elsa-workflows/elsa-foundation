@@ -53,11 +53,16 @@ public static class FoundationShellHostingExtensions
     public static ShellActivationTracker AddFoundationShellHosting(this IHostApplicationBuilder builder, Action<CShellsBuilder>? configure = null)
     {
         var services = builder.Services;
+        // Ahead of CShells, so that what it started stops after the shells that use it.
+        services.AddSingleton<HostPreparation>();
+        services.AddHostedService(provider => provider.GetRequiredService<HostPreparation>());
+        services.AddShellInitializer<HostPreparationInitializer>(LifecyclePhase.Prepare, HostPreparationInitializer.PrepareOrder);
         services.AddCShellsAspNetCore(shells =>
         {
             shells.WithNuplaneFeatureDiscovery()
                 .ShareSingletonWithShells<IReconciliationTriggerIngress>()
-                .ShareSingletonWithShells<IPackageArchiveReader>();
+                .ShareSingletonWithShells<IPackageArchiveReader>()
+                .ShareSingletonWithShells<HostPreparation>();
             configure?.Invoke(shells);
             shells.WithConfigurationProvider(builder.Configuration);
         });
