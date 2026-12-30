@@ -80,131 +80,36 @@ internal sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    // The direct qualification path exercises the same preparation and binding as the owned worker.
-    internal async ValueTask<Committed> PromoteInlineRootAsync(ActorCore.BoundScope scope, Message creator, TurnCommit turn, PartitionFence fence,
-        TimeSpan lease, TimeSpan receiptWindow, ProtectRootStartAsync protect, CancellationToken token)
+    /// <summary>
+    /// The commit that writes an actor that was started in memory. Null when the start is refused: the caller then stores the start first, and the
+    /// actor runs from there.
+    /// </summary>
+    /// <param name="shared">Whether the start shares its transaction with other starts and with the host's protection of their executables.</param>
+    private async Task<PreparedRoot?> PrepareInMemoryActorAsync(WorkerRoot root, TurnCommit turn, StoreInMemoryActor command, PartitionFence fence,
+        bool shared, Func<TimeSpan> leaseRemaining, CancellationToken token)
     {
-        var sentAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        var prepared = await PrepareInlineCheckpointAsync(scope, creator, turn, fence, receiptWindow, protect, null, null,
-            () => lease - System.Diagnostics.Stopwatch.GetElapsedTime(sentAt), token);
-        if (prepared is null) return new(false, 0, []);
-        var checkpoint = (InlineRootCheckpoint)prepared.Checkpoint;
-        return await CommitAsync(new CommitBatch(fence.Partition, fence.Epoch, fence.Position, lease, false, [prepared.JournalTurn!], [], []),
-            checkpoint, sentAt, token);
-    }
-
-    private async Task<PreparedRoot?> PrepareInlineCheckpointAsync(ActorCore.BoundScope scope, Message creator, TurnCommit turn,
-        PartitionFence fence, TimeSpan receiptWindow, ProtectRootStartAsync protect,
-        InlineStarts? installed, InlineRootCreatorWitness? witness, Func<TimeSpan> leaseRemaining, CancellationToken token, bool atomic = false)
-    {
-        if (creator.Start is not { Ephemeral: true, Parent: null } spec ||
-            creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || binding.Tenant != scope.Tenant ||
-            !PreparedStartRules.IsInlineOperation(creator.Id) ||
-            creator.Due is not null || creator.ReplyTo is not null && installed is null || creator.KeepUntil is not null ||
-            turn is not { Expected: null, Journal: not null, Header: { } header,
-                Row: { Revision: > 0, FoundationInlineBirth: { } birth } row } ||
-            turn.Instance != binding.Actor || birth != (binding.Tenant, creator.InboxKey) ||
-            receiptWindow <= TimeSpan.Zero)
-            throw RootShape();
-        // A start that must commit with its first turn has one form: the shared commit of a turn that ended, or of one
-        // that waits on a single timer of its own. Any other outcome refuses it here. Its caller then admits the same
-        // operation durably, so the run is recorded and its receipt stays in the durable route's key space.
-        if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
-            return null;
-        // A start in memory has no stored message that its park could keep.
-        var inMemoryStart = turn.Command switch
-        {
-            StartActor => null,
-            ParkActor { Inputs.Count: 0, InMemoryStart: { } failedStart, Returned.Count: 0 } => failedStart,
-            _ => throw RootShape()
-        };
-        var parked = inMemoryStart is not null;
-        // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does, publications included, where
-        // this store's roots end Cancelled and the end has no cascade, send, wait or recall. A detached child the turn started
-        // is born with it. Otherwise the start is refused, and nothing is recorded.
-        var cancelled = row.Status == InstanceStatus.Cancelled;
-        if (cancelled && (parked || turn.FoundationCascade is not null ||
-                turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
-                turn.Unsubscribed.Count != 0 || turn.FoundationSelfRecalls is not null))
-            return null;
-        var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
-        // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
-        // store would not encode that timer: it issues no timers, or the timer was
-        // not authored with a revision and an ordinal. Encoding such a send throws, and that fails the owner's batch.
-        if (spec.RequiresInlineCommit && turn.Sent is [var timer] && (RootSelfIssuer is null || FoundationSelfSend.AuthoredRevision(timer) != 1 ||
-            FoundationSelfSend.AuthoredOrdinal(timer) is null))
-            return null;
-
-        if (turn.Contributions is { } staged && !SupportsContributions(turn, staged)) throw RootShape();
-        var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload)!;
-        var root = new WorkerRoot(binding.Tenant, binding.Reference, binding.Actor, fence.Partition, fingerprint);
-        var children = turn.FoundationRootChildSends is { } childSends
-            ? PrepareRootChildEffects(root, row, childSends, fence) ?? throw RootShape()
-            : null;
-        var attached = children?.Starts.Where(child => child.Creator.Start!.Parent is not null)
-            .Select(child => new CreationAddress(child.Creator.Target.Id, 1)) ?? [];
-        var supported = new TurnCommit(row.Id, row, null, turn.Consumed, turn.Done, turn.Sent,
-            turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: ended || parked, Held: turn.Held)
-        {
-            Header = header,
-            Command = turn.Command,
-            OpensPark = parked,
-            FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
-            FoundationRootChildSends = turn.FoundationRootChildSends,
-            FoundationRootPublications = turn.FoundationRootPublications,
-            Contributions = turn.Contributions
-        };
-        var expected = new InstanceRow(binding.Actor, spec.Model, spec.Definition, row.Status,
-            row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: row.Jobs,
-            History: spec.History, Children: children?.Children,
-            StateVersion: row.StateVersion, Creation: 1, StartIntent: fingerprint)
-        {
-            FoundationInlineBirth = birth, FoundationInlineHeader = row.FoundationInlineHeader,
-            FoundationNullState = row.FoundationNullState, FoundationDispatchHeader = row.FoundationDispatchHeader,
-            NextJobGeneration = row.NextJobGeneration
-        };
-        // Any other turn content a Cancelled end carries is beyond this commit (#6923): that start alone is refused.
-        if (cancelled && (turn != supported || turn.Consumed.Count + turn.Done.Count + (turn.Held?.Count ?? 0) != 0))
-            return null;
-        if (turn != supported || row != expected || row.Status != InstanceStatus.Running && !ended && !parked ||
-            children is { Notice: not null } || !ChildRegistry.Read(row.Children).SequenceEqual(attached) ||
-            ended && (turn.Sent.Count != 0 || turn.Subscribed.Count != 0 || row.Jobs is not null) ||
-            turn.Consumed.Count + turn.Done.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) != 0 ||
-            row.FoundationDispatchHeader is not { } dispatch || dispatch.Tenant != binding.Tenant ||
-            dispatch.Reference != binding.Reference || dispatch.Header.TypeData != header.TypeData ||
-            dispatch.Header.Labels.Count != header.Labels.Count ||
-            dispatch.Header.Labels.Any(label => header.Labels.GetValueOrDefault(label.Key) != label.Value))
-            throw RootShape();
+        if (_inlineStarts is not { } installed || installed.ScopeFor(root.Tenant) is not { } scope || !command.Covers(turn)) throw RootShape();
+        if (command.MustShareCommit && !shared) return null;
+        var creator = command.Origin.Creator;
+        var spec = creator.Start!;
+        var prepared = command.Park is null ? PrepareStart(root, turn, creator, fence) : PrepareFirstRoot(root, creator, fence, turn.Row!, turn.Journal!);
+        var first = (FirstRootCheckpoint)prepared.Checkpoint;
+        var children = first.ChildEffects;
         if (children is { Starts.Length: > 0, PendingBirths: null }) return null;
 
-        List<AuthoredRootPublication>? publications = null;
-        if (turn.FoundationRootPublications is { } authored)
+        if (shared)
         {
-            if (installed is null || witness is null || RootSelfIssuer is not { } issuer)
-                throw RootShape();
-            RootEventWaits.CollectPublications(root, turn, authored, issuer, publications = []);
+            var cutoff = PreparedStartRules.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            // The receipt is keyed like that of a stored start, not like the start in memory, so both ways of starting see each other's
+            // starts of one operation.
+            var receipt = new PreparedRootStart(root.Tenant, root.Reference, root.Actor, fence.Partition,
+                spec.InlineCommitOperation!, root.Fingerprint, cutoff, turn.Row!.Revision);
+            var pending = PreparedStartRules.Offer(receipt, spec, installed.Key);
+            return prepared with { Checkpoint = Checkpoint(receipt, pending) with { SharedStart = pending } };
         }
 
-        var park = inMemoryStart is null ? null : LowerInlinePark(root, turn, row, inMemoryStart, witness);
-        var sends = EncodeRootFirstSends(root, row, turn);
-        var first = WithRootChildEffects(PrepareFirstRoot(root, creator, fence, row, turn.Journal), children, null);
-        var journal = RootEventWaits.Lower(root, turn, first.JournalTurn! with { Sent = sends });
         PreparedRootStart stage;
         PendingRootStart offer;
-        if (atomic)
-        {
-            if (installed is not { AtomicPrimary: not null } ||
-                witness is null || !IsAtomicInline(turn) || !ReferenceEquals(scope, installed.Scope))
-                throw RootShape();
-            var cutoff = PreparedStartRules.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            // The receipt is keyed like durable admission's, not like the inline creator, so both routes see each
-            // other's starts of one operation.
-            stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
-                spec.InlineCommitOperation!, fingerprint, cutoff, row.Revision);
-            offer = PreparedStartRules.Offer(stage, spec, installed.Key);
-            return new(journal, MakeCheckpoint(stage, offer) with { SharedStart = offer });
-        }
-
         var remaining = leaseRemaining();
         if (remaining <= TimeSpan.Zero) return null;
         if (remaining > InlineStartRules.OneWayBudget) remaining = InlineStartRules.OneWayBudget;
@@ -219,7 +124,7 @@ internal sealed partial class EfStore : IInlineRootStore
             var timeLeft = (providerWindow < remaining ? providerWindow : remaining) - elapsed;
             if (timeLeft <= TimeSpan.Zero) return null;
             budget.CancelAfter(timeLeft);
-            if (!await PreparedStartRules.ProtectAsync(protect, offer, budget.Token) ||
+            if (!await PreparedStartRules.ProtectAsync(installed.Protect, offer, budget.Token) ||
                 children is { PendingBirths: not null } &&
                 !await PreparedStartRules.ProtectAsync((_, ct) => ProtectChildrenAsync(children, ct), offer, budget.Token))
             {
@@ -234,12 +139,13 @@ internal sealed partial class EfStore : IInlineRootStore
         }
 
         if (leaseRemaining() <= TimeSpan.Zero) return null;
-        return new(journal, MakeCheckpoint(stage, offer));
+        return prepared with { Checkpoint = Checkpoint(stage, offer) };
 
-        InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized) =>
-            new((FirstRootCheckpoint)WithContributions(first.Checkpoint, turn.Contributions), scope, prepared, authorized.Issuance,
-                (long)receiptWindow.TotalMilliseconds, fence.Epoch, witness?.LeaseRemaining,
-                park, publications ?? []);
+        InlineRootCheckpoint Checkpoint(PreparedRootStart start, PendingRootStart authorized) =>
+            new(first, scope, start, authorized.Issuance, (long)installed.ReceiptWindow.TotalMilliseconds, fence.Epoch, command.Origin.LeaseRemaining)
+            {
+                Kept = command.Park is { } park ? KeptInMemory(root, creator, park) : null
+            };
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
         {
@@ -253,17 +159,17 @@ internal sealed partial class EfStore : IInlineRootStore
             await using var transaction = await Database.BeginAsync(db, readOnly: false, ct);
             var store = await EngineDialect.For(db).HoldFormatAsync(db, ct);
             var (now, issuer) = (store.Now, (store.Issuer ?? throw StoreIssuer.Missing()).Key);
-            if (installed is not null && !issuer.AsSpan().SequenceEqual(installed.Key))
+            if (!issuer.AsSpan().SequenceEqual(installed.Key))
                 return null;
             var timeLeft = leaseRemaining();
             var serverLease = await ReadInlineLeaseUntilAsync(db, fence.Partition, fence.Epoch, fence.Position, ct);
             if (timeLeft.TotalMilliseconds < 1 || serverLease is null || serverLease <= now) return null;
             var deadline = Math.Min(serverLease.Value, checked(now + (long)Math.Min(timeLeft.TotalMilliseconds, remaining.TotalMilliseconds)));
-            var preparation = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor,
-                fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), fingerprint, deadline,
-                row.Revision);
+            var preparation = new PreparedRootStart(root.Tenant, root.Reference, root.Actor,
+                fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), root.Fingerprint, deadline,
+                turn.Row!.Revision);
             await using var engine = EngineDialect.For(db).Open(db);
-            var priorDeadline = witness is null ? null : await db.ReadDeadlineAsync(engine, preparation, ct);
+            var priorDeadline = await db.ReadDeadlineAsync(engine, preparation, ct);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
             var pending = PreparedStartRules.Offer(preparation, spec, issuer);
@@ -284,68 +190,29 @@ internal sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    // The first turn the shared commit takes. It ended with nothing sent, or it waits on exactly one timer of its own:
-    // a message to itself with a due time, which commits as a row in the same transaction. No subscription, job, child,
-    // publication or output: those are effects beyond the rows of this commit.
-    private static bool IsAtomicInline(TurnCommit turn) =>
-        turn is { Row: { Revision: 1, Parent: null } row,
-            Command: not ParkActor { InMemoryStart: not null }, FoundationRootPublications: null,
-            Contributions: null,
-            FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
-        (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
-            : row is { Status: InstanceStatus.Running, Jobs: null } &&
-              turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
+    /// <summary>The messages that an actor keeps from the time that it ran in memory, as they are stored.</summary>
+    internal sealed record KeptMessages(IReadOnlyList<(Message Message, bool Failed)> Messages, ParkKeepReason Reason);
 
-    internal sealed record InlineParkWire(Message Input, Message Wire, bool Failed);
-    internal sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer, ParkKeepReason Reason);
-
-    private InlineParkOpening LowerInlinePark(WorkerRoot root, TurnCommit turn, InstanceRow row, InlineParkWitness park,
-        InlineRootCreatorWitness? witness)
-    {
-        if (witness is null || RootSelfIssuer is not { } issuer ||
-            turn is not { FoundationKept.Count: 0, FoundationRootChildSends: null, Subscribed.Count: 0, Sent.Count: 0 } ||
-            row is not { Status: InstanceStatus.Faulted, Fault: { } fault })
-            throw RootShape();
-        if (park.Checkpoint is null)
-        {
-            if (row is not { Revision: 1, FoundationNullState: true, Jobs: null, Children: null } ||
-                row.StartIntent != root.Fingerprint || park.Inputs is not [{ Failed: true, Envelope: var failed }] ||
-                !ReferenceEquals(failed, witness.Creator) ||
-                turn.Header is not { } header || header.TypeData != row.Definition ||
-                !StartLabels.Match(header.Labels, failed.Start?.Labels))
-                throw RootShape();
-            var start = FailedStart.Create(issuer, failed);
-            return new([new(start, EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, start), Failed: true)], issuer, ParkKeepReason.Consumed);
-        }
-        if (park.Checkpoint is not { Status: InstanceStatus.Running, Revision: > 0, Suspended: false, Jobs: null,
-                Children: null, FoundationDispatchHeader: not null } before ||
-            row != (before with { Status = InstanceStatus.Faulted, Revision = checked(before.Revision + 1), Fault = fault }) ||
-            !park.Inputs.Any(input => input.Failed) ||
-            park.Inputs.Select(input => input.Envelope.InboxKey).Distinct().Count() != park.Inputs.Count ||
-            !ParkRecoveryCredit.FitsInlineMailbox(park.Inputs.Select(input => input.Envelope)) ||
-            park.Inputs.Any(input => !FoundationSelfSend.IsSelfInput(input.Envelope, root.Actor, 1)))
-            throw RootShape();
-
-        var wires = EncodeRootSends(root, before, park.Inputs.Select(input => input.Envelope).ToArray(), promotingInline: true);
-        return new(park.Inputs.Select((input, index) => new InlineParkWire(input.Envelope, wires[index], input.Failed)).ToArray(), issuer, ParkKeepReason.Arrived);
-    }
+    private KeptMessages KeptInMemory(WorkerRoot root, Message creator, InMemoryPark park) => park.Before is null
+        ? new([(EncodeFailedStart(root, creator), true)], ParkKeepReason.Consumed)
+        : new([.. park.Inputs.Select(input => (EncodeRootSelf(root.Actor, input.Envelope), input.Failed))], ParkKeepReason.Arrived);
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, ActorCore.BoundScope Scope, PreparedRootStart Stage, string Issuance,
-        long ReceiptWindow, long Epoch,
-        Func<TimeSpan>? LeaseRemaining,
-        InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
-        : QualifiedRootCheckpoint(First.JournalRevision)
+        long ReceiptWindow, long Epoch, Func<TimeSpan> LeaseRemaining) : QualifiedRootCheckpoint(First.JournalRevision)
     {
+        /// <summary>What the actor keeps, when it failed.</summary>
+        internal KeptMessages? Kept { get; init; }
+
+        /// <summary>Set when the start shares its transaction with other starts and with the host's protection of their executables.</summary>
         internal PendingRootStart? SharedStart { get; init; }
         internal override ValueTask CheckBeforeWriteAsync(ActorDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
 
         internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token)
         {
-            if (LeaseRemaining?.Invoke() <= TimeSpan.Zero) return false;
+            if (LeaseRemaining() <= TimeSpan.Zero) return false;
             var dialect = EngineDialect.For(db);
             var store = await dialect.HoldFormatAsync(db, token);
-            if ((Stage.FirstRevision ?? 1) != JournalRevision ||
-                PreparedStartRules.Verify((store.Issuer ?? throw StoreIssuer.Missing()).Key, Scope, new(Stage.Reference), Issuance) != Stage)
+            if (PreparedStartRules.Verify((store.Issuer ?? throw StoreIssuer.Missing()).Key, Scope, new(Stage.Reference), Issuance) != Stage)
                 return false;
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= store.Now)
                 return false;
@@ -356,29 +223,27 @@ internal sealed partial class EfStore : IInlineRootStore
             FirstTurnWriter.AddWorkflow(db, engine, First);
             await engine.SaveChangesAsync(token);
             return await ChildWriter.TrySaveAsync(db, engine, Stage.Tenant, First.ChildEffects, token) &&
-                (Park is null || await TrySaveParkAsync(db, engine, Park, token)) &&
+                (Kept is null || await TryKeepAsync(db, engine, Kept, token)) &&
                 await dialect.ReadTimeAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
-                !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);
+                LeaseRemaining() > TimeSpan.Zero;
         }
 
         /// <summary>
         /// Keeps the messages that the workflow took so far, in their order, for its recovery. One that is not due yet stays in the inbox as any other.
         /// </summary>
-        private async Task<bool> TrySaveParkAsync(ActorDb db, DbContext engine, InlineParkOpening park, CancellationToken token)
+        private async Task<bool> TryKeepAsync(ActorDb db, DbContext engine, KeptMessages kept, CancellationToken token)
         {
-            if (park.Inputs.Any(input => input.Failed && input.Wire.Due > db.FencedAt)) return false;
-            var messages = park.Inputs.Select(input =>
+            if (kept.Messages.Any(input => input.Failed && input.Message.Due > db.FencedAt)) return false;
+            var messages = kept.Messages.Select(input =>
             {
                 var message = new StoredMessage
                 {
-                    Id = input.Wire.InboxKey.Id, InboxScope = RootSelfScope, Target = Stage.Actor, Partition = Stage.Partition, Kind = input.Wire.Kind,
-                    Payload = input.Wire.Payload, Sender = Stage.Actor, Due = input.Wire.Due ?? 0
+                    Id = input.Message.InboxKey.Id, InboxScope = RootSelfScope, Target = Stage.Actor, Partition = Stage.Partition, Kind = input.Message.Kind,
+                    Payload = input.Message.Payload, Sender = Stage.Actor, Due = input.Message.Due ?? 0
                 };
-                if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, park.Reason);
+                if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, kept.Reason);
                 return message;
             }).ToArray();
-            if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
-                .SequenceEqual(park.Inputs.Select(input => input.Input))) return false;
             await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
             return true;
         }

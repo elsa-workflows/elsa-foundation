@@ -39,12 +39,4 @@ internal sealed partial class EfStore
         };
         return row.Id == StoredJobId(message.InboxKey) && row.Payload == message.Payload ? message : throw RootShape();
     }
-
-    private void RequireRootTimedIssuance(TurnCommit turn, InstanceRow row)
-    {
-        // Running roots issue authenticated ticket and deadline pairs. A Faulted root issues neither.
-        var sent = RootSelfIssuer is null ? turn.Sent : turn.Sent.Where(RootJobTicket.IsTimedSend).ToArray();
-        if (sent.Count != 0 && (row.Status == InstanceStatus.Faulted || !RootJobTicket.StartsTimedJobs(sent, row.Id, row.Model, true)))
-            throw RootShape();
-    }
 }

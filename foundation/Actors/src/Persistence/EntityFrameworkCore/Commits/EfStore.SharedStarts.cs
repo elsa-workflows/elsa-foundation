@@ -170,7 +170,7 @@ internal sealed partial class EfStore
             {
                 staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
                 return staged.Landed;
-            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
+            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining() > TimeSpan.Zero), token);
             return accepted && staged.Landed ? staged : null;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested &&

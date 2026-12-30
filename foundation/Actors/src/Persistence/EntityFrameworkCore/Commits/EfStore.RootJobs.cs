@@ -34,33 +34,11 @@ internal sealed partial class EfStore
         return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed: true) is not null ? message : throw RootShape();
     }
 
-    private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn)
+    private Message[] EncodeRootSends(WorkerRoot root, IReadOnlyList<Message> sends)
     {
-        RequireRootTimedIssuance(turn, row);
-        // An actor that ran in memory has already used its earlier job generations. Keep that history
-        // even though this is the first checkpoint that is stored.
-        var generation = (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job);
-        if (generation < 0) throw RootShape();
-        ValidateRootJobChange(row, turn.Sent, generation);
-        return EncodeRootSends(root, row, turn.Sent, promotingInline: true);
-    }
-
-    private Message[] EncodeRootSends(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends, bool promotingInline = false)
-    {
-        if (RootSelfIssuer is null) return EncodeRootTimedSends(sends);
-
         var timed = EncodeRootTimedSends(sends.Where(RootJobTicket.IsTimedSend).ToArray());
         var nextTimed = 0;
-        return sends.Select(message => RootJobTicket.IsTimedSend(message)
-            ? timed[nextTimed++]
-            : EncodeSelf(message, null)).ToArray();
-
-        Message EncodeSelf(Message message, int? fallbackOrdinal)
-        {
-            var revision = promotingInline ? FoundationSelfSend.AuthoredRevision(message) ?? throw RootShape() : row.Revision;
-            if (revision < 1 || revision > row.Revision) throw RootShape();
-            return EncodeRootSelf(root.Actor, revision, FoundationSelfSend.AuthoredOrdinal(message) ?? fallbackOrdinal ?? throw RootShape(), message);
-        }
+        return sends.Select(message => RootJobTicket.IsTimedSend(message) ? timed[nextTimed++] : EncodeRootSelf(root.Actor, message)).ToArray();
     }
 
     private Message[] EncodeRootTimedSends(IReadOnlyList<Message> sends)
@@ -79,26 +57,4 @@ internal sealed partial class EfStore
     private static Message EncodeRootTimedJob(Message message, long generation) =>
         (new Message(StoredJobId(message.InboxKey), message.Target, message.Kind, message.Payload, message.Sender, Due: message.Due)
             { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsEngineTicket();
-
-    private static void ValidateRootJobChange(InstanceRow row, IReadOnlyList<Message> sends, long generation)
-    {
-        var previous = new List<JobRegistration>();
-        var current = JobRegistry.Read(row.Jobs);
-        var started = sends.Where(message => message.Kind == Kinds.Job).ToArray();
-        if (started.Length != 0)
-        {
-            if (row.Status != InstanceStatus.Running) throw RootShape();
-            foreach (var message in started)
-            {
-                // A staged job withdrawn before this commit can leave a gap before a surviving ticket.
-                if (message.JobGeneration < generation ||
-                    RootJobTicket.Read(message, row.Id, row.Model, true) is not { } ticket ||
-                    previous.Any(job => job.Key == ticket.Key)) throw RootShape();
-                previous.Add(new(ticket.Key, message.JobGeneration));
-                generation = checked(message.JobGeneration + 1);
-            }
-        }
-        if (!current.SequenceEqual(previous) || row.NextJobGeneration != generation ||
-            row.Status == InstanceStatus.Finished && current.Count != 0) throw RootShape();
-    }
 }

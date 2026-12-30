@@ -46,6 +46,9 @@ internal sealed partial class EfStore
         return key.Id.StartsWith(prefix, StringComparison.Ordinal) && FoundationSelfSend.IsHandle(key.Id[prefix.Length..]) ? actor : null;
     }
 
+    private Message EncodeRootSelf(string actor, Message message) => EncodeRootSelf(actor, FoundationSelfSend.AuthoredRevision(message) ?? throw RootShape(),
+        FoundationSelfSend.AuthoredOrdinal(message) ?? throw RootShape(), message);
+
     internal Message EncodeRootSelf(string actor, long revision, int ordinal, Message m)
     {
         if (RootSelfIssuer is null || !FoundationSelfSend.IsSelfInput(m, actor, 1) ||

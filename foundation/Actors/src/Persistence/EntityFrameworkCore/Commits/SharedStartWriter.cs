@@ -37,5 +37,5 @@ internal static class SharedStartWriter
         return !starts.Any(HasLostLease);
     }
 
-    private static bool HasLostLease(InlineRootCheckpoint start) => start.LeaseRemaining?.Invoke() <= TimeSpan.Zero;
+    private static bool HasLostLease(InlineRootCheckpoint start) => start.LeaseRemaining() <= TimeSpan.Zero;
 }
