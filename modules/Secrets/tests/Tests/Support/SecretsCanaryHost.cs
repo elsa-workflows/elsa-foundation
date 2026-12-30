@@ -142,20 +142,20 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
     private static async Task SeedAsync(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
-        var repository = scope.ServiceProvider.GetRequiredService<ISecretRepository>();
+        var recordStore = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
         var protector = scope.ServiceProvider.GetRequiredService<ISecretValueProtector>();
 
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             AlphaTenant, ActiveName, "secret-alpha-shared", "Alpha shared", protector.Protect(SensitiveMarker)));
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             BetaTenant, ActiveName, "secret-beta-shared", "Beta shared", protector.Protect("beta-private-value")));
-        await repository.TryAddAsync(ConfigurationBacked(
+        await recordStore.TryAddAsync(ConfigurationBacked(
             AlphaTenant, "configuration.secret", "secret-alpha-configuration"));
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             AlphaTenant, "revoked.secret", "secret-alpha-revoked", "Revoked", protector.Protect("revoked-value"), SecretStatus.Revoked));
-        await repository.TryAddAsync(Encrypted(
+        await recordStore.TryAddAsync(Encrypted(
             AlphaTenant, "deleted.secret", "secret-alpha-deleted", "Deleted", protector.Protect("deleted-value"), SecretStatus.Deleted));
-        await repository.TryAddAsync(Expired(
+        await recordStore.TryAddAsync(Expired(
             AlphaTenant, "expired.secret", "secret-alpha-expired", protector.Protect("expired-value")));
     }
 

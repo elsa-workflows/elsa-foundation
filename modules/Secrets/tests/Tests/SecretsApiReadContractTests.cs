@@ -154,11 +154,11 @@ public sealed class SecretsApiReadContractTests
     [Fact]
     public async Task Scope_catalog_does_not_change_runtime_matching_or_existing_custom_and_unset_scopes()
     {
-        var repository = new InMemorySecretRepository();
+        var recordStore = new InMemorySecretRecordStore();
 
         await using (var contributedHost = await SecretsCanaryHost.StartMigratedAsync(services =>
                      {
-                         services.AddSingleton<ISecretRepository>(repository);
+                         services.AddSingleton<ISecretRecordStore>(recordStore);
                          services.AddSingleton<ISecretScopeProvider, ConnectionsScopeProvider>();
                      }))
         {
@@ -175,7 +175,7 @@ public sealed class SecretsApiReadContractTests
             Assert.Equal(SecretResolutionFailureCode.ScopeMismatch, mismatch.FailureCode);
         }
 
-        await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(services => services.AddSingleton<ISecretRepository>(repository));
+        await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(services => services.AddSingleton<ISecretRecordStore>(recordStore));
 
         Assert.Empty(providerRemovedHost.Services.GetRequiredService<ISecretScopeRegistry>().List());
 

@@ -10,7 +10,7 @@ namespace Elsa.Secrets.Core.Persistence;
 /// and versions; nothing of the deleted one becomes visible through it.
 /// Secrets are returned as copies: changing one changes nothing that is stored until it is saved.
 /// </summary>
-public interface ISecretRepository
+public interface ISecretRecordStore
 {
     /// <summary>
     /// The secret that holds the name, or when none does, a secret deleted under it, so a caller can tell a deleted
@@ -21,7 +21,7 @@ public interface ISecretRepository
     /// <summary>The same secret <see cref="FindAsync"/> returns, with the revision a save of it needs.</summary>
     ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default);
 
-    ValueTask<SecretRepositoryPage> ListPageAsync(string tenantId, SecretRepositoryListRequest request, CancellationToken cancellationToken = default);
+    ValueTask<SecretRecordStorePage> ListPageAsync(string tenantId, SecretRecordStoreListRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Adds <paramref name="secret"/>, or returns <c>false</c> when a secret that is not deleted already holds its name.
@@ -49,13 +49,13 @@ public enum SecretRevisionSaveStatus
     NotFound
 }
 
-public sealed record SecretRepositoryListRequest
+public sealed record SecretRecordStoreListRequest
 {
     public const int MaximumTake = 250;
     public const int MaximumFacetValues = 64;
     public const int MaximumSearchLength = 256;
 
-    public SecretRepositoryListRequest(
+    public SecretRecordStoreListRequest(
         string? search = null,
         string? typeName = null,
         IReadOnlyCollection<string>? typeNames = null,
@@ -75,7 +75,7 @@ public sealed record SecretRepositoryListRequest
             throw new ArgumentOutOfRangeException(
                 nameof(take),
                 take,
-                $"Secret repository page size must be between 1 and {MaximumTake}.");
+                $"Secret record store page size must be between 1 and {MaximumTake}.");
         }
 
         Search = NormalizeSearch(search);
@@ -145,9 +145,9 @@ public sealed record SecretRepositoryListRequest
 /// A bounded, deterministically ordered read-committed page. Items and count describe the provider's
 /// live read observations; callers must not treat separate offset pages as one immutable snapshot.
 /// </summary>
-public sealed record SecretRepositoryPage
+public sealed record SecretRecordStorePage
 {
-    public SecretRepositoryPage(IReadOnlyList<Secret> items, long totalCount)
+    public SecretRecordStorePage(IReadOnlyList<Secret> items, long totalCount)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentOutOfRangeException.ThrowIfNegative(totalCount);

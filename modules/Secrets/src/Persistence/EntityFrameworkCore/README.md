@@ -24,10 +24,10 @@ To add EF persistence to a custom host that uses `Elsa.Secrets`, reference
 for your database. A host can reference several provider packages, as Workbench does with
 all four. The feature's `Provider` setting selects one derived `SecretsDbContext` for the shell.
 
-Use one Secrets repository backend per shell. EF registration checks the first unkeyed
-`SecretRepositoryBackend` registered as an instance. It does not evaluate factories.
+Use one Secrets record store backend per shell. EF registration checks the first unkeyed
+`SecretRecordStoreBackend` registered as an instance. It does not evaluate factories.
 If that instance names a different backend, registration throws an `InvalidOperationException`
-naming both backends. Otherwise, EF replaces all unkeyed `ISecretRepository` registrations.
+naming both backends. Otherwise, EF replaces all unkeyed `ISecretRecordStore` registrations.
 
 In a CShells host, include the module assembly in feature discovery and enable
 `SecretsEntityFrameworkCore` alongside `Secrets` in `shells.json`. The example uses a separate
@@ -66,8 +66,8 @@ Preserve the `HostIntegrated` loading mode for the dependency closure declared i
 
 Configuration and host readiness alone do not establish activation. To verify activation in
 any running shell, create a scope from the shell's service provider. Check that
-`ISecretRepository` resolves to an instance whose type is named `EfSecretRepository` (an internal type) and that `SecretsDbContext` uses the
-intended provider. For a SQLite example, see `AssertSchemaAndRepositoryAsync` in
+`ISecretRecordStore` resolves to an instance whose type is named `EfSecretRecordStore` (an internal type) and that `SecretsDbContext` uses the
+intended provider. For a SQLite example, see `AssertSchemaAndRecordStoreAsync` in
 [`SecretsEntityFrameworkCoreShellReloadTests.cs`](../../../tests/Persistence/EntityFrameworkCore/Tests/SecretsEntityFrameworkCoreShellReloadTests.cs).
 
 The migrate policy is the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`

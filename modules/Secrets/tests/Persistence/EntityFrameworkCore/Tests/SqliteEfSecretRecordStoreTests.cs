@@ -17,71 +17,71 @@ using Xunit;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 
-public sealed class SqliteEfSecretRepositoryTests
+public sealed class SqliteEfSecretRecordStoreTests
 {
     [Fact]
     public async Task Preserved_Casing_Uses_Normalized_Keys_For_Every_Write_And_Reopen()
     {
         await using var fixture = await SqliteFixture.CreateAsync();
-        var repository = fixture.Repository;
+        var recordStore = fixture.RecordStore;
         var secret = Secret("tenant-a", "DbConnectionString", "first");
-        Assert.True(await repository.TryAddAsync(secret));
-        Assert.False(await repository.TryAddAsync(Secret("tenant-a", "DBCONNECTIONSTRING", "duplicate")));
-        Assert.True(await repository.TryAddAsync(Secret("tenant-b", "DBCONNECTIONSTRING", "other-tenant")));
+        Assert.True(await recordStore.TryAddAsync(secret));
+        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "DBCONNECTIONSTRING", "duplicate")));
+        Assert.True(await recordStore.TryAddAsync(Secret("tenant-b", "DBCONNECTIONSTRING", "other-tenant")));
         Assert.Equal("dbconnectionstring", (await fixture.Context.Secrets.AsNoTracking().SingleAsync(row => row.TenantId == "tenant-a")).NormalizedName);
 
         await using var reopened = await fixture.CreateSiblingAsync();
-        var loaded = (await reopened.Repository.FindWithRevisionAsync("tenant-a", "dbconnectionstring"))!;
+        var loaded = (await reopened.RecordStore.FindWithRevisionAsync("tenant-a", "dbconnectionstring"))!;
         Assert.Equal("DbConnectionString", loaded.Secret.Name);
         loaded.Secret.Description = "updated";
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await reopened.Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
-        Assert.Equal("updated", (await repository.FindAsync("tenant-a", "dbconnectionstring"))!.Description);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await reopened.RecordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.Equal("updated", (await recordStore.FindAsync("tenant-a", "dbconnectionstring"))!.Description);
 
-        loaded = (await reopened.Repository.FindWithRevisionAsync("tenant-a", "dbconnectionstring"))!;
+        loaded = (await reopened.RecordStore.FindWithRevisionAsync("tenant-a", "dbconnectionstring"))!;
         loaded.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await reopened.Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
-        Assert.True(await repository.TryAddAsync(Secret("tenant-a", "DBConnectionString", "successor")));
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await reopened.Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
-        Assert.Equal("DBConnectionString", (await repository.FindAsync("tenant-a", "dbconnectionstring"))!.Name);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await reopened.RecordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "DBConnectionString", "successor")));
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await reopened.RecordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.Equal("DBConnectionString", (await recordStore.FindAsync("tenant-a", "dbconnectionstring"))!.Name);
     }
 
     [Fact]
     public async Task Migrate_crud_revision_conflict_and_tenant_isolation()
     {
         await using var fixture = await SqliteFixture.CreateAsync();
-        var repository = fixture.Repository;
+        var recordStore = fixture.RecordStore;
         var alpha = Secret("tenant-a", "payments.api", "alpha");
         var beta = Secret("tenant-b", "payments.api", "beta");
 
-        Assert.True(await repository.TryAddAsync(alpha));
-        Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        Assert.True(await repository.TryAddAsync(beta));
-        Assert.Equal("alpha", (await repository.FindAsync("tenant-a", alpha.Name))!.LatestActiveVersion!.Payload.Value);
-        Assert.Equal("beta", (await repository.FindAsync("tenant-b", beta.Name))!.LatestActiveVersion!.Payload.Value);
+        Assert.True(await recordStore.TryAddAsync(alpha));
+        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
+        Assert.True(await recordStore.TryAddAsync(beta));
+        Assert.Equal("alpha", (await recordStore.FindAsync("tenant-a", alpha.Name))!.LatestActiveVersion!.Payload.Value);
+        Assert.Equal("beta", (await recordStore.FindAsync("tenant-b", beta.Name))!.LatestActiveVersion!.Payload.Value);
 
-        var current = await repository.FindWithRevisionAsync("tenant-a", alpha.Name);
+        var current = await recordStore.FindWithRevisionAsync("tenant-a", alpha.Name);
         Assert.NotNull(current);
         Assert.StartsWith("ef:", current.Revision, StringComparison.Ordinal);
         current.Secret.DisplayName = "updated";
-        var updated = await repository.SaveAsync(current.Secret, current.Revision);
+        var updated = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, updated.Status);
         Assert.NotEqual(current.Revision, updated.Revision);
 
-        var stale = await repository.SaveAsync(current.Secret, current.Revision);
+        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
-        var missing = await repository.SaveAsync(
+        var missing = await recordStore.SaveAsync(
             Secret("tenant-a", "missing", "value"),
             "ef:" + new string('0', 32));
         Assert.Equal(SecretRevisionSaveStatus.NotFound, missing.Status);
-        var invalid = await repository.SaveAsync(current.Secret, "gw:00000000000000000001");
+        var invalid = await recordStore.SaveAsync(current.Secret, "gw:00000000000000000001");
         Assert.Equal(SecretRevisionSaveStatus.Conflict, invalid.Status);
 
         current.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(current.Secret, updated.Revision)).Status);
-        Assert.Equal(SecretStatus.Deleted, (await repository.FindAsync("tenant-a", alpha.Name))!.Status);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(current.Secret, updated.Revision)).Status);
+        Assert.Equal(SecretStatus.Deleted, (await recordStore.FindAsync("tenant-a", alpha.Name))!.Status);
         var successor = Secret("tenant-a", alpha.Name, "successor");
-        Assert.True(await repository.TryAddAsync(successor));
-        Assert.Equal(successor.Id, (await repository.FindAsync("tenant-a", alpha.Name))!.Id);
+        Assert.True(await recordStore.TryAddAsync(successor));
+        Assert.Equal(successor.Id, (await recordStore.FindAsync("tenant-a", alpha.Name))!.Id);
     }
 
     [Fact]
@@ -96,16 +96,16 @@ public sealed class SqliteEfSecretRepositoryTests
     public async Task List_combines_search_facets_status_scope_count_and_paging()
     {
         await using var fixture = await SqliteFixture.CreateAsync();
-        var repository = fixture.Repository;
-        await repository.TryAddAsync(Secret("tenant-a", "payments.alpha", "a", "Payments Alpha", scope: "Finance"));
-        await repository.TryAddAsync(Secret("tenant-a", "payments.configuration", "b", "Payments Config", SecretStoreNames.Configuration, "Finance"));
-        await repository.TryAddAsync(Secret("tenant-a", "payments.other", "c", "Payments Other", scope: "Operations"));
-        await repository.TryAddAsync(Secret("tenant-a", "orders.alpha", "d", "Orders Alpha", scope: "Finance"));
+        var recordStore = fixture.RecordStore;
+        await recordStore.TryAddAsync(Secret("tenant-a", "payments.alpha", "a", "Payments Alpha", scope: "Finance"));
+        await recordStore.TryAddAsync(Secret("tenant-a", "payments.configuration", "b", "Payments Config", SecretStoreNames.Configuration, "Finance"));
+        await recordStore.TryAddAsync(Secret("tenant-a", "payments.other", "c", "Payments Other", scope: "Operations"));
+        await recordStore.TryAddAsync(Secret("tenant-a", "orders.alpha", "d", "Orders Alpha", scope: "Finance"));
         var deleted = Secret("tenant-a", "payments.deleted", "e", "Payments Deleted", scope: "Finance");
         deleted.Status = SecretStatus.Deleted;
-        await repository.TryAddAsync(deleted);
+        await recordStore.TryAddAsync(deleted);
 
-        var filtered = await repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest(
+        var filtered = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(
             search: "PAYMENTS",
             typeName: SecretTypeNames.Text,
             typeNames: [SecretTypeNames.Text, SecretTypeNames.RsaKey],
@@ -117,7 +117,7 @@ public sealed class SqliteEfSecretRepositoryTests
         Assert.Equal(1, filtered.TotalCount);
         Assert.Equal("payments.alpha", Assert.Single(filtered.Items).Name);
 
-        var page = await repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest(skip: 1, take: 2));
+        var page = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(skip: 1, take: 2));
         Assert.Equal(5, page.TotalCount);
         Assert.Equal(["payments.alpha", "payments.configuration"], page.Items.Select(secret => secret.Name));
     }
@@ -134,11 +134,11 @@ public sealed class SqliteEfSecretRepositoryTests
         secret.StoreName = storeName;
         secret.Scope = scope;
 
-        await fixture.Repository.TryAddAsync(secret);
+        await fixture.RecordStore.TryAddAsync(secret);
 
-        var page = await fixture.Repository.ListPageAsync(
+        var page = await fixture.RecordStore.ListPageAsync(
             "tenant-a",
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 typeName: typeName.ToUpperInvariant(),
                 storeName: storeName.ToUpperInvariant(),
                 scope: scope.ToUpperInvariant()));
@@ -161,13 +161,13 @@ public sealed class SqliteEfSecretRepositoryTests
         await using var second = await first.CreateSiblingAsync();
         var revisions = new[]
         {
-            first.Repository,
-            second.Repository
+            first.RecordStore,
+            second.RecordStore
         };
         var secret = Secret("tenant-a", "racing.create", "value");
 
         var results = await Task.WhenAll(
-            revisions.Select(repository => repository.SaveAsync(secret, expectedRevision: null).AsTask()));
+            revisions.Select(recordStore => recordStore.SaveAsync(secret, expectedRevision: null).AsTask()));
 
         Assert.Contains(results, result => result.Status == SecretRevisionSaveStatus.Saved);
         Assert.Contains(results, result => result.Status == SecretRevisionSaveStatus.Conflict);
@@ -182,9 +182,9 @@ public sealed class SqliteEfSecretRepositoryTests
         var race = new BeforeSaveInterceptor();
         await using var late = await SqliteFixture.CreateAsync(race);
         await using var winner = new SecretsSqliteDbContext(SqliteOptions(late.Connection).Options);
-        var winning = new EfSecretRepository(winner);
+        var winning = new EfSecretRecordStore(winner);
         await winning.TryAddAsync(Secret("tenant-a", "racing.save", "value"));
-        var lateLoad = (await late.Repository.FindWithRevisionAsync("tenant-a", "racing.save"))!;
+        var lateLoad = (await late.RecordStore.FindWithRevisionAsync("tenant-a", "racing.save"))!;
         lateLoad.Secret.Status = savedStatus;
         lateLoad.Secret.Description = "late";
         race.BeforeSave = async () =>
@@ -194,7 +194,7 @@ public sealed class SqliteEfSecretRepositoryTests
             Assert.Equal(SecretRevisionSaveStatus.Saved, (await winning.SaveAsync(load.Secret, load.Revision)).Status);
         };
 
-        var result = await late.Repository.SaveAsync(lateLoad.Secret, lateLoad.Revision);
+        var result = await late.RecordStore.SaveAsync(lateLoad.Secret, lateLoad.Revision);
 
         Assert.Equal(SecretRevisionSaveStatus.Conflict, result.Status);
         var stored = (await winning.FindAsync("tenant-a", "racing.save"))!;
@@ -207,11 +207,11 @@ public sealed class SqliteEfSecretRepositoryTests
         await using var fixture = await SqliteFixture.CreateAsync();
         // 14:00+02:00 == 12:00Z; 10:30-01:00 == 11:30Z, so the version is still active.
         var plusTwo = new DateTimeOffset(2026, 8, 16, 14, 0, 0, TimeSpan.FromHours(2));
-        await fixture.Repository.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo));
+        await fixture.RecordStore.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo));
         var now = new DateTimeOffset(2026, 8, 16, 10, 30, 0, TimeSpan.FromHours(-1));
-        var page = await fixture.Repository.ListPageAsync(
+        var page = await fixture.RecordStore.ListPageAsync(
             "tenant-a",
-            new SecretRepositoryListRequest(activeOnly: true, now: now, take: 20));
+            new SecretRecordStoreListRequest(activeOnly: true, now: now, take: 20));
         Assert.Equal("offset.future", Assert.Single(page.Items).Name);
     }
 
@@ -225,9 +225,9 @@ public sealed class SqliteEfSecretRepositoryTests
         fixture.Context.ChangeTracker.Clear();
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await fixture.Repository.ListPageAsync(
+            await fixture.RecordStore.ListPageAsync(
                 "tenant-a",
-                new SecretRepositoryListRequest(search: "pay", take: 25)));
+                new SecretRecordStoreListRequest(search: "pay", take: 25)));
         Assert.Contains("10,000", exception.Message, StringComparison.Ordinal);
     }
 
@@ -287,13 +287,13 @@ public sealed class SqliteEfSecretRepositoryTests
         await using var fixture = await SqliteFixture.CreateAsync(failure);
 
         var add = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => fixture.Repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")).AsTask());
+            () => fixture.RecordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")).AsTask());
 
         Assert.Contains("Could not add secret", add.Message, StringComparison.Ordinal);
         Assert.Empty(fixture.Context.ChangeTracker.Entries());
 
         var save = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => fixture.Repository.SaveAsync(Secret("tenant-a", "payments.api", "alpha"), null).AsTask());
+            () => fixture.RecordStore.SaveAsync(Secret("tenant-a", "payments.api", "alpha"), null).AsTask());
 
         Assert.Contains("Could not save secret", save.Message, StringComparison.Ordinal);
         Assert.Empty(fixture.Context.ChangeTracker.Entries());
@@ -317,10 +317,10 @@ public sealed class SqliteEfSecretRepositoryTests
             () => ProviderFailures.WrappedSaveFailure(new ProviderFailures.SqlException(uniqueViolation)));
         await using var fixture = await SqliteFixture.CreateAsync(races);
 
-        Assert.False(await fixture.Repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
+        Assert.False(await fixture.RecordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
         Assert.Empty(fixture.Context.ChangeTracker.Entries());
 
-        var saved = await fixture.Repository.SaveAsync(Secret("tenant-a", "payments.api", "beta"), null);
+        var saved = await fixture.RecordStore.SaveAsync(Secret("tenant-a", "payments.api", "beta"), null);
 
         Assert.Equal(SecretRevisionSaveStatus.Conflict, saved.Status);
         Assert.Empty(fixture.Context.ChangeTracker.Entries());
@@ -343,9 +343,9 @@ public sealed class SqliteEfSecretRepositoryTests
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
-        await AssertRefusedAsync(() => fixture.Repository.FindAsync("tenant-a", "payments.api").AsTask());
-        await AssertRefusedAsync(() => fixture.Repository.FindWithRevisionAsync("tenant-a", "payments.api").AsTask());
-        await AssertRefusedAsync(() => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask());
+        await AssertRefusedAsync(() => fixture.RecordStore.FindAsync("tenant-a", "payments.api").AsTask());
+        await AssertRefusedAsync(() => fixture.RecordStore.FindWithRevisionAsync("tenant-a", "payments.api").AsTask());
+        await AssertRefusedAsync(() => fixture.RecordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest()).AsTask());
 
         static async Task AssertRefusedAsync(Func<Task> read) =>
             Assert.Equal("The stored secret does not match the key of its row.", (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
@@ -356,8 +356,8 @@ public sealed class SqliteEfSecretRepositoryTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         var secret = Secret("tenant-a", "payments.api", "alpha");
-        await fixture.Repository.TryAddAsync(secret);
-        var revision = (await fixture.Repository.FindWithRevisionAsync("tenant-a", secret.Name))!.Revision;
+        await fixture.RecordStore.TryAddAsync(secret);
+        var revision = (await fixture.RecordStore.FindWithRevisionAsync("tenant-a", secret.Name))!.Revision;
         var row = await fixture.Context.Secrets.SingleAsync();
         Assert.Equal(SecretsEfModule.SchemaVersion, row.SchemaVersion);
 
@@ -365,10 +365,10 @@ public sealed class SqliteEfSecretRepositoryTests
 
         Func<Task>[] operations =
         [
-            () => fixture.Repository.FindAsync("tenant-a", secret.Name).AsTask(),
-            () => fixture.Repository.FindWithRevisionAsync("tenant-a", secret.Name).AsTask(),
-            () => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask(),
-            () => fixture.Repository.SaveAsync(Secret("tenant-a", secret.Name, "beta"), revision).AsTask()
+            () => fixture.RecordStore.FindAsync("tenant-a", secret.Name).AsTask(),
+            () => fixture.RecordStore.FindWithRevisionAsync("tenant-a", secret.Name).AsTask(),
+            () => fixture.RecordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest()).AsTask(),
+            () => fixture.RecordStore.SaveAsync(Secret("tenant-a", secret.Name, "beta"), revision).AsTask()
         ];
         foreach (var operation in operations)
         {
@@ -393,17 +393,17 @@ public sealed class SqliteEfSecretRepositoryTests
         var atLimit = Secret(tenantId, new string('a', SecretKeyLimit.NameLength), "value");
         SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
 
-        Assert.True(await fixture.Repository.TryAddAsync(atLimit));
-        var loaded = (await fixture.Repository.FindWithRevisionAsync(tenantId, atLimit.Name))!;
+        Assert.True(await fixture.RecordStore.TryAddAsync(atLimit));
+        var loaded = (await fixture.RecordStore.FindWithRevisionAsync(tenantId, atLimit.Name))!;
         loaded.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await fixture.Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await fixture.RecordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
         Assert.Equal(atLimit.Id, (await fixture.Context.Secrets.AsNoTracking().SingleAsync()).Tombstone);
 
         var pastLimit = Secret(tenantId, atLimit.Name + "a", "value");
         Func<Task>[] writes =
         [
-            () => fixture.Repository.TryAddAsync(pastLimit).AsTask(),
-            () => fixture.Repository.SaveAsync(pastLimit, null).AsTask()
+            () => fixture.RecordStore.TryAddAsync(pastLimit).AsTask(),
+            () => fixture.RecordStore.SaveAsync(pastLimit, null).AsTask()
         ];
         foreach (var write in writes)
         {
@@ -431,7 +431,7 @@ public sealed class SqliteEfSecretRepositoryTests
             .Options);
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => new EfSecretRepository(preStamp).TryAddAsync(Secret("tenant-a", "payments.api", "alpha")).AsTask());
+            () => new EfSecretRecordStore(preStamp).TryAddAsync(Secret("tenant-a", "payments.api", "alpha")).AsTask());
 
         var constraint = Assert.IsType<SqliteException>(Assert.IsType<DbUpdateException>(failure.InnerException).InnerException);
         Assert.Contains($"{SecretsEfModule.TableName}.SchemaVersion", constraint.Message, StringComparison.Ordinal);
@@ -476,14 +476,14 @@ public sealed class SqliteEfSecretRepositoryTests
             string path,
             SqliteConnection connection,
             SecretsSqliteDbContext context,
-            ISecretRepository repository,
+            ISecretRecordStore recordStore,
             IInterceptor? interceptor,
             TemporarySqliteDatabase? ownedDatabase = null)
         {
             Path = path;
             Connection = connection;
             Context = context;
-            Repository = repository;
+            RecordStore = recordStore;
             _interceptor = interceptor;
             _ownedDatabase = ownedDatabase;
         }
@@ -491,7 +491,7 @@ public sealed class SqliteEfSecretRepositoryTests
         private string Path { get; }
         public SqliteConnection Connection { get; }
         public SecretsSqliteDbContext Context { get; }
-        public ISecretRepository Repository { get; }
+        public ISecretRecordStore RecordStore { get; }
 
         public async ValueTask<SqliteFixture> CreateSiblingAsync()
         {
@@ -506,7 +506,7 @@ public sealed class SqliteEfSecretRepositoryTests
                     .AddInterceptors(_interceptor is null ? [] : [_interceptor])
                     .Options;
                 var context = new SecretsSqliteDbContext(options);
-                return new SqliteFixture(Path, connection, context, new EfSecretRepository(context), _interceptor);
+                return new SqliteFixture(Path, connection, context, new EfSecretRecordStore(context), _interceptor);
             }
             catch
             {
@@ -532,7 +532,7 @@ public sealed class SqliteEfSecretRepositoryTests
                 try
                 {
                     await EfDatabaseMigrator.ApplyAsync(context, SecretsSqliteDbContext.ExpectedProviderName);
-                    return new SqliteFixture(database.Path, connection, context, new EfSecretRepository(context), interceptor, database);
+                    return new SqliteFixture(database.Path, connection, context, new EfSecretRecordStore(context), interceptor, database);
                 }
                 catch (Exception)
                 {

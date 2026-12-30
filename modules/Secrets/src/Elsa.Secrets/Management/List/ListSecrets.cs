@@ -4,7 +4,7 @@ using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Management.List;
 
-internal sealed class ListSecrets(ISecretRepository repository, SecretModelMapper mapper, TimeProvider timeProvider)
+internal sealed class ListSecrets(ISecretRecordStore recordStore, SecretModelMapper mapper, TimeProvider timeProvider)
 {
     public async ValueTask<Page<SecretMetadata>> HandleAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken)
     {
@@ -12,9 +12,9 @@ internal sealed class ListSecrets(ISecretRepository repository, SecretModelMappe
         var pageSize = Math.Clamp(query.PageSize ?? 50, 1, 250);
         var page = Math.Max(query.Page ?? 0, 0);
         var skip = (int)Math.Min((long)page * pageSize, int.MaxValue);
-        var result = await repository.ListPageAsync(
+        var result = await recordStore.ListPageAsync(
             tenantId,
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 query.Search,
                 query.TypeName,
                 query.TypeNames,

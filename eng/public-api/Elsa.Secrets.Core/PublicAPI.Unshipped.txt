@@ -87,41 +87,41 @@ Elsa.Secrets.Core.Management.SecretVersionConflictException
 Elsa.Secrets.Core.Management.SecretVersionConflictException.CurrentVersion.get -> int?
 Elsa.Secrets.Core.Management.SecretVersionConflictException.SecretName.get -> string!
 Elsa.Secrets.Core.Management.SecretVersionConflictException.SecretVersionConflictException(string! secretName, int? currentVersion) -> void
-Elsa.Secrets.Core.Persistence.ISecretRepository
-Elsa.Secrets.Core.Persistence.ISecretRepository.FindAsync(string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Secret?>
-Elsa.Secrets.Core.Persistence.ISecretRepository.FindWithRevisionAsync(string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRevisionedRecord?>
-Elsa.Secrets.Core.Persistence.ISecretRepository.ListPageAsync(string! tenantId, Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRepositoryPage!>
-Elsa.Secrets.Core.Persistence.ISecretRepository.SaveAsync(Elsa.Secrets.Core.Secret! secret, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult!>
-Elsa.Secrets.Core.Persistence.ISecretRepository.TryAddAsync(Elsa.Secrets.Core.Secret! secret, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRepositoryBackend!
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.Deconstruct(out string! Name) -> void
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.Equals(Elsa.Secrets.Core.Persistence.SecretRepositoryBackend? other) -> bool
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.Name.get -> string!
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.Name.init -> void
-Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.SecretRepositoryBackend(string! Name) -> void
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest!
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.ActiveOnly.get -> bool
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Equals(Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest? other) -> bool
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.ExcludedStatus.get -> Elsa.Secrets.Core.SecretStatus?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Now.get -> System.DateTimeOffset?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Scope.get -> string?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Search.get -> string?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.SecretRepositoryListRequest(string? search = null, string? typeName = null, System.Collections.Generic.IReadOnlyCollection<string!>? typeNames = null, string? storeName = null, System.Collections.Generic.IReadOnlyCollection<string!>? storeNames = null, string? scope = null, Elsa.Secrets.Core.SecretStatus? status = null, Elsa.Secrets.Core.SecretStatus? excludedStatus = null, bool activeOnly = false, System.DateTimeOffset? now = null, int skip = 0, int take = 50) -> void
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Skip.get -> int
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Status.get -> Elsa.Secrets.Core.SecretStatus?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.StoreName.get -> string?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.StoreNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Take.get -> int
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.TypeName.get -> string?
-Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.TypeNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Secrets.Core.Persistence.SecretRepositoryPage
-Elsa.Secrets.Core.Persistence.SecretRepositoryPage.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRepositoryPage!
-Elsa.Secrets.Core.Persistence.SecretRepositoryPage.Equals(Elsa.Secrets.Core.Persistence.SecretRepositoryPage? other) -> bool
-Elsa.Secrets.Core.Persistence.SecretRepositoryPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Secrets.Core.Secret!>!
-Elsa.Secrets.Core.Persistence.SecretRepositoryPage.SecretRepositoryPage(System.Collections.Generic.IReadOnlyList<Elsa.Secrets.Core.Secret!>! items, long totalCount) -> void
-Elsa.Secrets.Core.Persistence.SecretRepositoryPage.TotalCount.get -> long
+Elsa.Secrets.Core.Persistence.ISecretRecordStore
+Elsa.Secrets.Core.Persistence.ISecretRecordStore.FindAsync(string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Secret?>
+Elsa.Secrets.Core.Persistence.ISecretRecordStore.FindWithRevisionAsync(string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRevisionedRecord?>
+Elsa.Secrets.Core.Persistence.ISecretRecordStore.ListPageAsync(string! tenantId, Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRecordStorePage!>
+Elsa.Secrets.Core.Persistence.ISecretRecordStore.SaveAsync(Elsa.Secrets.Core.Secret! secret, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult!>
+Elsa.Secrets.Core.Persistence.ISecretRecordStore.TryAddAsync(Elsa.Secrets.Core.Secret! secret, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend!
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.Deconstruct(out string! Name) -> void
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.Equals(Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend? other) -> bool
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.Name.get -> string!
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.Name.init -> void
+Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.SecretRecordStoreBackend(string! Name) -> void
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest!
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.ActiveOnly.get -> bool
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Equals(Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest? other) -> bool
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.ExcludedStatus.get -> Elsa.Secrets.Core.SecretStatus?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Now.get -> System.DateTimeOffset?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Scope.get -> string?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Search.get -> string?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.SecretRecordStoreListRequest(string? search = null, string? typeName = null, System.Collections.Generic.IReadOnlyCollection<string!>? typeNames = null, string? storeName = null, System.Collections.Generic.IReadOnlyCollection<string!>? storeNames = null, string? scope = null, Elsa.Secrets.Core.SecretStatus? status = null, Elsa.Secrets.Core.SecretStatus? excludedStatus = null, bool activeOnly = false, System.DateTimeOffset? now = null, int skip = 0, int take = 50) -> void
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Skip.get -> int
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Status.get -> Elsa.Secrets.Core.SecretStatus?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.StoreName.get -> string?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.StoreNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Take.get -> int
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.TypeName.get -> string?
+Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.TypeNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Secrets.Core.Persistence.SecretRecordStorePage
+Elsa.Secrets.Core.Persistence.SecretRecordStorePage.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRecordStorePage!
+Elsa.Secrets.Core.Persistence.SecretRecordStorePage.Equals(Elsa.Secrets.Core.Persistence.SecretRecordStorePage? other) -> bool
+Elsa.Secrets.Core.Persistence.SecretRecordStorePage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Secrets.Core.Secret!>!
+Elsa.Secrets.Core.Persistence.SecretRecordStorePage.SecretRecordStorePage(System.Collections.Generic.IReadOnlyList<Elsa.Secrets.Core.Secret!>! items, long totalCount) -> void
+Elsa.Secrets.Core.Persistence.SecretRecordStorePage.TotalCount.get -> long
 Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult
 Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.<Clone>$() -> Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult!
 Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.Deconstruct(out Elsa.Secrets.Core.Persistence.SecretRevisionSaveStatus Status, out string? Revision) -> void
@@ -404,9 +404,9 @@ Elsa.Secrets.Core.Types.SecretValidationResult.SecretValidationResult() -> void
 Elsa.Secrets.Core.Types.SecretValidationResult.Succeeded.get -> bool
 Elsa.Secrets.Core.Types.SecretValidationResult.Succeeded.set -> void
 const Elsa.Secrets.Core.Encryption.SecretEncryptionKey.LegacyKeyId = "legacy" -> string!
-const Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.MaximumFacetValues = 64 -> int
-const Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.MaximumSearchLength = 256 -> int
-const Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.MaximumTake = 250 -> int
+const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumFacetValues = 64 -> int
+const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumSearchLength = 256 -> int
+const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumTake = 250 -> int
 const Elsa.Secrets.Core.SecretExpressionTypes.Secret = "Secret" -> string!
 const Elsa.Secrets.Core.SecretNameConstraints.MaximumKeyLength = 450 -> int
 const Elsa.Secrets.Core.SecretNameConstraints.MaximumLength = 256 -> int
@@ -419,15 +419,15 @@ const Elsa.Secrets.Core.Types.SecretTypeNames.X509Certificate = "x509-certificat
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.GetHashCode() -> int
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ToString() -> string!
-override Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.Equals(object? obj) -> bool
-override Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.GetHashCode() -> int
-override Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.ToString() -> string!
-override Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.Equals(object? obj) -> bool
-override Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.GetHashCode() -> int
-override Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.ToString() -> string!
-override Elsa.Secrets.Core.Persistence.SecretRepositoryPage.Equals(object? obj) -> bool
-override Elsa.Secrets.Core.Persistence.SecretRepositoryPage.GetHashCode() -> int
-override Elsa.Secrets.Core.Persistence.SecretRepositoryPage.ToString() -> string!
+override Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.GetHashCode() -> int
+override Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.ToString() -> string!
+override Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.GetHashCode() -> int
+override Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.ToString() -> string!
+override Elsa.Secrets.Core.Persistence.SecretRecordStorePage.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.Persistence.SecretRecordStorePage.GetHashCode() -> int
+override Elsa.Secrets.Core.Persistence.SecretRecordStorePage.ToString() -> string!
 override Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.GetHashCode() -> int
 override Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.ToString() -> string!
@@ -460,13 +460,13 @@ override Elsa.Secrets.Core.Types.SecretTypeDescriptor.GetHashCode() -> int
 override Elsa.Secrets.Core.Types.SecretTypeDescriptor.ToString() -> string!
 static Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.operator !=(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? left, Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? right) -> bool
 static Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.operator ==(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? left, Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? right) -> bool
-static Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.EnsureCompatible(string? existing, string! incoming) -> void
-static Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.operator !=(Elsa.Secrets.Core.Persistence.SecretRepositoryBackend? left, Elsa.Secrets.Core.Persistence.SecretRepositoryBackend? right) -> bool
-static Elsa.Secrets.Core.Persistence.SecretRepositoryBackend.operator ==(Elsa.Secrets.Core.Persistence.SecretRepositoryBackend? left, Elsa.Secrets.Core.Persistence.SecretRepositoryBackend? right) -> bool
-static Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.operator !=(Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest? left, Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest? right) -> bool
-static Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.operator ==(Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest? left, Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest? right) -> bool
-static Elsa.Secrets.Core.Persistence.SecretRepositoryPage.operator !=(Elsa.Secrets.Core.Persistence.SecretRepositoryPage? left, Elsa.Secrets.Core.Persistence.SecretRepositoryPage? right) -> bool
-static Elsa.Secrets.Core.Persistence.SecretRepositoryPage.operator ==(Elsa.Secrets.Core.Persistence.SecretRepositoryPage? left, Elsa.Secrets.Core.Persistence.SecretRepositoryPage? right) -> bool
+static Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.EnsureCompatible(string? existing, string! incoming) -> void
+static Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.operator !=(Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend? left, Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend? right) -> bool
+static Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend.operator ==(Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend? left, Elsa.Secrets.Core.Persistence.SecretRecordStoreBackend? right) -> bool
+static Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.operator !=(Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest? left, Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest? right) -> bool
+static Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.operator ==(Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest? left, Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest? right) -> bool
+static Elsa.Secrets.Core.Persistence.SecretRecordStorePage.operator !=(Elsa.Secrets.Core.Persistence.SecretRecordStorePage? left, Elsa.Secrets.Core.Persistence.SecretRecordStorePage? right) -> bool
+static Elsa.Secrets.Core.Persistence.SecretRecordStorePage.operator ==(Elsa.Secrets.Core.Persistence.SecretRecordStorePage? left, Elsa.Secrets.Core.Persistence.SecretRecordStorePage? right) -> bool
 static Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.operator !=(Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult? left, Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult? right) -> bool
 static Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult.operator ==(Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult? left, Elsa.Secrets.Core.Persistence.SecretRevisionSaveResult? right) -> bool
 static Elsa.Secrets.Core.Persistence.SecretRevisionedRecord.operator !=(Elsa.Secrets.Core.Persistence.SecretRevisionedRecord? left, Elsa.Secrets.Core.Persistence.SecretRevisionedRecord? right) -> bool

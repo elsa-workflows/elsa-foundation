@@ -21,7 +21,7 @@ public sealed class SecretManagerTests : IDisposable
     private readonly ISecretManager _manager;
     private SecretOperations Operations => new(_provider);
     private readonly ISecretValueResolver _resolver;
-    private readonly ISecretRepository _repository;
+    private readonly ISecretRecordStore _recordStore;
 
     public SecretManagerTests()
     {
@@ -36,7 +36,7 @@ public sealed class SecretManagerTests : IDisposable
         _provider = services.BuildServiceProvider();
         _manager = _provider.GetRequiredService<ISecretManager>();
         _resolver = _provider.GetRequiredService<ISecretValueResolver>();
-        _repository = _provider.GetRequiredService<ISecretRepository>();
+        _recordStore = _provider.GetRequiredService<ISecretRecordStore>();
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class SecretManagerTests : IDisposable
         await Assert.ThrowsAsync<SecretNotFoundException>(async () =>
             await Operations.UpdateAsync(TenantId, "payments.api", "Updated"));
 
-        var tombstone = (await _repository.FindAsync(TenantId, "payments.api"))!;
+        var tombstone = (await _recordStore.FindAsync(TenantId, "payments.api"))!;
 
         Assert.Equal(SecretStatus.Deleted, tombstone.Status);
         Assert.NotEqual("Updated", tombstone.DisplayName);
@@ -168,7 +168,7 @@ public sealed class SecretManagerTests : IDisposable
         await Assert.ThrowsAsync<SecretNotFoundException>(async () =>
             await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "new-value" }));
 
-        var tombstone = (await _repository.FindAsync(TenantId, "payments.api"))!;
+        var tombstone = (await _recordStore.FindAsync(TenantId, "payments.api"))!;
 
         Assert.Equal(SecretStatus.Deleted, tombstone.Status);
         Assert.Single(tombstone.Versions);
@@ -192,17 +192,17 @@ public sealed class SecretManagerTests : IDisposable
         Assert.Equal(2, (await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "fourth-value" })).CurrentVersion);
         Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery())).Items);
 
-        var deleted = Assert.Single((await _repository.ListPageAsync(
+        var deleted = Assert.Single((await _recordStore.ListPageAsync(
             TenantId,
-            new SecretRepositoryListRequest(status: SecretStatus.Deleted))).Items);
+            new SecretRecordStoreListRequest(status: SecretStatus.Deleted))).Items);
         Assert.Equal(original.Id, deleted.Id);
         Assert.Equal([1, 2], deleted.Versions.Select(version => version.Version));
 
         Assert.True(await _manager.DeleteAsync(TenantId, "payments.api"));
         Assert.Null(await _manager.FindAsync(TenantId, "payments.api"));
-        Assert.Equal(2, (await _repository.ListPageAsync(
+        Assert.Equal(2, (await _recordStore.ListPageAsync(
             TenantId,
-            new SecretRepositoryListRequest(status: SecretStatus.Deleted))).TotalCount);
+            new SecretRecordStoreListRequest(status: SecretStatus.Deleted))).TotalCount);
     }
 
     /// <summary>
@@ -223,7 +223,7 @@ public sealed class SecretManagerTests : IDisposable
             await CreateEncryptedAsync(new string('b', limit + 1), tenantId: tenantId));
 
         Assert.Contains($"Secret name cannot exceed {limit} characters in this tenant", refused.Message, StringComparison.Ordinal);
-        Assert.Null(await _repository.FindAsync(tenantId, new string('b', limit + 1)));
+        Assert.Null(await _recordStore.FindAsync(tenantId, new string('b', limit + 1)));
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public sealed class SecretManagerTests : IDisposable
     [Fact]
     public async Task Resolve_Secret_With_No_Active_Version_Returns_Inactive()
     {
-        await _repository.TryAddAsync(new Secret
+        await _recordStore.TryAddAsync(new Secret
         {
             TenantId = TenantId,
             Name = "empty.secret",
@@ -300,7 +300,7 @@ public sealed class SecretManagerTests : IDisposable
     [Fact]
     public async Task Resolve_Expired_Latest_Active_Version_Does_Not_Fallback()
     {
-        await _repository.TryAddAsync(new Secret
+        await _recordStore.TryAddAsync(new Secret
         {
             TenantId = TenantId,
             Name = "expiring.secret",
@@ -414,7 +414,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
     private readonly ServiceProvider _provider;
     private readonly ISecretManager _manager;
     private SecretOperations Operations => new(_provider);
-    private readonly ISecretRepository _repository;
+    private readonly ISecretRecordStore _recordStore;
 
     public SecretManagerDeterministicClockTests()
     {
@@ -428,7 +428,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
             .AddSecrets(configuration);
         _provider = services.BuildServiceProvider();
         _manager = _provider.GetRequiredService<ISecretManager>();
-        _repository = _provider.GetRequiredService<ISecretRepository>();
+        _recordStore = _provider.GetRequiredService<ISecretRecordStore>();
     }
 
     [Fact]
@@ -445,7 +445,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
         Assert.Equal(CreatedNow, created.CreatedAt);
         Assert.NotEqual(DateTimeOffset.UnixEpoch, created.CreatedAt);
 
-        var stored = (await _repository.FindAsync(TenantId, "payments.api"))!;
+        var stored = (await _recordStore.FindAsync(TenantId, "payments.api"))!;
         Assert.Equal(CreatedNow, stored.CreatedAt);
         var version = Assert.Single(stored.Versions);
         Assert.Equal(CreatedNow, version.CreatedAt);
@@ -466,7 +466,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
         _timeProvider.SetUtcNow(RotatedNow);
         await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "new-value" });
 
-        var stored = (await _repository.FindAsync(TenantId, "payments.api"))!;
+        var stored = (await _recordStore.FindAsync(TenantId, "payments.api"))!;
         var newVersion = Assert.Single(stored.Versions, x => x.Version == 2);
         Assert.Equal(RotatedNow, newVersion.CreatedAt);
         Assert.NotEqual(DateTimeOffset.UnixEpoch, newVersion.CreatedAt);

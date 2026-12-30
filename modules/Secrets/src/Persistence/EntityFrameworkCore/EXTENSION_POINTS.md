@@ -1,17 +1,17 @@
 # Extension points — Secrets.Persistence.EntityFrameworkCore
 
-EF Core implementation of `ISecretRepository`, per accepted
+EF Core implementation of `ISecretRecordStore`, per accepted
 [ADR 0073](../../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md).
 Workbench catalogs this feature and the default shells enable it.
 
 ## Replacement contract
 
-Use one repository backend per shell. See the [host setup and verification guide](README.md#enable)
+Use one record store backend per shell. See the [host setup and verification guide](README.md#enable)
 for provider selection, registration conflicts and how to check the running shell.
 
-`SecretsEntityFrameworkCore` registers `EfSecretRepository` as the scoped `ISecretRepository`.
-A later unkeyed `ISecretRepository` registration can override it without warning. Once all services
-are registered, verify that `ISecretRepository` resolves to an instance whose type is named `EfSecretRepository` (an internal type) in a shell scope.
+`SecretsEntityFrameworkCore` registers `EfSecretRecordStore` as the scoped `ISecretRecordStore`.
+A later unkeyed `ISecretRecordStore` registration can override it without warning. Once all services
+are registered, verify that `ISecretRecordStore` resolves to an instance whose type is named `EfSecretRecordStore` (an internal type) in a shell scope.
 
 ## Shell feature
 
@@ -31,7 +31,7 @@ They are not a mandated application `DbContext` base (framework §2.9).
 ## Tests
 
 Start with the [feature registration tests](../../../tests/Persistence/EntityFrameworkCore/Tests/SecretsEntityFrameworkCoreFeatureTests.cs)
-for repository replacement, backend conflicts and scope. The [persistence test directory](../../../tests/Persistence/EntityFrameworkCore/)
+for record store replacement, backend conflicts and scope. The [persistence test directory](../../../tests/Persistence/EntityFrameworkCore/)
 also contains shell reload tests and provider suites. The full CI tier runs the PostgreSQL,
 SQL Server and MySQL suites in EF container shards.
 
