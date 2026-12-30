@@ -20937,6 +20937,11 @@
           "path": "modules/Workflows/src/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations.Core",
+          "path": "modules/Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.Data.Sqlite",
           "version": "10.0.10"
