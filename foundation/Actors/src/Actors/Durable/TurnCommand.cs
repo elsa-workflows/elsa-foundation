@@ -124,13 +124,15 @@ internal sealed class RecordJobResult(JobRegistration job, long deadline, RootJo
     public RootJobCompletion? Completion { get; } = completion;
     public long Revision { get; } = revision;
 
+    private string Payload => Completion?.Result.Payload ?? Json.Write(new JobFinished(Job.Key, null, JobResultEncoding.DeadlineError));
+
     /// <summary>
     /// Whether <paramref name="turn"/> replaces the ticket and the deadline by the result and does nothing else. A store refuses any
     /// other turn, because it leaves the actor's state alone.
     /// </summary>
     public bool Covers(TurnCommit turn) => (Completion is null || Completion.EndedAt < Deadline) &&
         turn.Expected == Revision && turn.Row is not null && turn.Consumed.Count == 2 && turn.Done.Count == 0 &&
-        turn.Sent is [{ Payload: { } payload } result] && result == RootJobTicket.RecordedResult(turn.Instance, Job.Key, Job.Generation, payload) &&
+        turn.Sent is [var result] && result == RootJobTicket.RecordedResult(turn.Instance, Job.Key, Job.Generation, Payload) &&
         turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
         turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held)
             { Command = this };

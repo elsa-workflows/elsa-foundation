@@ -629,7 +629,7 @@ internal sealed partial class ActorAdapter
             deadline.Read<Elsa.Actors.Durable.JobDeadline>() is { Key: var key } && Elsa.Actors.Durable.JobRegistry.Generation(row, key) is { } generation &&
             deadline.WithoutTicketAuthority() == Elsa.Actors.Durable.RootJobTicket.Deadline(row.Id, key, generation, due))
         {
-            var timedOut = SettleJob(input, row, new JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
+            var timedOut = SettleJob(input, row, new JobFinished(key, null, JobResultEncoding.DeadlineError), generation, null, cancel: true, root: true);
             timedOut.Command = new RecordJobResult(new(key, generation), due, completion: null, row.Revision);
             return timedOut;
         }

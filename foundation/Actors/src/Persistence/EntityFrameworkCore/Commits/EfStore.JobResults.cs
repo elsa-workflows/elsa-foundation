@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
@@ -10,7 +12,8 @@ internal sealed partial class EfStore
     }
 
     /// <summary>
-    /// Records how a job of a running workflow ended. The commit adds the result with the other new messages, so that the owner can take it from memory.
+    /// Records how a job of a running workflow ended, and frees its place among the jobs that run. The commit adds the result with the other
+    /// new messages, so that the owner can take it from memory.
     /// </summary>
     private sealed record JobResultCheckpoint(WorkerRoot Root, RecordJobResult Decision) : QualifiedRootCheckpoint(checked(Decision.Revision + 1))
     {
@@ -25,6 +28,7 @@ internal sealed partial class EfStore
                 ? ticket == completion.Ticket.WithoutTicketAuthority()
                 : ticket.Read<JobTicket>().Deadline == Decision.Deadline && Decision.Deadline <= db.FencedAt;
             if (!ended) return false;
+            await OpenAssignments(engine, Root.Tenant, Root.Actor).Where(row => row.Generation == Decision.Job.Generation).ExecuteDeleteAsync(token);
             (workflow.Row.Revision, workflow.Row.WriteRevision) = (JournalRevision, JournalRevision);
             return await workflow.TrySaveAsync(token);
         }

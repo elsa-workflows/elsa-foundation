@@ -26,8 +26,8 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
     }
 
     /// <summary>
-    /// Marks the ticket of a job and its deadline for deletion and returns the ticket. Null when the job has ended. The commit can have
-    /// stored the job's result before it calls this.
+    /// Marks the ticket of a job and its deadline for deletion and returns the ticket. Null when the job has ended. The commit has
+    /// already stored the job's result.
     /// </summary>
     internal async Task<Message?> TakeTicketAsync(JobRegistration job, CancellationToken token)
     {

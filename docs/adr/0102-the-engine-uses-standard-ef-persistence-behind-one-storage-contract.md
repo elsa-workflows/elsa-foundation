@@ -107,7 +107,8 @@ checks that the row still has the revision on which the owner decided and that t
 not make the decision again. Every `OperatorDecision` works this way, and so does `ParkActor` for an actor that is stored: the messages it keeps must
 be unchanged and not settled yet. A `SettlementCommand` leaves the actor as it is. The store checks that the messages are unchanged, and that the actor is
 still in the state in which they can be settled. `RecordJobResult` puts the result of a background job in the place of its ticket and its deadline, and
-does not read the actor's state. The other commands follow one at a time ([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A
+does not read the actor's state. Only the store knows the database's time in the transaction, so it decides that the deadline of a job without a result
+has passed. The other commands follow one at a time ([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A
 business rule that would cost the owner another round trip stays in the store and is listed here.
 
 ### 2. All tables in EF, with normal migrations

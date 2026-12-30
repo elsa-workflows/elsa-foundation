@@ -61,7 +61,7 @@ internal sealed partial class EfStore
         if (await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Target == root.Actor && message.Partition == root.Partition &&
             message.InboxScope == RootTimedJobScope && !message.Done && message.Id == id, token) is not { } stored) return null;
         var recorded = DecodeRootTimedRow(stored);
-        if (recorded.InboxKey != consumed || !recorded.FoundationJobResult || !jobs.Remove(new(recorded.Read<JobFinished>().Key, recorded.JobGeneration)))
+        if (!recorded.FoundationJobResult || !jobs.Remove(new(recorded.Read<JobFinished>().Key, recorded.JobGeneration)))
             throw RootShape();
         var survivors = JobRegistry.Write(jobs);
         if (turn.FoundationCascade is { } cascade)
