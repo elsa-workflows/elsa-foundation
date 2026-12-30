@@ -232,6 +232,11 @@ public sealed class SqliteEfSecretRecordStoreTests
                 "tenant-a",
                 new SecretRecordStoreListRequest(search: "pay", take: 25)));
         Assert.Contains("10,000", exception.Message, StringComparison.Ordinal);
+
+        var visible = await fixture.RecordStore.ListPageAsync("tenant-a",
+            new SecretRecordStoreListRequest(search: "bounded", names: SecretNameFilter.Only(["BOUNDED-00010"])));
+        Assert.Equal(1, visible.TotalCount);
+        Assert.Equal("bounded-00010", Assert.Single(visible.Items).Name);
     }
 
     [Fact]

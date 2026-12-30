@@ -77,6 +77,7 @@ public static class SecretsServiceCollectionExtensions
         services.TryAddScoped<SecretEditor>();
         services.TryAddScoped<CreateSecret>();
         services.TryAddScoped<GetSecret>();
+        services.TryAddScoped<SecretInventoryScope>();
         services.TryAddScoped<ListSecrets>();
         services.TryAddScoped<UpdateSecret>();
         services.TryAddScoped<RotateSecret>();
@@ -91,11 +92,11 @@ public static class SecretsServiceCollectionExtensions
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore, EncryptedSecretStore>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore, ConfigurationSecretStore>());
-        if (!services.Any(descriptor => descriptor.ServiceType == typeof(DefaultWritableSecretStoreValidator)))
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(SecretsStartupValidator)))
         {
-            services.AddSingleton<DefaultWritableSecretStoreValidator>();
-            services.AddShellInitializer<DefaultWritableSecretStoreValidator>(LifecyclePhase.Prepare, 0);
-            services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<DefaultWritableSecretStoreValidator>());
+            services.AddSingleton<SecretsStartupValidator>();
+            services.AddShellInitializer<SecretsStartupValidator>(LifecyclePhase.Prepare, 0);
+            services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<SecretsStartupValidator>());
         }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretTypeProvider, TextSecretTypeProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretTypeProvider, RsaKeySecretTypeProvider>());

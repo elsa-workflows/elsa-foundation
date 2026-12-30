@@ -47,6 +47,16 @@ internal static class SecretNameReuseScenario
         Assert.Equal(original.Id, deleted.Id);
         Assert.Equal(["first", "second"], deleted.Versions.Select(version => version.Payload.Value));
 
+        // A visibility rule belongs to a name, even when two stored generations differ in casing.
+        var included = await recordStore.ListPageAsync(TenantId,
+            new SecretRecordStoreListRequest(names: SecretNameFilter.Only(["Reused.NAME"])));
+        Assert.Equal(2, included.TotalCount);
+        Assert.Equal([successor.Id, original.Id], included.Items.Select(secret => secret.Id));
+        var excluded = await recordStore.ListPageAsync(TenantId,
+            new SecretRecordStoreListRequest(names: SecretNameFilter.Except(["REUSED.name"])));
+        Assert.Empty(excluded.Items);
+        Assert.Equal(0, excluded.TotalCount);
+
         bypass.Secrets.Add(SecretRecordMapper.ToRecord(Secret("bypassing-the-record-store")));
         var refused = await Assert.ThrowsAsync<DbUpdateException>(() => bypass.SaveChangesAsync());
         Assert.True(EfRelationalExceptionClassifier.IsUniqueConstraintViolation(refused));

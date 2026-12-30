@@ -217,6 +217,38 @@ public abstract class SecretRecordStoreContractTests
     }
 
     [Fact]
+    public async Task Name_filters_apply_before_the_count_and_the_page_window()
+    {
+        foreach (var name in new[] { "mail.a", "mail.b", "mail.c", "mail.d", "other" })
+            await RecordStore.TryAddAsync(ActiveSecret(name));
+
+        var otherTenant = ActiveSecret("mail.b");
+        otherTenant.TenantId = "tenant-b";
+        await RecordStore.TryAddAsync(otherTenant);
+
+        var names = new List<string> { "MAIL.B", "mail.b", "mail.d", "other" };
+        var allowed = SecretNameFilter.Only(names);
+        names.Clear();
+        foreach (var filter in new[] { allowed, SecretNameFilter.Except(["MAIL.A", "mail.c"]) })
+        {
+            var page = await RecordStore.ListPageAsync(TenantId,
+                new SecretRecordStoreListRequest(search: "mail", skip: 1, take: 1, names: filter));
+            Assert.Equal(2, page.TotalCount);
+            Assert.Equal("mail.d", Assert.Single(page.Items).Name);
+        }
+    }
+
+    [Fact]
+    public async Task An_empty_selection_matches_no_names()
+    {
+        await RecordStore.TryAddAsync(ActiveSecret("mail"));
+        var page = await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest(names: SecretNameFilter.Only([])));
+
+        Assert.Empty(page.Items);
+        Assert.Equal(0, page.TotalCount);
+    }
+
+    [Fact]
     public async Task ListPage_AppliesCountAndWindowAfterDeterministicOrdering()
     {
         await RecordStore.TryAddAsync(ActiveSecret("c"));

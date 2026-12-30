@@ -2,8 +2,10 @@ using System.Security.Claims;
 using Elsa.Attention.Core;
 using Elsa.Secrets.Attention;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Microsoft.Extensions.Time.Testing;
@@ -17,14 +19,14 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task EvaluatesExpiredRevokedAndConfiguredSoonExpiringConditionsOnce()
     {
-        var recordStore = new StubRecordStore(
+        var recordStore = new FixedSecretPageStore(
         [
             Secret("expired", SecretStatus.Active, Now.AddDays(-1), "expired-value"),
             Secret("revoked", SecretStatus.Revoked, Now.AddDays(90), "revoked-value"),
             Secret("soon", SecretStatus.Active, Now.AddDays(10), "soon-value"),
             Secret("later", SecretStatus.Active, Now.AddDays(11), "later-value")
         ]);
-        var contributor = new SecretsAttentionContributor(recordStore, new FakeTimeProvider(Now));
+        var contributor = CreateContributor(recordStore);
 
         var result = await contributor.EvaluateAsync(Context(1, new Dictionary<string, string> { ["soonExpiringDays"] = "10" }));
 
@@ -46,8 +48,8 @@ public sealed class SecretsAttentionContributorTests
             .Select(index => Secret($"healthy-{index:D3}", SecretStatus.Active, Now.AddDays(90)))
             .Concat(Enumerable.Range(0, 7).Select(index => Secret($"expired-{index:D3}", SecretStatus.Active, Now.AddDays(-index - 1))))
             .ToArray();
-        var recordStore = new StubRecordStore(secrets);
-        var contributor = new SecretsAttentionContributor(recordStore, new FakeTimeProvider(Now));
+        var recordStore = new FixedSecretPageStore(secrets);
+        var contributor = CreateContributor(recordStore);
 
         var result = await contributor.EvaluateAsync(Context(1));
 
@@ -69,7 +71,7 @@ public sealed class SecretsAttentionContributorTests
         }
 
         await recordStore.TryAddAsync(Secret("revoked", SecretStatus.Revoked, Now.AddDays(90)));
-        var contributor = new SecretsAttentionContributor(recordStore, new FakeTimeProvider(Now));
+        var contributor = CreateContributor(recordStore);
 
         var result = await contributor.EvaluateAsync(Context(1));
 
@@ -85,7 +87,7 @@ public sealed class SecretsAttentionContributorTests
         secret.DisplayName = "Provider API key";
         secret.Description = "credential-description";
         secret.Versions[0].Payload.Metadata["token"] = "payload-metadata";
-        var contributor = new SecretsAttentionContributor(new StubRecordStore([secret]), new FakeTimeProvider(Now));
+        var contributor = CreateContributor(new FixedSecretPageStore([secret]));
 
         var first = Assert.Single((await contributor.EvaluateAsync(Context(1))).Items);
         var second = Assert.Single((await contributor.EvaluateAsync(Context(1))).Items);
@@ -106,8 +108,8 @@ public sealed class SecretsAttentionContributorTests
     public async Task ChangesGenerationWhenAConditionHasANewOccurrence()
     {
         var secret = Secret("secret-id", SecretStatus.Revoked, Now.AddDays(90));
-        var recordStore = new StubRecordStore([secret]);
-        var contributor = new SecretsAttentionContributor(recordStore, new FakeTimeProvider(Now));
+        var recordStore = new FixedSecretPageStore([secret]);
+        var contributor = CreateContributor(recordStore);
         var first = Assert.Single((await contributor.EvaluateAsync(Context(1))).Items);
 
         secret.UpdatedAt = Now.AddMinutes(1);
@@ -119,8 +121,8 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task ReportsUnavailableWhenTenantContextOrThresholdIsInvalid()
     {
-        var recordStore = new StubRecordStore([]);
-        var contributor = new SecretsAttentionContributor(recordStore, new FakeTimeProvider(Now));
+        var recordStore = new FixedSecretPageStore([]);
+        var contributor = CreateContributor(recordStore);
 
         var noTenant = await contributor.EvaluateAsync(new(
             new(new ClaimsPrincipal(), null), new(1), new Dictionary<string, string>()));
@@ -136,9 +138,7 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task Attention_is_unavailable_when_the_record_store_returns_another_tenants_secret()
     {
-        var contributor = new SecretsAttentionContributor(
-            new StubRecordStore([Secret("wrong-tenant", SecretStatus.Revoked, Now, tenantId: "tenant-2")]),
-            new FakeTimeProvider(Now));
+        var contributor = CreateContributor(new FixedSecretPageStore([Secret("wrong-tenant", SecretStatus.Revoked, Now, tenantId: "tenant-2")]));
 
         var result = await contributor.EvaluateAsync(Context(1));
 
@@ -150,7 +150,7 @@ public sealed class SecretsAttentionContributorTests
     [Fact]
     public async Task ConsumesOneDownstreamCallAndRequiresSecretsReadPermission()
     {
-        var contributor = new SecretsAttentionContributor(new StubRecordStore([]), new FakeTimeProvider(Now));
+        var contributor = CreateContributor(new FixedSecretPageStore([]));
 
         await Assert.ThrowsAsync<AttentionBudgetExceededException>(async () => await contributor.EvaluateAsync(Context(0)));
 
@@ -160,6 +160,55 @@ public sealed class SecretsAttentionContributorTests
         Assert.Equal("soonExpiringDays", threshold.Key);
         Assert.Equal("30", threshold.DefaultValue);
     }
+
+    [Fact]
+    public async Task Attention_stops_before_querying_the_store_when_a_restriction_is_missing()
+    {
+        var store = new FixedSecretPageStore([]);
+        var inventory = new SecretInventoryScope([new RestrictedSecretName()], []);
+        var contributor = new SecretsAttentionContributor(store, inventory, new FakeTimeProvider(Now));
+
+        var result = await contributor.EvaluateAsync(Context(1));
+
+        Assert.Equal(AttentionContributionStatus.Unavailable, result.Status);
+        Assert.Equal("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", result.ErrorCode);
+        Assert.Empty(result.Items);
+        Assert.Equal(0, store.CallCount);
+    }
+
+    [Fact]
+    public async Task Attention_withholds_conditions_when_the_store_returns_a_hidden_name()
+    {
+        var store = new FixedSecretPageStore([Secret("hidden", SecretStatus.Revoked, Now)]);
+        var visibility = new FixedSecretVisibility(SecretNameFilter.Except(["HIDDEN"]));
+        var contributor = CreateContributor(store, visibility);
+
+        var result = await contributor.EvaluateAsync(Context(1));
+
+        Assert.Equal(AttentionContributionStatus.Unavailable, result.Status);
+        Assert.Equal("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", result.ErrorCode);
+        Assert.Empty(result.Items);
+    }
+
+    [Fact]
+    public async Task Attention_counts_only_conditions_on_visible_secrets()
+    {
+        var store = new InMemorySecretRecordStore();
+        Assert.True(await store.TryAddAsync(Secret("visible", SecretStatus.Revoked, Now)));
+        for (var index = 0; index < SecretRecordStoreListRequest.MaximumTake; index++)
+            Assert.True(await store.TryAddAsync(Secret($"hidden-{index:D3}", SecretStatus.Revoked, Now)));
+        var visibility = new FixedSecretVisibility(SecretNameFilter.Only(["VISIBLE"]));
+        var contributor = CreateContributor(store, visibility);
+
+        var result = await contributor.EvaluateAsync(Context(1));
+
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal("secret:visible", Assert.Single(result.Items).Id);
+        Assert.Equal("tenant-1", Assert.Single(visibility.Tenants));
+    }
+
+    private static SecretsAttentionContributor CreateContributor(ISecretRecordStore store, params ISecretNameVisibility[] policies) =>
+        new(store, new SecretInventoryScope([], policies), new FakeTimeProvider(Now));
 
     private static AttentionContributorContext Context(int calls, IReadOnlyDictionary<string, string>? thresholds = null) => new(
         new(new ClaimsPrincipal(), "tenant-1"),
@@ -193,27 +242,4 @@ public sealed class SecretsAttentionContributorTests
             }
         ]
     };
-
-    private sealed class StubRecordStore(IReadOnlyCollection<Secret> secrets) : ISecretRecordStore
-    {
-        public int CallCount { get; private set; }
-        public string? TenantId { get; private set; }
-
-        public ValueTask<SecretRecordStorePage> ListPageAsync(
-            string tenantId,
-            SecretRecordStoreListRequest request,
-            CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            TenantId = tenantId;
-            var items = secrets.Skip(request.Skip).Take(request.Take).ToArray();
-            return ValueTask.FromResult(new SecretRecordStorePage(items, secrets.Count));
-        }
-
-        public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
 }

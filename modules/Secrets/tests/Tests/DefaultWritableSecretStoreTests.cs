@@ -25,7 +25,7 @@ public sealed class DefaultWritableSecretStoreTests
     public async Task Startup_accepts_the_default_encrypted_store()
     {
         using var provider = new ServiceCollection().AddSecrets().BuildServiceProvider();
-        var validator = provider.GetRequiredService<DefaultWritableSecretStoreValidator>();
+        var validator = provider.GetRequiredService<SecretsStartupValidator>();
         await validator.StartAsync(CancellationToken.None);
         await validator.InitializeAsync();
     }
@@ -39,7 +39,7 @@ public sealed class DefaultWritableSecretStoreTests
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore, RecordingSecretStore>());
         using var provider = services.BuildServiceProvider();
 
-        await provider.GetRequiredService<DefaultWritableSecretStoreValidator>().StartAsync(CancellationToken.None);
+        await provider.GetRequiredService<SecretsStartupValidator>().StartAsync(CancellationToken.None);
         var text = provider.GetServices<ISecretTypeProvider>().OfType<TextSecretTypeProvider>().Single();
         Assert.Contains(RecordingSecretStore.StoreName, text.Descriptor.SupportedStoreNames);
     }
@@ -53,7 +53,7 @@ public sealed class DefaultWritableSecretStoreTests
         using var provider = services.BuildServiceProvider();
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => provider.GetRequiredService<DefaultWritableSecretStoreValidator>().StartAsync(CancellationToken.None));
+            () => provider.GetRequiredService<SecretsStartupValidator>().StartAsync(CancellationToken.None));
         Assert.Contains("missing-store", error.Message, StringComparison.Ordinal);
         Assert.Contains("Elsa:Secrets:DefaultWritableStoreName", error.Message, StringComparison.Ordinal);
         Assert.Contains(SecretStoreNames.Encrypted, error.Message, StringComparison.Ordinal);
@@ -68,7 +68,7 @@ public sealed class DefaultWritableSecretStoreTests
         using var provider = services.BuildServiceProvider();
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => provider.GetRequiredService<DefaultWritableSecretStoreValidator>().StartAsync(CancellationToken.None));
+            () => provider.GetRequiredService<SecretsStartupValidator>().StartAsync(CancellationToken.None));
         Assert.Contains(SecretStoreNames.Configuration, error.Message, StringComparison.Ordinal);
         Assert.Contains("read-only", error.Message, StringComparison.Ordinal);
     }

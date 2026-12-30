@@ -21,6 +21,7 @@ public interface ISecretRecordStore
     /// <summary>The same secret <see cref="FindAsync"/> returns, with the revision a save of it needs.</summary>
     ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default);
 
+    /// <summary>Apply the tenant and name restrictions before search bounds, counts, ordering and paging.</summary>
     ValueTask<SecretRecordStorePage> ListPageAsync(string tenantId, SecretRecordStoreListRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -67,7 +68,8 @@ public sealed record SecretRecordStoreListRequest
         bool activeOnly = false,
         DateTimeOffset? now = null,
         int skip = 0,
-        int take = 50)
+        int take = 50,
+        SecretNameFilter? names = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
         if (take is <= 0 or > MaximumTake)
@@ -78,6 +80,7 @@ public sealed record SecretRecordStoreListRequest
                 $"Secret record store page size must be between 1 and {MaximumTake}.");
         }
 
+        Names = names ?? SecretNameFilter.All;
         Search = NormalizeSearch(search);
         TypeName = OptionalValue(typeName);
         TypeNames = CopyFacet(typeNames, nameof(typeNames));
@@ -94,6 +97,7 @@ public sealed record SecretRecordStoreListRequest
         Take = take;
     }
 
+    public SecretNameFilter Names { get; }
     public string? Search { get; }
     public string? TypeName { get; }
     public IReadOnlyList<string> TypeNames { get; }

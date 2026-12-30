@@ -9,12 +9,12 @@ namespace Elsa.Secrets.Attention;
 
 internal sealed class SecretsAttentionContributor(
     ISecretRecordStore recordStore,
-    TimeProvider? timeProvider = null) : IAttentionContributor
+    SecretInventoryScope inventory,
+    TimeProvider timeProvider) : IAttentionContributor
 {
     private const int MaximumItems = 5;
     private const int MaximumSoonExpiringDays = 3650;
     private const string SoonExpiringDaysThreshold = "soonExpiringDays";
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public AttentionContributorDescriptor Descriptor { get; } = new(
         "secrets",
@@ -38,12 +38,16 @@ internal sealed class SecretsAttentionContributor(
         if (!TryGetSoonExpiringHorizon(context.Thresholds, out var horizon))
             return Unavailable("SECRETS_ATTENTION_CONFIGURATION_INVALID", "The soon-expiring horizon must be a whole number of days from 0 through 3650.");
 
+        var names = await inventory.GetFilterAsync(context.Query.TenantId, cancellationToken);
+        if (names is null)
+            return Unavailable("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", "The host must define which secret names are visible.");
+
         context.Budget.ConsumeDownstreamCall();
         // Deleted secrets raise no condition, and a name that is deleted and reused leaves one behind each time, so
         // they stay out of the bounded query rather than make the contributor unavailable over rows it ignores.
         var page = await recordStore.ListPageAsync(
             context.Query.TenantId,
-            new SecretRecordStoreListRequest(excludedStatus: SecretStatus.Deleted, take: SecretRecordStoreListRequest.MaximumTake),
+            new SecretRecordStoreListRequest(excludedStatus: SecretStatus.Deleted, take: SecretRecordStoreListRequest.MaximumTake, names: names),
             cancellationToken);
         var secrets = page.Items;
         if (page.TotalCount > secrets.Count)
@@ -51,7 +55,10 @@ internal sealed class SecretsAttentionContributor(
         if (secrets.Any(secret => !string.Equals(secret.TenantId, context.Query.TenantId, StringComparison.Ordinal)))
             return Unavailable("SECRETS_ATTENTION_TENANT_SCOPE_INVALID", "The secret provider returned data outside the requested tenant scope.");
 
-        var now = _timeProvider.GetUtcNow();
+        if (!SecretInventoryScope.CoversLivePage(names, page))
+            return Unavailable("SECRETS_ATTENTION_VISIBILITY_UNAVAILABLE", "The secret provider returned data outside the requested name filter.");
+
+        var now = timeProvider.GetUtcNow();
         var conditions = secrets
             .Select(secret => Evaluate(secret, now, horizon))
             .Where(condition => condition is not null)

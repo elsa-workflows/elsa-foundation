@@ -8,6 +8,14 @@ namespace Elsa.Secrets.Tests;
 public sealed class SecretRecordStoreListRequestTests
 {
     [Fact]
+    public void Name_filters_reject_invalid_names_and_oversized_selections()
+    {
+        Assert.Throws<InvalidSecretException>(() => SecretNameFilter.Except(["not valid"]));
+        var oversized = Enumerable.Range(0, SecretRecordStoreListRequest.MaximumFacetValues + 1).Select(index => index.ToString()).ToArray();
+        Assert.Throws<ArgumentOutOfRangeException>(() => SecretNameFilter.Only(oversized));
+    }
+
+    [Fact]
     public void RejectsUnboundedOrNondeterministicInputsAndDefensivelyCopiesFacets()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new SecretRecordStoreListRequest(skip: -1));
