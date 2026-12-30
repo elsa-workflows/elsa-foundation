@@ -110,6 +110,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     private static TurnCommand? CommandOf(TurnOutcome unit, Message? rootOperator, Dictionary<InboxKey, ParkKeepReason>? kept,
         InlineParkWitness? inMemoryStart)
     {
+        if (unit.Command is { } decided) return decided;
         if (unit.FoundationParkedJob is { } result) return new SaveParkedJobResult(result);
         if (unit.FoundationRootRefusedInput is { } refused) return new RefuseInput(refused);
         var publication = PublicationOf(unit);
@@ -124,8 +125,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             return catchesUp ? null : new SettleWithoutTurn(rootOperator);
         }
         if (unit.OperatorRefusal is { } reason) return new RefuseOperatorCommand(rootOperator!, reason);
-        // A recovery never parks. One whose turn failed is still sent as a recovery, and the store refuses it.
-        if (rootOperator is { Kind: Kinds.Recover }) return new RecoverParkedActor(rootOperator, unit.FoundationRootTimerRearms);
         if (unit.OpensPark || kept is { Count: > 0 })
             return new ParkActor(
                 unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),

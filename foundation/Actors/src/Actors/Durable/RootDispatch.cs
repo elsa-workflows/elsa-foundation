@@ -65,7 +65,7 @@ internal sealed partial class ActorAdapter
 
     // One page of a qualified root's kept set resolves in one fenced commit: the store restores the arrivals and clears the
     // fault input. Any other case keeps the Park, consumes the command and journals a refusal at the next revision.
-    private TurnOutcome RecoverRootPark(TurnInput input, InstanceRow row, Delivery recover)
+    internal TurnOutcome RecoverRootPark(InstanceRow row, Delivery recover)
     {
         var message = recover.Message;
         var command = message.Operator!;
@@ -79,28 +79,33 @@ internal sealed partial class ActorAdapter
             : command.RecoverMode == ParkRecoveryMode.Retry && !retriesFailed ? OperatorRefusal.FailedDelivery
             : !facts.Page.Fits ? OperatorRefusal.Page
             : !(facts.FailedAtStart ? retriesFailed : CanRecoverRootWaits(row, facts, rearms, subscriptions)) ? OperatorRefusal.Plan : null;
-        if (refusal is { } reason) return RefuseCommand(input, row, recover, reason);
+        if (refusal is { } reason) return RefuseCommand(row, recover, reason);
 
         var revision = checked(row.Revision + 1);
-        return new(input.Actor)
+        return new(row.Id)
         {
             Expected = row.Revision, Revision = revision, Status = InstanceStatus.Running, Consumed = [recover],
             Row = row with { Status = InstanceStatus.Running, Fault = null, Jobs = facts.RemainingJobs, Revision = revision },
-            FoundationRootTimerRearms = rearms, Subscribed = subscriptions,
+            Command = new RecoverParkedActor(message, facts.Revision)
+            {
+                Jobs = facts.RemainingJobs, Rearms = rearms,
+                Retried = retriesFailed ? facts.FailedInput : null, Skipped = retriesFailed ? null : facts.FailedInput
+            },
+            Subscribed = subscriptions,
             Journal = Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Page.Rows + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
         };
     }
 
     // The command is settled at the next revision, and the history says why it was refused. Nothing else of the actor changes.
-    private static TurnOutcome RefuseCommand(TurnInput input, InstanceRow row, Delivery command, OperatorRefusal reason)
+    private static TurnOutcome RefuseCommand(InstanceRow row, Delivery command, OperatorRefusal reason)
     {
         var revision = checked(row.Revision + 1);
-        var refused = new TurnOutcome(input.Actor)
+        var refused = new TurnOutcome(row.Id)
         {
             Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [command],
             OperatorRefusal = reason, Journal = reason.Entry(command.Message.Id)
         };
-        refused.ReplyTo(command, new CreationResult(input.Actor, reason switch
+        refused.ReplyTo(command, new CreationResult(row.Id, reason switch
         {
             OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "ParkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
             OperatorRefusal.Protected => "Protected", OperatorRefusal.Unavailable => "ProtectionUnavailable", _ => "Parked"
@@ -183,7 +188,7 @@ internal sealed partial class ActorAdapter
             terminated.ReplyTo(refused, kept ? "terminated and kept" : "terminated");
             return terminated;
         }
-        return RefuseCommand(input, row, refused, reason.Value);
+        return RefuseCommand(row, refused, reason.Value);
     }
 
     // S5b-3b: a Delete of a parked root has no end of its own (observability, "Delete during a drain"). The commit that
@@ -209,7 +214,7 @@ internal sealed partial class ActorAdapter
         }
         if (protection != "Protected")
         {
-            var refused = RefuseCommand(input, row, command, OperatorRefusal.Unavailable);
+            var refused = RefuseCommand(row, command, OperatorRefusal.Unavailable);
             if (command.Message.Operator!.RootParkFacts is { StopsForUnreadableProtection: true } facts)
                 refused.Journal = FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared);
             return refused;
@@ -235,7 +240,7 @@ internal sealed partial class ActorAdapter
             return header.Terminal is not null ? Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection") : null;
         if (header.Terminal is not null ||
             control is not { Kind: Elsa.Actors.Durable.Kinds.Terminate or Elsa.Actors.Durable.Kinds.Delete, Operator.RootParkClear: false }) return null;
-        return RefuseCommand(input, row, command, OperatorRefusal.Selection);
+        return RefuseCommand(row, command, OperatorRefusal.Selection);
     }
 
     private bool CanRecoverRootWaits(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.FoundationRootParkFacts facts,

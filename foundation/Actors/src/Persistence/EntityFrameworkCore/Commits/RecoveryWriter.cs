@@ -12,6 +12,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 internal sealed class RecoveryWriter(ActorDb db, DbContext engine, RootParkRecover recovery)
 {
     private readonly WorkerRoot _root = recovery.Root;
+    private readonly RecoverParkedActor _decision = recovery.Decision;
 
     /// <summary>False when the workflow is no longer what the recovery was decided on. The caller then rolls back.</summary>
     internal static async Task<bool> TrySaveAsync(ActorDb db, RootParkRecover recovery, CancellationToken token)
@@ -22,23 +23,23 @@ internal sealed class RecoveryWriter(ActorDb db, DbContext engine, RootParkRecov
 
     private async Task<bool> TrySaveAsync(CancellationToken token)
     {
-        if (await HeldWorkflow.HoldAsync(db, engine, _root, token) is not { } workflow || workflow.Row.Revision != recovery.Expected) return false;
+        if (await HeldWorkflow.HoldAsync(db, engine, _root, token) is not { } workflow || workflow.Row.Revision != _decision.Revision) return false;
         var row = workflow.Row;
         var inbox = new WorkflowInbox(db, engine, row);
-        var command = recovery.Command;
+        var command = WithoutParkFacts(_decision.Operator);
         if (await inbox.SettleDueAsync(_root.Reference, [command.InboxKey], [command], recovery.SelfIssuer, commandsOnly: false, token) is null) return false;
-        if (recovery.Skipped is { EventKey: { } key, EventWait: { } wait, EventId: { } @event }) await SkipEventAsync(key, wait, @event, token);
+        if (_decision.Skipped is { EventKey: { } key, EventWait: { } wait, EventId: { } @event }) await SkipEventAsync(key, wait, @event, token);
         await KeptPublication.PublishAgainAsync(db, engine, row, token);
         var failedResult = row.ParkJobResult;
         Resume(row);
         if (!await workflow.TrySaveAsync(token)) return false;
-        foreach (var timer in recovery.Rearms)
+        foreach (var timer in _decision.Rearms)
         {
             // The timers keep their order. EF writes the rows of one save in any order.
             await inbox.AddTimerAgainAsync(timer, recovery.JournalRevision, token);
             await engine.SaveChangesAsync(token);
         }
-        if (failedResult is not null && failedResult != recovery.Retried?.Id)
+        if (failedResult is not null && failedResult != _decision.Retried?.Id)
             await new JobMessages(EngineDialect.For(db), engine, row.Id).DeleteFailedResultAsync(failedResult, token);
 
         var until = db.FencedAt + command.Operator!.RootParkWindow!.Value;
@@ -51,7 +52,7 @@ internal sealed class RecoveryWriter(ActorDb db, DbContext engine, RootParkRecov
     private void Resume(StoredActor row)
     {
         (row.Status, row.Fault) = ((int)InstanceStatus.Running, null);
-        row.Jobs = recovery.Jobs;
+        row.Jobs = _decision.Jobs;
         (row.Revision, row.WriteRevision) = (recovery.JournalRevision, recovery.JournalRevision);
         (row.ParkAt, row.ParkRevision, row.ParkJobResult) = (null, null, null);
     }
@@ -59,7 +60,7 @@ internal sealed class RecoveryWriter(ActorDb db, DbContext engine, RootParkRecov
     /// <summary>Delivers what arrived while the workflow was parked, and the message on which it failed when the operator asked for that.</summary>
     private Task<int> DeliverAgainAsync(WorkflowInbox inbox, long until, CancellationToken token)
     {
-        var (failed, scope) = (recovery.Retried?.Id, recovery.Retried?.Scope);
+        var (failed, scope) = (_decision.Retried?.Id, _decision.Retried?.Scope);
         return inbox.Messages.Where(row => row.Done && (row.KeptBy == (short)ParkKeepReason.Arrived || row.Id == failed && row.InboxScope == scope))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, false).SetProperty(row => row.KeptBy, (short?)null)
                 .SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0).SetProperty(row => row.Attempts, 0)

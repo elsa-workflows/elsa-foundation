@@ -72,12 +72,31 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness
 }
 
 /// <summary>Lets a parked actor run again from the state it had before it failed, with the messages that arrived since.</summary>
-/// <param name="operator">The operator's message that asked for it. It says whether the message on which the actor failed is delivered again.</param>
-/// <param name="rearms">The timers the actor still waits for and that are no longer in its inbox.</param>
-internal sealed class RecoverParkedActor(Message @operator, IReadOnlyList<ParkTimerRecipe> rearms) : TurnCommand
+/// <param name="operator">The operator's message that asked for it.</param>
+/// <param name="revision">The revision at which the owner decided this. The decision only holds while the stored actor still has it.</param>
+internal sealed class RecoverParkedActor(Message @operator, long revision) : TurnCommand
 {
     public override Message Operator { get; } = @operator;
-    public IReadOnlyList<ParkTimerRecipe> Rearms { get; } = rearms;
+    public long Revision { get; } = revision;
+
+    /// <summary>The jobs that go on.</summary>
+    public string? Jobs { get; init; }
+    /// <summary>The message on which the actor failed, when the operator asked to deliver it again.</summary>
+    public FoundationFailedParkDelivery? Retried { get; init; }
+    /// <summary>The message on which the actor failed, when it is not delivered again.</summary>
+    public FoundationFailedParkDelivery? Skipped { get; init; }
+    /// <summary>The timers the actor still waits for and that are no longer in its inbox.</summary>
+    public IReadOnlyList<ParkTimerRecipe> Rearms { get; init; } = [];
+
+    /// <summary>
+    /// Whether <paramref name="turn"/> does nothing but this recovery, its journal entry and its waits for events. A store
+    /// refuses a turn that does more, because it would leave the rest out.
+    /// </summary>
+    public bool Covers(TurnCommit turn) =>
+        turn.Done is [var settled] && settled == Operator.InboxKey &&
+        turn.Consumed.Count + turn.Sent.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+        turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
+            turn.Unsubscribed, turn.Journal, Held: turn.Held) { Command = this };
 }
 
 /// <summary>
