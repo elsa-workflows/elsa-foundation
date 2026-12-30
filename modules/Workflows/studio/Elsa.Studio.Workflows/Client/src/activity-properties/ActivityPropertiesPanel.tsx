@@ -1032,7 +1032,8 @@ function PropertyRow({
   const inlineExpressionEditor = inlineExpressionContext
     ? currentRequiresAdmission ? admittedExpressionEditor : resolveExpressionEditor(expressionEditors, inlineExpressionContext)
     : null;
-  const takesJson = !!wrapped && !secretOnly && !valueMasked && !(forceExpressionEditor && syntax === "Literal") && isJsonElementTypeName(input.typeName) && (syntax === "Literal" || syntax === "Object") &&
+  const takesJson = !!wrapped && !valueMasked && isJsonElementTypeName(input.typeName) &&
+    (syntax === "Object" || (syntax === "Literal" && !forceExpressionEditor)) &&
     (readCollectionKind(input) ?? "single") === "single" &&
     (!editor || editor.id === "studio.property.text-fallback") &&
     (!inlineExpressionEditor || inlineExpressionEditor.id === objectExpressionEditorId);
@@ -1472,10 +1473,12 @@ function PropertyRow({
   const holdsPicker = !isCollectionEditor && !moduleOwnedStructured &&
     (editorPresentsField || editingMode === "text" || editingMode === "structured" ||
       !(editingMode === "reference" && contributedExpressionEditor) && isSingleLineInput(input, editor?.id));
+  // In a property group Literal gives the value back to the editor of the group, so there it stays in the list.
+  const listsOneJsonSyntax = takesJson && !forceExpressionEditor;
   const syntaxPicker = wrapped ? <SyntaxPicker
     label={`${input.displayName || input.name} expression syntax`}
     value={syntax}
-    descriptors={takesJson ? withOneJsonSyntax(syntaxDescriptors, syntax) : syntaxDescriptors}
+    descriptors={listsOneJsonSyntax ? withOneJsonSyntax(syntaxDescriptors, syntax) : syntaxDescriptors}
     getUnavailableReason={getUnavailableReason}
     disabled={readOnly}
     variant="inline"
@@ -1681,7 +1684,7 @@ function PropertyRow({
             ownerValue={value}
             syntax={syntax}
             editingMode={editingMode}
-            descriptors={takesJson ? withOneJsonSyntax(expressionDescriptors, syntax) : expressionDescriptors}
+            descriptors={listsOneJsonSyntax ? withOneJsonSyntax(expressionDescriptors, syntax) : expressionDescriptors}
             getUnavailableReason={getUnavailableReason}
             activity={activity}
             propertyEditors={editors}

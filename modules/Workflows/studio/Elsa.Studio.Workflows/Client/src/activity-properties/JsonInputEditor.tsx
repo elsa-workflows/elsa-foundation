@@ -66,7 +66,7 @@ export function JsonInputEditor({ activity, input, disabled, initialFocus, expan
   );
 }
 
-/** An Object value is JSON text already; a Literal is the value itself, and an empty one is no value. */
+/** An Object value is JSON text already; a Literal is the value itself, which is empty after a switch from an expression. */
 function jsonText({ expression: { type, value } }: WrappedActivityInputValue): string {
   if (value == null || value === "") return "";
   return type === "Object" && typeof value === "string" ? value : JSON.stringify(value, null, 2);
