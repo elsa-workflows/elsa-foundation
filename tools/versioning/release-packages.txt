@@ -8,3 +8,6 @@ Elsa.Hosting
 Elsa.Locking.Database
 dotnet-elsa
 Elsa3.Migration.Cli
+
+# Sign-in to Azure databases without a password, for apps and own images that want it
+Elsa.Persistence.AzureIdentity

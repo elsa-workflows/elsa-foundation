@@ -58,7 +58,6 @@
       "foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj",
       "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj",
       "foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj",
-      "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj",
       "foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj",
       "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj",
       "foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj",
