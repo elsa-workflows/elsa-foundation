@@ -3051,6 +3051,11 @@
           "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
+          "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.NET.Test.Sdk",
           "version": "18.0.0"
