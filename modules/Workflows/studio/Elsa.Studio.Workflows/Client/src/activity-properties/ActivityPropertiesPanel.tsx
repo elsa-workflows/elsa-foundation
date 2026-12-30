@@ -30,7 +30,8 @@ import type {
   StudioExpressionDescriptor,
   StudioExpressionEditingMode
 } from "@elsa-workflows/studio-sdk";
-import { GenericObjectExpandedEditor, objectExpressionEditorId } from "../expressions/objectExpressionEditor";
+import { GenericObjectExpandedEditor } from "../expressions/GenericObjectExpandedEditor";
+import { objectExpressionEditorId } from "../expressions/objectExpressionEditor";
 import { isJsonElementTypeName } from "../workflow-model/jsonType";
 import type { ActivityNode, ScriptBodyWriteSet, VisibleVariableView, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -83,7 +84,6 @@ import { CollectionValueEditor } from "./CollectionValueEditor";
 import { DictionaryValueEditor } from "./DictionaryValueEditor";
 import { ReportedPropertyEditor } from "./ReportedPropertyEditor";
 import { dictionaryEntries } from "./dictionaryEditorModel";
-import { clearDictionaryEditorSessionScope } from "./dictionaryEditorSession";
 import { useDialogFocus } from "../shared/useDialogFocus";
 import { advanceActivityExpressionRevision, createActivityExpressionDocument } from "../expressions/activityExpressionDocument";
 import type { ActivityDataBinding } from "../expressions/activityDataSelectionApi";
@@ -138,7 +138,6 @@ export interface ActivityPropertiesPanelProps {
   scopeRetry?: () => void;
   /** The selected script activity's may-write set from the scope analysis (spec 1231 FR-036), when it has one. */
   scriptWrites?: ScriptBodyWriteSet | null;
-  dictionarySessionScope?: string;
   expressionEditorSessionScope?: string;
   /** Lets an enclosing Inspector tab provide the section context without a duplicate heading. */
   showHeading?: boolean;
@@ -174,7 +173,6 @@ export function ActivityPropertiesPanel({
   scopeStatus,
   scopeRetry,
   scriptWrites,
-  dictionarySessionScope,
   expressionEditorSessionScope,
   showHeading = true,
   emptyLabel = "This activity does not expose editable properties.",
@@ -184,10 +182,9 @@ export function ActivityPropertiesPanel({
   onChange
 }: ActivityPropertiesPanelProps) {
   const isActivityDefinitionGraph = useWorkflowReferenceAuthoring()?.inputBindingTarget === "referenceKey";
-  const generatedDictionarySessionScope = useId();
+  const generatedExpressionEditorSessionScope = useId();
   const propertyGroupId = useId();
-  const effectiveDictionarySessionScope = dictionarySessionScope ?? generatedDictionarySessionScope;
-  const effectiveExpressionEditorSessionScope = expressionEditorSessionScope ?? effectiveDictionarySessionScope;
+  const effectiveExpressionEditorSessionScope = expressionEditorSessionScope ?? generatedExpressionEditorSessionScope;
   const latestActivity = useRef(activity);
   const latestReadOnly = useRef(readOnly);
   latestReadOnly.current = readOnly;
@@ -229,7 +226,6 @@ export function ActivityPropertiesPanel({
     setRowDisclosureFallbacks(current => updateDisclosureSignal(current, key, shouldForceOpen));
   }, []);
 
-  useEffect(() => () => clearDictionaryEditorSessionScope(effectiveDictionarySessionScope), [effectiveDictionarySessionScope]);
   useEffect(() => {
     if (expressionEditorSessionScope) return;
     return () => {
@@ -302,7 +298,6 @@ export function ActivityPropertiesPanel({
       draftId={draftId}
       expressionTooling={expressionTooling}
       workflowState={workflowState}
-      dictionarySessionScope={effectiveDictionarySessionScope}
       expressionEditorSessionScope={effectiveExpressionEditorSessionScope}
       toolingAuthorizationAvailable={toolingAuthorization.available}
       toolingAuthorizationEpoch={toolingAuthorization.epoch}
@@ -803,7 +798,6 @@ type PropertyRowProps = {
   draftId: string;
   expressionTooling?: StudioExpressionToolingClient;
   workflowState: WorkflowDefinitionState;
-  dictionarySessionScope: string;
   expressionEditorSessionScope: string;
   toolingAuthorizationAvailable: boolean;
   toolingAuthorizationEpoch: number;
@@ -835,7 +829,6 @@ function PropertyRow({
   draftId,
   expressionTooling,
   workflowState,
-  dictionarySessionScope,
   expressionEditorSessionScope,
   toolingAuthorizationAvailable,
   toolingAuthorizationEpoch,
@@ -1375,7 +1368,6 @@ function PropertyRow({
     <DictionaryValueEditor
       key={expanded ? "dictionary-inline-expanded" : "dictionary-inline-collapsed"}
       input={effectiveInput}
-      sessionScopeKey={dictionarySessionScope}
       valueTypeName={dictionaryType.valueTypeName}
       value={value}
       editors={editors}
@@ -1688,7 +1680,6 @@ function PropertyRow({
         <div className="wf-tokens" ref={portalThemeRef}>
           <ExpandedPropertyEditor
             input={input}
-            dictionarySessionScope={dictionarySessionScope}
             value={editorValue}
             ownerValue={value}
             syntax={syntax}
@@ -1733,7 +1724,6 @@ function arePropertyRowPropsEqual(previous: PropertyRowProps, next: PropertyRowP
     previous.focusInputKey !== next.focusInputKey ||
     previous.focusInputRequest !== next.focusInputRequest ||
     previous.expressionTooling !== next.expressionTooling ||
-    previous.dictionarySessionScope !== next.dictionarySessionScope ||
     previous.expressionEditorSessionScope !== next.expressionEditorSessionScope ||
     previous.toolingAuthorizationAvailable !== next.toolingAuthorizationAvailable ||
     previous.toolingAuthorizationEpoch !== next.toolingAuthorizationEpoch ||
@@ -1845,7 +1835,6 @@ function copyThemeCustomProperties(source: Element | null, target: HTMLElement |
 
 function ExpandedPropertyEditor({
   input,
-  dictionarySessionScope,
   value,
   ownerValue,
   syntax,
@@ -1868,7 +1857,6 @@ function ExpandedPropertyEditor({
   onClose
 }: {
   input: StudioActivityInputDescriptor;
-  dictionarySessionScope: string;
   value: unknown;
   ownerValue: unknown;
   syntax: string;
@@ -1957,7 +1945,6 @@ function ExpandedPropertyEditor({
             {dictionaryType ? (
               <DictionaryValueEditor
                 input={input}
-                sessionScopeKey={dictionarySessionScope}
                 valueTypeName={dictionaryType.valueTypeName}
                 value={value}
                 editors={propertyEditors}

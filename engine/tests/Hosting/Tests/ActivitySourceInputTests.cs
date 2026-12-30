@@ -106,8 +106,9 @@ public sealed class ActivitySourceInputTests
     {
         var activity = new Disposable();
 
-        await RunAsync(new(Descriptor, (_, _) => activity), "{}");
+        var (transition, _) = await RunAsync(new(Descriptor, (_, _) => activity), "{}");
 
+        Assert.Equal("Done", transition.Outcome);
         Assert.True(activity.IsDisposed);
     }
 

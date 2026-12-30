@@ -17,6 +17,7 @@ import type {
   StudioExpressionValidationResult
 } from "@elsa-workflows/studio-sdk";
 import { builtInPropertyEditors } from "../../../../../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
+import { InputDrafts, InputDraftsProvider } from "../inputDrafts";
 import { ActivityPropertiesPanel } from "../ActivityPropertiesPanel";
 import { createObjectExpressionEditorContribution } from "../../expressions/objectExpressionEditor";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../workflow-model/activityInputWire";
@@ -52,7 +53,10 @@ function unmountActivePanel() {
   active = null;
 }
 
+let inputDrafts = new InputDrafts();
+
 afterEach(() => {
+  inputDrafts = new InputDrafts();
   replaceActivity = noRenderedPanel;
   replaceDraftId = noRenderedPanel;
   replaceEditors = noRenderedPanel;
@@ -138,7 +142,7 @@ function renderPanel(
     return options.strictMode ? <React.StrictMode>{panel}</React.StrictMode> : panel;
   }
 
-  flushSync(() => root.render(<Harness />));
+  flushSync(() => root.render(<InputDraftsProvider value={inputDrafts}><Harness /></InputDraftsProvider>));
   active = { root, container };
   return container;
 }
@@ -2490,7 +2494,7 @@ describe("activity property organization", () => {
     expect(changes).toHaveLength(0);
   });
 
-  it("shows a compact scalar Object summary and preserves invalid JSON across expanded-editor reopening", () => {
+  it("shows a compact scalar Object summary and preserves invalid JSON across expanded-editor reopening", async () => {
     const changes: ActivityNode[] = [];
     const container = renderPanel([input("Payload", { typeName: "System.Object", isWrapped: true })], {
       expressionDescriptors: [
@@ -2507,11 +2511,16 @@ describe("activity property organization", () => {
     expect(container.querySelector(".wf-object-expression-summary")?.textContent).toContain("2 properties");
     flushSync(() => container.querySelector<HTMLButtonElement>("button[aria-label='Open expanded Payload editor']")?.click());
 
-    const expanded = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']");
-    expect(expanded?.value).toContain('"first": 1');
+    // The JSON editor loads when it is opened.
+    const expanded = await vi.waitFor(() => {
+      const editor = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']");
+      if (!editor) throw new Error("The JSON editor is still loading.");
+      return editor;
+    });
+    expect(expanded.value).toContain('"first": 1');
     expect(document.querySelector("[role='dialog']")).not.toBeNull();
 
-    changeTextArea(expanded!, '{"first":');
+    changeTextArea(expanded, '{"first":');
     expect(document.querySelector(".studio-code-editor-diagnostics")?.textContent).toContain("Invalid JSON");
     expect(changes).toHaveLength(0);
     flushSync(() => document.querySelector<HTMLButtonElement>("button[aria-label='Close Payload editor']")?.click());
@@ -2519,6 +2528,7 @@ describe("activity property organization", () => {
 
     expect(document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']")?.value).toBe('{"first":');
     expect(document.querySelector(".studio-code-editor-diagnostics")?.textContent).toContain("Invalid JSON");
+    expect(inputDrafts.getSnapshot()).toHaveLength(1);
   });
 
   it("keeps an expanded property editor outside a clipping embedder while inheriting its theme tokens", () => {

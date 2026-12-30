@@ -170,6 +170,7 @@ import { useAiProviderAvailability } from "../assistant/useAiProviderAvailabilit
 import { useActivityAuthoringCapabilities, useFullActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
 import { PublishedHttpEndpointUrl } from "../activity-properties/PublishedHttpEndpointUrl";
+import { InputDrafts, InputDraftsProvider, useUnsavedInputErrors } from "../activity-properties/inputDrafts";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expressions/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
@@ -243,6 +244,7 @@ export function WorkflowEditor({
     return () => { active = false; };
   }, [context]);
   const expressionEditorSessionScope = useId();
+  const [inputDrafts] = useState(() => new InputDrafts());
   const ownedExpressionTooling = useMemo(
     () => expressionToolingIdentity
       ? createLazyExpressionToolingClient(context, expressionToolingIdentity, expressionEditorSessionScope)
@@ -355,10 +357,6 @@ export function WorkflowEditor({
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
   const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
-  useWorkflowUnsavedChanges({
-    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
-    subject: documentAdapter ? "template" : "workflow"
-  });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 
@@ -535,15 +533,21 @@ export function WorkflowEditor({
     expressionEditors,
     catalogByVersion
   );
+  const unsavedInputErrors = useUnsavedInputErrors(inputDrafts, draft?.state.rootActivity, catalogByVersion);
+  useWorkflowUnsavedChanges({
+    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
+    unsavedInputs: unsavedInputErrors.length > 0,
+    subject: documentAdapter ? "template" : "workflow"
+  });
   const combinedValidationErrors = useMemo(
     () => humanizeValidationErrors(combineValidationErrors({
       draftErrors: draft?.validationErrors,
       serverErrors: draftValidations.available ? draftValidations.errors : null,
       structuralErrors: structuralValidationErrors,
       publicationErrors: publicationPlacementErrors,
-      localErrors: localDraftValidation.errors
+      localErrors: [...localDraftValidation.errors, ...unsavedInputErrors]
     }), activityLabels),
-    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors]);
+    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors, unsavedInputErrors]);
   const collectLocalValidation = useCallback(async (snapshot: WorkflowDraft) => {
     return collectContributionDraftValidation(
       snapshot.state.rootActivity,
@@ -1875,6 +1879,7 @@ export function WorkflowEditor({
   </StudioEditorWorkspace>;
 
   return (
+    <InputDraftsProvider value={inputDrafts}>
     <div ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none">
       <StudioEditorPage
         ref={pageRef}
@@ -2032,7 +2037,8 @@ export function WorkflowEditor({
             publicationUnavailableReason={publicationUnavailableReason}
             onPublishDraft={mayPublish ? () => {
               setHttpTestRequestActivityId(null);
-              void preparePublication("review");
+              if (unsavedInputErrors.length > 0) pageRef.current?.showIssues();
+              else void preparePublication("review");
             } : undefined}
             onOpenPublishedVersion={() => {
               setHttpTestRequestActivityId(null);
@@ -2051,5 +2057,6 @@ export function WorkflowEditor({
       ) : null}
 
     </div>
+    </InputDraftsProvider>
   );
 }

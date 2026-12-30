@@ -9,6 +9,8 @@ export const STRUCTURAL_NO_START_TYPE = "Structure/NoStartConnection";
  * Actual start registration depends on the provider, so only a backend Placement refusal is an error.
  */
 export const STRUCTURAL_START_TRIGGER_TYPE = "Structure/StartTriggerNotStart";
+/** An input holds something that can't be saved yet, such as invalid JSON. Only the open editor knows it. */
+export const UNSAVED_INPUT_TYPE = "Studio/UnsavedInput";
 export const START_TRIGGER_PLACEMENT_TYPE = "workflow.trigger.placement";
 
 /**
@@ -41,6 +43,8 @@ export function validationHint(error: ValidationError): string | null {
       return "Connect this activity to the workflow start, or make it the start activity.";
     case "Structure/StartTriggerNotStart":
       return "Make this start-trigger activity the workflow’s start activity.";
+    case UNSAVED_INPUT_TYPE:
+      return "Correct or remove it. Until then the last saved value stays in use.";
     case "VF-ACT-003":
       return "Review this input’s binding and ensure it has exactly one value.";
     default:
