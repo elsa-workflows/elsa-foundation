@@ -229,6 +229,7 @@ An independent AI research agent wrote it. The agent did not read the guide or t
   - Dean, Barroso (2013), *The Tail at Scale*, CACM; read through a summary. https://blog.acolyer.org/2015/01/15/the-tail-at-scale/ [page, secondary] If each of 100 calls is slow 1% of the time, 63% of requests that wait for all are slow.
   - *Sagas* [text]: recovery is more complicated with parallel branches.
   - 7PMG [text]: matched splits and joins go with fewer errors.
+  - Added later, on 2026-12-30: van der Aalst (2001), *Re-engineering knock-out processes*, Decision Support Systems 30. https://www.vdaalst.com/publications/p119.pdf [text] Proposition 1 proves the order of checks with the least work, for independent checks by the same resources. Proposition 5 proves that two checks in parallel cost more work, if the other check still runs after a "no". Heuristic 6 argues, without a proof, when parallel checks help much: different resources, similar durations, few refusals, no overload and little time to synchronise.
 - **No benefit or added risk:** the same person does both; the branches compete for one resource; an early "no" would have made the other step unnecessary; the branches write the same data.
 - **Limits:** No controlled evidence on parallel redesign of office processes was found. A claim that parallelism is harder to understand was **not** supported: in one study of 199 students, questions on order and concurrency were easier than on repetition and exclusiveness [listing].
 

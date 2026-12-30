@@ -200,9 +200,9 @@ Guide: [Change a process with open cases](../best-practices/change-with-open-cas
 | A tested procedure for each process, for a case that must move to new rules and cannot start again | Agreement | Before a release, a person deletes or cancels open runs to "clean up" |
 | Separate rights to change and to publish, for workflows and for decision tables | Permission | The person who made a change publishes it without a decision. See [Control who may start, act, see and change](control-access.md) |
 
-### Choose the order and parallel work
+### Decide what goes first and what happens together
 
-Guide: [Choose the order and parallel work](../best-practices/order-and-parallel-work.md)
+Guide: [Decide what goes first and what happens together](../best-practices/order-and-parallel-work.md)
 
 | Part | Kind | You need it when |
 |---|---|---|

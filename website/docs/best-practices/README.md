@@ -20,7 +20,7 @@ One word is on almost every page: a **case** is one piece of work that the proce
 | A person must decide. | [Give work to people](give-work-to-people.md) |
 | We need an answer from somebody outside the process. | [Communicate with others outside the process](communicate-with-others.md) |
 | What if nobody answers? | [Wait with a deadline](wait-with-a-deadline.md) |
-| Which check goes first? What can run side by side? | [Choose the order and parallel work](order-and-parallel-work.md) |
+| Which check goes first? What can run side by side? | [Decide what goes first and what happens together](order-and-parallel-work.md) |
 | We have ten thousand items to process. | [Process many items](process-many-items.md) |
 | Which data does the process keep? | [Carry the right data](carry-the-right-data.md) |
 | Is this an error, or an answer? | [Separate refusals, exceptions and failures](refusals-exceptions-failures.md) |
@@ -65,7 +65,7 @@ These principles are our choice. The pages give the reasons and the evidence.
 7. [Give work to people](give-work-to-people.md)
 8. [Communicate with others outside the process](communicate-with-others.md)
 9. [Wait with a deadline](wait-with-a-deadline.md)
-10. [Choose the order and parallel work](order-and-parallel-work.md)
+10. [Decide what goes first and what happens together](order-and-parallel-work.md)
 11. [Process many items](process-many-items.md)
 12. [Carry the right data](carry-the-right-data.md)
 

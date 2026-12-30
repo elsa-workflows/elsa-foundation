@@ -52,7 +52,7 @@
   * [Give work to people](best-practices/give-work-to-people.md)
   * [Communicate with others outside the process](best-practices/communicate-with-others.md)
   * [Wait with a deadline](best-practices/wait-with-a-deadline.md)
-  * [Choose the order and parallel work](best-practices/order-and-parallel-work.md)
+  * [Decide what goes first and what happens together](best-practices/order-and-parallel-work.md)
   * [Process many items](best-practices/process-many-items.md)
   * [Carry the right data](best-practices/carry-the-right-data.md)
   * [Separate refusals, exceptions and failures](best-practices/refusals-exceptions-failures.md)
