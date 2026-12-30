@@ -117,16 +117,16 @@ internal sealed partial class ActorAdapter
         return refused;
     }
 
-    private TurnOutcome? RefuseOnParkedRoot(TurnInput input) =>
+    private TurnOutcome? CommandOnParkedRoot(TurnInput input) =>
         roots is not null && input.Row is { Status: InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader.Terminal: null } row &&
         input.Taken is [{ Durable: true, Message: var control } command] && control.Target.Id == row.Id &&
         (IsRootControl(control) || roots.SupportsChildren && control is { Kind: Kinds.Terminate, Operator.RootParkMark: not null } && MatchesRootChildInput(row, control))
-            ? OperateOnParkedRoot(row, command, input.Services.Now) : null;
+            ? DecideOnParkedRoot(row, command, input.Services.Now) : null;
 
     // What an operator's command does to a failed workflow. A Terminate or Delete that names its park ends the workflow when one commit can
     // clear everything that the workflow keeps. Otherwise it clears the first page and answers "started", and each reminder to itself clears
     // the next one. Any other command is refused, and the workflow stays as it is.
-    internal TurnOutcome OperateOnParkedRoot(InstanceRow row, Delivery command, long now)
+    internal TurnOutcome DecideOnParkedRoot(InstanceRow row, Delivery command, long now)
     {
         var control = command.Message;
         var revision = checked(row.Revision + 1);

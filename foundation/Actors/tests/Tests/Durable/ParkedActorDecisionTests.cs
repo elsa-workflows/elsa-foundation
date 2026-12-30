@@ -151,7 +151,7 @@ public sealed class ParkedActorDecisionTests
     [Fact]
     public void A_terminate_ends_the_actor_when_one_commit_can_clear_all_it_keeps()
     {
-        var ended = Owner().OperateOnParkedRoot(Parked with { Suspended = true }, Terminate(Facts), now: 0);
+        var ended = Owner().DecideOnParkedRoot(Parked with { Suspended = true }, Terminate(Facts), now: 0);
 
         var command = Assert.IsType<EndParkedActor>(ended.Command);
         Assert.Null(command.Page);
@@ -162,7 +162,7 @@ public sealed class ParkedActorDecisionTests
     [Fact]
     public void A_terminate_clears_the_first_page_when_the_actor_keeps_too_much_for_one_commit()
     {
-        var page = Owner().OperateOnParkedRoot(Parked, Terminate(Facts with { Page = new(Rows: 2, Bytes: 20, Fits: false) }), now: 0);
+        var page = Owner().DecideOnParkedRoot(Parked, Terminate(Facts with { Page = new(Rows: 2, Bytes: 20, Fits: false) }), now: 0);
 
         Assert.Equal(2, Assert.IsType<EndParkedActor>(page.Command).Page);
         Assert.Equal(Parked with { Revision = 10 }, page.Row);
@@ -171,7 +171,7 @@ public sealed class ParkedActorDecisionTests
     [Fact]
     public void A_cleared_actor_that_is_protected_from_deletion_ends_as_failed()
     {
-        var ended = Owner(new Order(protects: true)).OperateOnParkedRoot(Parked, LastPage(failures: 0), now: 0);
+        var ended = Owner(new Order(protects: true)).DecideOnParkedRoot(Parked, LastPage(failures: 0), now: 0);
 
         Assert.True(Assert.IsType<EndParkedActor>(ended.Command).StaysFailed);
         Assert.Equal(InstanceStatus.Faulted, ended.Row!.Status);
@@ -185,6 +185,7 @@ public sealed class ParkedActorDecisionTests
         Message[] notices = [new("notice", new("0/parent-1"), Kinds.ChildFinished)];
 
         Assert.True(end.Covers(Turn(end) with { Unsubscribe = true, FoundationRootChildSends = notices }));
+        Assert.False(end.Covers(Turn(end) with { Unsubscribe = true, Row = Parked with { Parent = "0/parent-1" } }));
         Assert.True(page.Covers(Turn(page)));
         Assert.False(page.Covers(Turn(page) with { FoundationRootChildSends = notices }));
     }

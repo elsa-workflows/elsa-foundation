@@ -20,7 +20,7 @@ internal sealed partial class EfStore
     // The first page of children is told with this commit. When there are more, a message to the workflow itself goes on with the next page.
     private static RootChildEffects WithChildCascadePages(WorkerRoot root, InstanceRow next, CascadeRegistry entries, RootChildEffects effects)
     {
-        var dispatched = Math.Min(entries.Children.Length, CascadeProtocol.PageLimit - entries.Jobs.Length);
+        var dispatched = Math.Min(entries.Children.Length, CascadeProtocol.PageLimit);
         return dispatched == entries.Children.Length ? effects : effects with { Cascade = new(root, next.Revision, dispatched, [.. entries.Children]) };
     }
 
