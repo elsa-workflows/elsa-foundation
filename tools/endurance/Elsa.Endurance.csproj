@@ -19,6 +19,6 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../docker/profiles/essentials/shells.json;../../docker/profiles/essentials/presets/postgresql.env" LinkBase="Essentials" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docker/profiles/essentials/presets/postgresql.env" LinkBase="Essentials" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

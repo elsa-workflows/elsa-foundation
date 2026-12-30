@@ -49,5 +49,23 @@ public sealed class KeyRingStartupOrderTests : IDisposable
             service => Assert.True(service.Index > migrator, $"{service.Type.FullName} starts before the key store migrates: {Describe(started)}."));
     }
 
+    /// <summary>
+    /// A host hands what this module registers to its preparation, which starts it once the database is there. The loader has to
+    /// be among it, also when an earlier call registered it.
+    /// </summary>
+    [Fact]
+    public async Task The_loader_counts_as_registered_by_the_key_store()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection((await _database.CreateStoreAsync()).Settings());
+        builder.Services.AddDataProtection();
+        var before = builder.Services.ToHashSet();
+
+        builder.Services.AddConfiguredDataProtection(builder.Configuration);
+
+        Assert.Single(builder.Services, service => service.ImplementationType?.FullName == KeyRingLoader && !before.Contains(service));
+        Assert.DoesNotContain(builder.Services, service => service.ImplementationType?.FullName == KeyRingLoader && before.Contains(service));
+    }
+
     private static string Describe(IEnumerable<Type> started) => string.Join(", ", started.Select(type => type.Name));
 }

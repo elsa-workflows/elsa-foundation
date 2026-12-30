@@ -10,6 +10,9 @@
     "Shells": {
       "default": {
         "Features": {
+          "DatabaseDistributedLocking": {
+            "Provider": "PostgreSql"
+          },
           "FoundationIdentityOpenIddict": {
             "Provider": "PostgreSql"
           },

@@ -22,8 +22,8 @@ public static class EfDataProtectionKeyStoreExtensions
     /// Call it on the host container, never from a shell feature: the key ring is the host's, as its cluster membership is.
     /// Shell containers are built from copies of the host's registrations, and each resolves the one store the host built,
     /// through <see cref="ShellServiceSharingExtensions.ShareWithShells{TService}"/>, so a shell reads the host's connection
-    /// rather than its own configuration's. The module migrates through the plain-host migrator only, as the host starts and
-    /// before it serves a request, so a shell activation never migrates it again. A host composes it once; a second call is
+    /// rather than its own configuration's. The module migrates through the plain-host migrator only, before
+    /// the key ring loads, so a shell activation never migrates it again. A host composes it once; a second call is
     /// refused rather than replacing the first.
     /// </remarks>
     public static IDataProtectionBuilder PersistKeysToElsaDatabase(this IDataProtectionBuilder builder, EfDataProtectionKeyStoreOptions options)
@@ -72,7 +72,8 @@ public static class EfDataProtectionKeyStoreExtensions
                                                              type.FullName == KeyRingLoaderTypeName).ToArray())
         {
             services.Remove(loader);
-            services.Add(loader);
+            // As a descriptor of its own, so that whoever looks at what this call added finds it.
+            services.AddSingleton(typeof(IHostedService), loader.ImplementationType!);
         }
     }
 
