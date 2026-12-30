@@ -6027,6 +6027,11 @@
           "path": "foundation/Locking/src/Core/Elsa.Locking.Core.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Persistence.Core",
+          "path": "foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "CShells.Abstractions",
           "version": "0.0.36"
@@ -7025,6 +7030,80 @@
           "type": "external",
           "id": "xunit.runner.visualstudio",
           "version": "3.1.5"
+        }
+      ]
+    },
+    {
+      "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj",
+      "name": "Elsa.Persistence.AzureIdentity",
+      "kind": "source",
+      "domain": "Elsa.Persistence",
+      "sub_domain": "AzureIdentity",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Persistence.AzureIdentity",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.Core",
+          "path": "foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Azure.Identity",
+          "version": "1.21.0"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Data.SqlClient.Extensions.Azure",
+          "version": "7.0.2"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Npgsql",
+          "version": "10.0.3"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Memory",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
         }
       ]
     },
@@ -9376,6 +9455,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Persistence.AzureIdentity",
+          "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Persistence.Schema",
           "path": "foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj"
         },
@@ -9936,6 +10020,11 @@
           "type": "internal",
           "id": "Elsa.Modularity.Nuplane",
           "path": "foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.AzureIdentity",
+          "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj"
         },
         {
           "type": "internal",
@@ -11687,6 +11776,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.AzureIdentity",
+          "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Hosting",
@@ -28592,6 +28686,11 @@
           "type": "internal",
           "id": "Elsa.Modularity.Planning",
           "path": "foundation/Modularity/src/Planning/Elsa.Modularity.Planning.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.AzureIdentity",
+          "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj"
         },
         {
           "type": "internal",
