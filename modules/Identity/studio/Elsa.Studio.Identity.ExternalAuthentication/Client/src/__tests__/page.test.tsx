@@ -261,7 +261,7 @@ describe("connection administration page", () => {
       : original(path));
     await vi.waitFor(() => expect(host.container.querySelector(".external-auth-row")).not.toBeNull());
     click(host.container.querySelector(".external-auth-row")!);
-    await vi.waitFor(() => expect(host.container.textContent).toContain("The referenced secret could not be resolved"));
+    await vi.waitFor(() => expect(host.container.textContent).toContain("Elsa has no usable client credential"));
     host.observed.stale = stale;
     click(await button(host.container, "Test configuration"));
     await vi.waitFor(() => expect(host.container.textContent).toContain(stale ? "Configuration changed during the test" : "Configuration test passed"));
@@ -279,7 +279,7 @@ describe("connection administration page", () => {
       : original(path));
     await vi.waitFor(() => expect(host.container.querySelector(".external-auth-row")).not.toBeNull());
     click(host.container.querySelector(".external-auth-row")!);
-    await vi.waitFor(() => expect(host.container.textContent).toContain("The referenced secret could not be resolved"));
+    await vi.waitFor(() => expect(host.container.textContent).toContain("Elsa has no usable client credential"));
     expect(host.container.textContent).toContain("Enabled in configuration");
     expect(host.container.textContent).not.toContain("Sign-in enabled");
     expect(host.container.textContent).not.toContain("Test configuration");
@@ -331,6 +331,23 @@ describe("connection administration page", () => {
     expect(command.record.enabled).toBe(false); expect(command.record.admission).toMatchObject({ type: "jit", defaultRoleIds: ["reader"] });
     expect(command.record.secrets.clientSecret).toEqual({ name: "credential", typeName: "text", scope: null });
     expect(host.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Save", message: expect.stringContaining("Studio:") }));
+  });
+  it("saves a connection that signs in with a token of the host without a secret reference", async () => {
+    const host = harness({ ...fixtureCatalog, connections: [], revision: null });
+    await vi.waitFor(() => expect(host.container.textContent).toContain("No external sign-in connections yet"));
+    click(await button(host.container, "Add connection"));
+    await vi.waitFor(() => expect(host.container.querySelector(".external-auth-editor input")).not.toBeNull());
+    type(field(host.container, "Connection key"), "company"); type(field(host.container, "Display name"), "Company");
+    type(field(host.container, "Issuer URL"), "https://idp.example"); type(field(host.container, "Client ID"), "client");
+    type(field(host.container, "Client secret reference"), "credential");
+    const label = Array.from(host.container.querySelectorAll("label")).find(item => item.textContent === "Client authentication")!;
+    select(host.container.querySelector<HTMLSelectElement>(`[id="${label.htmlFor}"]`)!, "private_key_jwt");
+    expect(host.container.textContent).not.toContain("Client secret reference");
+    click(await button(host.container, "Save"));
+    await vi.waitFor(() => expect(host.postJson.mock.calls.some(([path]) => path.endsWith("/commands"))).toBe(true));
+    const command = host.postJson.mock.calls.find(([path]) => path.endsWith("/commands"))![1] as ConnectionCommand;
+    expect(command.record.settings.clientAuthentication).toBe("private_key_jwt");
+    expect(command.record.secrets).toEqual({});
   });
   it("keeps a deployment record read-only and prepares a complete non-shadowing draft only through the explicit override action", async () => {
     const baseline = { ...view, source: 0 as const, overridePermitted: true, configurationEditable: false, document: { ...connectionDocument, id: "deployment:company", enabled: true } };

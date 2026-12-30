@@ -1826,6 +1826,13 @@
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[10.0.10, )"
         }
       },
+      "elsa.foundation.identity.externalauthentication.oidc.tokenfile": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Foundation.Identity.ExternalAuthentication.Oidc": "[4.0.0-dev, )"
+        }
+      },
       "elsa.foundation.identity.externalauthentication.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
@@ -2255,6 +2262,7 @@
           "Elsa.Foundation.Identity.ExternalAuthentication": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.ExternalAuthentication.Api": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.ExternalAuthentication.Oidc": "[4.0.0-dev, )",
+          "Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Oidc": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.OpenIddict": "[4.0.0-dev, )",

@@ -1,0 +1,16 @@
+#nullable enable
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature.Authorities.get -> System.Collections.Generic.List<string!>!
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature.Authorities.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature.OidcTokenFileFeature() -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature.TokenFile.get -> string?
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature.TokenFile.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions.Authorities.get -> System.Collections.Generic.List<string!>!
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions.Authorities.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions.OidcTokenFileOptions() -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions.TokenFile.get -> string?
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions.TokenFile.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileRegistration
+static Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileRegistration.AddFoundationExternalOidcTokenFile(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

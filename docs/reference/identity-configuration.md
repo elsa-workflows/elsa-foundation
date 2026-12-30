@@ -382,10 +382,17 @@ Its optional [HTTP API](../../modules/Identity/src/ExternalAuthentication/Api/RE
 feature composition, trusted public callback base, existing themed chooser, correlation/antiforgery protocol and
 administrator preview. Its artifact store and Data Protection keys must be shared for the corresponding deployment
 mode. The reference Workbench registers the optional `FoundationIdentityExternalAuthentication`,
-`FoundationIdentityExternalAuthenticationApi`, `FoundationIdentityExternalOidc` and
+`FoundationIdentityExternalAuthenticationApi`, `FoundationIdentityExternalOidc`,
+`FoundationIdentityExternalOidcTokenFile` and
 `FoundationIdentityExternalAuthenticationEntityFrameworkCore` assemblies. Enable the desired features explicitly
 in shell configuration and configure their IAM, Secrets, persistence and public callback settings as documented
 by the owning API; registration alone does not enable managed sign-in.
+
+### Sign-in without a client secret
+
+The host can prove itself to the provider with a token that its platform keeps up to date, such as the workload identity of
+AKS. This is the optional feature `FoundationIdentityExternalOidcTokenFile`; its
+[README](../../modules/Identity/src/ExternalAuthentication/TokenFile/README.md) describes the setup and how to replace it.
 
 ### Roles from the identity provider
 

@@ -341,6 +341,7 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature).Assembly,
             typeof(Elsa.Foundation.Identity.ExternalAuthentication.Api.ExternalAuthenticationApiFeature).Assembly,
             typeof(Elsa.Foundation.Identity.ExternalAuthentication.Oidc.ManagedOidcFeature).Assembly,
+            typeof(Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.OidcTokenFileFeature).Assembly,
             typeof(Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEntityFrameworkCoreFeature).Assembly,
 
             typeof(OpenIddictIdentityFeature).Assembly,
