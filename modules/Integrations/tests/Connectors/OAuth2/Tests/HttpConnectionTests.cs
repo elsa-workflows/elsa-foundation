@@ -70,9 +70,10 @@ public sealed class HttpConnectionTests
         var scheme = harness.Services.GetRequiredService<IAuthenticationSchemeRegistry>().Find(HttpAuthSchemes.OAuth2)!;
         var settings = new Dictionary<string, string> { [OAuth2SettingKeys.TokenUrl] = "https://login.example/token" };
 
-        var destinations = scheme.DestinationsOf(OAuth2SecretFields.ClientSecret, settings, new(AllowedHostsPolicy.Fixed("api.example"), AllowInsecureHttp: false));
+        var destinations = scheme.DestinationsOf(OAuth2SecretFields.ClientSecret, settings, new(AllowedHostsPolicy.Fixed("api.example"), AllowInsecureHttp: false, [new("https://api.example:8443/v1")]));
 
         Assert.Equal(["login.example", "api.example"], destinations.Hosts.Hosts);
+        Assert.Equal([new("https://login.example/token"), new("https://api.example:8443/v1")], destinations.Endpoints);
         Assert.False(destinations.AllowInsecureHttp);
     }
 }

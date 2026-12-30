@@ -47,7 +47,8 @@ database connection string, or `RuntimeConnectionToken`.
 ## Extend
 
 - `IConnectionTypeProvider`: a kind of external system (`http`, `google-drive`, …). Must declare
-  supported schemes, non-secret settings, an allowed-hosts policy, and `TestAsync`.
+  supported schemes, non-secret settings, an allowed-hosts policy, and `TestAsync`. A type with a URL setting that
+  receives the credential must return it from `EndpointsOf`, or it can be moved without `connections:bind-secret`.
   Known implementations include the built-in HTTP contribution (intra-domain) and the stateless
   [Anthropic](../../../Agent/src/Anthropic/README.md) and
   [Azure OpenAI](../../../Agent/src/AzureOpenAI/README.md) agent

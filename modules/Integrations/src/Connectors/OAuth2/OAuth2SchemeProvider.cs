@@ -41,10 +41,11 @@ internal sealed class OAuth2SchemeProvider(
     public CredentialDestinations DestinationsOf(string fieldName, IReadOnlyDictionary<string, string> settings, CredentialDestinations requests)
     {
         if (!settings.TryGetValue(OAuth2SettingKeys.TokenUrl, out var tokenUrl) || !Uri.TryCreate(tokenUrl, UriKind.Absolute, out var endpoint))
-            return requests with { Hosts = AllowedHostsPolicy.Fixed() };
+            return requests with { Hosts = AllowedHostsPolicy.Fixed(), Endpoints = [] };
 
         return new(
             requests.Hosts with { Hosts = [endpoint.IdnHost, ..requests.Hosts.Hosts] },
-            requests.AllowInsecureHttp || endpoint.Scheme != Uri.UriSchemeHttps);
+            requests.AllowInsecureHttp || endpoint.Scheme != Uri.UriSchemeHttps,
+            [endpoint, ..requests.Endpoints]);
     }
 }

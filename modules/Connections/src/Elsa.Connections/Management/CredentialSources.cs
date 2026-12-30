@@ -135,12 +135,13 @@ internal sealed class CredentialSources(
         IDictionary<string, ConnectionSecretField> stored,
         IDictionary<string, ConnectionSecretFieldInput> inputs)
     {
+        var snapshot = new Dictionary<string, string>(settings, StringComparer.OrdinalIgnoreCase);
         var replaced = inputs.Where(input => CarriesCredential(input.Value)).ToDictionary(input => input.Key, input => input.Value.NamedCredentialName);
         var kept = stored.Where(field => !replaced.ContainsKey(field.Key)).Select(field => KeyValuePair.Create(field.Key, field.Value.NamedCredentialName));
         foreach (var (fieldName, credentialName) in kept.Concat(replaced))
         {
             if (!string.IsNullOrWhiteSpace(credentialName) &&
-                namedCredentials.Refusal(credentialName, tenantId, ConnectionDestinations.Of(fieldName, type, scheme, settings)) is { } refusal)
+                namedCredentials.Refusal(credentialName, tenantId, ConnectionDestinations.Of(fieldName, type, scheme, snapshot)) is { } refusal)
                 throw new ArgumentException(refusal, "secretFields");
         }
     }

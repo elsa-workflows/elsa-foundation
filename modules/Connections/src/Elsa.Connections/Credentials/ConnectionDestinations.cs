@@ -8,17 +8,12 @@ namespace Elsa.Connections.Credentials;
 /// <summary>Works out where a connection sends the credential in one of its fields.</summary>
 internal static class ConnectionDestinations
 {
-    public static CredentialDestinations Of(string fieldName, IConnectionTypeProvider type, IAuthenticationSchemeProvider scheme,
-        IDictionary<string, string> settings)
-    {
-        var snapshot = new Dictionary<string, string>(settings, StringComparer.OrdinalIgnoreCase);
-        return Of(fieldName, type.ResolveHosts(snapshot), scheme, snapshot);
-    }
-
-    public static CredentialDestinations Of(string fieldName, AllowedHostsPolicy hosts, IAuthenticationSchemeProvider? scheme,
+    /// <param name="settings">The settings of the connection, whose keys ignore case.</param>
+    public static CredentialDestinations Of(string fieldName, IConnectionTypeProvider type, IAuthenticationSchemeProvider? scheme,
         IReadOnlyDictionary<string, string> settings)
     {
-        var requests = new CredentialDestinations(hosts, HttpConnectionHostGuard.AllowsInsecureHttp(settings));
+        var requests = new CredentialDestinations(
+            type.ResolveHosts(settings), HttpConnectionHostGuard.AllowsInsecureHttp(settings), type.EndpointsOf(settings));
         return scheme?.DestinationsOf(fieldName, settings, requests) ?? requests;
     }
 }
