@@ -2,7 +2,7 @@
 
 ## Project conventions
 
-For Spec Kit feature work, read the plan in the feature directory identified by the request, ticket, or branch. Do not assume one feature plan applies repository-wide.
+Start from the Foundation issue and any plans or specifications it links. Apply the [Studio constitution](.specify/memory/constitution.md) and [Studio UX acceptance](../docs/contributing/studio-ux-acceptance.md) to the affected journey. See [Plans and artifacts](CONTRIBUTING.md#plans-and-artifacts).
 
 ### Issue tracker
 

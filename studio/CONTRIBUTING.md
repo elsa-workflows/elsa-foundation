@@ -16,7 +16,9 @@ AI tools are optional. Their use does not change the applicable review or qualit
 
 ## Plans and artifacts
 
-For Spec Kit feature work, follow the feature directory identified by the issue, ticket, or branch, as described in [AGENTS.md](AGENTS.md#project-conventions). Read its existing plan and the related spec or task artifacts when relevant. The [spec](.specify/templates/spec-template.md), [plan](.specify/templates/plan-template.md), and [task](.specify/templates/tasks-template.md) templates are available when aligned work needs new artifacts. A small fix does not need a new feature document set by default.
+For substantial work, agree on the user journey and acceptance scenarios in the Foundation issue. Read any linked plans or specifications. Record design decisions, independently testable stories, migration boundaries and verification steps in the issue or in documents it links. Check the [Studio constitution](.specify/memory/constitution.md) before planning and after design, and follow [Foundation’s planning rules](../CONTRIBUTING.md#plan-feature-work).
+
+For visible changes, follow [Studio UX acceptance](../docs/contributing/studio-ux-acceptance.md). Link current-commit evidence from the composed host and record the independent review outcome on the PR. Include any justified exceptions, failed checks and checks that did not run. A small fix does not require a separate document set.
 
 ## Local checks and hosted checks
 

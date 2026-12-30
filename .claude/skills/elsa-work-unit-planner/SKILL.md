@@ -1,6 +1,6 @@
 ---
 name: "elsa-work-unit-planner"
-description: "Turn Elsa-brain findings into an reviewable work-unit plan. Use when a report finding, deferred decision, weak implementation, docs/maps/skills gap, or user-selected next unit needs scope, success criteria, source-of-truth layer, and exact files before implementation."
+description: "Turn Elsa-brain findings into a reviewable work-unit plan. Use when a report finding, deferred decision, weak implementation, docs/maps/skills gap, or user-selected next unit needs scope, success criteria, source-of-truth layer, and exact files before implementation."
 argument-hint: "Finding or unit to plan"
 compatibility: "Requires elsa-foundation docs and AGENTS.md"
 metadata:
