@@ -18,11 +18,12 @@ The example is a town that gives parking permits to residents.
 flowchart LR
     S([Permit requested]) --> A[Check address]
     A --> B[Decide eligibility]
-    B --> C[Request payment]
-    C --> D[Wait for payment]
-    D --> E[Issue permit]
+    B --> C[Get payment]
+    C --> E[Issue permit]
     E --> F([Permit issued])
 ```
+
+"Get payment" is one phase. It starts to listen, sends the request, and waits. See [Wait with a deadline](wait-with-a-deadline.md).
 
 **3. Collect the deviations.** Write each one on a card. Do not draw yet. First ask: "What do we do about it?" If nobody does anything different, it does not belong in the diagram. Then ask where it can happen:
 
@@ -43,13 +44,12 @@ flowchart LR
     A -->|Not in register| M[Employee confirms address]
     M -->|Confirmed| B
     M -->|Not confirmed| R[Send refusal with reason]
-    B -->|Eligible| C[Request payment]
+    B -->|Eligible| C[Get payment]
     B -->|Not eligible| R
     R --> X([Request refused])
-    C --> D[Wait for payment]
-    D -->|Paid| E[Issue permit]
+    C -->|Paid| E[Issue permit]
     E --> F([Permit issued])
-    D -->|Too late| Y([Request expired])
+    C -->|Too late| Y([Request expired])
 ```
 
 **5. Say "at any moment" once.** A resident can withdraw until the payment. Do not draw a line from every step. Draw one path for the phase. See [Plan for cancellation and changes of mind](cancel-and-change.md).

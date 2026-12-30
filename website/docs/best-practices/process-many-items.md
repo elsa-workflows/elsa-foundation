@@ -71,11 +71,13 @@ Do not use separate cases if all items must succeed together. Then the full set 
 | No second job at the same time | The activation strategy **Singleton** on the job workflow. See [Activation strategies](../essentials/activation-strategies.md) |
 | The schedule | A trigger outside the diagram, or a **[Cron](../reference/activities/scheduling/cron.md)** start |
 
-Bulk Dispatch Workflows takes at most 1,000 items at a time. Select a longer list in batches.
+Bulk Dispatch Workflows, For Each and Parallel For Each each take at most 1,000 items. Select a longer list in batches.
 
 If Dispatch Workflow does not wait, the job starts all item runs and can end first. Then **Singleton** and the limit protect only the job, not the item runs.
 
-Bulk Dispatch Workflows works on at most 16 items at the same time. You cannot change this number. For a lower limit, use **Parallel For Each** with a **Dispatch Workflow** that waits.
+Bulk Dispatch Workflows works on at most 16 items at the same time. You cannot change this number. An item that waits keeps one of the 16 places. If items can wait for days, do not let **Dispatch Workflow** wait. Let each item record its own result, and report from those records.
+
+For a lower limit, use **Parallel For Each** with a **Dispatch Workflow** that waits.
 
 Give the item workflow the incident strategy **Fault**. With **Continue with incidents**, a run with a failed step still ends as **Completed**.
 

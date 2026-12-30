@@ -71,7 +71,7 @@ Do not try to draw everything that can happen. Draw a path only if somebody acts
 | The edge of the process | An outer workflow that starts the work with **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** and waits. **Faulted** and **Cancelled** are paths there |
 | Protect a long case | The same form for one risky step. The inner run can fault, and the long run continues on the path **Faulted** |
 
-Give the inner workflow the incident strategy **Fault**. With **Continue with incidents**, a run with a failed step still ends as **Completed**.
+Give the inner workflow the incident strategy **Fault**. With **Continue with incidents**, a run with a failed step still ends as **Completed**. If the inner workflow cannot start, **Dispatch Workflow** itself faults. Then no path runs, and an operator must inform the caller.
 
 After the strategy **Fault** ends a run, an operator cannot continue it at the failed step. So a long case needs this protection. See [Operate and recover runs](../solution/operate-and-recover.md).
 

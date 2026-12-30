@@ -77,10 +77,11 @@ A flowchart starts at one step only. So do not place the two paths beside each o
 
 Give the reference of the case to the reusable activity as an input. The **Event** needs it, and the activity does not see the variables of the workflow.
 
-Know three facts:
+Know these facts:
 
+- Put the listening path first. The step that asks must run in the background, as **Send HTTP Request** does. Ask the platform team if their activity does this. Otherwise, a very fast answer can be lost.
 - If an **Event** only waits, turn off **Start new workflows**. The setting is on by default. With it on, the event can also start new runs.
-- Elsa 4 has no calendar of working days. Ask the platform team for a step that computes the date.
+- Elsa 4 has no calendar of working days. Ask the platform team for a way to wait until a working day.
 - The input **Match deadline** of **Event** does not end the wait. Use a **Delay**.
 
 Inside Elsa, only one **Complete** wins. That does not stop another system from accepting a late payment. That system must also refuse it, or you must return the money.

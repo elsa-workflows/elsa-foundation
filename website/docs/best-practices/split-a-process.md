@@ -27,8 +27,8 @@ flowchart LR
     C -->|No access after two visits| E[Estimate the reading]
     E --> D
     D -->|Invoice sent| F([Move completed])
-    D -->|Data not complete| G[Employee corrects data]
-    G --> D
+    D -->|Data not complete| G[Employee corrects data<br/>and makes invoice]
+    G --> F
 ```
 
 Give each part a name, its inputs and a short list of answers. The main process must react to each answer. A reader then needs only the contract, not the inside.

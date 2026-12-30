@@ -66,11 +66,11 @@ A small internal process needs fewer cases. It still needs one for each end.
 | Try a draft | **Test Run** in the designer. The timeline shows which steps ran |
 | Try one part | **Test Run** of a reusable activity |
 | Try the rules | The saved test cases of a decision table |
-| Test a deadline | A duration that comes from an input or a setting, so that a test can use a short one |
+| Test a deadline | A copy of the reusable activity in the test environment, with a short fixed duration in **[Delay](../reference/activities/scheduling/delay.md)** |
 
 A Test Run is a real run. It calls the systems that your environment points to. So use an environment with test systems.
 
-Two things differ from a normal run. A **Dispatch Workflow** must wait, and an open user task is not withdrawn.
+Two things differ from a normal run. A **Dispatch Workflow** must wait, and a workflow with a user task does not work. Publish that workflow in the test environment, and complete the task there.
 
 Elsa 4 does not repeat your cases after a change, and does not show which paths nobody tested. The platform team can automate that. See [Test a workflow](../solution/test-and-mock.md).
 

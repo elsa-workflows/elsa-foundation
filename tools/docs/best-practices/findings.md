@@ -81,6 +81,7 @@ The pages give these statements as fact. The maintainers read them from the sour
 | The reserve-and-release pattern with a first step that only holds the undo | `protect-an-item.md` |
 | The deadline as a race: an Event and a Delay on two paths of a reusable activity, each with a Complete. An engine check shows it for a Complete and an Event wait, not for a Delay | `wait-with-a-deadline.md` |
 | The host withdraws an open user task when the other path of a race wins | `wait-with-a-deadline.md`, `cancel-and-change.md` |
+| Delay with a duration from an input or a setting. `engine/src/Serving/README.md` and `solution/testing.md` say that only a fixed duration works. The activity itself has no such limit. The guide assumes a fixed duration | `prove-with-scenarios.md`, `wait-with-a-deadline.md`, `solution/test-and-mock.md` |
 | The outer workflow that undoes the work of an inner workflow, step by step | `stay-consistent.md` |
 | The outer workflow that always reports its result | `ask-tell-listen.md` |
 

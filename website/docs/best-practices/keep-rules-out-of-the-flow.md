@@ -61,7 +61,7 @@ Do not use it for one simple condition. "Is the amount above 1,000?" is clearer 
 |---|---|
 | A simple condition | **[If](../reference/activities/control-flow/if.md)** or **[Switch](../reference/activities/control-flow/switch.md)** |
 | The rules | A decision table, with versions and saved test cases |
-| The question in the diagram | **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)**. It gives the answer and the rules that produced it. The outcome **NoMatch** is the path for "no rule matches" |
+| The question in the diagram | **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)**. It gives the answer and the rules that produced it. The outcome **NoMatch** is the path for "no rule matches". The outcome **Refused** is not a business answer: the table could not be evaluated. Connect it to **[Fault](../reference/activities/primitives/fault.md)** |
 
 The default host limits **Evaluate Decision** today. The three cases below are designed, but do not work. *Not yet run by the default host.*
 

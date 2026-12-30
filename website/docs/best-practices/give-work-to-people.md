@@ -29,8 +29,11 @@ flowchart LR
     B -->|Ask for information, at most twice| F[Wait for applicant]
     F -->|Received| B
     F -->|No answer in time| E
-    B -->|Not done in ten days| H[Team leader assigns again]
+    B -->|First time not done in ten days| H[Team leader assigns again]
     H --> B
+    B -->|Second time not done| M[Department head decides]
+    M -->|Accept| D
+    M -->|Reject| E
 ```
 
 - Give a task to a team or a role. Give it to one person only if it must be that person.

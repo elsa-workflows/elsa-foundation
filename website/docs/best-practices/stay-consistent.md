@@ -93,7 +93,7 @@ Elsa 4 has a capability for this pattern: compensation. *Not yet run by the defa
 |---|---|
 | The steps that go back together | **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**. Each step can have a compensation, which is its undo |
 | A step faults | The scope undoes the completed steps, newest first. It ends with **Compensated** |
-| A step gives the answer "no" | **[Compensate](../reference/activities/compensation/compensate.md)** on that path. An answer is not a fault, so the scope does not undo by itself |
+| A step gives the answer "no" | **[Compensate](../reference/activities/compensation/compensate.md)** on that path. An answer is not a fault, so the scope does not undo by itself. Give this step an undo too, even if it only checks that nothing happened. Without it, the scope faults after the other undos |
 | The point of no return | The last step of the scope. Put the steps that must succeed after the scope |
 | Work that must stay, whatever happens later | **[Confirm](../reference/activities/compensation/confirm.md)** |
 | An unknown result, or an undo that keeps failing | The scope undoes a step that reports an unknown result. If it has no undo, or if the undo keeps failing, the scope waits for a person |
@@ -110,8 +110,9 @@ flowchart LR
     A -->|Faulted or Cancelled| K[Ask caterer for status]
     K --> R
     R -->|Yes| B[Send contract]
-    R -->|Not known| P[Employee checks]
-    P --> R
+    R -->|Not known| P[Employee finds the answer]
+    P -->|Confirmed| B
+    P -->|Not confirmed| C
     R -->|No| C[Pay back deposit]
     C --> D[Release hall]
     D --> E[Tell customer]

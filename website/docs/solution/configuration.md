@@ -69,7 +69,7 @@ flowchart LR
    - You choose a schema or a mapping by name.
    - Nobody types an address or an id into a workflow.
 
-   A business table can contain an id, such as a workflow id in a product table. That id is data that the business owns. Somebody chooses it from a list when they make the row. See [Split a large process](../best-practices/split-a-process.md).
+   A business table can contain an id, such as a workflow id in a product table. That id is data that the business owns. Somebody chooses it from a list when they make the row. For values per product, see [Split a large process](../best-practices/split-a-process.md).
 4. **A feature flag is a named decision in the diagram.** The question is visible as a path. Its criteria are where a domain expert can read them. See [Keep decision rules out of the flow](../best-practices/keep-rules-out-of-the-flow.md).
 5. **A secret is not a setting.** Keys, passwords and tokens never come from a function that a script can call. See [Call another system](call-a-system.md) and [Keep large and sensitive values safe](payloads.md).
 6. **Never change the meaning of a setting and keep the same name.** If a setting must have a different meaning, give it a new name. Keep the old name until no workflow reads it.
@@ -80,12 +80,12 @@ flowchart LR
 2. A value may need to stay the same for the full run. For that value, declare a workflow input. The starter gives the value. The host stores an input with the run, so the history shows which value the run used. The host reads a function each time a step calls it.
 3. For a choice from a fixed set, select it from the pick list on the activity. The input can be a free text field, with the same code in more than one workflow. Then ask for a pick list.
 4. For another system, select the connection on the activity.
-5. For another workflow, select it in **Dispatch Workflow**. A selected workflow is fixed when you publish. If the workflow depends on data, see [Split a large process](../best-practices/split-a-process.md).
+5. For another workflow, select it in **Dispatch Workflow**. A selected workflow is fixed when you publish. If the workflow depends on data, see [Change a process with open cases](../best-practices/change-with-open-cases.md).
 6. For a feature flag, draw the question.
    - If the answer depends on data such as product or date, use **Evaluate Decision** with a decision table.
    - Otherwise, use a decision activity from the platform team.
    - Name the path after the business question, not after the flag.
-7. For a schedule, set the expression and the time zone on the trigger under **Operate → Triggers**, not in the workflow. If a value is different for each trigger, make it a mapped input with a fixed value. See [Process many items](../best-practices/process-many-items.md).
+7. For a schedule, set the expression and the time zone on the trigger under **Operate → Triggers**, not in the workflow. If a value is different for each trigger, make it a mapped input with a fixed value.
 8. Use a variable with a default value only for a constant that belongs to this workflow only. Give it a name that says what it means.
 9. In the description of the workflow, list the settings that it reads. Then their owners can find the workflow.
 

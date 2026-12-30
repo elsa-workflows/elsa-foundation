@@ -57,7 +57,7 @@ Guide: [Make the diagram readable](../best-practices/make-it-readable.md)
 | Activities with a business display name and a short description | Activity | Steps carry the name of their activity type, with or without a number |
 | Activities that return a result in the shape the next step needs, and connector activities that do their own lookup, token and mapping | Connector activity | The same three steps come before every call to a system. Or more than one step in ten sets a variable or runs a script |
 | Activities with declared outcomes that carry business names | Activity | Paths are named after status codes because the activity returns a code |
-| A check that runs your diagram rules over the exported definitions, in the delivery pipeline | Check in the pipeline | Diagrams grow past the limit, and nobody sees it before a review |
+| A check that runs your diagram rules over the exported definitions, in the delivery pipeline | Check in the pipeline | Diagrams grow far above 50 elements, and nobody looks at them before a review |
 | A short list of agreed terms and step names for the domain, in the folder of the process | Agreement | The same step has three different names in three diagrams |
 
 ### Report the result to whoever started the process

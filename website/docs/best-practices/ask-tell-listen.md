@@ -70,13 +70,15 @@ Do not use it for a technical call inside a step that the business never discuss
 | Tell, or answer | **[Publish Event](../reference/activities/primitives/publish-event.md)** with the reference as its correlation id |
 | Report every end to a caller | An outer workflow that starts the work with **Dispatch Workflow**, waits, and reports. It also reports when the inner run ends with **Faulted** or **Cancelled** |
 
-Know five facts:
+Know these facts:
 
 - Elsa 4 does not keep an event for a wait that does not exist yet. Start the wait on one path, and send the request on another path.
+- Put the listening path first. The step that asks must run in the background, as **Send HTTP Request** does. Ask the platform team if their activity does this. Otherwise, a very fast answer can be lost.
 - Elsa 4 delivers an event at least once. A receiver must accept a repeat.
 - An event without a correlation id reaches every run that waits for its name.
 - If an **Event** only waits, turn off **Start new workflows**. The setting is on by default. With it on, the event can also start new runs.
 - To report every failure, give the inner workflow the incident strategy **Fault**. With **Continue with incidents**, a run with a failed step still ends as **Completed**.
+- If the inner workflow cannot start, **Dispatch Workflow** itself faults. Then no path runs, and an operator must inform the caller.
 
 ## Check yourself
 

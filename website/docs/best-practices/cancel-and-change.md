@@ -30,13 +30,16 @@ flowchart LR
     E --> M[Pay money back]
     M --> F([Cancelled by customer])
     P1 -->|Customer changes order| G[Check new order]
-    G -->|Possible| P1
+    G -->|Possible, at most twice| N[Change the order<br/>and the planned delivery]
+    N --> P1
     G -->|Not possible| K[Tell customer, keep old order]
     K --> P1
     D --> H([Delivered])
 ```
 
-The diagram shows one phase. The phase before the payment has its own rule.
+The diagram shows one phase. The phase before the payment has its own rule. After this phase, a request to cancel still gets an answer: "Not possible. Use the return process."
+
+If the phase starts again, "Plan delivery" must change the existing plan, not make a second one. Keep listening for a cancellation while you check a change.
 
 If somebody cancels:
 
@@ -74,6 +77,8 @@ Make each phase a reusable activity. Inside, the work and the wait for a cancell
 | Listen for the request | An **[Event](../reference/activities/primitives/event.md)** on its own path, with the number of the order as correlation id |
 | Stop the phase | **[Complete](../reference/activities/runtime/complete.md)** after the Event. The other path stops. Its waits and open tasks disappear |
 | Undo completed work | Steps after the phase, on the path "Customer cancels" |
+
+While the steps between two phases run, nothing listens. A cancellation that arrives then is lost. So keep these steps short, and check for a cancellation in the order system before the phase starts again.
 
 **Complete** stops waits and tasks at once. A call to another system that already started can still have its effect. So check the status of that work before you undo it. If the phase waits for another workflow, **Complete** also cancels that run. No undo runs in it.
 

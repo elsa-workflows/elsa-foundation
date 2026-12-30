@@ -61,10 +61,10 @@ You do not need it if the changes do not depend on each other, such as adding a 
 |---|---|
 | Check at the change | An activity that sends the version and has an outcome such as "Changed by somebody else". The platform team builds it for the system that owns the item |
 | Reserve and release | Activities for the owning system, with the outcomes "Reserved" and "Taken" |
-| Release on every way out | An outer workflow reserves, and starts the work with **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** and a wait. All its outcomes lead to the release. Give both workflows the incident strategy **Fault** |
+| Release on every way out | An outer workflow reserves, and starts the work with **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** and a wait. All its outcomes lead to the release. The release ends only this reservation, and does no harm after a sale. Give both workflows the incident strategy **Fault** |
 | One open case for one item | The activation strategy **CorrelatedSingleton**, with the item as correlation id. See [Activation strategies](../essentials/activation-strategies.md) |
 
-A second start for the same item is then refused. It does not wait in a queue, so draw what the sender hears. This protects only against runs of the same workflow. It does not protect against another system.
+A second start for the same item is then refused. It does not wait in a queue. If an event starts the run, the sender hears nothing about it. If the sender must know, use **Dispatch Workflow** with a wait. A refused start then ends as **Faulted**. This protects only against runs of the same workflow. It does not protect against another system.
 
 The correlation id must be known when the run starts. So this strategy does not work with a start by **HTTP Endpoint**, **Timer** or **Cron**. Use an event with a correlation id, or **Dispatch Workflow**.
 

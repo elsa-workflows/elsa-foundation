@@ -66,7 +66,7 @@ The [workflow engineer](../glossary.md#workflow-engineer):
 4. On **Send HTTP Request**, set **Timeout** to the time that the business can wait for this call. If you set nothing, it is 60 seconds. If the business wants 60 seconds, write that in the description of the step.
 5. Connect the **Timeout** and **Failed** outcomes only if the business has a different path for them. If it has none, end them with **Fault**. Then the host opens an incident.
 6. Before you depend on recovery, make each step safe to repeat. A write carries an [operation key](../glossary.md#operation-key) that the other system recognises. See [Stay consistent across systems](../best-practices/stay-consistent.md).
-7. Put writes that a later failure must undo in a **Compensation Scope**. See [Stay consistent across systems](../best-practices/stay-consistent.md).
+7. If a later failure must undo a write, use the form with two workflows in [Stay consistent across systems](../best-practices/stay-consistent.md). The default host does not run **Compensation Scope** yet.
 8. Give a long workflow its own business path to stop a case, for example "Withdraw application". To end a case is a business decision, so it belongs in the diagram. See [Plan for cancellation and changes of mind](../best-practices/cancel-and-change.md).
 9. In the description of the workflow, write who owns its incidents and how soon the team repairs an incident. Also write what the caller gets as an answer until the case is repaired.
 
