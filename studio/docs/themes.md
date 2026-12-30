@@ -122,7 +122,7 @@ that references the package `Northstar.StudioTheme` serves them under `/_content
 "StylesheetUrl": "/_content/Northstar.StudioTheme/theme.css"
 ```
 
-The host still defines the theme in its configuration. This needs a host you build yourself. The package feeds of a
+The host still defines the theme in its configuration, under the id that the stylesheet matches on. This needs a host you build yourself. The package feeds of a
 published image are for modules.
 
 ## 4. Check it
