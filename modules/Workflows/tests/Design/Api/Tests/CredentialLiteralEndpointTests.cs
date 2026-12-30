@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Api.Projections;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
@@ -31,6 +32,26 @@ public sealed class CredentialLiteralEndpointTests
     [Fact]
     public Task A_text_payload_under_the_secret_type_is_answered_with_400_and_no_command_runs() =>
         AssertRefusedAsync("DefinitionsAdd", State(ActivityVersionId, Bind(CredentialKey, "SecretText")));
+
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public Task A_map_with_unreadable_text_is_answered_with_400_and_no_command_runs(string route) =>
+        AssertRefusedAsync(route, State(ActivityVersionId, Bind(MapKey, "Literal", $$"""{"\ud800":"value","X-Note":"{{Literal}}"}""")), MapKey);
+
+    [Theory]
+    [InlineData(MapKey, "Object", """{"\ud800":"value"}""")]
+    [InlineData(CredentialKey, "Secret", """{"name":"\ud800"}""")]
+    public async Task Unreadable_text_in_the_request_itself_is_answered_with_400_and_no_command_runs(string inputKey, string expressionType, string value)
+    {
+        await using var host = await AuthorizationHost.StartAsync();
+        // The serializer refuses to write half a surrogate pair, so the value goes into the finished text.
+        const string placeholder = "unreadable-value";
+        var state = State(ActivityVersionId, new ArgumentState(inputKey, ArgumentValue.FromClr(placeholder, expressionType), null, null, null, null));
+
+        using var response = await SendAsync(host, "DefinitionsAdd", state, body => body.Replace($"\"{placeholder}\"", value, StringComparison.Ordinal));
+
+        await AssertRefusalAsync(host, response, inputKey);
+    }
 
     [Theory]
     [MemberData(nameof(Routes))]
@@ -87,20 +108,25 @@ public sealed class CredentialLiteralEndpointTests
 
     /// <summary>
     /// Sends <paramref name="state"/> to <paramref name="route"/> and asserts the refusal's problem body: 400, one error
-    /// keyed by the credential input's path whose message starts with the rule id, the bound value nowhere, no command run.
+    /// keyed by the input's path whose message starts with the rule id, the bound value nowhere, no command run.
     /// </summary>
-    private static async Task AssertRefusedAsync(string route, WorkflowDefinitionState state)
+    private static async Task AssertRefusedAsync(string route, WorkflowDefinitionState state, string inputKey = CredentialKey)
     {
         await using var host = await AuthorizationHost.StartAsync();
 
         using var response = await SendAsync(host, route, state);
 
+        await AssertRefusalAsync(host, response, inputKey);
+    }
+
+    private static async Task AssertRefusalAsync(AuthorizationHost host, HttpResponseMessage response, string inputKey)
+    {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain(Literal, body, StringComparison.Ordinal);
         var errors = JsonDocument.Parse(body).RootElement.GetProperty("errors").EnumerateObject().ToArray();
         var error = Assert.Single(errors);
-        Assert.Equal($"{NodeId}/inputs/{CredentialKey}", error.Name);
+        Assert.Equal($"{NodeId}/inputs/{inputKey}", error.Name);
         Assert.StartsWith("Inputs/CredentialLiteral", Assert.Single(error.Value.EnumerateArray()).GetString(), StringComparison.Ordinal);
         Assert.Empty(host.Domain.StateWrites);
     }
@@ -120,7 +146,8 @@ public sealed class CredentialLiteralEndpointTests
     /// serve: promote and restore carry no state, because they read the draft or the version, so the stores serve
     /// <paramref name="state"/>; for every other route they serve the empty state they serve by default.
     /// </summary>
-    private static async Task<HttpResponseMessage> SendAsync(AuthorizationHost host, string route, WorkflowDefinitionState state)
+    private static async Task<HttpResponseMessage> SendAsync(
+        AuthorizationHost host, string route, WorkflowDefinitionState state, Func<string, string>? editBody = null)
     {
         var view = state.ToStateView();
         var empty = WorkflowDefinitionState.Empty;
@@ -136,9 +163,10 @@ public sealed class CredentialLiteralEndpointTests
         };
         host.Domain.DraftState = host.Domain.VersionState = stored;
 
+        var json = JsonSerializer.Serialize(body, JsonSerializerOptions.Web);
         using var request = new HttpRequestMessage(method, path)
         {
-            Content = new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json")
+            Content = new StringContent(editBody?.Invoke(json) ?? json, Encoding.UTF8, "application/json")
         };
         request.Headers.TryAddWithoutValidation(AuthorizationHost.IdentityHeader, "trusted-manage");
         return await host.Client.SendAsync(request);
