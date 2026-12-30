@@ -37,7 +37,7 @@ internal static class EngineMetrics
     internal static Lazy<Gauge<long>> CreateGauge(string name, string unit, string description) =>
         new(() => Meter.CreateGauge<long>(name, unit, description), LazyThreadSafetyMode.PublicationOnly);
 
-    /// <summary>Creates an instrument that a listener reads itself.</summary>
+    /// <summary>Creates an instrument once, whatever a listener does with it.</summary>
     internal static void Publish(Action create)
     {
         try { create(); }

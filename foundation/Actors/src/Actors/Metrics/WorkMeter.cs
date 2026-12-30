@@ -10,13 +10,13 @@ internal sealed class WorkMeter
     private static readonly InstrumentAdvice<double> Seconds = new()
         { HistogramBucketBoundaries = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300] };
 
-    private readonly Lazy<Histogram<double>> _duration;
+    private Histogram<double>? _duration;     // null when a listener failed on it
     private long _active;
 
     internal WorkMeter(Meter meter, string unit, string activeName, string activeDescription, string durationName, string durationDescription)
     {
         EngineMetrics.Publish(() => meter.CreateObservableUpDownCounter(activeName, () => Active, unit, activeDescription));
-        _duration = new(() => meter.CreateHistogram(durationName, "s", durationDescription, tags: null, Seconds), LazyThreadSafetyMode.PublicationOnly);
+        EngineMetrics.Publish(() => _duration = meter.CreateHistogram(durationName, "s", durationDescription, tags: null, Seconds));
     }
 
     /// <summary>How many pieces are in progress.</summary>
@@ -34,7 +34,7 @@ internal sealed class WorkMeter
         public void Dispose()
         {
             Interlocked.Decrement(ref meter._active);
-            try { meter._duration.Value.Record(Stopwatch.GetElapsedTime(started).TotalSeconds); }
+            try { meter._duration?.Record(Stopwatch.GetElapsedTime(started).TotalSeconds); }
             catch (Exception)
             {
                 // A listener must not fail the work that it measures.
