@@ -29,7 +29,7 @@ builder.Services.AddAzureDatabaseIdentity();
 
 ### In your own image
 
-The host's own stores connect before it loads any feature package, so this package can't come from a package feed. Add it to an image [on the Foundation base image](../docker/profiles/README.md#build-your-own-image-on-the-foundation-base-image) with a small project that .NET loads [at start](https://learn.microsoft.com/aspnet/core/fundamentals/host/platform-specific-configuration). `AzureSignIn.csproj` names the package in the version that the image's `package-versions.json` lists:
+The host's own stores sign in with it too, and the host registers their services before it loads any feature package. So this package can't come from a package feed. Add it to an image [on the Foundation base image](../docker/profiles/README.md#build-your-own-image-on-the-foundation-base-image) with a small project that .NET loads [at start](https://learn.microsoft.com/aspnet/core/fundamentals/host/platform-specific-configuration). `AzureSignIn.csproj` names the package in the version that the image's `package-versions.json` lists:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
