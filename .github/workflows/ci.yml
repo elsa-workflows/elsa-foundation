@@ -97,6 +97,8 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
           python3 -m unittest discover -s tools/ci -p 'test_module_layout.py'
+          python3 -m unittest discover -s tools/ci -p 'test_backend_coverage.py'
+          python3 -m unittest discover -s tests/Architecture/Fixtures/EmbeddedOperations/Consumer -p 'test_verify.py'
           python3 -m unittest discover -s tools/ci -p 'test_schema_freeze.py'
           python3 -m unittest discover -s tools/ci -p 'test_stored_data.py'
           if [[ -n "$BASE_SHA" ]]; then
