@@ -28,11 +28,11 @@ internal sealed class UnpublishDeletedWorkflowsStartupTask(
             : occupiedSlots.VisitAsync(
                 async (slot, cancellation) =>
                 {
-                    if (await definitions.FindByIdAsync(slot.WorkflowDefinitionId, cancellation) is { DeletedAt: not null })
+                    if (slot.IsOwnedByPublishing() && await definitions.FindByIdAsync(slot.WorkflowDefinitionId, cancellation) is { DeletedAt: not null })
                         await unpublisher.UnpublishDeletedAsync([slot.WorkflowDefinitionId], cancellation);
                 },
                 exception => logger.LogError(exception, "Deleted workflows that are still published could not be looked up at shell start"),
                 (slot, exception) => logger.LogError(
-                    exception, "Definition {DefinitionId} could not be checked for being deleted but still published", slot.WorkflowDefinitionId),
+                    exception, "Workflow definition {DefinitionId} could not be unpublished, or checked for being deleted but still published", slot.WorkflowDefinitionId),
                 cancellationToken);
 }

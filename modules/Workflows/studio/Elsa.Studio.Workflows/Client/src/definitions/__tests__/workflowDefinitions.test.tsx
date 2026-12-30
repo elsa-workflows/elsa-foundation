@@ -417,6 +417,21 @@ it("shows Tags unavailable instead of No tags yet when the tag catalog fails to 
   expect(button("Create")).toBeUndefined();
 });
 
+it("treats a workflow that was deleted but not unpublished as deleted, and warns", async () => {
+  const notify = vi.fn<StudioNotificationApi["notify"]>(() => ({ id: "", update() {}, dismiss() {} }));
+  setNotifications({ notify, track: work => work });
+  deleteJson.mockImplementation(async () => {
+    markDeleted("invoice", true);
+    throw new StudioHttpError(500, "New runs can still start.", null, { errorCode: "deleted-still-published" });
+  });
+  await open();
+  click(row("Invoice evaluator")!.querySelector("input[type=checkbox]")!);
+  click(button("Delete"));
+  await vi.waitFor(() => expect(row("Invoice evaluator")).toBeUndefined());
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: "warning", title: "Deleted Invoice evaluator, but unpublishing failed", message: "New runs can still start." }));
+  expect(host.textContent).not.toContain("could not be deleted");
+});
+
 it("deletes the chosen workflows, and keeps the ones that the server refuses with the reason", async () => {
   deleteJson.mockImplementation(async url => { if (url.endsWith("/order")) throw new Error("It is in use."); markDeleted("invoice", true); });
   await open();

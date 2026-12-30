@@ -81,7 +81,7 @@ internal sealed class PublicationSlotUnpublisher(
 
         // Publishing can retract only a slot it owns. An activation inserted by another runtime source may have no
         // PublicationRecord at all; that is an ownership refusal, not missing publishing data.
-        var publication = IsOwnedByPublishing(slot)
+        var publication = slot.IsOwnedByPublishing()
             ? await publicationStore.FindAsync(publicationId, cancellationToken)
             : null;
         if (publication is null)
@@ -137,9 +137,6 @@ internal sealed class PublicationSlotUnpublisher(
             PublicationFailureCodes.SlotRevisionConflict,
             $"Publication slot '{slotName}' changed after it was reviewed. Review the current slot before unpublishing it."));
     }
-
-    private static bool IsOwnedByPublishing(WorkflowActivationSlot slot) =>
-        slot.Source is { } source && source.IsSameOwnerAs(PublicationActivator.Source);
 
     private static PublicationFailure ForeignActivationFailure(WorkflowActivationSlot slot, string activationId) => new(
         PublicationFailureCodes.SlotOwnerConflict,

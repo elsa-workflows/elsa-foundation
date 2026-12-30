@@ -268,7 +268,7 @@ Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.
 Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersionLayout() -> void
 Elsa.Workflows.Design.Persistence.Core.Exceptions.DeletedWorkflowStillPublishedException
 Elsa.Workflows.Design.Persistence.Core.Exceptions.DeletedWorkflowStillPublishedException.DefinitionIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
-Elsa.Workflows.Design.Persistence.Core.Exceptions.DeletedWorkflowStillPublishedException.DeletedWorkflowStillPublishedException(System.Collections.Generic.IReadOnlyCollection<string!>! definitionIds, System.Exception! reason) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DeletedWorkflowStillPublishedException.DeletedWorkflowStillPublishedException(System.Collections.Generic.IReadOnlyDictionary<string!, System.Exception!>! failures) -> void
 Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignAtomicWriteUnknownOutcomeException
 Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignAtomicWriteUnknownOutcomeException.DesignAtomicWriteUnknownOutcomeException(string! message, System.Exception? innerException = null) -> void
 Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain

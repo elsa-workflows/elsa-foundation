@@ -70,7 +70,7 @@ requires `workflows/publishing:manage` (403 without it). A workflow that another
 |---|---|---|
 | 204, or 200 for a folder | yes | yes |
 | 4xx | no | no |
-| 500 saying that the deletion is done | yes | not all of them: new runs can still start. Restoring and deleting again retries, and so does a restart of the server. |
+| 500 with `errorCode` `deleted-still-published` | yes | not all of them: new runs can still start. Restoring and deleting again retries, and so does a restart of the server. |
 
 A restored workflow is not published until someone publishes it.
 

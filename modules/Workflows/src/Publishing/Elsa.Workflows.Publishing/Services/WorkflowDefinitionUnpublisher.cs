@@ -17,7 +17,7 @@ internal sealed class WorkflowDefinitionUnpublisher(
     public async Task EnsureCanUnpublishAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default)
     {
         var slots = await activationAuthority.ListByDefinitionIdsAsync(definitionIds, cancellationToken);
-        if (slots.FirstOrDefault(slot => slot.ActiveActivationId is not null && slot.Source?.IsSameOwnerAs(PublicationActivator.Source) != true) is { } slot)
+        if (slots.FirstOrDefault(slot => slot.ActiveActivationId is not null && !slot.IsOwnedByPublishing()) is { } slot)
             throw new WorkflowDefinitionStillPublishedException(slot.WorkflowDefinitionId, [slot.SlotName],
                 $"It is owned by activation source '{slot.Source?.Describe() ?? "unknown"}' and can only be withdrawn through that source.");
     }
@@ -34,13 +34,12 @@ internal sealed class WorkflowDefinitionUnpublisher(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                logger.LogError(exception, "Workflow definition {DefinitionId} is deleted, but unpublishing it failed, so its triggers can still start it", definitionId);
                 failures.Add(definitionId, exception);
             }
         }
 
         if (failures.Count > 0)
-            throw new DeletedWorkflowStillPublishedException(failures.Keys, failures.Values.First());
+            throw new DeletedWorkflowStillPublishedException(failures);
     }
 
     /// <summary>

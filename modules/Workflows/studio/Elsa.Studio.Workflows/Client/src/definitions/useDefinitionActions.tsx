@@ -5,6 +5,7 @@ import { getDialogs } from "../shared/dialogs";
 import { getNotifications, notifySuccess } from "../shared/notifications";
 import { deleteDefinition, deleteDefinitionPermanently, restoreDefinition } from "../workflow-model/workflowDesignApi";
 import type { WorkflowDefinitionSummary } from "../workflow-model/workflowTypes";
+import { warnWhenStillPublished } from "./warnWhenStillPublished";
 import { setWorkflowFavorite } from "./workflowOrganizationApi";
 
 const reason = (error: unknown) => error instanceof Error ? error.message : "Check your access and try again.";
@@ -51,7 +52,7 @@ export function useDefinitionActions(context: StudioEndpointContext, { onRemoved
     const deleted: WorkflowDefinitionSummary[] = [];
     const failures: { definition: WorkflowDefinitionSummary; reason: string }[] = [];
     for (const definition of definitions) {
-      try { await deleteDefinition(context, definition.id); deleted.push(definition); }
+      try { await warnWhenStillPublished(definition.name, deleteDefinition(context, definition.id)); deleted.push(definition); }
       catch (error) { failures.push({ definition, reason: reason(error) }); }
     }
     setBusy(false);

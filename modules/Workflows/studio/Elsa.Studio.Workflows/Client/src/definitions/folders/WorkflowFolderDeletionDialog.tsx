@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioButton, StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
 import { deleteWorkflowFolder, previewWorkflowFolderDeletion, type FolderDeletionPreview } from "../../workflow-model/workflowDesignApi";
+import { warnWhenStillPublished } from "../warnWhenStillPublished";
 import type { WorkflowFolder } from "../../workflow-model/workflowTypes";
 
 export function WorkflowFolderDeletionDialog({ context, folder, onClose, onDeleted }: {
@@ -45,9 +46,9 @@ export function WorkflowFolderDeletionDialog({ context, folder, onClose, onDelet
     const identity = current.current;
     const generation = request.current;
     try {
-      await deleteWorkflowFolder(context, folder.id, {
+      await warnWhenStillPublished(`folder “${folder.name}”`, deleteWorkflowFolder(context, folder.id, {
         previewRevision: preview.revision, deleteWorkflows, operationKey: crypto.randomUUID()
-      });
+      }));
       if (request.current !== generation || current.current.context !== identity.context || current.current.folderId !== identity.folderId) return;
       await onDeleted(preview);
     } catch (caught) {

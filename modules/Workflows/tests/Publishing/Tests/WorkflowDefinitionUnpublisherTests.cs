@@ -58,7 +58,7 @@ public sealed class WorkflowDefinitionUnpublisherTests
         var failure = await Assert.ThrowsAsync<DeletedWorkflowStillPublishedException>(() => UnpublishAsync("orders", "invoices"));
 
         Assert.Equal(["orders"], failure.DefinitionIds);
-        Assert.Contains("The database went away.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("The database went away.", failure.ToString(), StringComparison.Ordinal);
         Assert.Equal(["invoices/default"], _slotUnpublisher.Unpublished);
     }
 

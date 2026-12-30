@@ -773,15 +773,16 @@ public sealed partial class WorkflowLibraryApiContractTests
     [InlineData("POST", "/design/workflows/folders/invoices/delete", DeleteFolderWithWorkflows)]
     public async Task A_deletion_whose_unpublish_failed_says_that_the_workflow_is_deleted_but_can_still_start(string method, string path, string? body)
     {
-        var service = new WorkflowsInService("orders") { UnpublishFailure = "The database went away." };
+        var service = new WorkflowsInService("orders") { UnpublishFailure = new TimeoutException("secret-host is unreachable") };
         await using var host = await StartDeletionAsync(service);
 
         using var response = await SendAsync(host, method, path, "library-all", body);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         var answer = await response.Content.ReadAsStringAsync();
-        Assert.Contains("The deletion is done", answer);
-        Assert.Contains("The database went away.", answer);
+        Assert.Contains("\"errorCode\":\"deleted-still-published\"", answer);
+        Assert.Contains("New runs can still start.", answer);
+        Assert.DoesNotContain("secret-host", answer);
         Assert.Equal(["delete"], service.Log);
     }
 
@@ -834,7 +835,7 @@ public sealed partial class WorkflowLibraryApiContractTests
         public List<string> Log { get; } = [];
         public string? Refusal { get; init; }
         public bool DeletionFails { get; init; }
-        public string? UnpublishFailure { get; init; }
+        public Exception? UnpublishFailure { get; init; }
 
         public void Deleted()
         {
@@ -853,7 +854,7 @@ public sealed partial class WorkflowLibraryApiContractTests
         public Task UnpublishDeletedAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default)
         {
             if (UnpublishFailure is not null)
-                throw new DeletedWorkflowStillPublishedException(definitionIds, new InvalidOperationException(UnpublishFailure));
+                throw new DeletedWorkflowStillPublishedException(definitionIds.ToDictionary(id => id, _ => UnpublishFailure));
             Log.Add($"unpublish {string.Join(", ", definitionIds)}");
             return Task.CompletedTask;
         }
