@@ -169,7 +169,7 @@ internal sealed partial class Burst
 
     private bool CaptureIntervention(Frame frame, ActivityFault fault)
     {
-        if (frame.RecoveryInputs is null && frame.InputEvaluation is null ||
+        if (fault.IsFinal || frame.HandlesStart || frame.RecoveryInputs is null && frame.InputEvaluation is null ||
             frame.InputEvaluation is { Version: NativeInputEvaluation.CompositeVersion, Completed: true } ||
             !InterventionParent(frame)) return false;
         frame.Intervention = new(NewId("i"), fault);

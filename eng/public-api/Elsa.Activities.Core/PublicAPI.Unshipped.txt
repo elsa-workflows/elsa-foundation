@@ -123,6 +123,8 @@ Elsa.Activities.ActivityFault.ClassificationMetadata.get -> System.Collections.G
 Elsa.Activities.ActivityFault.Code.get -> string!
 Elsa.Activities.ActivityFault.Equals(Elsa.Activities.ActivityFault? other) -> bool
 Elsa.Activities.ActivityFault.FaultType.get -> string?
+Elsa.Activities.ActivityFault.IsFinal.get -> bool
+Elsa.Activities.ActivityFault.IsFinal.init -> void
 Elsa.Activities.ActivityFault.IsRetryable.get -> bool
 Elsa.Activities.ActivityFault.Message.get -> string!
 Elsa.Activities.ActivityIgnoreAttribute

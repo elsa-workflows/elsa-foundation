@@ -23,19 +23,26 @@ A held run stays active. Studio shows a **Retry** button on the held activity, a
 the activity had when it failed. Completed activities don't run again. An activity that fails again is held again.
 
 - It needs persistence mode Balanced or Durable. Publishing and test runs refuse it for an Ephemeral workflow.
+- An activity runs again from its start. One that failed after it received an event or a request waits for a new one.
 - A held run counts as active for an activation strategy: a singleton workflow doesn't start again until the run ends.
 - Publishing a new version doesn't change a held run. It continues in the version it started with.
+- A caller that waits for a reply of an HTTP workflow gets no answer while the run is held, until its request times out.
+- A held test run can't be retried. Stop it, or let it expire.
 
-These failures can't be held, and end the run as `Fault` does. An activity that is held in another branch ends with it:
+An activity can be held when it runs inside a container, such as a sequence, a flowchart, a loop or a reusable activity. So
+can a condition or a loop whose input can't be read. Any other failure ends the run as `Fault` does, together with the
+activities that are held in other branches. Examples:
 
 - The workflow consists of the failing activity alone. Put it in a sequence or a flowchart.
-- The step that sets a variable fails.
-- An input of a reusable activity can't be evaluated.
+- A Fault activity ends the run on purpose. An activity of your own does the same with `ActivityFault.IsFinal`.
+- The activity fails on the request or event that starts the run.
+- A step that sets a variable, an output, the correlation id or the name of the run fails.
+- An input or output of a reusable activity fails.
 - A loop, or another container, refuses a value it was given, such as a number where it needs a list.
 - The activity is in a custom composite that doesn't implement `PrepareRetry`.
 
 An activity that reports a problem as an outcome doesn't fail, so no strategy applies. Send HTTP Request, for example,
-completes with `Failed` or `Timeout`. Connect that outcome to a Fault activity to have the strategy apply.
+completes with `Failed` or `Timeout`.
 
 ## Recovery of a parked run
 

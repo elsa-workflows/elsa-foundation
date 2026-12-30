@@ -10,7 +10,7 @@ using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>Under WaitForRetry a faulted activity is held in every built-in container, and the run goes on after a retry.</summary>
+/// <summary>Under WaitForRetry a faulted activity is held in a container, and the run goes on after a retry.</summary>
 public sealed class WaitForRetryStrategyTests
 {
     private static readonly RuntimeVariableDeclaration Order = Variable("order", "order", new { number = 1 });
@@ -63,16 +63,21 @@ public sealed class WaitForRetryStrategyTests
         Assert.Equal("for", Assert.Single(Held(turn)).Node);
     }
 
-    public static TheoryData<string> Unheld => ["only-activity", "set", "reusable-input", "loop-over-a-number", "beside-a-held-activity"];
+    public static TheoryData<string, string> Unheld => new()
+    {
+        { "only-activity", "item.failed" }, { "fault-activity", "order.refused" }, { "set", "VF-SEL-001" }, { "reusable-input", "VF-SEL-001" },
+        { "loop-over-a-number", "exception" }, { "beside-a-held-activity", "VF-SEL-001" }
+    };
 
     [Theory]
     [MemberData(nameof(Unheld))]
-    public async Task A_fault_that_cannot_be_held_ends_the_run(string failure)
+    public async Task A_fault_that_cannot_be_held_ends_the_run(string failure, string code)
     {
         var missing = VariableMember("value", "order", "customer");
         using var host = new Host(failure switch
         {
             "only-activity" => Leaf("down"),
+            "fault-activity" => Sequence("root", Node("fault", Types.Fault, [Literal("code", "order.refused", "String")])),
             "set" => Sequence("root", Set("set", "order", missing)),
             "reusable-input" => Sequence("root", Reusable(Leaf("one"), VariableMember("amount", "order", "customer"))),
             "loop-over-a-number" => Sequence("root", ForEach(Leaf("one"), Literal("Collection", 5, "Object"))),
@@ -81,7 +86,32 @@ public sealed class WaitForRetryStrategyTests
 
         var turn = await host.StartAsync();
 
-        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal((Contract.ActorStatus.Faulted, code), (turn.Status, turn.SubStatus));
+    }
+
+    // A retry would not get the event that started the run again.
+    [Theory]
+    [InlineData(true, Contract.ActorStatus.Faulted)]
+    [InlineData(false, Contract.ActorStatus.Running)]
+    public async Task An_activity_that_fails_on_the_event_that_starts_the_run_is_not_held(bool startsRun, Contract.ActorStatus status)
+    {
+        using var host = new Host(Sequence("root", Node("down", "Tests.CancellationWait", descriptorType: Activities.ActivityRegistry.CatalogConsumer)));
+
+        var turn = await host.StartAsync(startsRun ? "down" : null);
+
+        Assert.Equal(["down"], host.Calls);
+        Assert.Equal(status, turn.Status);
+    }
+
+    [Fact]
+    public async Task A_cancelled_run_keeps_a_held_activity_as_faulted_only()
+    {
+        using var host = new Host(Sequence("root", Leaf("down")));
+
+        var turn = await host.CancelAsync(await host.StartAsync());
+
+        Assert.Equal(Contract.ActorStatus.Cancelled, turn.Status);
+        Assert.Equal(["x:f1:root"], turn.Recorded.Select(entry => entry.ToString()).Where(entry => entry.StartsWith("x:", StringComparison.Ordinal)));
     }
 
     private static ExecutableNode Container(string container) => container switch
@@ -126,7 +156,11 @@ public sealed class WaitForRetryStrategyTests
     private sealed class Host : IDisposable
     {
         private readonly ServiceProvider _services = RegisteredParallelTests.Host.BuildServices(services =>
-            new Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services));
+        {
+            new Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
+            Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders");
+            Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledActivityTests.CancellationWait>(services, options => options.UsesKeys("orders"));
+        });
         private readonly Native.Workflow _workflow;
 
         public Host(ExecutableNode root) => _workflow = NativeExecutableMapper.Map(
@@ -136,7 +170,11 @@ public sealed class WaitForRetryStrategyTests
         public bool Down { get; set; } = true;
         public List<string> Calls { get; } = [];
 
-        public async Task<NativeTurn> StartAsync() => await DrainAsync(await NativeTurn.StartAsync(Open(), _workflow));
+        public async Task<NativeTurn> StartAsync(string? trigger = null) =>
+            await DrainAsync(await NativeTurn.StartAsync(Open(), _workflow, triggerNode: trigger, trigger: trigger is null ? null : "delivered"));
+
+        public Task<NativeTurn> CancelAsync(NativeTurn turn) =>
+            turn.DeliverAsync(Open(), new Contract.Message("cancel", Native.NativeKinds.Cancel));
 
         public async Task<NativeTurn> RetryAsync(NativeTurn turn, string operation) =>
             await DrainAsync(await turn.DeliverAsync(Open(), SelectiveItemRetryTests.Retry(Held(turn)[0], operation)));

@@ -25,6 +25,9 @@ internal sealed record ActivityFault(string Code, string Message)
     /// <summary>The family an authored <c>Fault</c> names for the fault; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FaultType { get; init; }
 
+    /// <summary>Whether a retry would end in the same fault, so that the activity is not held for one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsFinal { get; init; }
+
     // Decided before the workflow sees the fault, so it is not stored.
     [JsonIgnore] internal bool IsRetryable { get; init; }
 }
