@@ -1,12 +1,15 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.ReplyInThread", Icon = "messages-square")]
-[Version("2.0.0")]
+[Version("2.1.0")]
 [Background]
+[ActivityOutcome(DeliveryOutcomes.Done)]
+[ActivityOutcome(DeliveryOutcomes.Unknown)]
 [RefusesSecretBinding(nameof(Text), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Blocks), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class ReplyInThread(
@@ -32,15 +35,17 @@ public sealed class ReplyInThread(
     [ActivityInput(Tier = InputTier.Optional)]
     public bool? ReplyBroadcast { get; set; }
 
+    [ActivityInput(Key = nameof(IfUncertain), DisplayName = "If uncertain", Tier = InputTier.Optional, Description = "What to do when a crash or a lost answer leaves it unclear whether the message was sent.", DefaultValue = nameof(UncertainDelivery.SendAgain))]
+    public UncertainDelivery IfUncertain { get; set; } = UncertainDelivery.SendAgain;
+
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
             var body = SlackMessageBody.Create(Channel, Text, Blocks, ThreadTs, ReplyBroadcast, unfurlLinks: null, unfurlMedia: null);
-            var root = await CreateClient()
-                .PostJsonAsync(SlackApi.PostMessage, body, Connection, context.CancellationToken)
-                .ConfigureAwait(false);
-            return Complete(SlackMessageBody.ReadResult(root));
+            var client = CreateClient();
+            return await DeliverAsync(context, IfUncertain, client.Delivery, async token => Complete(SlackMessageBody.ReadResult(
+                await client.PostJsonAsync(SlackApi.PostMessage, body, Connection, token).ConfigureAwait(false))));
         }
         catch (SlackApiException exception)
         {

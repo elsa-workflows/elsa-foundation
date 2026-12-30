@@ -1,12 +1,15 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Elsa.Integrations.Sdk.Delivery;
 using Microsoft.Graph.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.PostTeamsChannelMessage", Icon = "messages-square")]
-[Version("2.0.0")]
+[Version("2.1.0")]
 [Background]
+[ActivityOutcome(DeliveryOutcomes.Done)]
+[ActivityOutcome(DeliveryOutcomes.Unknown)]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Attachments), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class PostTeamsChannelMessage(
@@ -32,6 +35,9 @@ public sealed class PostTeamsChannelMessage(
     [ActivityInput(Key = nameof(Attachments), DisplayName = "Attachments", Tier = InputTier.Optional, Description = "Optional JSON array of Teams attachments. Requires Content type html and a matching <attachment id=\"...\"></attachment> tag in Content for each id.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Attachments { get; set; }
 
+    [ActivityInput(Key = nameof(IfUncertain), DisplayName = "If uncertain", Tier = InputTier.Optional, Description = "What to do when a crash or a lost answer leaves it unclear whether the message was sent.", DefaultValue = nameof(UncertainDelivery.SendAgain))]
+    public UncertainDelivery IfUncertain { get; set; } = UncertainDelivery.SendAgain;
+
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (string.IsNullOrWhiteSpace(TeamId) || string.IsNullOrWhiteSpace(ChannelId) || string.IsNullOrWhiteSpace(Content))
@@ -49,12 +55,14 @@ public sealed class PostTeamsChannelMessage(
                     ? null : GraphPayloads.TeamsAttachments(Attachments, Content, contentType)
             };
 
-            var token = context.CancellationToken;
-            var item = await CreateClient().ExecuteGraphAsync(Connection, Microsoft365Scopes.ChannelMessageSend, token,
-                graph => graph.Teams[TeamId.Trim()].Channels[ChannelId.Trim()].Messages.PostAsync(body, cancellationToken: token));
-            if (item is null)
-                return Fault(Microsoft365ErrorCodes.InvalidResponse, "Microsoft Graph returned no message.");
-            return Complete(new GraphChatMessage { Id = item.Id, WebUrl = item.WebUrl });
+            var client = CreateClient();
+            return await DeliverAsync(context, IfUncertain, client.Delivery, async token =>
+            {
+                var item = await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.ChannelMessageSend, token,
+                    graph => graph.Teams[TeamId.Trim()].Channels[ChannelId.Trim()].Messages.PostAsync(body, cancellationToken: token))
+                    ?? throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidResponse, "Microsoft Graph returned no message.");
+                return Complete(new GraphChatMessage { Id = item.Id, WebUrl = item.WebUrl });
+            });
         }
         catch (Microsoft365ApiException exception)
         {

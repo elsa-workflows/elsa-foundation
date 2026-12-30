@@ -166,6 +166,25 @@ public sealed class EngineShellInstalledConnectionTests
     [MemberData(nameof(Sends))]
     public async Task A_connector_sends_a_message_as_a_background_job_with_its_tenants_connection(string activity, string service, Dictionary<string, string> inputs)
     {
+        var (answer, calls) = await SendMessageAsync(activity, service, inputs, loseAnswer: false);
+
+        Assert.Equal("sent", answer);
+        Assert.Equal((service, "Bearer " + Token, 1L), Assert.Single(calls));
+    }
+
+    [Theory]
+    [MemberData(nameof(Sends))]
+    public async Task A_workflow_goes_on_from_Unknown_when_the_answer_to_its_message_is_lost(string activity, string service, Dictionary<string, string> inputs)
+    {
+        var (answer, calls) = await SendMessageAsync(activity, service, new(inputs) { ["IfUncertain"] = "ContinueAsUnknown" }, loseAnswer: true);
+
+        Assert.Equal("unknown", answer);
+        Assert.Single(calls);
+    }
+
+    private static async Task<(string Answer, IReadOnlyCollection<(string Host, string Authorization, long RunningJobs)> Calls)> SendMessageAsync(
+        string activity, string service, Dictionary<string, string> inputs, bool loseAnswer)
+    {
         const string workflowPath = "send-message";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
@@ -173,7 +192,7 @@ public sealed class EngineShellInstalledConnectionTests
         try
         {
             var tenant = new PersistenceScope(PersistenceScope.DefaultValue);
-            var partner = new MessageService(Path.Combine(directory.FullName, "foundation.db"));
+            var partner = new MessageService(Path.Combine(directory.FullName, "foundation.db"), loseAnswer);
             await using var host = BuildHost(directory, services =>
             {
                 services.AddMicrosoft365Connector();
@@ -201,16 +220,17 @@ public sealed class EngineShellInstalledConnectionTests
                     [
                         Compiled.Node("start", Compiled.Types.HttpEndpoint, [Compiled.Literal("Path", workflowPath), Compiled.Literal("SupportedMethods", new[] { "POST" }),
                             Compiled.Literal("CanStartWorkflow", true, "Boolean")]),
-                        Compiled.Node("send", activity, [Compiled.Literal("Connection", new { connection = "partner", type = "http" }),
-                            .. inputs.Select(input => Compiled.Literal(input.Key, input.Value, "String"))], version: "2.0.0"),
-                        Compiled.Node("answer", Compiled.Types.WriteHttpResponse, [Compiled.Literal("Body", "sent", "String")])
+                        AsPublished(host, Compiled.Node("send", activity, [Compiled.Literal("Connection", new { connection = "partner", type = "http" }),
+                            .. inputs.Select(input => Compiled.Literal(input.Key, input.Value, "String"))], version: "2.1.0")),
+                        Compiled.Node("answer", Compiled.Types.WriteHttpResponse, [Compiled.Literal("Body", "sent", "String")]),
+                        Compiled.Node("check", Compiled.Types.WriteHttpResponse, [Compiled.Literal("Body", "unknown", "String")])
                     ],
-                    ("start", "Done", "send"), ("send", "Done", "answer"))), token);
+                    ("start", "Done", "send"), ("send", "Done", "answer"), ("send", "Unknown", "check"))), token);
 
                 var response = await ShellHttp.PostAsync(host, workflowPath, token);
 
                 Assert.Equal(200, response.StatusCode);
-                Assert.Equal((service, "Bearer " + Token, 1L), Assert.Single(partner.Calls));
+                return (System.Text.Encoding.UTF8.GetString(response.Body), partner.Calls);
             }
             finally
             {
@@ -219,6 +239,24 @@ public sealed class EngineShellInstalledConnectionTests
             }
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    /// <summary>Pins the installed activity's contract as the publisher does, with a result that is required.</summary>
+    private static ExecutableNode AsPublished(IServiceProvider host, ExecutableNode node)
+    {
+        using var scope = host.CreateScope();
+        var activity = Assert.Single(scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>().All,
+            candidate => candidate.Descriptor.Type == node.ActivityType).Descriptor;
+        var kind = Elsa.Activities.ActivityRegistry.CatalogConsumer;
+        var payload = JsonSerializer.SerializeToElement(new { type = activity.Type });
+        var contract = new ActivityContract(activity.Type, activity.Version, kind, payload,
+            activity.Inputs.Select(input => new ActivityInputContract(input.Key, input.Key, new(input.Type), isRequired: false, isNullable: true,
+                hasDefault: false, defaultValue: null, ActivityValuePolicy.Default, connectionType: input.ConnectionType)),
+            new ActivityResultContract(new(activity.Result!.Type), isRequired: true, ActivityValuePolicy.Default,
+                activity.Outputs.Select(output => new ActivityResultProjectionContract(output.Key, output.Path!, new(output.Type), output.IsRequired, ActivityValuePolicy.Default))),
+            ["Done", "Unknown"], new ActivityActivationRequirement(kind, activity.Type));
+        return new(node.ExecutableNodeId, node.ExecutableNodeId, activity.Type, activity.Version, new RuntimeActivityDescriptor(kind, "1", payload),
+            node.InputBindings, new Dictionary<string, string>(), activityContract: contract);
     }
 
     [Fact]
@@ -332,7 +370,7 @@ public sealed class EngineShellInstalledConnectionTests
     }
 
     /// <summary>Accepts every message, and counts the background jobs that run at that moment.</summary>
-    private sealed class MessageService(string engineDatabase) : HttpClientHandler
+    private sealed class MessageService(string engineDatabase, bool loseAnswer) : HttpClientHandler
     {
         public ConcurrentQueue<(string Host, string Authorization, long RunningJobs)> Calls { get; } = new();
 
@@ -343,6 +381,7 @@ public sealed class EngineShellInstalledConnectionTests
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM elsa_engine_worker_assignment WHERE EnteredAt IS NOT NULL AND ReceiptUntil IS NULL";
             Calls.Enqueue((request.RequestUri!.Host, request.Headers.Authorization!.ToString(), (long)(await command.ExecuteScalarAsync(cancellationToken))!));
+            if (loseAnswer) throw new HttpRequestException(HttpRequestError.ResponseEnded);
             return new(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true,"channel":"C1","ts":"1.2","id":"message"}""", System.Text.Encoding.UTF8, "application/json") };
         }
     }
