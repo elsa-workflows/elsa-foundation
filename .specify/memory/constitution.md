@@ -3,7 +3,7 @@ SYNC IMPACT REPORT — 10.0.0 -> 11.0.0 (2026-12-30)
 MAJOR: ADR 0108 removes the mandatory template workflow. Re-pin framework v9.0.0. Apply both gate indexes to issue-linked plans.
 The architecture gates and approval rules are unchanged.
 Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
-Version 10 applied ADR 0106 after ADR 0107 and recorded the static readonly field rule. §E2.8 remains provisional.
+Version 10 applied ADR 0106 after ADR 0107 and recorded the static readonly field rule. In §E2.8, picker visibility remains ratified, activity versioning is draft and Model X is provisional.
 The complete amendment history through 10.0.0 is preserved in #7800.
 https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution.md#L1-L26
 -->
