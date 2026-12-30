@@ -250,6 +250,8 @@ internal sealed class TurnInput
 internal sealed class TurnOutcome(string instance)
 {
     internal Slot? Slot;
+    /// <summary>What the commit does, when the owner has decided that. Otherwise it follows from the rest of the outcome.</summary>
+    internal TurnCommand? Command;
     internal bool RestrictsJobEntry;
     internal bool FoundationWithholds;
     internal FoundationHeaderChange? Header;
@@ -263,7 +265,6 @@ internal sealed class TurnOutcome(string instance)
     internal ParkRecoveryPage? FoundationRecoveryPage;
     internal ParkRetryOpen? FoundationRetry;
     internal ParkTimerOpen? FoundationRecoveryTimers;
-    internal IReadOnlyList<ParkTimerRecipe> FoundationRootTimerRearms = [];
     internal OperatorRefusal? OperatorRefusal;
     internal Func<CancellationToken, ValueTask<TurnOutcome>>? PrepareCommand;
     internal ParkJobOpen? FoundationRecoveryJobs;

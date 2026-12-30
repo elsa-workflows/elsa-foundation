@@ -22,12 +22,15 @@ public sealed class VersionAttribute(string version) : Attribute
             throw new InvalidOperationException($"Activity class '{activity.FullName}' declares invalid version '{declared.Version}'.");
         }
 
-        var informational = activity.Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        return Of(activity.Assembly) ?? throw new InvalidOperationException($"Activity class '{activity.FullName}' has no semantic version.");
+    }
+
+    /// <summary>The version of the package that <paramref name="assembly"/> comes from.</summary>
+    internal static string? Of(Assembly assembly)
+    {
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (informational is not null && SemVer.TryParse(informational, out _))
             return informational;
-        if (activity.Assembly.GetName().Version is { } version)
-            return $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
-
-        throw new InvalidOperationException($"Activity class '{activity.FullName}' has no semantic version.");
+        return assembly.GetName().Version is { } version ? $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}" : null;
     }
 }

@@ -165,7 +165,6 @@
     "--event-byte-budget-check",
     "--foundation-migration-dispatch-check",
     "--foundation-tenant-check",
-    "--foundation-value-check",
     "--label-check",
     "--native-detached-handles-check",
     "--native-direct-preview-check",

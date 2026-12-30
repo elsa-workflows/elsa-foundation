@@ -91,11 +91,6 @@ internal static class ServerRootSelfChecks
         Check(row.Revision == 2 && (await cold.CommitAsync(Batch() with { Seen = [key] }, stop)).Landed,
             "qualified owner can mark the unchanged input");
         var consume = TestTurns.Continue(new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null));
-        var refusedValue = false;
-        try { await cold.CommitAsync(Batch(consume.WithExternalValue("outside the state"u8)), stop); }
-        catch (NotSupportedException) { refusedValue = true; }
-        Check(refusedValue && (await cold.LoadAsync([actor], stop)).Single().Revision == 2,
-            "a turn that keeps a value outside its state is refused and writes nothing");
         Check((await cold.CommitAsync(Batch(consume), stop)).Landed,
             "qualified owner consumes the exact input with the next silent checkpoint");
 

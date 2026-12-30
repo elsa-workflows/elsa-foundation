@@ -47,9 +47,9 @@ internal sealed class ClrActivitySerializedShapeSource(
             if (admittedVersion.DescriptorPayload.Deserialize<ActivityDescriptor>(DescriptorOptions)?.Type != key)
                 return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
             if (activities.All.SingleOrDefault(registration => registration.Descriptor.Presentation.IsDiscoverable &&
-                    registration.Descriptor.Type == key && registration.Descriptor.Version == admittedVersion.Version) is not { } installed)
+                    registration.Descriptor.Type == key && RegisteredActivityCatalogModel.CatalogVersion(registration.Descriptor) == admittedVersion.Version) is not { } installed)
                 return Answer(Unavailable(revision, "activity.shape.source-version-unavailable"));
-            var model = RegisteredActivityCatalogModel.From(installed.Descriptor);
+            var model = RegisteredActivityCatalogModel.From(installed);
             var candidate = new ActivityDefinitionVersionModel(admittedVersion.Id, model.Version, admittedVersion.DefinitionId,
                 model.ProviderKey, model.ProviderSchemaVersion, model.ConsumerKey, model.ConsumerSchemaVersion,
                 admittedVersion.DescriptorPayload, "CLR", options.Value.SourceId,

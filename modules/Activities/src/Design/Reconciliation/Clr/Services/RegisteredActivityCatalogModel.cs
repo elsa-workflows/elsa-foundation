@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
@@ -12,11 +13,48 @@ internal static class RegisteredActivityCatalogModel
     private const string Provider = ActivityRegistry.CatalogConsumer;
     public const string SchemaVersion = "1";
 
-    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor) =>
-        new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
-            descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
-            descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), Facets(descriptor).ToArray(),
+    public static ActivityVersionReconciliationModel From(ActivityRegistration registration)
+    {
+        var descriptor = registration.Descriptor;
+        return new(Id: null, CatalogVersion(descriptor), descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
+            descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, Contract(descriptor),
+            descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), [.. Facets(descriptor), BuildFacet(registration)],
             descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
+    }
+
+    /// <summary>The version of the catalog row, without build metadata: builds that differ only in that are one version.</summary>
+    public static string CatalogVersion(ActivityDescriptor descriptor) => WithoutBuildMetadata(descriptor.Version);
+
+    /// <summary>
+    /// What a published workflow uses of the descriptor. Labels, hints and options are only in the inputs, outputs and facets
+    /// of the row, where they can change.
+    /// </summary>
+    private static ActivityDescriptor Contract(ActivityDescriptor descriptor) => descriptor with
+    {
+        Version = CatalogVersion(descriptor),
+        Presentation = new(descriptor.Type),
+        Slots = [.. descriptor.Slots.Select(slot => slot with { DisplayName = slot.Key })],
+        Outputs = [.. descriptor.Outputs.Select(output => output with { DisplayName = null, Description = null })],
+        Inputs = [.. descriptor.Inputs.Select(input => input with
+        {
+            DisplayName = null,
+            Description = null,
+            Category = null,
+            Order = 0,
+            Tier = null,
+            UIHint = null,
+            Options = [],
+            OptionsProvider = null,
+            OptionsProviderDependencies = []
+        })]
+    };
+
+    /// <summary>An activity is described by its class or source, then by Elsa.Activities.Core, which reads the class, and by this mapping.</summary>
+    private static ActivityDesignFacet BuildFacet(ActivityRegistration registration) => ActivityVersionPresentation.BuildFacet(
+        new[] { registration.ProvidedBy?.Assembly, typeof(ActivityDescriptor).Assembly, typeof(RegisteredActivityCatalogModel).Assembly }
+            .OfType<Assembly>().Select(VersionAttribute.Of).OfType<string>().Select(WithoutBuildMetadata));
+
+    private static string WithoutBuildMetadata(string version) => version.Split('+')[0];
 
     private static InputDefinition Input(ActivityInputDescriptor input)
     {
@@ -24,7 +62,7 @@ internal static class RegisteredActivityCatalogModel
             ? JsonSerializer.SerializeToElement(new { optionsProvider = new { key = provider, dependsOn = input.OptionsProviderDependencies } }, JsonBaseline.Options)
             : input.Options.Count == 0 ? null : JsonSerializer.SerializeToElement(new { options = input.Options }, JsonBaseline.Options);
         return new(input.Key, input.Key, Type(input.Type, input.CollectionKind, input.Element), null, input.DisplayName ?? input.Key,
-            input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint,
+            input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint ?? (input.ConnectionType is null ? null : "connection-picker"),
             UISpecifications: ui, IsRequired: input.Required, DefaultValue: input.DefaultValue, DefaultSyntax: input.DefaultSyntax,
             IsSensitive: input.IsSensitive || input.IsCredential ? true : null, IsCredential: input.IsCredential ? true : null,
             Tier: input.Tier?.ToString().ToLowerInvariant(), ConnectionType: input.ConnectionType);

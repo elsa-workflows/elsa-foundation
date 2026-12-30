@@ -30,7 +30,7 @@ namespace Elsa.Activities.Design.Tests.Contracts;
 public static class ActivityContractSurface
 {
     /// <summary>The document schema id. Bump when the projection shape changes so a stale baseline fails loudly.</summary>
-    public const string SchemaId = "elsa.activity-contract-surface/2";
+    public const string SchemaId = "elsa.activity-contract-surface/3";
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
@@ -41,12 +41,14 @@ public static class ActivityContractSurface
     };
 
     /// <summary>Projects catalog models into the normalized, fully ordered snapshot document.</summary>
-    public static JsonObject Build(IEnumerable<ActivityVersionReconciliationModel> models)
+    /// <param name="models">The catalog entries of the activities.</param>
+    /// <param name="contractHashes">The hash of each activity's contract, by type key.</param>
+    public static JsonObject Build(IEnumerable<ActivityVersionReconciliationModel> models, IReadOnlyDictionary<string, string> contractHashes)
     {
         var activities = new JsonArray();
 
         foreach (var model in models.OrderBy(model => model.ActivityTypeKey, StringComparer.Ordinal))
-            activities.Add(BuildActivity(model));
+            activities.Add(BuildActivity(model, contractHashes[model.ActivityTypeKey]));
 
         return new JsonObject
         {
@@ -58,24 +60,14 @@ public static class ActivityContractSurface
     /// <summary>Renders a snapshot document to the exact text form committed as the baseline.</summary>
     public static string Serialize(JsonObject document) => document.ToJsonString(WriteOptions) + Environment.NewLine;
 
-    /// <summary>
-    /// Drops the SemVer build-metadata segment (<c>1.0.0+&lt;git-sha&gt;</c>). No activity declares an explicit
-    /// <c>[Version]</c>, so registration falls back to the assembly's informational version, which the SDK
-    /// stamps with the source revision id — a baseline that recorded it would churn on every single commit.
-    /// Build metadata is excluded from SemVer precedence by definition, so dropping it loses no contract.
-    /// </summary>
-    private static string StripBuildMetadata(string version)
-    {
-        var plus = version.IndexOf('+');
-        return plus < 0 ? version : version[..plus];
-    }
-
-    private static JsonObject BuildActivity(ActivityVersionReconciliationModel model)
+    private static JsonObject BuildActivity(ActivityVersionReconciliationModel model, string contractHash)
     {
         var activity = new JsonObject
         {
             ["activityTypeKey"] = model.ActivityTypeKey,
-            ["version"] = StripBuildMetadata(model.Version),
+            ["version"] = model.Version,
+            // A host refuses another contract under the same version, so tools/ci/stored_data.py compares these two.
+            ["contractHash"] = contractHash,
             ["category"] = model.Category,
             ["executionType"] = model.ExecutionType.ToString(),
             ["inputs"] = BuildInputs(model),
