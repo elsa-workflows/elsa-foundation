@@ -4,14 +4,9 @@ using Elsa.Actors.Partitions;
 namespace Elsa.Actors.Instances;
 
 /// <summary>
-/// The instances an owner has in memory for one period of ownership: one <see cref="Slot"/> per id. Two ids can
-/// name one instance: a store can resolve several spellings of an id to it. When a lookup shows that the store
-/// knows the instance of a slot under another id, <see cref="Redirect"/> leaves one slot, under the store's id, and
-/// makes the id asked for an alias of it, which <see cref="Canonical"/> resolves.
-/// <para>
-/// It keeps two rules. A redirect carries a slot's aliases along and removing a slot removes them. And
-/// <see cref="Evict"/> bounds the instances that stay in memory although their committed row is all there is to them.
-/// </para>
+/// The instances an owner has in memory for one period of ownership: one <see cref="Slot"/> per id, under the id as
+/// it is spelled. <see cref="Evict"/> bounds the instances that stay in memory although their committed row is all
+/// there is to them.
 /// <para>
 /// The order of its changes is behaviour: the Worker goes through the slots in the order of the dictionary, which
 /// follows the order in which slots were added and removed.
@@ -23,7 +18,6 @@ namespace Elsa.Actors.Instances;
 internal sealed class InstanceCache(Flaw flaws)
 {
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
 
     /// <summary>Every slot, by the id it is kept under.</summary>
     public IReadOnlyDictionary<string, Slot> ById => _slots;
@@ -34,61 +28,14 @@ internal sealed class InstanceCache(Flaw flaws)
     /// <summary>Goes through the ids and their slots without allocating, for a <c>foreach</c> over the cache itself.</summary>
     public Dictionary<string, Slot>.Enumerator GetEnumerator() => _slots.GetEnumerator();
 
-    /// <summary>The id that <paramref name="target"/> is an alias of, or else <paramref name="target"/> itself.</summary>
-    public string Canonical(string target) => _aliases.GetValueOrDefault(target, target);
-
     /// <summary>
     /// Keeps <paramref name="slot"/> under <paramref name="id"/>. Throws an <see cref="ArgumentException"/> when a slot
     /// is kept under that id.
     /// </summary>
     public void Add(string id, Slot slot) => _slots.Add(id, slot);
 
-    /// <summary>
-    /// The store knows the instance that was asked for as <paramref name="requested"/> under
-    /// <paramref name="canonical"/>, and <paramref name="source"/> is the slot kept under
-    /// <paramref name="requested"/>. Returns the slot kept under <paramref name="canonical"/>, which is
-    /// <paramref name="source"/> when none was kept under it. When the two ids differ, nothing is kept under
-    /// <paramref name="requested"/> any more, it and the aliases of <paramref name="source"/> are aliases of
-    /// <paramref name="canonical"/>, and <paramref name="canonical"/> itself is an alias no longer. The contents of the
-    /// two slots are the caller's to merge.
-    /// </summary>
-    public Slot Redirect(string requested, string canonical, Slot source)
-    {
-        if (!_slots.TryGetValue(canonical, out var slot)) _slots[canonical] = slot = source;
-        if (requested == canonical) return slot;
-        _slots.Remove(requested);
-        // A formerly canonical name may already own aliases. Redirect each of them
-        // directly to the new canonical slot, which also owns their eventual eviction.
-        var aliases = slot.Aliases ??= [];
-        if (source.Aliases is { } earlier)
-        {
-            foreach (var alias in earlier) _aliases[alias] = canonical;
-            if (slot != source) aliases.UnionWith(earlier);
-        }
-        aliases.Remove(canonical);
-        _aliases.Remove(canonical);
-        aliases.Add(requested);
-        _aliases[requested] = canonical;
-        return slot;
-    }
-
-    /// <summary>
-    /// Stops keeping the slot under <paramref name="id"/>, and its aliases with it. False when no slot is kept under
-    /// <paramref name="id"/>.
-    /// </summary>
-    public bool Remove(string id)
-    {
-        if (!_slots.Remove(id, out var slot)) return false;
-        if (slot.Aliases is not { } aliases) return true;
-        foreach (var alias in aliases) _aliases.Remove(alias);
-        return true;
-    }
-
-    /// <summary>Forgets every alias of an id for which <paramref name="gone"/> holds.</summary>
-    public void RemoveAliasesTo(Func<string, bool> gone)
-    {
-        foreach (var alias in _aliases.Where(a => gone(a.Value)).Select(a => a.Key).ToList()) _aliases.Remove(alias);
-    }
+    /// <summary>Stops keeping the slot under <paramref name="id"/>, if one is kept under it.</summary>
+    public void Remove(string id) => _slots.Remove(id);
 
     /// <summary>
     /// Removes evictable instances, the least recently used first: the ended ones above

@@ -54,7 +54,6 @@ public sealed class FaultyStore(IWorkerStore inner, double rate, int seed) : IWo
     public ValueTask<bool> AddAsync(Message message, CancellationToken cancellationToken = default) => Call(() => inner.AddAsync(message, cancellationToken));
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default) => Call(() => inner.AddEventAsync(delivery, cancellationToken));
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) => Call(() => inner.LoadAsync(ids, cancellationToken));
-    public bool HasActorAliases => inner.HasActorAliases;
     public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) => Call(() => inner.LoadActorsAsync(ids, cancellationToken));
     public ValueTask PublishAsync(EventRow @event, CancellationToken cancellationToken = default) => Call(() => inner.PublishAsync(@event, cancellationToken));
     public ValueTask<IReadOnlyList<SubscriptionRow>> FindSubscriptionsAsync(string key, CancellationToken cancellationToken = default) => Call(() => inner.FindSubscriptionsAsync(key, cancellationToken));
@@ -87,6 +86,9 @@ public class RecordingStore(IWorkerStore inner) : IWorkerStore
     public ConcurrentDictionary<string, int> Failures { get; } = new();
     private long _refused;
     public long Refused => _refused;
+    private int _trialMarks;
+    /// <summary>The trial marks in the commits that landed.</summary>
+    public int TrialMarks => _trialMarks;
 
     public async ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
@@ -95,9 +97,12 @@ public class RecordingStore(IWorkerStore inner) : IWorkerStore
             var result = await inner.CommitAsync(batch, cancellationToken);
             // One record per fenced partition, with the positions this batch moved there.
             if (result.Landed)
+            {
+                Interlocked.Add(ref _trialMarks, batch.Trial.Count);
                 foreach (var fence in batch.Fenced)
                     Commits.Enqueue(new Landed(fence.Partition, fence.Epoch, fence.Position, batch.PositionsIn(fence.Partition),
                         string.Join(" ", batch.Turns.Where(t => batch.PartitionOf(t) == fence.Partition).Select(s => s.Instance))));
+            }
             else Interlocked.Increment(ref _refused);
             return result;
         }
@@ -144,7 +149,6 @@ public class RecordingStore(IWorkerStore inner) : IWorkerStore
     public ValueTask<bool> AddAsync(Message message, CancellationToken cancellationToken = default) => inner.AddAsync(message, cancellationToken);
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default) => inner.AddEventAsync(delivery, cancellationToken);
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) => inner.LoadAsync(ids, cancellationToken);
-    public bool HasActorAliases => inner.HasActorAliases;
     public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) => inner.LoadActorsAsync(ids, cancellationToken);
     public ValueTask PublishAsync(EventRow @event, CancellationToken cancellationToken = default) => inner.PublishAsync(@event, cancellationToken);
     public ValueTask<IReadOnlyList<SubscriptionRow>> FindSubscriptionsAsync(string key, CancellationToken cancellationToken = default) => inner.FindSubscriptionsAsync(key, cancellationToken);

@@ -447,13 +447,11 @@
 [ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.RunOfferedAsync(string! reference, System.Threading.CancellationToken abandon) -> System.Threading.Tasks.Task!
 [ELSAEXP001]Elsa.Actors.Durable.ActorLookup
 [ELSAEXP001]Elsa.Actors.Durable.ActorLookup.<Clone>$() -> Elsa.Actors.Durable.ActorLookup!
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.ActorLookup(string! Requested, string! Canonical, Elsa.Actors.Durable.InstanceRow? Row) -> void
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Canonical.get -> string!
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Canonical.init -> void
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Deconstruct(out string! Requested, out string! Canonical, out Elsa.Actors.Durable.InstanceRow? Row) -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.ActorLookup(string! Id, Elsa.Actors.Durable.InstanceRow? Row) -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Deconstruct(out string! Id, out Elsa.Actors.Durable.InstanceRow? Row) -> void
 [ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Equals(Elsa.Actors.Durable.ActorLookup? other) -> bool
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Requested.get -> string!
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Requested.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Id.init -> void
 [ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Row.get -> Elsa.Actors.Durable.InstanceRow?
 [ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Row.init -> void
 [ELSAEXP001]Elsa.Actors.Durable.CommitBatch
@@ -629,7 +627,6 @@
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRow!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FoundationClock.get -> System.Func<long>?
-[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.HasActorAliases.get -> bool
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRoute!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.LoadActorsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.ActorLookup!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.InstanceRow!>!>

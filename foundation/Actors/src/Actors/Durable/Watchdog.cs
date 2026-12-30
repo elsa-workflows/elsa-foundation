@@ -152,7 +152,6 @@ internal sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWor
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
-    public bool HasActorAliases => inner.HasActorAliases;
     public bool CommitClockAvailable => inner.CommitClockAvailable;
     public bool OwnedSetsAvailable => inner.OwnedSetsAvailable;
 

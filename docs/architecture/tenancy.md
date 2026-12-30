@@ -5,6 +5,13 @@
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers finding M2 of the gate 2 architecture
 > review ([review comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6949612272)).
+>
+> **Changed on 30 December 2026.** Ids and names are compared exactly on every database
+> ([decision register](decisions.md#commit-fence-and-storage)). Where this page speaks of equivalent spellings of a
+> caller key or of an event key or id, of "provider-equal" ids, or of a binding row or a receipt that is unique "under
+> the pinned collation" in a sense wider than equal (cases KB-1 to KB-3 among it), it describes the case-insensitive pin
+> that this decision replaced: under the exact rule two spellings are two keys on every database. That text, and the
+> in-memory store's folding of the case of caller keys, are still to be brought in line ([#7838](https://github.com/elsa-workflows/elsa-foundation/issues/7838)).
 
 Several tenants share one Cluster database, its 1,024 virtual partitions and its owners. This page defines how the
 engine learns a tenant, how every name a caller can choose is kept apart per tenant, and what each ingress, match, read
@@ -100,8 +107,8 @@ Q(t, n) = t "_" n          e.g. Q("acme", "op-1") = "acme_op-1"
 produce one stored name.
 
 **Under database collations: the grammar plus a pinned collation (decided, 17 November).** SQL Server and MySQL
-compare a stored name with its column's collation, and the EF model pins none, so the engine's tables would inherit
-whatever the database administrator chose. The grammar alone does not make `Q` injective there: locale collations
+compare a stored name with its column's collation, so without a pin the engine's tables would inherit whatever the
+database administrator chose. The grammar alone does not make `Q` injective there: locale collations
 contract and expand letter sequences. The independent reviewer's runs on SQL Server 2022 and MySQL 8.4, recorded in
 [a comment on PR #4732](https://github.com/elsa-workflows/elsa-foundation/pull/4732#issuecomment-6956951060),
 found grammar-valid ids that compare equal: `ccs_x` = `cscs_x` under SQL Server's `Hungarian_CI_AS` and
@@ -110,13 +117,15 @@ which returned 1, equal) and under `Hungarian_100_CI_AS` and `utf8mb4_hu_0900_ai
 tested.
 
 So every column that holds a tenant id, an actor id or a tenant-qualified name gets one fixed collation with no locale
-rules, case-insensitive so that matching within a tenant stays as it is:
+rules. It is a binary one: since the owner decision of 30 December 2026 ids and names are compared exactly on every
+database ([decision register](decisions.md#commit-fence-and-storage)). That replaced the case-insensitive pin first
+chosen on 17 November (`Latin1_General_100_CI_AS_SC_UTF8` and `utf8mb4_0900_ai_ci`). The pins:
 
 | Engine | Pinned collation |
 |---|---|
-| SQL Server | `Latin1_General_100_CI_AS_SC_UTF8` on the existing `nvarchar` columns; widths are unchanged |
-| MySQL | `utf8mb4_0900_ai_ci` |
-| PostgreSQL | The default deterministic collation. ICU nondeterministic collations (`deterministic = false`) are not used on these columns and must not be |
+| SQL Server | `Latin1_General_100_BIN2` |
+| MySQL | `utf8mb4_0900_bin` |
+| PostgreSQL | `C`. ICU nondeterministic collations (`deterministic = false`) are not used on these columns and must not be |
 | SQLite | `BINARY`, the default |
 | MongoDB | Binary comparison: no collection or index collation on these fields |
 
@@ -128,10 +137,11 @@ rows and of every read model, and the read models' `key` column; and every `tena
 
 Under these collations the grammar's letters, digits and `-` and the separator `_` each compare equal only to
 themselves, and neither collation has a contraction or expansion among those characters, so two tenants' qualified
-names never compare equal. Folding inside the caller's name (case on both engines, accents on MySQL) stays within one
-tenant, as it is today. The K3 store change and the K4 migrations create the pin; case T16 checks that they do.
+names never compare equal. Nothing folds inside a caller's name either: a name that differs in case or in an accent is
+another name. The K3 store change and the K4 migrations create the pin; case T16 checks that they do.
 
-**Measured on the pin.** The reviewer's confirmation runs
+**Measured on the pin** (the case-insensitive one of 17 November; a binary pin tells apart at least as much). The
+reviewer's confirmation runs
 ([recorded on PR #4732](https://github.com/elsa-workflows/elsa-foundation/pull/4732#issuecomment-6956951060)), in databases whose
 default is Hungarian on both engines: the seven names `ccs_x`, `cscs_x`, `ssz_x`, `szsz_x`, `ab_x`, `a-b_x` and
 `a_b_x` insert as seven distinct primary-key rows, and each `=` or parameter lookup finds exactly one. In unpinned
@@ -144,14 +154,14 @@ every SQL expression that compares with, joins to, partitions by or hashes a pin
 and never `DATABASE_DEFAULT`. The rule covers the store's own SQL and EF's, table-valued inputs such as `OPENJSON`
 and `JSON_TABLE` whose values meet a pinned column, and the routine parameters, local variables and procedure bodies
 of engine routines: each string parameter or variable that carries a pinned value declares the pinned collation. One
-prototype site breaks it today. It is evidence, unchanged here, and the engine build must not carry it over:
+prototype site broke it. It is evidence of what the rule prevents; the site is gone:
 
-- **The actor-alias lookup,** `EfStore.LoadActorsAsync` on SQL Server, joins `OPENJSON` values cast `COLLATE
-  DATABASE_DEFAULT` to `Instances.Id`, and partitions by that value for the alias canonical spelling and
-  `FirstEquivalent`. In a Hungarian-default database the input `ccs_x` matched the stored `cscs_x` (measured, one
-  match; zero with the pinned collation). The load-time tenant check stops anything crossing tenants; tenant `ccs`'s
-  work is still resolved to, or dropped because of, tenant `cscs`'s row. MySQL's `JSON_TABLE` shape returned zero matches,
-  because its columns come back `utf8mb4_0900_ai_ci`.
+- **The prototype's actor-alias lookup** on SQL Server joined `OPENJSON` values cast `COLLATE DATABASE_DEFAULT` to
+  `Instances.Id`, and partitioned by that value to find the stored spelling of an id. In a Hungarian-default database
+  the input `ccs_x` matched the stored `cscs_x` (measured, one match; zero with the pinned collation). The load-time
+  tenant check stopped anything crossing tenants; tenant `ccs`'s work was still resolved to, or dropped because of,
+  tenant `cscs`'s row. MySQL's `JSON_TABLE` shape returned zero matches. The engine has no alias lookup any more: it
+  reads actors by their exact ids.
 
 Event insertion had two more sites, a SQL Server application lock and the MySQL procedure `engine_insert_event`. Both are gone.
 The insert now compares only the primary key of `Messages`, under that column's own collation.
@@ -249,9 +259,7 @@ under the pin could merge them. So a keyed request resolves its actor id before 
   K4. It keeps the owner's case-insensitive pin (decision 6), so it needs no owner decision.
 - **What is built.** The prototype's key admission is memory-only: it keeps a binding per key under one lock with
   ordinal comparison, replaces the binding's run id on reuse and hashes the raw key for placement
-  (`KeyAdmission.cs` 42–83, existing prototype behaviour). The actor-alias lookup resolves spellings of an id that is
-  already stored ([storage model](storage-model.md#inbox-identity-and-public-names)); it cannot serialize two first
-  uses. Cases KB-1 to KB-3.
+  (`KeyAdmission.cs` 42–83, existing prototype behaviour). Cases KB-1 to KB-3.
 
 **The engine's identity distinction, decided 17 November and recorded in ADR 0097 (a).** For the engine:
 names a caller chooses are tenant-qualified, so the scope is in their keys; ids the
@@ -328,8 +336,8 @@ the support context once it exists.
 - **Engine-behaviour store change for K3 (two reviews):** the collation pin (decision 6) on every pinned column, created
   by the schema and the migrations of every relational provider, and the pinned collation in every expression that
   compares with, joins to, partitions by or hashes a pinned column, and in every engine routine's string parameters
-  and variables, with T16 and T17. One known prototype site is not carried over: the
-  actor-alias lookup in `EfStore.LoadActorsAsync`, which uses `DATABASE_DEFAULT`.
+  and variables, with T16 and T17. The prototype's actor-alias lookup, which used `DATABASE_DEFAULT`, is not carried
+  over: the engine reads actors by their exact ids.
 
 ## Fourth review: counterexamples and answers
 
@@ -379,7 +387,7 @@ MySQL and MongoDB (K4), unless the milestone says otherwise. "A" and "B" are two
 | T14 | T2 to T11 in Embedded with the fixed tenant, and in Cluster with two nodes and two tenants | All pass on both profiles | K12 |
 | T15 | The binder is given `Acme`, `acmé`, `acme_x` and a 65-character id. Then T2 and T3 run against the pinned schema on SQL Server 2022 in databases whose default collation is `SQL_Latin1_General_CP1_CI_AS` (SQL Server's default, accent-sensitive) and `Hungarian_100_CI_AS`, and on MySQL 8.4 with database defaults `utf8mb4_0900_ai_ci` and `utf8mb4_hu_0900_ai_ci`. Tenant pairs: `ab`/`a-b`, `a`/`a-b` (`a_b_x` against `a-b_x`), `ccs`/`cscs` and `ssz`/`szsz` | The four ids are refused at the binder; every pair stays two rows, two matches and two answers, including `ccs_x` and `cscs_x` in the Hungarian-default databases | K4 |
 | T16 | Inspect the schema the K3 store change and the K4 migrations create, on SQL Server and MySQL, in a database with a locale default collation | Every pinned column has the pinned collation; a column created without it fails the check | K3, K4 |
-| T17 | In a Hungarian-default database on SQL Server and MySQL, run T2 and T3 through the actor-alias lookup (keyed commands to `ccs_x` and `cscs_x`, each with its own row) and through event-start insertion; on SQL Server, also in a case-sensitive-default database, insert one event match concurrently under two spellings equal under the pin. A guard over the owned and EF SQL flags `COLLATE DATABASE_DEFAULT` applied to a pinned value, and any string parameter or local variable of an engine routine declared without the pinned `COLLATE` | Each lookup resolves to its own tenant's row; MySQL event-start insertion succeeds, and its stripe is the hash of the value under the pinned collation; the two concurrent inserts are serialized and land one match; the guard flags nothing | K3, K4 |
+| T17 | In a Hungarian-default database on SQL Server and MySQL, run T2 and T3 through the actor load (keyed commands to `ccs_x` and `cscs_x`, each with its own row) and through event-start insertion; on SQL Server, also in a case-sensitive-default database, insert one event match concurrently from two sessions. A guard over the owned and EF SQL flags `COLLATE DATABASE_DEFAULT` applied to a pinned value, and any string parameter or local variable of an engine routine declared without the pinned `COLLATE` | Each lookup resolves to its own tenant's row; MySQL event-start insertion succeeds, and its stripe is the hash of the value under the pinned collation; the two concurrent inserts are serialized and land one match; the guard flags nothing | K3, K4 |
 | KB-1 | **Concurrent first uses under equivalent spellings** (the fourth review's R4-M6). On SQL Server and MySQL under the pinned collation, two nodes accept a keyed start for tenant A at the same time, one under `Invoice` and one under `invoice`, with the fixture holding both past routing until both have read the binding; on MySQL also `café` and `cafe`; on PostgreSQL, SQLite and MongoDB the same pairs as the case-sensitive control; at K3 the in-memory store with an equality hook that folds case, and once with ordinal equality | Where the pin folds the pair: exactly one binding row, one actor id (the winner's spelling and its `{vp}`), one instance at creation 1; the other start answers `in-use`, or, with the same operation id, the winner's answer when the two requests are equal and `conflict` when they differ. On the control providers and under ordinal equality: two bindings and two instances. Mutation: route by the request's own spelling (`Spread` over its code units, 460 and 300 as measured); two actor ids and two instances exist for one key. K3 runs both independent feeders against the same store admission lock, then drives the winning creators through their Workers. The folded cases cover repeat, duplicate and conflict. For conflict, the losing public send returns `Refused` with reason `Conflict`, and the request replay answers `conflict`. The ordinal control creates two actors. The spelling mutation fails all three folded races. K4 covers the provider transaction and its concurrent binding inserts | K3, K4 |
 | KB-2 | **Retry, deletion and reuse; the operation as a token** (R4-M6). Tenant A starts `Invoice` with operation `op-1`. Then: a retry as `INVOICE` with `op-1` and the same request; the same with another payload; a start as `invoice` with `OP-1`; a start as `invoice` with `op-2` while the instance lives; a keyed command as `invoice` with `op-9`, its retry as `INVOICE` with `op-9`, and a command as `invoice` with `OP-9`; a command whose operation holds an unpaired unit, and one whose operation holds a NUL, on every provider; the instance is deleted, and a start as `iNvOiCe` with `op-3` after its reuse window; a sweep, a retention run and the delete itself between the steps | The start's retry is a duplicate with the original answer and adds no message; the other payload answers `conflict`; `OP-1` is another operation and answers `in-use`, as does `op-2`; the `op-9` command is applied once and its retry is a duplicate, while `OP-9` is a second command, accepted and applied; the operations holding an unpaired unit or a NUL are admitted and deduplicated by their digest on every provider, MySQL included, with no column holding their spelling; the reuse gets the binding's actor id, unchanged, under creation 2; the binding row survives every sweep, retention run and delete. Mutation: delete the binding with the instance; the reuse computes its id from its own spelling, a different `{vp}`, and gets creation 1 again under a new id. Mutation: key the receipt by the request's key spelling in place of the binding; the `INVOICE` retry of `op-9` misses the receipt and the command is applied twice. Mutation: store the operation in a pinned column and compare it there; `OP-9` is taken as a duplicate of `op-9`, and on MySQL the operation with an unpaired unit cannot be stored, so an admitted request fails at the store | K3, K4 |
 | KB-3 | **A Park addressed through an equivalent spelling** (R4-M6). On SQL Server and MySQL, A is parked under key `Invoice`; an operator's discard addressed by key `INVOICE`, carrying A's `ParkSelection`, whose `Instance` is the binding's actor id, is added and delivered; on PostgreSQL the same as a control | The key resolves through the binding to A's actor id, which equals the selection's `Instance`, so the target check passes; the store pins `TargetCreation` to A's creation; A is discarded once, with its parent's one Faulted notice; the parked-work read model lists A under its stored key spelling. On PostgreSQL `INVOICE` is another key and the command answers not found. Mutation: resolve the key by the request's spelling; on SQL Server the command reaches no instance and answers not found, and A stays parked | K9, K11 |
@@ -400,10 +408,11 @@ The two-tenant fairness run of K12 measures latency and refusals; it does not re
    positions and value rows stay unique store-wide with a checked tenant column.
 5. **A canonical tenant-id grammar:** lowercase ASCII letters, digits and `-`, enforced where the bound scope is
    created.
-6. **A pinned collation on every column that holds a tenant-qualified name:** one fixed, non-locale, case-insensitive
-   collation, `Latin1_General_100_CI_AS_SC_UTF8` on SQL Server and `utf8mb4_0900_ai_ci` on MySQL, so `Q` stays
-   injective whatever the database default is, with the pinned collation in every expression (T17), and matching
-   within a tenant stays case-insensitive.
+6. **A pinned collation on every column that holds a tenant-qualified name:** one fixed, non-locale collation, so `Q`
+   stays injective whatever the database default is, with the pinned collation in every expression (T17). On
+   17 November the pin was case-insensitive (`Latin1_General_100_CI_AS_SC_UTF8` on SQL Server, `utf8mb4_0900_ai_ci` on
+   MySQL), so that matching within a tenant ignored case. **Replaced on 30 December 2026:** ids and names are exact on
+   every database, and the pin is binary (`Latin1_General_100_BIN2`, `utf8mb4_0900_bin`).
 
 ADR 0097's own questions (Q3 tenancy model, Q4 no agnostic tenant, Q7 support context) are pending owner there. This
 page follows their recommended defaults; decisions 4 and 5 touch 0097's section (a) and its tenant catalog, and 0097's

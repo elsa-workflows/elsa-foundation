@@ -41,14 +41,15 @@ public sealed record InstanceRow(string Id, string Model, string Definition, Ins
         ? this : this with { FoundationInlineBirth = null, FoundationInlineHeader = null };
 }
 
-/// <summary>A requested spelling, its stored actor identity (or first equivalent candidate if missing), and its snapshot.</summary>
+/// <summary>An id that was asked for and the row the store has under exactly that id, or null when it has none.</summary>
 [Experimental("ELSAEXP001")]
-public sealed record ActorLookup(string Requested, string Canonical, InstanceRow? Row)
+public sealed record ActorLookup(string Id, InstanceRow? Row)
 {
+    /// <summary>One lookup per id, in the order of <paramref name="ids"/>, matched with <paramref name="rows"/> by exact id.</summary>
     public static IReadOnlyList<ActorLookup> Ordinal(IReadOnlyCollection<string> ids, IReadOnlyList<InstanceRow> rows)
     {
         var found = rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
-        return ids.Select(id => new ActorLookup(id, id, found.GetValueOrDefault(id))).ToList();
+        return ids.Select(id => new ActorLookup(id, found.GetValueOrDefault(id))).ToList();
     }
 }
 
@@ -113,7 +114,7 @@ public sealed record JournalRow(int Partition, long Position, string Instance, l
 [Experimental("ELSAEXP001")]
 public sealed record Polled(IReadOnlyList<Stored> Messages, long Now);
 
-// An optional owner read can project bounded ordinal lookups with the inbox page. A null
+// An optional owner read can project bounded lookups with the inbox page. A null
 // projection leaves the regular load path responsible for resolving the actual requests.
 internal interface IOwnerPollLookups
 {
@@ -323,6 +324,15 @@ internal interface IDueBacklogStore
 /// <remarks>
 /// Experimental in Elsa 4.0: the storage contract may change in a minor release. A commit may write to several partitions
 /// at once, which a store that spreads partitions over several databases cannot keep.
+/// <para>
+/// A store compares actor ids exactly, code unit by code unit: two ids that differ in case or in an accent name two
+/// actors, and a read by one never returns the row of the other. A store on a database gives its id columns a binary
+/// collation for that. The engine keeps what it has in memory under the id as written and has no notion of two
+/// spellings of one id; the conformance suite checks the rule ("actor addressing"). The one difference a store may
+/// ignore is a space at the end of an id: SQL Server ignores it under every collation, which is why the engine refuses
+/// a name that ends in one (<see cref="FoundationMetadataLimits.FitsName"/>). This is about actor ids; event and
+/// correlation keys are matched by the store itself (<see cref="PublishedMatchesAsync"/>).
+/// </para>
 /// </remarks>
 [Experimental("ELSAEXP001")]
 public interface IWorkerStore : IActorOwnershipStore
@@ -336,7 +346,6 @@ public interface IWorkerStore : IActorOwnershipStore
     bool CreationIdentityAvailable => false;
     /// <summary>Irreversible empty markers for generated physical addresses, independent of positive generations.</summary>
     bool PhysicalRetirementAvailable => false;
-    bool HasActorAliases => false;
 
     /// <summary>
     /// Qualified immutable clock facts in the same atomic commit; unavailable by default. A qualified store returns
@@ -388,7 +397,9 @@ public interface IWorkerStore : IActorOwnershipStore
 
     ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
 
-    /// <summary>One load under the provider's actor-key equality. Ordinal providers use their existing indexed read.</summary>
+    /// <summary>
+    /// <see cref="LoadAsync"/> with one answer per id, in the order asked, so that a missing row is an answer too.
+    /// </summary>
     async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
         ActorLookup.Ordinal(ids, await LoadAsync(ids, cancellationToken));
 

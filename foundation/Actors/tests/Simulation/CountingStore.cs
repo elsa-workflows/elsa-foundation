@@ -68,7 +68,6 @@ internal sealed class CountingStore(IWorkerStore inner, Action committed, Action
     public ValueTask<bool> AddAsync(Message message, CancellationToken cancellationToken = default) => inner.AddAsync(message, cancellationToken);
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default) => inner.AddEventAsync(delivery, cancellationToken);
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(LoadAsync)); return inner.LoadAsync(ids, cancellationToken); }
-    public bool HasActorAliases => inner.HasActorAliases;
     public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(LoadActorsAsync)); return inner.LoadActorsAsync(ids, cancellationToken); }
     public ValueTask PublishAsync(EventRow @event, CancellationToken cancellationToken = default) => inner.PublishAsync(@event, cancellationToken);
     public ValueTask SubscribeAsync(SubscriptionRow subscription, CancellationToken cancellationToken = default) => inner.SubscribeAsync(subscription, cancellationToken);

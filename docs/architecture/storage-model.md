@@ -4,6 +4,11 @@
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page describes the standalone prototype's existing storage and identifies proposed additions explicitly.
+>
+> **Changed on 30 December 2026.** Ids and names are compared exactly on every database
+> ([decision register](decisions.md#commit-fence-and-storage)). The rows on actor names and on the load say so. The
+> rows "Caller-key binding" and "Event" still speak of equivalent spellings and are still to be brought in line
+> ([#7838](https://github.com/elsa-workflows/elsa-foundation/issues/7838)).
 
 The [design proposal](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) owns the design decisions.
 The [walkthrough](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/walkthrough.html) shows how the pieces work together.
@@ -89,12 +94,12 @@ matches only its own tenant's subscriptions. In the proposed release 1 encoding 
 match is a 64-character SHA-256 digest of the stored event's qualified key and id, and the delivery's wire id is `ev:`
 and a digest of the event id, instance, creation and wait, so a delivery's key has a fixed size whatever its names;
 the components travel in the delivery's payload ([observability](observability.md#resolving-a-park-a-bounded-drain)).
-The publisher and catch-up paths select canonical persisted events and subscriptions using provider equality;
+The publisher and catch-up paths select the persisted events and subscriptions by their exact keys;
 they do not build identity or payload from a retried caller's replacement values. MongoDB keeps the match in its composite `_id`.
 
 | Boundary | Representation and limit |
 |---|---|
-| Public actor names | Canonical spelling comes from the stored row. SQL Server/MySQL resolve equality with the database, including its configured case, accent and padding behavior; other providers use ordinal equality. A missing equivalent batch uses its first requested spelling. |
+| Public actor names | Compared exactly on every provider: two ids that differ in case or in an accent are two actors. The engine schema pins a binary collation on its id and name columns for that, and the engine keeps an actor in memory under its id as written (`IWorkerStore`, remarks). SQL Server ignores a space at the end of a value under every collation, so the engine refuses a name that ends in one. |
 | Private issued IDs | Kept as text. Generated references make them up, so every database can hold them. |
 | Opaque keys in JSON | `DurableKeyJson` preserves unsupported UTF-16 units and escapes tagged property names. It applies to annotated framework keys and registries, not every application state field. |
 | Event match and delivery id (proposed) | `Match` is 64 ASCII hex characters and an event delivery's `Id` 67, on every provider (128 and 134 bytes in SQL Server's UTF-16), computed from the persisted event and subscription rows. Both include the event row's publication `Incarnation`, a 16-byte random value the engine generates on every provider before the row's insert, unique and never reused, so a later publication of the same key and event id never shares a delivery key or a `Match` with an earlier one (sixth review R6-B2, [observability](observability.md#resolving-a-park-a-bounded-drain)). Today's JSON match measured 24,787 bytes for four names at 1,024 bytes each ([observability](observability.md#resolving-a-park-a-bounded-drain)). |
@@ -264,7 +269,7 @@ is which operation is authorized to write which records. An outside insert canno
 | Heartbeat / runtime membership and the node lease | Database time and the partitions this process owns with their epochs (a read, in the node write's statement or transaction); then, outside it, the live node count and free/expired partitions | Upserts the node's `SeenAt` and `LeaseUntil`, its only write; the Worker stands down every partition it held when it sent the heartbeat that is missing from the answer or at another epoch, and releases (or takes back) every listed partition it does not hold at that epoch and is not taking, pending partitions being taken back and never released; an answer from before a reset is discarded. The host renews only while its Workers complete passes. |
 | Commit / partition owner | Expected epoch and position of every partition the batch touches (the k-row fence, its rows locked in ascending id); expected instance revision; required message affected-row counts | Checkpoints, inbox changes, outgoing inbox rows, waits and journal; each touched partition's journal allocation (and, on MongoDB, its fence count). No lease. All-or-none transaction: one stale fence rolls the whole batch back. |
 | Poll / owner | The owned set's partitions, each row's unseen mark against its own partition's epoch, unfinished messages, due horizon and limit | None. One query over the set, in order-key order. Returns database time even when no messages qualify. |
-| Load / owner | Requested actor IDs under provider equality | None; returns canonical names and checkpoints. A cold SQL Server/MySQL lookup combines these in its existing query; equivalent hot aliases share the cached slot. |
+| Load / owner | Requested actor IDs, compared exactly | None; returns the checkpoint of each id that exists. |
 | Add / external API | Ordinary scope-zero message identity | Inserts one inbox row unless its ordinary ID exists; supplied private scope is stripped. MongoDB first advances its separate inbox clock. |
 | AddEvent / publisher or registrar | Exact stored event/subscription match and existing receipt | Inserts a private matched delivery or returns the prior accepted target. A new event start also allocates its physical address. SQL serialization and insertion are one transaction. |
 | Publish / event publisher | Event key and ID | Inserts the kept event; the publisher selects canonical persisted event/subscription matches and adds their delivery messages as separate operations. |
