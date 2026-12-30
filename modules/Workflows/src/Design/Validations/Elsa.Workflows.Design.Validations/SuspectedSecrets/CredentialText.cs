@@ -1,7 +1,7 @@
 using System.Buffers.Text;
 using System.Text.RegularExpressions;
 
-namespace Elsa3.Migration.Tooling.SuspectedSecrets;
+namespace Elsa.Workflows.Design.Validations.SuspectedSecrets;
 
 /// <summary>
 /// Recognises credentials in text: by the name a value is given, and by the format of the value. The patterns prefer a false alarm

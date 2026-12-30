@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 
@@ -14,6 +15,20 @@ public sealed class ActivityTreeWalker(IActivityStructureService activityStructu
     /// <summary>Returns inputs consumed by ordinary properties or the owning structure, excluding unused catalog arguments.</summary>
     public IReadOnlyCollection<ArgumentState> EffectiveInputs(ActivityNode node) =>
         activityStructureService.ProjectInputs(node).ApplyToInputs(node.Inputs);
+
+    /// <summary>
+    /// The node's own inputs and those its structure owns (a Switch case condition), as publish compiles them, each with
+    /// its finding path. A structure's input carries its own definition; the others are defined by the activity version.
+    /// </summary>
+    internal IEnumerable<(string Path, ArgumentState State, InputDefinition? Definition)> LocatedInputs(ActivityNode node)
+    {
+        var structure = activityStructureService.ProjectInputs(node);
+        foreach (var input in node.Inputs.Where(input => !structure.ConsumedInputKeys.Contains(input.ReferenceKey, StringComparer.Ordinal)))
+            yield return ($"{node.NodeId}/inputs/{input.ReferenceKey}", input, null);
+        foreach (var input in structure.Inputs)
+            if (input.State is { } state)
+                yield return ($"{node.NodeId}/structure/{input.ReferenceKey}", state with { ReferenceKey = input.ReferenceKey }, input.Definition);
+    }
 
     /// <summary>
     /// Yields every activity reachable from <paramref name="root"/> up to

@@ -1,5 +1,5 @@
 using Elsa3.Mapping.Services;
-using Elsa3.Migration.Tooling.SuspectedSecrets;
+using Elsa.Workflows.Design.Validations.SuspectedSecrets;
 
 namespace Elsa3.Migration.Tooling.Report;
 
@@ -224,7 +224,7 @@ internal static class ReportBuilder
 
         bool IsUndeclaredNameInCredentialField(CollectedFinding finding) =>
             finding.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing
-            && secrets.Any(secret => CredentialText.IsCredentialName(secret.Field) && SourcePath(finding.Path)?.StartsWith(secret.Path, StringComparison.Ordinal) == true);
+            && secrets.Any(secret => SuspectedSecretSearch.IsCredentialName(secret.Field) && SourcePath(finding.Path)?.StartsWith(secret.Path, StringComparison.Ordinal) == true);
     }
 
     private static ReportDefinition BuildDefinition(CollectedDefinition definition, IReadOnlyDictionary<string, CollectedDefinition> sourceVersions)
