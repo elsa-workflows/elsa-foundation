@@ -488,8 +488,6 @@ internal static class ServerShippedFormatChecks
             "the pinned owner poll projects an actor without a birth as absent and preserves the inbox page");
         var creator = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor).Message;
 
-        var turn = FormatFixture.Birth(tenant, reference, creator, "null");
-        var batch = new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
 
         // The birth fingerprint omits the reply route. Drift after the poll must reach the full envelope comparison.
         await using var db = open();
@@ -497,13 +495,17 @@ internal static class ServerShippedFormatChecks
         var changedRoute = ReplyTo.Of("changed-start-owner", "changed-registration", long.MaxValue);
         Require(await source.ExecuteUpdateAsync(update => update.SetProperty(message => message.ReplyTo, changedRoute), token) == 1,
             "the creator's persisted route changes after the poll");
-        var refused = await store.CommitAsync(batch, token);
-        Require(!refused.Landed &&
-            await source.AnyAsync(message => message.Id == creator.InboxKey.Id && !message.Done && message.ReplyTo == changedRoute, token) &&
-            !await db.Instances.AnyAsync(instance => instance.Id == actor, token) &&
-            !await db.Journal.AnyAsync(entry => entry.Actor == actor, token) &&
-            await db.Partitions.Where(part => part.Id == partition).Select(part => part.Position).SingleAsync(token) == lease.Position,
-            "a drifted polled creator rolls back the checkpoint, journal, message deletion and fence position");
+        foreach (var (turn, outcome) in ((TurnCommit, string)[])[(FormatFixture.Birth(tenant, reference, creator, "null"), "succeeded"),
+            (FormatFixture.FailedBirth(tenant, reference, creator), "failed")])
+        {
+            var refused = await store.CommitAsync(new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []), token);
+            Require(!refused.Landed &&
+                await source.AnyAsync(message => message.Id == creator.InboxKey.Id && !message.Done && message.ReplyTo == changedRoute, token) &&
+                !await db.Instances.AnyAsync(instance => instance.Id == actor, token) &&
+                !await db.Journal.AnyAsync(entry => entry.Actor == actor, token) &&
+                await db.Partitions.Where(part => part.Id == partition).Select(part => part.Position).SingleAsync(token) == lease.Position,
+                $"a start that changed after the poll rolls back the checkpoint, journal, message and fence position of a first turn that {outcome}");
+        }
         await source.ExecuteUpdateAsync(update => update.SetProperty(message => message.ReplyTo, creator.ReplyTo), token);
         await store.ReleaseAsync(partition, lease.Epoch, token);
     }

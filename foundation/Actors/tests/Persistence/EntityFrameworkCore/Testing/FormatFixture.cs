@@ -34,6 +34,18 @@ public static class FormatFixture
             { Header = header, Command = new StartActor(creator) };
     }
 
+    /// <summary>The first turn as it is saved when it fails: the actor is parked and keeps the message that started it.</summary>
+    public static TurnCommit FailedBirth(string tenant, string reference, Message creator)
+    {
+        var birth = Birth(tenant, reference, creator, "null");
+        var row = birth.Row!.WithFoundationState(null) with { Status = InstanceStatus.Faulted, Fault = "failed" };
+        return birth with
+        {
+            Row = row, Consumed = [], Done = birth.Consumed, Unsubscribe = true, OpensPark = true,
+            Command = new ParkActor([creator]) { Opens = true, Reason = ParkKeepReason.Consumed }
+        };
+    }
+
     public static TurnCommit Relabel(InstanceRow current, string typeData, IReadOnlyDictionary<string, string> labels, Message input)
     {
         var change = new FoundationHeaderChange(typeData, labels);

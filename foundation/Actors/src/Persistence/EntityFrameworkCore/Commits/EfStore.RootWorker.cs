@@ -402,7 +402,7 @@ internal sealed partial class EfStore
             new RootCheckpoints(commands) { Revisions = revisions, DeferredJournal = deferred, Publications = publications ?? [] }, inlineRefusals);
     }
 
-    /// <summary>The actor that <paramref name="turn"/> writes, as its owner knows it. The writer checks it against the stored one.</summary>
+    /// <summary>The actor that <paramref name="turn"/> writes, as its owner knows it. The writer finds the stored actor, or its start, only with the same tenant, reference and partition.</summary>
     private static WorkerRoot? RootOf(TurnCommit turn)
     {
         if (turn.Row is not { FoundationDispatchHeader: { } header, StartIntent: { } fingerprint }) return null;

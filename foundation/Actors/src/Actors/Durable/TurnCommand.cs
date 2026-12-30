@@ -48,18 +48,30 @@ internal abstract class OperatorDecision : TurnCommand
             { Command = this };
 }
 
-/// <summary>Writes an actor for the first time, with what its turns so far made of it.</summary>
+/// <summary>
+/// Writes an actor for the first time, with what its turns so far made of it. An actor that ran in memory can have had many turns by then.
+/// </summary>
 /// <param name="start">The message that started the actor, as it was delivered.</param>
 internal sealed class StartActor(Message start) : TurnCommand
 {
     public Message Start { get; } = start;
 
-    /// <summary>Whether <paramref name="turn"/> takes only the start and does nothing that a first turn can't do. A store refuses any other turn.</summary>
-    public bool Covers(TurnCommit turn) => turn.Expected is null && turn.Journal is not null && turn.Done.Count == 0 &&
-        turn.Consumed.SequenceEqual([Start.InboxKey]) && turn.FoundationSelfRecalls is null && turn.FoundationCascade is null &&
-        turn.Row is { Suspended: false } row && Start.Start is { } spec &&
-        (row.Model, row.Definition, row.History, row.Parent) == (spec.Model, spec.Definition, spec.History, spec.Parent) &&
-        (row.Status == InstanceStatus.Running || turn.Sent.Count == 0 && row.Jobs is null) && OrdinaryTurn.Covers(turn, this);
+    /// <summary>
+    /// Whether <paramref name="turn"/> takes only the start and does nothing that a first turn can't do. A store refuses any other turn.
+    /// The commit of an actor that ran in memory takes no message, so this is not asked of it.
+    /// </summary>
+    public bool Covers(TurnCommit turn) => FirstTurn.Covers(turn, Start) && turn.Consumed.SequenceEqual([Start.InboxKey]) && turn.Done.Count == 0 &&
+        turn.FoundationSelfRecalls is null && turn.FoundationCascade is null &&
+        (turn.Row!.Status == InstanceStatus.Running || turn.Sent.Count == 0 && turn.Row.Jobs is null) && OrdinaryTurn.Covers(turn, this);
+}
+
+/// <summary>What holds for the first turn of an actor, also when it failed: it writes the actor that the start asks for.</summary>
+file static class FirstTurn
+{
+    public static bool Covers(TurnCommit turn, Message start) => turn.Expected is null && turn.Journal is not null && turn.Instance == start.Target.Id &&
+        turn.Row is { Revision: 1, Suspended: false, NextJobGeneration: not null, FoundationDispatchHeader: { } dispatch } row &&
+        dispatch.Header == turn.Header && start.Start is { } spec &&
+        (row.Id, row.Model, row.Definition, row.History, row.Parent) == (turn.Instance, spec.Model, spec.Definition, spec.History, spec.Parent);
 }
 
 /// <summary>A later turn of an actor: the messages it took, the state it has now, and what it sent, started and waits for.</summary>
@@ -230,7 +242,13 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
         // An actor that ended can have failed too, but it never parks: no operator's command could settle what it kept.
         turn.Row is { Status: InstanceStatus.Faulted, FoundationDispatchHeader: { Terminal: null } } &&
         turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
-        turn.Journal is null == (Reason == ParkKeepReason.Arrived) && turn == Written(turn);
+        turn.Journal is null == (Reason == ParkKeepReason.Arrived) && turn == Written(turn) &&
+        (turn.Expected is not null || CoversFirstTurn(turn));
+
+    // The actor never ran, so all it can keep is its start. An actor with a parent tells the parent that it failed.
+    private bool CoversFirstTurn(TurnCommit turn) => Opens && Returned.Count == 0 && Unpublished is null &&
+        Inputs is [var start] && FirstTurn.Covers(turn, start) && turn.Row is { Jobs: null, Children: null } row &&
+        row.Parent is null == turn.FoundationRootChildSends is null;
 
     private bool KeepsWhatAParkCan => (Opens ? Reason == ParkKeepReason.Consumed : Returned.Count == 0 && Unpublished is null) &&
         !Inputs.Any(input => OperatorEnvelope.IsOccurrence(input.InboxKey)) &&

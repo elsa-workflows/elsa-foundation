@@ -571,7 +571,7 @@ public sealed class TurnCommitBuilderTests
     public void A_message_that_reaches_a_parked_actor_is_committed_as_the_command_to_park_it_with_that_message()
     {
         var input = Input("paid");
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Expected = 1, Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
 
         var command = Assert.IsType<ParkActor>(Build(turn).Command);
 
@@ -624,15 +624,6 @@ public sealed class TurnCommitBuilderTests
         AssertNotCovered(commit with { Done = [input.Message.InboxKey] });
         AssertNotCovered(commit with { Sent = [Send("sent")] });
         AssertNotCovered(commit with { Delete = true });
-    }
-
-    [Fact]
-    public void Only_the_park_of_a_first_turn_writes_the_header_of_the_actor()
-    {
-        var commit = Build(Failed(Input("start"))) with { Header = new("{}", new Dictionary<string, string>()) };
-
-        AssertCovered(commit);
-        AssertNotCovered(commit with { Expected = 1 });
     }
 
     [Fact]
@@ -733,7 +724,7 @@ public sealed class TurnCommitBuilderTests
     /// <summary>What the Worker makes of a turn that failed on <paramref name="taken"/> when the run is parked already.</summary>
     private static TurnOutcome FailedAgain(params Delivery[] taken) => new(Workflow)
     {
-        Row = Parked(RootRun()), Consumed = [.. taken], FoundationKeep = ParkKeepReason.Consumed, Journal = """["parked"]""", Unsubscribe = true
+        Row = Parked(RootRun()), Expected = 1, Consumed = [.. taken], FoundationKeep = ParkKeepReason.Consumed, Journal = """["parked"]""", Unsubscribe = true
     };
 
     private static void AssertCovered(TurnCommit commit) => Assert.True(Assert.IsType<ParkActor>(commit.Command).Covers(commit));

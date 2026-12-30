@@ -16,7 +16,8 @@ internal sealed partial class EfStore
     /// <summary>The park of an actor whose first turn failed: the actor is written parked, and it keeps the message that started it.</summary>
     private PreparedRoot PrepareParkedStart(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence, RootChildEffects? parent)
     {
-        if (park is not { Opens: true, Returned.Count: 0, Unpublished: null, Inputs: [{ Start: not null } start] } || RootSelfIssuer is not { } issuer) throw RootShape();
+        if (RootSelfIssuer is not { } issuer) throw RootShape();
+        var start = park.Inputs[0];
         var prepared = PrepareFirstRoot(root, start, fence, turn.Row!, turn.Journal!);
         var kept = EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(issuer, start));
         return WithRootChildEffects(prepared with { Checkpoint = (FirstRootCheckpoint)prepared.Checkpoint with { KeptStart = kept } }, parent, turn.Row!.Parent);
