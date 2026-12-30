@@ -178,6 +178,42 @@ public sealed class PackageAssetTests
     }
 
     [Fact]
+    public async Task Text_from_a_package_is_compressed_for_a_browser_that_accepts_gzip()
+    {
+        await using var host = await AdministrationHost.StartAsync(nativeStore: true);
+        var payload = string.Concat(Enumerable.Repeat("package asset payload ", 200));
+        Pack(host, "1.0.0", payload);
+        await Reconcile(host);
+        var path = $"/_content/{PackageId}/probe.txt";
+
+        using var compressed = await SendAsync("gzip, br");
+
+        compressed.EnsureSuccessStatusCode();
+        Assert.Equal(["gzip"], compressed.Content.Headers.ContentEncoding);
+        Assert.Equal(["Accept-Encoding"], compressed.Headers.Vary);
+        await using (var gzip = new GZipStream(await compressed.Content.ReadAsStreamAsync(), CompressionMode.Decompress))
+            Assert.Equal(payload, await new StreamReader(gzip).ReadToEndAsync());
+
+        using var unchanged = await SendAsync("gzip, br", compressed.Headers.ETag);
+        Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+        Assert.Empty(await unchanged.Content.ReadAsByteArrayAsync());
+
+        using var refused = await SendAsync("gzip;q=0");
+        Assert.Empty(refused.Content.Headers.ContentEncoding);
+        Assert.Equal(["Accept-Encoding"], refused.Headers.Vary);
+        Assert.Equal(payload, await refused.Content.ReadAsStringAsync());
+        Assert.NotEqual(compressed.Headers.ETag, refused.Headers.ETag);
+
+        async Task<HttpResponseMessage> SendAsync(string acceptEncoding, EntityTagHeaderValue? cached = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.AcceptEncoding.ParseAdd(acceptEncoding);
+            if (cached is not null) request.Headers.IfNoneMatch.Add(cached);
+            return await host.Client.SendAsync(request);
+        }
+    }
+
+    [Fact]
     public async Task Changed_package_asset_ignores_the_previous_install_date_during_revalidation()
     {
         await using var host = await AdministrationHost.StartAsync(nuplane =>
