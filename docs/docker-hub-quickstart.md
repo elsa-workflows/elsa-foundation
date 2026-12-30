@@ -112,7 +112,7 @@ The non-obvious settings:
   origin without replacing the image's baked-in `https://localhost:7030` and `http://localhost:5089`
   entries, matching `docker-compose.images.yml`.
 - `elsa-workbench-packages:/app/packages` is the Nuplane directory feed: drop `.nupkg`
-  activity/extension packages into that volume to load them.
+  activity/extension packages into that volume and restart the container to use them.
 - `elsa-data:/app/data` holds the engine database, the shared Elsa platform database, and the
   Data Protection key ring. Retaining the volume across container recreation keeps engine state and
   its publication material together. Separately configured SQLite files outside `/app/data`,
