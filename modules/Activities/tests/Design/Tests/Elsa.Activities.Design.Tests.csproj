@@ -37,6 +37,7 @@
     <ProjectReference Include="..\..\..\src\DispatchWorkflow\Design\Elsa.Activities.DispatchWorkflow.Design.csproj" />
     <ProjectReference Include="../../../../Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="..\..\..\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\src\Graph\Design\Elsa.Activities.Graph.Design.csproj" />
     <ProjectReference Include="..\..\..\src\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
     <ProjectReference Include="..\..\..\..\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
     <ProjectReference Include="../../../../Integrations/src/Connectors/Microsoft365/Elsa.Integrations.Connectors.Microsoft365.csproj" />

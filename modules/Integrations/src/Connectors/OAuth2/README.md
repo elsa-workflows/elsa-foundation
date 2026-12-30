@@ -4,7 +4,8 @@ Elsa Integrations OAuth2 **authentication scheme** for the Elsa Connector Builde
 Tracked by [#2727](https://github.com/elsa-workflows/elsa-foundation/issues/2727).
 
 This package is not a second HTTP activity and does not carry a `connector.json` activity
-catalog. HTTP is `SendHttpRequest` through the foundation `http` connection. The scheme
+catalog. Connector activities use it through the foundation `http` connection. `SendHttpRequest`
+refuses it when it runs, because its background job accepts no scheme with refreshable state. The scheme
 registers as `IAuthenticationSchemeProvider` and `IHttpRequestAuthenticator`.
 
 ## Scheme (D3)
@@ -56,6 +57,6 @@ This package references `Elsa.Integrations.Sdk` and `AddOAuth2Connector` calls
 
 ## Tests
 
-`Elsa.Integrations.Connectors.OAuth2.Tests` drives `SendHttpRequest` against an in-process mock
+`Elsa.Integrations.Connectors.OAuth2.Tests` applies the connection to requests against an in-process mock
 OAuth server. A live-provider run on the lab shard is pending. Packages are not signed or scanned yet, see
 [valence-works/elsa-control#802](https://github.com/valence-works/elsa-control/issues/802).

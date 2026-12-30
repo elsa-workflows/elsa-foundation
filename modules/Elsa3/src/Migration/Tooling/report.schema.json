@@ -17,7 +17,8 @@
     "missingTargets",
     "inputFindings",
     "run",
-    "runFindings"
+    "runFindings",
+    "suspectedSecrets"
   ],
   "properties": {
     "schemaVersion": {
@@ -291,6 +292,74 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/finding"
+      }
+    },
+    "suspectedSecrets": {
+      "type": "object",
+      "description": "Where the export appears to hold secrets, in every version it has. It never holds a value, a part of one or a hash. No findings does not prove that there are no secrets.",
+      "required": [
+        "note",
+        "findings"
+      ],
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "definitionId",
+              "name",
+              "sourceVersionId",
+              "field",
+              "path",
+              "kind"
+            ],
+            "properties": {
+              "definitionId": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": "integer"
+              },
+              "sourceVersionId": {
+                "type": "string"
+              },
+              "activityType": {
+                "type": "string",
+                "description": "Absent, with nodeId, for a field of the definition itself."
+              },
+              "nodeId": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "description": "The activity input, the variable or the definition member that appears to hold a secret."
+              },
+              "path": {
+                "type": "string",
+                "description": "The place of the field in the definition. It does not go into the field's own content."
+              },
+              "kind": {
+                "enum": [
+                  "named-value",
+                  "url-login",
+                  "authorization-value",
+                  "private-key",
+                  "known-format"
+                ]
+              }
+            }
+          }
+        }
       }
     }
   },

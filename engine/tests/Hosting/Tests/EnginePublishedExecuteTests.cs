@@ -18,6 +18,7 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Core.Security;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
@@ -227,6 +228,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         builder.Services.AddAuthentication("EngineExecuteFixture").AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("EngineExecuteFixture", _ => { });
         builder.Services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
             { "EngineExecuteFixture" });
+        var audit = new CapturedAudit();
+        builder.Services.AddSingleton<IAuditEventSink>(audit);
         builder.Services.AddPermissionContributor<PublishingPermissions>();
         builder.Services.ReplaceCurrentSubjectPermissionAuthorizer<FixtureReadAuthorizer>();
         builder.Services.AddAuthorization();
@@ -885,8 +888,11 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.False(evidence.TryGetProperty("token", out _));
                 foreach (var delivery in evidence.GetProperty("deliveries").EnumerateArray())
                     Assert.False(delivery.TryGetProperty("payload", out _));
+                bool ReadsAudited() => audit.Items.Any(item => item.Actor == "park-reader" && item.Target == actor.Id);
+                Assert.False(ReadsAudited());
                 using var sensitiveEvidence = await InspectParkAsync(values: true);
                 Assert.Equal(HttpStatusCode.OK, sensitiveEvidence.StatusCode);
+                Assert.True(ReadsAudited());
                 var sensitive = await sensitiveEvidence.Content.ReadFromJsonAsync<JsonElement>(token);
                 Assert.Contains("fixture evaluator is unavailable", sensitive.GetProperty("faultSummary").GetString(), StringComparison.OrdinalIgnoreCase);
                 using var malformedCursor = await InspectParkAsync(cursor: "invalid");

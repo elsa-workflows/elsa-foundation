@@ -1,3 +1,5 @@
+using Elsa.Actors.Metrics;
+
 namespace Elsa.Actors.Simulation;
 
 /// <summary>
@@ -37,6 +39,7 @@ internal static class NodeLeaseChecks
         await HungResetRetakeClosesTheGate(check);
         await HungFirstTakeClosesTheGate(check);
         await TimelyFirstTakeKeepsTheGateOpen(check);
+        await OnlyALostHeartbeatIsMissed(check);
         await FixedHostPassesAGivenUpPending(check);
         await LazyFixedHostHeartbeats(check);
         await FixedHostAnswerJudgesOnce(check);
@@ -224,6 +227,29 @@ internal static class NodeLeaseChecks
         wire.TakeReply.SetResult();
         await take;
         check(open && worker.Holds(0) && worker.Live, $"a first take within the lease keeps the gate open: open {open}, holds 0 {worker.Holds(0)}");
+    }
+
+    // The metric of missed heartbeats, which an alert watches: a node that stops cancels its last heartbeat, and that is no failure.
+    private static async Task OnlyALostHeartbeatIsMissed(Action<bool, string> check)
+    {
+        var (store, clock, advance) = World(1, out _);
+        var wire = new DelayedCommit(store);
+        var worker = Owner(wire, [0], clock);
+        await new DurableHost([worker]).ActivateAsync(0);
+        var beat = new NodeHeartbeat("p", wire, [worker], Lease, Window);
+        var before = EngineMetrics.MissedHeartbeats.Count;
+        await beat.BeatAsync();
+        var answered = EngineMetrics.MissedHeartbeats.Count - before;
+        wire.HeartbeatReply = _ => throw new IOException("the database is away");
+        await beat.BeatAsync();
+        var failed = EngineMetrics.MissedHeartbeats.Count - before;
+        await beat.BeatAsync(new CancellationToken(canceled: true));
+        var cancelled = EngineMetrics.MissedHeartbeats.Count - before;
+        advance(11_000);                // no pass for a lease: the host hangs, and withholds the next one
+        await beat.BeatAsync();
+        var withheld = EngineMetrics.MissedHeartbeats.Count - before;
+        check((answered, failed, cancelled, withheld) == (0, 1, 1, 2),
+            $"a failed and a withheld heartbeat are missed, an answered and a cancelled one are not: {answered}, {failed}, {cancelled}, {withheld}");
     }
 
     // Review A of #4870, round 2 (binding on 5a): the fixed host keeps passing a Worker with pending partitions, one whose

@@ -100,7 +100,7 @@ public static partial class ExternalAuthenticationApi
         finally
         {
             if (!context.RequestAborted.IsCancellationRequested && context.Response.StatusCode >= 400 &&
-                !context.Items.ContainsKey(typeof(AuthEvent)))
+                !context.Items.ContainsKey(typeof(AuditEvent)))
             {
                 var operation = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
                 var action = operation switch
@@ -117,11 +117,11 @@ public static partial class ExternalAuthenticationApi
                 };
                 if (action is not null)
                     await SecurityNotification(context, action,
-                        context.Response.StatusCode >= 500 ? AuthEventOutcome.Failure : AuthEventOutcome.Denied,
+                        context.Response.StatusCode >= 500 ? AuditEventOutcome.Failure : AuditEventOutcome.Denied,
                         "external-authentication", "request-refused",
                         category: action.StartsWith("signin.", StringComparison.Ordinal) || action.StartsWith("preview.", StringComparison.Ordinal)
-                            ? AuthEventCategory.Authentication : action.StartsWith("session.", StringComparison.Ordinal)
-                                ? AuthEventCategory.CredentialLifecycle : AuthEventCategory.IdentityChange);
+                            ? AuditEventCategory.Authentication : action.StartsWith("session.", StringComparison.Ordinal)
+                                ? AuditEventCategory.CredentialLifecycle : AuditEventCategory.IdentityChange);
             }
         }
     }
@@ -171,8 +171,8 @@ public static partial class ExternalAuthenticationApi
             form["returnUrl"].FirstOrDefault() ?? "/", purpose == AuthenticationArtifactPurpose.Preview ? form["connectionRecordId"].FirstOrDefault() : null), actor, context.RequestAborted);
         if (start.Failure != ExternalFlowFailure.None || start.State is null || start.AuthorizationUrl is null)
         {
-            await SecurityNotification(context, purpose == AuthenticationArtifactPurpose.SignIn ? "signin.start" : "preview.start", AuthEventOutcome.Denied,
-                "external-authentication", start.Failure.ToString(), category: AuthEventCategory.Authentication);
+            await SecurityNotification(context, purpose == AuthenticationArtifactPurpose.SignIn ? "signin.start" : "preview.start", AuditEventOutcome.Denied,
+                "external-authentication", start.Failure.ToString(), category: AuditEventCategory.Authentication);
             await Failure(context, 400); return;
         }
         SetCorrelation(context, key, purpose, start.State, browser);
@@ -196,8 +196,8 @@ public static partial class ExternalAuthenticationApi
         if (flow.Failure is not (ExternalFlowFailure.ExpiredOrUsed or ExternalFlowFailure.Denied)) DeleteCorrelation(context, key, purpose, handle);
         if (flow.Failure != ExternalFlowFailure.None)
         {
-            await SecurityNotification(context, purpose == AuthenticationArtifactPurpose.SignIn ? "signin.complete" : "preview.complete", AuthEventOutcome.Denied,
-                "external-authentication", flow.Failure.ToString(), category: AuthEventCategory.Authentication);
+            await SecurityNotification(context, purpose == AuthenticationArtifactPurpose.SignIn ? "signin.complete" : "preview.complete", AuditEventOutcome.Denied,
+                "external-authentication", flow.Failure.ToString(), category: AuditEventCategory.Authentication);
             if (purpose == AuthenticationArtifactPurpose.Preview && flow.ReturnUrl is not null)
                 await Results.Redirect(QueryHelpers.AddQueryString(flow.ReturnUrl, new Dictionary<string, string?>
                     { ["externalPreviewFailure"] = flow.Failure.ToString(), ["externalPreviewConnection"] = key })).ExecuteAsync(context);
@@ -207,7 +207,7 @@ public static partial class ExternalAuthenticationApi
         if (purpose == AuthenticationArtifactPurpose.SignIn)
         {
             if (flow.UserId is null || flow.ReturnUrl is null || flow.Provenance?.ConnectionKey != key) { await Failure(context, 400); return; }
-            await SecurityNotification(context, "signin.admit", AuthEventOutcome.Success, flow.UserId, "admitted", category: AuthEventCategory.Authentication);
+            await SecurityNotification(context, "signin.admit", AuditEventOutcome.Success, flow.UserId, "admitted", category: AuditEventCategory.Authentication);
             var issuer = context.RequestServices.GetRequiredService<ICanonicalUserSignInService>();
             var tenant = context.RequestServices.GetRequiredService<IOptions<ExternalAuthenticationOptions>>().Value.TenantId;
             var signedIn = await issuer.SignInAsync(new(tenant, flow.UserId, ManagedConnectionProviderSource.ProviderId(key))
@@ -220,7 +220,7 @@ public static partial class ExternalAuthenticationApi
                 }, context.RequestAborted);
             if (signedIn is null)
             {
-                await SecurityNotification(context, "signin.complete", AuthEventOutcome.Denied, flow.UserId, "user-unavailable", category: AuthEventCategory.Authentication);
+                await SecurityNotification(context, "signin.complete", AuditEventOutcome.Denied, flow.UserId, "user-unavailable", category: AuditEventCategory.Authentication);
                 await Failure(context, 401); return;
             }
             try
@@ -235,12 +235,13 @@ public static partial class ExternalAuthenticationApi
                 context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ExternalAuthenticationApi))
                     .LogWarning("External recovery evidence was not recorded ({FailureType}).", exception.GetType().Name);
             }
-            await SecurityNotification(context, "signin.complete", AuthEventOutcome.Success, flow.UserId, "signed-in", category: AuthEventCategory.Authentication);
+            await SecurityNotification(context, "signin.complete", AuditEventOutcome.Success, flow.UserId, "signed-in", category: AuditEventCategory.Authentication,
+                actor: flow.UserId);
             await Results.Redirect(flow.ReturnUrl).ExecuteAsync(context);
             return;
         }
         if (flow.PreviewResultHandle is null || flow.ReturnUrl is null) { await Failure(context, 400); return; }
-        await SecurityNotification(context, "preview.complete", AuthEventOutcome.Success, "external-authentication", "previewed", category: AuthEventCategory.Authentication);
+        await SecurityNotification(context, "preview.complete", AuditEventOutcome.Success, "external-authentication", "previewed", category: AuditEventCategory.Authentication);
         SetCorrelation(context, key, AuthenticationArtifactPurpose.PreviewResult, flow.PreviewResultHandle, browser);
         await Results.Redirect(QueryHelpers.AddQueryString(flow.ReturnUrl, new Dictionary<string, string?>
             { ["externalPreviewHandle"] = flow.PreviewResultHandle, ["externalPreviewConnection"] = key })).ExecuteAsync(context);

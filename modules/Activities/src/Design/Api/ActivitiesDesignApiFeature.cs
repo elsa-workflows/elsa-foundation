@@ -4,6 +4,7 @@ using Elsa.Activities.Design.Api.Authorization;
 using Elsa.Activities.Design.Api.Capabilities;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Contracts;
+using Elsa.Activities.Design.Api.Drafts;
 using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Options;
@@ -95,6 +96,7 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
             options.Retention = ForkReservationRetention;
         });
         services.TryAddScoped<ActivityDependencyReader>();
+        services.TryAddScoped<ActivityDraftCredentialAdmission>();
         services.TryAddScoped<ReusableActivityAuthoringService>();
         services.TryAddScoped<ActivityForkService>();
         services.TryAddScoped<ActivityDefinitionManagementProjectionService>();

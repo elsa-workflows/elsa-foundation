@@ -8,7 +8,8 @@ namespace Elsa.Activities.Design.Core.Models;
 
 /// <summary>
 /// What Studio shows of an activity version and no run depends on: labels, help texts, editors, options, the icon and the
-/// palette hints. The rest is the version's contract, which its hash covers and which never changes.
+/// palette hints. The credential names that saving refuses are here too, so that adding one needs no new activity version.
+/// The rest is the version's contract, which its hash covers and which never changes.
 /// </summary>
 internal static class ActivityVersionPresentation
 {
@@ -28,6 +29,7 @@ internal static class ActivityVersionPresentation
         PropertyInfo = null,
         UISpecifications = null,
         Tier = null,
+        CredentialKeys = null,
         // A password box also makes the value a secret, so that part of the hint belongs to the contract.
         IsSensitive = input.HidesValue() ? true : null
     };

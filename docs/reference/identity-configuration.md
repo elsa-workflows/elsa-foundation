@@ -299,6 +299,8 @@ same-origin as the server for the session cookie to flow. Cross-origin setups re
 11. **Share and encrypt the Data Protection key ring.** Set `Elsa:DataProtection:EntityFrameworkCore:Enabled=true` and
     give every host the same `Elsa:DataProtection:Certificate`, so a recreated or second host keeps every session (see
     [Data Protection key ring](#data-protection-key-ring)).
+12. **Keep the audit log.** Set `Logging:LogLevel:Elsa.Audit` to `Information` and collect that category, see
+    [audit events](audit-events.md).
 
 If the signing key is missing, malformed, or under 2048 bits outside `IsDevelopmentOrDemo`, startup fails (shell activation, for a
 shell host) with an error that says how to fix it (see the `SigningKey` note above). The encryption key falls back to

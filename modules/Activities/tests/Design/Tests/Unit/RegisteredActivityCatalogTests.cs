@@ -226,6 +226,15 @@ public sealed class RegisteredActivityCatalogTests
         Assert.Equal(ValueRepresentation.FormattedContent, model.Outputs.Single(output => output.ReferenceKey == "ResponseBody").SourceRepresentation);
     }
 
+    [Fact]
+    public async Task SendHttpRequest_declares_the_headers_that_a_definition_may_not_set()
+    {
+        var inputs = await InputsAsync<SendHttpRequest>();
+
+        Assert.Equal(["Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key"], inputs[nameof(SendHttpRequest.RequestHeaders)].CredentialKeys);
+        Assert.All(inputs.Values.Where(input => input.ReferenceKey != nameof(SendHttpRequest.RequestHeaders)), input => Assert.Null(input.CredentialKeys));
+    }
+
     private static JsonElement? Facet(ActivityVersionReconciliationModel model, string kind) =>
         model.DesignFacets.SingleOrDefault(facet => facet.Kind == kind)?.Payload;
 

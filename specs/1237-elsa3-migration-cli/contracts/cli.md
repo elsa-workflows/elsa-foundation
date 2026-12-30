@@ -38,7 +38,8 @@ host refuse to start.
 
 ## Standard output
 
-On exit 0 or 1, the last line is the output path as it was given (the default if none was given). On exit 2,
+On exit 0 or 1, the last line is the output path as it was given (the default if none was given). The line before it
+gives the number of suspected secrets. On exit 2,
 standard error carries one refusal line, `elsa3-migration: refused: <reason>`, with a reason code from the table below
 and a sentence. The report is written only on exit 0 or 1.
 

@@ -73,9 +73,9 @@ internal sealed record WorkerOptions
 
     /// <summary>
     /// Where a background job's body runs. Null (the default): it starts inline, in the pass that started it, as the
-    /// simulation needs. A host that runs a worker's passes on a scheduler of its own (RuntimeNode)
-    /// sets another so that a long or blocking job does not hold up the node's passes. Completed drivers hand their
-    /// outcomes back to the owner, which alone publishes them into its inbox.
+    /// simulation needs. A host whose passes run on a scheduler of their own sets another, so that a long or blocking job
+    /// does not hold them up. Completed drivers hand their outcomes back to the owner, which alone publishes them into its
+    /// inbox. The owner of stored workflows never runs a job: the job workers do.
     /// </summary>
     public TaskScheduler? JobScheduler { get; init; }
     internal TimeSpan? ParkCatchUpTimeout { get; init; }
@@ -99,8 +99,6 @@ internal sealed record WorkerOptions
     /// <summary>Called inside the scheduler just before the job's generation/deadline check; for deterministic witnesses.</summary>
     public Action? BeforeScheduledJobCheck { get; init; }
     internal Action? AfterJobPublication { get; init; }
-    /// <summary>Marks an in-memory result's partition due. The host supplies a nonblocking local scheduler hint.</summary>
-    internal Action<int>? WakePublishedJob { get; init; }
     /// <summary>Told after a landed commit which partitions got messages this Worker does not track. It is a best-effort
     /// hint to their owners, runs inline and must not block.</summary>
     internal Action<IEnumerable<int>>? WakeInboxes { get; init; }

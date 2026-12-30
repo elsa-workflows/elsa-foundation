@@ -3,6 +3,7 @@ using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Commit;
 using Elsa.Actors.Jobs;
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Partitions;
 using Elsa.Actors.Turns;
@@ -184,6 +185,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
     }
     public bool Owns => _memory.Held.Count != 0;
+    /// <summary>How many partitions this worker holds under a lease that has not run out. Any thread may ask.</summary>
+    internal int OwnedPartitions => _leaseGuard.MillisecondsLeft() == 0 ? 0 : _memory.Held.Count;
     public long Evicted { get; private set; }
 
     /// <summary>
@@ -2194,6 +2197,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private async Task Drive(TurnInput input, CancellationToken cancellationToken,
         Func<CancellationToken, ValueTask<TurnOutcome>>? prepare = null)
     {
+        using var measured = EngineMetrics.Turns.Begin();
         var generation = _generation;
         var fence = input.Slot.TurnFence;
         var inline = input.Spec?.FoundationInlineTenant is not null || input.Row?.FoundationInlineBirth is not null;
@@ -2434,9 +2438,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
         var generation = _generation;
         var job = ticket.Message.Read<JobTicket>();
-        if (loadedSlot.Row is { FoundationDispatchHeader: not null } bound &&
-            RootJobTicket.Read(ticket.Message, bound.Id, bound.Model, timed: _type.RootTimedJobPublicationClock is not null) is null)
-            throw new StoreException(Failure.Definite, "The job ticket does not belong to its generated root.");
         if (!HasPhysicalTrial(ticket))
         {
             ticket.Cancel = new CancellationTokenSource();
@@ -2486,7 +2487,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             int attemptNumber;
             string? inlineTenant;
-            FoundationDispatchHeader? root;
             lock (slot)
             {
                 if (!JobMayRun(generation) || _memory.Releasing || PoisonPending(slot) || slot.PendingJobRestrictions != 0 ||
@@ -2501,10 +2501,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (ticket.JobEntries < int.MaxValue) ticket.JobEntries++;
                 attemptNumber = ticket.JobEntries;
                 inlineTenant = slot.CurrentRow?.FoundationInlineBirth?.Tenant;
-                root = slot.CurrentRow?.FoundationDispatchHeader;
             }
             var context = new JobContext(original.Target, job.Key, job.Arguments, creation, attemptNumber, job.Deadline)
-                { FoundationInlineTenant = inlineTenant, FoundationRoot = root };
+                { FoundationInlineTenant = inlineTenant };
             return _type.ExecuteJobAsync(job.Model, context, token);
         }
         async Task ExecuteAndPublish(bool scheduled)
@@ -2527,26 +2526,15 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 var outcome = new JobFinished(job.Key, result, error);
                 var completed = entered ? original with { Kind = Kinds.JobFinished,
                     Payload = unbounded ? Json.Write(outcome) : JobResultEncoding.Payload(outcome) } : null;
-                long? publicationTime = null;
-                if (completed is not null && job.Deadline is not null && _type.RootTimedJobPublicationClock is { } readClock)
-                {
-                    try { publicationTime = await readClock(token).ConfigureAwait(false); }
-                    catch (Exception) { return; } // Without an authoritative sample, leave the ticket for the deadline.
-                    if (!MayReturn() || token.IsCancellationRequested) return;
-                }
                 // Timestamp and enqueue together so simultaneous callbacks retain their observation order. The owner
-                // may receive this after a command matures. Preserve an authoritative sample taken for this publication.
+                // may receive this after a command matures.
                 lock (publications)
                 {
-                    var at = publicationTime ?? Now;
+                    var at = Now;
                     if (ticket.WithdrawingJob || ticket.JobDeadlineClosed || job.Deadline is { } deadline && at >= deadline) return;
                     publications.Enqueue(new(ticket, slot, token, completed, at, Interlocked.Increment(ref _observed)));
                 }
-                if (completed is not null)
-                {
-                    _options.WakePublishedJob?.Invoke(original.Target.Partition);
-                    _options.AfterJobPublication?.Invoke();
-                }
+                if (completed is not null) _options.AfterJobPublication?.Invoke();
             }
             finally { if (entered) _jobEntryGate.Exit(source); }
         }
@@ -3146,7 +3134,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     try
                     {
-                        result = await _store.CommitAsync(batch, attempt.Token).AsTask().WaitAsync(budget, cancellationToken);
+                        result = await SendAsync(batch, attempt.Token).WaitAsync(budget, cancellationToken);
                     }
                     catch (TimeoutException)
                     {
@@ -3156,7 +3144,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                         return Outcome.Refused;
                     }
                 }
-                else result = await _store.CommitAsync(batch, cancellationToken);
+                else result = await SendAsync(batch, cancellationToken);
             }
             catch (Exception e)
             {
@@ -3435,10 +3423,17 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             if (unit.Slot is { } slot) slot.Busy = false;
     }
 
+    private async Task<Committed> SendAsync(CommitBatch batch, CancellationToken cancellationToken)
+    {
+        using var measured = EngineMetrics.Commits.Begin();
+        return await _store.CommitAsync(batch, cancellationToken);
+    }
+
     /// <summary>The commit landed (or there was nothing to write): now, and only now, memory follows.</summary>
     private void Apply(TurnOutcome unit, Queue<long>? seqs, bool handOver, CancellationToken cancellationToken, ReplyRelease release, IReadOnlySet<int>? fenced = null,
         long handOverDue = long.MaxValue)
     {
+        EngineMetrics.Outcomes.Landed(unit);
         TaskCompletionSource<InlineRootResult>? inlineReceipt = null;
         if (!unit.InMemory && (unit.Slot?.Row?.FoundationInlineBirth is not null ||
             unit.Row?.FoundationInlineBirth is not null ||

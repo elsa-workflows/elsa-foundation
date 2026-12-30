@@ -10,6 +10,14 @@ namespace Elsa.Foundation.Identity.Tests;
 public sealed class PermissionAuthorizationSemanticsTests
 {
     [Fact]
+    public void A_handler_without_a_visibility_declaration_may_restrict_individual_items()
+    {
+        IPermissionResourceHandler handler = new ConditionalGrantResourceHandler();
+
+        Assert.True(handler.MayRestrictIndividualResources("orders:read"));
+    }
+
+    [Fact]
     public async Task AnyAndAllEvaluateCanonicalMembersInOrderAndShortCircuit()
     {
         var state = new EvaluationState();

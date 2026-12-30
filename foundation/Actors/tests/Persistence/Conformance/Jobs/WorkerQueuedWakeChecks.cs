@@ -23,7 +23,7 @@ public static partial class WorkerStagedWakeChecks
         var token = budget.Token;
         var store = new SaturatedStore();
         var actor = new Actor(store.InvokeAsync);
-        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var errors = new ConcurrentQueue<Exception>();
         var stopChecks = 0;
         var pump = CheckJobWorkers.For(Tenant, actor, store.RouteAsync, TimeSpan.FromMilliseconds(300));
@@ -114,7 +114,7 @@ public static partial class WorkerStagedWakeChecks
         var token = budget.Token;
         var store = new SaturatedStore();
         var actor = new Actor(store.InvokeAsync);
-        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var errors = new ConcurrentQueue<Exception>();
         var pump = CheckJobWorkers.For(Tenant, actor, store.RouteAsync, jobsPerWorkflow: 1);
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
@@ -160,7 +160,7 @@ public static partial class WorkerStagedWakeChecks
         store.ReleaseStartup.TrySetResult();
         store.ReleaseRenewal.TrySetResult();
         var actor = new Actor(store.InvokeAsync);
-        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var errors = new ConcurrentQueue<Exception>();
         // Without a name, a job is not offered.
         var pump = new JobWorkers([Tenant], stateForActorType: null, (_, _) => ValueTask.FromResult<JobRoute?>(new(actor)), jobsPerHost: 1, jobsPerWorkflow: 2,
@@ -198,7 +198,7 @@ public static partial class WorkerStagedWakeChecks
         store.Admit(1, "scheduled");
         store.ReleaseStartup.TrySetResult();
         var actor = new Actor();
-        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var errors = new ConcurrentQueue<Exception>();
         var offered = new TaskCompletionSource<JobOffer>(TaskCreationOptions.RunContinuationsAsynchronously);
         var states = new ConcurrentQueue<string?>();

@@ -75,6 +75,9 @@ Elsa.Foundation.Identity.FoundationIdentityOptions.RequireUniqueEmail.get -> boo
 Elsa.Foundation.Identity.FoundationIdentityOptions.RequireUniqueEmail.set -> void
 Elsa.Foundation.Identity.FoundationIdentityOptions.SigningKey.get -> string?
 Elsa.Foundation.Identity.FoundationIdentityOptions.SigningKey.set -> void
+Elsa.Foundation.Identity.Security.AuditEventPublisher
+Elsa.Foundation.Identity.Security.AuditEventPublisher.AuditEventPublisher(System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Security.IAuditEventSink!>! sinks, System.TimeProvider! clock, Microsoft.Extensions.Logging.ILogger<Elsa.Foundation.Identity.Security.AuditEventPublisher!>! logger) -> void
+Elsa.Foundation.Identity.Security.AuditEventPublisher.PublishAsync(Elsa.Foundation.Identity.Core.Security.AuditEventCategory category, string! action, Elsa.Foundation.Identity.Core.Security.AuditEventOutcome outcome, string! actor, string! target, string? tenantId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! detail) -> System.Threading.Tasks.Task!
 const Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.DefaultOwnerId = "elsa.foundation.identity" -> string!
 const Elsa.Foundation.Identity.Authorization.PermissionPolicyCodec.Prefix = "Elsa.Permission:" -> string!
 override Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.Equals(object? obj) -> bool

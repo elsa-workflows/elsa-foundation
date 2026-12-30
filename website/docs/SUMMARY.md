@@ -9,6 +9,7 @@
   * [Persistence modes](essentials/persistence-modes.md)
   * [Activation strategies](essentials/activation-strategies.md)
   * [Protect HTTP endpoints](essentials/protect-http-endpoints.md)
+  * [Archive finished runs](essentials/archive-finished-runs.md)
 * [Optional modules](extensions/README.md)
 * [Elsa Studio](studio/README.md)
   * [Organizing workflows](studio/organizing-workflows.md)

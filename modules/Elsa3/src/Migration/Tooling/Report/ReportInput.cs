@@ -72,6 +72,9 @@ internal sealed record ReportInput(
     /// <summary>The steps of converted definitions that start a workflow an expression chooses (spec 1255 FR-020).</summary>
     public IReadOnlyList<ReportComputedTarget> ComputedTargets { get; init; } = [];
 
+    /// <summary>Where the export appears to hold secrets, in every version it has.</summary>
+    public IReadOnlyList<ReportSuspectedSecret> SuspectedSecrets { get; init; } = [];
+
     /// <summary><c>--source-http-timeout</c>, or null.</summary>
     public TimeSpan? SourceHttpTimeout { get; init; }
 

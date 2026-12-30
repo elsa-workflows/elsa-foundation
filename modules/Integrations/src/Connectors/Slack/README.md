@@ -4,7 +4,7 @@
 activities. It is the first product connector on `Elsa.Integrations.Sdk` (#2825 / #3322).
 
 Activities bind to the foundation `http` connection and call `ApplyConnectionAsync`, the same
-seam as the SDK `Ping` template and `SendHttpRequest`. Authenticate with the generic `oauth2`
+seam as the SDK `Ping` template. Authenticate with the generic `oauth2`
 scheme from `Elsa.Integrations.Connectors.OAuth2` (authorization-code + PKCE) using **your own
 Slack app**. This package has no Slack-specific connection type, no second `DelegatingHandler`,
 and no Valence client ids or app registration.

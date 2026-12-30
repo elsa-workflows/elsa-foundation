@@ -25,7 +25,7 @@ public sealed class DiscoveryChecks(bool sparseSweep)
         var actor = new ProbeActor();
         var roots = store.BindOwner();
         ActorAdapter CreateAdapter() => new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
-            rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            rootJobHandle: store.RootJobHandle);
         var adapter = CreateAdapter();
         var options = new WorkerOptions { Partitions = partitions, Lease = TimeSpan.FromSeconds(45) };
         await using var owner = Worker.ForNode("boundary-owner", store, adapter, options);

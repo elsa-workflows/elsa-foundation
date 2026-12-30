@@ -31,7 +31,7 @@ internal sealed partial class EfStore
         var key = InboxKey.Ticket(row.Target, ticket.Key, 1, row.JobGeneration);
         var message = (new Message(key.Id, new InstanceRef(row.Target), row.Kind, row.Payload, row.Sender,
             TargetCreation: 1, SenderCreation: 1) { JobGeneration = row.JobGeneration }).WithInboxScope(key.Scope);
-        return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed: true) is not null ? message : throw RootShape();
+        return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model) is not null ? message : throw RootShape();
     }
 
     private Message[] EncodeRootSends(WorkerRoot root, IReadOnlyList<Message> sends)

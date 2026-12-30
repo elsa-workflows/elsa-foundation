@@ -86,8 +86,8 @@ public static partial class ExternalAuthenticationApi
         {
             var result = await writer.ApplyAsync(request, context.User, context.RequestAborted);
             await SecurityNotification(context, "connection." + request.Change.ToString().ToLowerInvariant(),
-                result.Saved ? AuthEventOutcome.Success : AuthEventOutcome.Denied, "external-connections", result.Saved ? "saved" : "refused",
-                category: AuthEventCategory.IdentityChange);
+                result.Saved ? AuditEventOutcome.Success : AuditEventOutcome.Denied, "external-connections", result.Saved ? "saved" : "refused",
+                category: AuditEventCategory.IdentityChange);
             await ManagementJson(context, result, ExternalAuthenticationApiJsonContext.WireContext.ConnectionWriteResult, result.Saved ? 200 : FailureStatus(result.Failure));
         }
         else

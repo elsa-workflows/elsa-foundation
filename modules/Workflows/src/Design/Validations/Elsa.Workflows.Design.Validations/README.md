@@ -141,14 +141,27 @@ is accepted, and so does a `Secret` binding with no payload (publication refuses
 `CredentialLiteralFinding`: path `{NodeId}/inputs/{ReferenceKey}`, a message that starts with the rule id and names
 the input and the activity node, and never the bound value.
 
-The rule runs only in the application layer, never in a persistence store, at five integration points that cover
-FR-008's seven definition entry points and the Elsa 3 collection import, admitted in slice 6's review:
+An input that holds a map can declare the keys that carry a credential
+(`[ActivityInput(CredentialKeys = [...])]`, `InputDefinition.CredentialKeys`), as the request headers of
+`SendHttpRequest` do. Every other key is free. The rule refuses a declared key, whatever its value, in a fixed map
+(also when Studio stored it as JSON text) and in the text of an expression that writes the key out:
+`{ "Authorization": … }`, `{ Authorization: … }`, `append("Authorization", …)` or `headers.Authorization = …`. The message
+names the keys and points to the activity's connection. An expression is read as text, not parsed, so that part is a best
+effort. It can refuse a name that is no key, as in `const { authorization: token } = …`; write `headers.authorization` instead. Not found when the workflow is saved or published, but refused by `SendHttpRequest` when it runs, are for example:
+
+- a key that an expression puts together, or takes from shorthand (`{ Authorization }`);
+- a map that comes from a variable, an input or a result, also when the default of that variable holds the credential.
+
+A credential in the URL, the body or another header is not recognized at all.
+
+The rule runs only in the application layer, never in a persistence store, at these integration points:
 
 | Integration point | Entry points | On a refusal |
 |---|---|---|
 | Design API admission (`Elsa.Workflows.Design.Api`): Definitions/Add, Drafts/Replace, Versions/Add, Definitions/Submit, Drafts/Promote | draft save, add-version, submit, promote | `CredentialLiteralRefusedException` before the command runs, so nothing is stored (400, errors keyed by path) |
 | `WorkflowsVersionReconciler` (`Elsa.Workflows.Design.Reconciliation`), per item, as part of the whole draft validation gate | file-based reconciliation, git import | that item only: nothing is written for it, its claim is dropped, a value-free warning is logged, and the pass goes on |
 | `GitWorkflowExporter` (`Elsa.Workflows.Design.Reconciliation.Git`), per version | git export | that version only: no file, commit or tag, a value-free warning, and the pass goes on |
+| `ActivityDraftCredentialAdmission` (`Elsa.Activities.Design.Api`), the activities inside a reusable activity's draft, as far as an unfinished draft can be read. An activity upgrade plan rewrites stored drafts without it | create definition, create draft, draft replace, conflict copy, provider migration, fork preview | `ActivityAuthoringException` before the command runs, so nothing is stored (422, `activity.draft.refused`) |
 | `RuntimeInputBindingCompiler.CompileAll` (`Elsa.Workflows.Publishing`), per node | publish, publish-on-reconcile, draft test runs | `CredentialLiteralRefusedException`, ahead of `VF-ACT-011`, reported as a compile error (400) |
 | `ReusableActivityCollectionImporter` (`Elsa3.Activities.Design.Import`), every node it maps, per apply | Elsa 3 collection import | the whole apply, which is all or nothing: one `CredentialLiteralRefusedException` before the commit, so no workflow or activity is committed (400, the messages in the problem's `detail`); the refusal also deletes the upload the import ledger stored, unless that delete fails (#2357, #2375) |
 
@@ -158,7 +171,7 @@ The Design API callers, the exporter and the importer take the rule's contract, 
 refusal and holds no rule of its own. The Elsa 3 importer reads the findings for every node it maps, nested ones
 included, and throws one refusal holding all of them; the exporter reads the findings and skips the item. The
 reconciler gets the rule through `DraftValidationGate`, with every other draft validator.
-Publication applies the predicate itself, because it already holds each input's declaration. Draft save blocking on this rule is the one deliberate exception to "draft save records validation
+Publication calls `CredentialLiteralFinding.Find`, as the default validator does, because it already holds each input's declaration. Draft save blocking on this rule is the one deliberate exception to "draft save records validation
 errors without blocking": the exception is the Design API's admission, and `DraftValidating` stays non-blocking for
 every validator, this one included.
 

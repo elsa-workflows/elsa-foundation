@@ -1,3 +1,4 @@
+using Elsa.Actors.Metrics;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Actors.Nodes;
@@ -64,7 +65,9 @@ public sealed class NodeLifetime(string displayName, string node, Action<string>
     private async Task<RuntimeNode> StartNodeAsync(CancellationToken cancellationToken)
     {
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cancelStartup.Token);
-        return await startNode(NodeFault, Escalate, startup.Token);
+        var started = await startNode(NodeFault, Escalate, startup.Token);
+        EngineMetrics.Nodes.Started();
+        return started;
     }
 
     /// <summary>
@@ -111,7 +114,9 @@ public sealed class NodeLifetime(string displayName, string node, Action<string>
     private void DeadlineKilled(string deadline)
     {
         if (Volatile.Read(ref _startup) is not { IsCompletedSuccessfully: true } startup) return;
-        if (Interlocked.Exchange(ref _killWarned, 1) == 1 || logger is null) return;
+        if (Interlocked.Exchange(ref _killWarned, 1) == 1) return;
+        EngineMetrics.ForcedStops.Add();
+        if (logger is null) return;
 
         var stop = startup.Result.ObserveStop();
         logger.LogWarning($"The {{Deadline}} deadline killed the drain of {displayName} node {{Node}}: its ownership is left to run out by lease expiry. " +
@@ -195,8 +200,13 @@ public sealed class NodeLifetime(string displayName, string node, Action<string>
                 {
                     // A kill whose stop then completed inside the kill's own callback is seen by no deadline's wait: it is
                     // warned of here (once, whichever path sees it first).
+                    EngineMetrics.Nodes.Stopping();
                     try { await startup.Result.StopAsync(stop.Token); }
-                    finally { if (startup.Result.Killed) DeadlineKilled(_killNode.IsCancellationRequested ? "dispose" : "application shutdown"); }
+                    finally
+                    {
+                        EngineMetrics.Nodes.Stopped();
+                        if (startup.Result.Killed) DeadlineKilled(_killNode.IsCancellationRequested ? "dispose" : "application shutdown");
+                    }
                 }
                 AfterNodeStop?.Invoke();
             }
