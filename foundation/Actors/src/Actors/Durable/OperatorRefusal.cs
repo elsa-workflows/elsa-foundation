@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Elsa.Actors.Durable;
 
-/// <summary>Why an operator's command on a parked actor was refused. The actor's history keeps the name in kebab case, so a rename changes stored text.</summary>
+/// <summary>Why an operator's command was refused, mostly on a parked actor. The actor's history keeps the name in kebab case, so a rename changes stored text.</summary>
 internal enum OperatorRefusal
 {
     /// <summary>The command names no park. A parked actor takes no other.</summary>
@@ -13,7 +13,7 @@ internal enum OperatorRefusal
     Selection,
     /// <summary>Another command is clearing what the actor keeps.</summary>
     Clearing,
-    /// <summary>The actor has work that its end cannot settle.</summary>
+    /// <summary>The actor has work that this command cannot settle, for example running children.</summary>
     Outstanding,
     /// <summary>The actor is protected from deletion.</summary>
     Protected,
