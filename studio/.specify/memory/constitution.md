@@ -1,14 +1,9 @@
 <!--
 Sync Impact Report
-Version change: template -> 1.0.0
-Modified principles: template placeholders -> Elsa Studio UI system principles
-Added sections: Design System Contract, Spec-Driven Delivery Workflow
-Removed sections: none
-Templates requiring updates:
-- ✅ .specify/templates/plan-template.md
-- ✅ .specify/templates/spec-template.md reviewed; no changes required
-- ✅ .specify/templates/tasks-template.md reviewed; no changes required
-Follow-up TODOs: none
+Version change: 1.0.0 -> 2.0.0 (2026-12-30)
+ADR 0108 replaces mandatory generated artifacts with issue-linked requirements, design and verification.
+Core principles and the design system contract are unchanged. Git retains prior reports.
+Approval pending for ADR 0108.
 -->
 # Elsa Foundation Studio Constitution
 
@@ -74,27 +69,28 @@ The shared UI contract MUST document which CSS variables and component props
 modules can rely on. Module authors MUST NOT need to copy host CSS internals to
 produce native screens.
 
-## Spec-Driven Delivery Workflow
+## Planning and verification
 
-Substantial UI-system work MUST use Spec Kit artifacts before implementation:
+For substantial UI-system work, contributors MUST record the following in the
+Foundation issue or documents it links before implementation.
 
 1. Constitution compliance is checked before planning and after design.
-2. Specifications describe user value, module extensibility, and acceptance
+2. Requirements describe user value, module extensibility, and acceptance
    scenarios without leaking implementation detail.
 3. Plans record technology choices, component contracts, migration boundaries,
    testing strategy, and visual verification gates.
 4. Tasks are grouped by independently testable user stories.
-5. Follow-up priorities and stakeholder notes are recorded in the relevant
-   spec or plan so design intent survives across implementation slices.
+5. Follow-up priorities and stakeholder notes are recorded in the issue
+   or linked plan so design intent survives across implementation slices.
 
 ## Governance
 
 This constitution supersedes ad hoc UI conventions in module code and local CSS.
 Amendments require an update to this file, a version change, and review of the
-Spec Kit templates for alignment. Versioning follows semantic versioning:
+contributor and agent guidance for alignment. Versioning follows semantic versioning:
 MAJOR for incompatible governance changes, MINOR for new or materially expanded
 principles, and PATCH for clarifications. Plans and reviews MUST explicitly
 state whether a change complies with this constitution or justify any temporary
-exception in the plan's complexity tracking section.
+exception in the issue or linked plan.
 
-**Version**: 1.0.0 | **Ratified**: 2026-06-16 | **Last Amended**: 2026-06-16
+**Version**: 2.0.0 | **Ratified**: 2026-06-16 | **Last Amended**: 2026-12-30
