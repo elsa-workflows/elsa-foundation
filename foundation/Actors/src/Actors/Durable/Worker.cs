@@ -3744,7 +3744,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             _memory.CaughtUp = false;
             _woken = true;
         }
-        if (unit is { Row: not null, OperatorRefusal: null, Slot: { } opened,
+        if (unit is { Row: not null, Command: not RefuseOperatorCommand, Slot: { } opened,
                 Consumed: [{ Message: { Kind: not Kinds.Recover, Operator: { RootParkClear: false, RootParkFacts.Page.Fits: false } } }] })
         {
             // The store marks every withheld input unseen when a clearing begins. Drop the local copies and any poll response

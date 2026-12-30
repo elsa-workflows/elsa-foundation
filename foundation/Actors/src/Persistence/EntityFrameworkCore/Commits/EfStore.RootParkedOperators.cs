@@ -5,48 +5,6 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
 {
-    // The command is settled at the next revision, and nothing else of the workflow, its park or its inbox changes.
-    private async Task<PreparedRoot?> PrepareCommandRefusalAsync(WorkerRoot root, TurnCommit turn, RefuseOperatorCommand refusal, CancellationToken token)
-    {
-        var command = refusal.Operator;
-        // The last page of a deletion that cannot read whether something protects the workflow tries again later. No other command with
-        // which a workflow goes on clearing is ever refused: that would settle it, and the clearing would stand still.
-        var facts = command.Operator?.RootParkFacts;
-        var retries = command is { Kind: Kinds.Delete, Operator: { RootParkClear: true, RootParkMark: { } mark, RootParkWindow: >= 0 } } &&
-            refusal.Reason == OperatorRefusal.Unavailable && facts is { Page.Fits: true } && facts.Clearing == command.Id && facts.Mark == mark;
-        if (turn.Row is not { Status: InstanceStatus.Running or InstanceStatus.Faulted, Retired: false, FoundationDispatchHeader: { Terminal: null } header } row ||
-            turn.Expected is not { } expected || turn.Journal is null || turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) ||
-            !OperatorEnvelope.IsOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
-            command.Operator?.RootParkClear == true && !retries ||
-            turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
-            turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
-                turn.Journal, Held: turn.Held) { Command = refusal })
-            throw RootShape();
-
-        var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
-        if (current is not { TerminalRevision: null } || current.Status != row.Status || current.Revision != expected || retries && facts!.Revision != expected)
-            return null;
-        // The owner's row may carry the fault text that the park opened with. The refusal writes nothing but the revision.
-        if (row != WorkerRow(root, current) with { Revision = checked(expected + 1), Fault = row.Fault, FoundationDispatchHeader = header } ||
-            header.Tenant != root.Tenant || header.Reference != root.Reference)
-            throw RootShape();
-        command = WithoutParkFacts(command);
-        return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal), current.Status == InstanceStatus.Running
-            ? new RecoveredParkRefusal(root, expected, command, current.Suspended, AuthoredWithholding(root, current), RootSelfIssuer)
-            : new RootParkedRefusal(root, expected, command, retries ? facts!.ProtectionRefusals : null, RootSelfIssuer));
-    }
-
-    /// <summary>Refuses a command that names a park which a recovery has ended since. Only the revision changes.</summary>
-    internal sealed record RecoveredParkRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, bool WithheldInputs,
-        FoundationSelfIssuer? Issue) : QualifiedRootCheckpoint(checked(Expected + 1))
-    {
-        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
-    }
-
-    // S5b-3b: the backoff before a Delete's last page runs again after its protection could not be read: one second,
-    // doubling with each earlier refusal of that page, at most thirty seconds.
-    internal static long ParkRetryDelay(long refusals) => Math.Min(1_000L << (int)Math.Min(refusals, 5), 30_000L);
-
     // The polled envelope carries the Park facts read with it; the stored row does not.
     [return: NotNullIfNotNull(nameof(message))]
     internal static Message? WithoutParkFacts(Message? message) => message?.Operator is { RootParkFacts: not null } command
@@ -120,18 +78,6 @@ internal sealed partial class EfStore
             throw RootShape();
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
             new RootParkedTerminate(root, expected, WithoutParkFacts(command), facts.Page.Rows, ends, effects, RootSelfIssuer));
-    }
-
-    /// <summary>
-    /// Refuses a command on a parked workflow. A deletion whose last step could not read whether something protects the workflow
-    /// (<paramref name="ProtectionRefusals"/>) tries again later, or gives up after the last attempt.
-    /// </summary>
-    internal sealed record RootParkedRefusal(WorkerRoot Root, long Expected, Message Command, long? ProtectionRefusals, FoundationSelfIssuer? Issue)
-        : QualifiedRootCheckpoint(checked(Expected + 1))
-    {
-        internal bool Stops => ProtectionRefusals >= FoundationRootParkFacts.MaxProtectionRefusals - 1;
-
-        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
     /// <summary>

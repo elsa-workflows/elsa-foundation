@@ -103,6 +103,8 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, long Re
     internal long ProtectionRefusals { get; init; }
 
     internal bool StopsForUnreadableProtection => ProtectionRefusals >= MaxProtectionRefusals - 1;
+    /// <summary>The milliseconds before the deletion reads the protection again: one second at first, and twice as long after each failure.</summary>
+    internal long ProtectionRetryDelay => 1_000L << (int)ProtectionRefusals;
     internal static string ProtectionStopped(string operation, long cleared) =>
         Json.Write(new { Outcome = "clearing-stopped", Operation = operation, Reason = "unavailable", Cleared = cleared });
 }

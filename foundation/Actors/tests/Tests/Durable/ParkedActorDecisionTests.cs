@@ -12,8 +12,8 @@ using Message = Elsa.Actors.Durable.Message;
 
 namespace Elsa.Actors.Tests.Durable;
 
-/// <summary>What the owner of a parked actor decides when an operator asks to let it run again.</summary>
-public sealed class ParkRecoveryTests
+/// <summary>What the owner of a parked actor decides about an operator's command.</summary>
+public sealed class ParkedActorDecisionTests
 {
     private const string Workflow = "0/order-1";
     private static readonly FoundationParkMark Mark = new(Revision: 7, At: 100);
@@ -83,8 +83,8 @@ public sealed class ParkRecoveryTests
 
     [Fact]
     public void A_recovery_is_refused_when_the_actor_waits_for_a_timer_that_it_never_set() =>
-        Assert.Equal(OperatorRefusal.Plan,
-            Decide(Facts with { Timers = [] }, ParkRecoveryMode.Resume, new TimerSpec("~" + new string('A', 64), "remind", null, Due: 500)).OperatorRefusal);
+        AssertRefused(OperatorRefusal.Plan,
+            Decide(Facts with { Timers = [] }, ParkRecoveryMode.Resume, new TimerSpec("~" + new string('A', 64), "remind", null, Due: 500)));
 
     [Fact]
     public void A_recovery_covers_a_turn_that_settles_its_command_and_nothing_else()
@@ -101,23 +101,82 @@ public sealed class ParkRecoveryTests
         Assert.False(command.Covers(turn with { Unsubscribe = true }));
     }
 
+    [Theory]
+    [InlineData(0, 1_000)]
+    [InlineData(3, 8_000)]
+    public void A_deletion_that_cannot_read_what_protects_the_actor_waits_twice_as_long_after_each_attempt(long failures, long delay)
+    {
+        var refused = Owner().RefuseUnreadableProtection(Parked, LastPage(failures));
+
+        var command = Assert.IsType<RefuseOperatorCommand>(refused.Command);
+        Assert.Equal(delay, command.RetryDelay);
+        Assert.False(command.StopsClearing);
+        Assert.Contains("unavailable", refused.Journal);
+    }
+
+    [Fact]
+    public void A_deletion_gives_up_when_the_last_attempt_cannot_read_what_protects_the_actor()
+    {
+        var refused = Owner().RefuseUnreadableProtection(Parked, LastPage(FoundationRootParkFacts.MaxProtectionRefusals - 1));
+
+        var command = Assert.IsType<RefuseOperatorCommand>(refused.Command);
+        Assert.Null(command.RetryDelay);
+        Assert.True(command.StopsClearing);
+        Assert.Contains("clearing-stopped", refused.Journal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_refusal_on_a_running_actor_knows_whether_a_suspension_lets_only_commands_through(bool suspended)
+    {
+        var running = Parked with { Status = InstanceStatus.Running, Fault = null, Suspended = suspended };
+
+        var refused = Owner().RefuseCommand(running, new Delivery(Asked(Facts, ParkRecoveryMode.Resume), 1), OperatorRefusal.Selection);
+
+        Assert.Equal(suspended, Assert.IsType<RefuseOperatorCommand>(refused.Command).CommandsOnly);
+    }
+
+    [Fact]
+    public void The_message_with_which_an_actor_goes_on_clearing_is_only_refused_with_a_next_attempt()
+    {
+        var message = LastPage(failures: 0).Message;
+        var plain = new RefuseOperatorCommand(message, 9);
+        var retried = new RefuseOperatorCommand(message, 9) { RetryDelay = 1_000 };
+
+        Assert.False(plain.Covers(Turn(plain)));
+        Assert.True(retried.Covers(Turn(retried)));
+    }
+
+    private static ActorAdapter Owner(params TimerSpec[] timers) => new(new Headers(), new Order(timers), new FoundationSelfIssuer(Handle));
+
+    private static Delivery LastPage(long failures) => new(new("delete-1", new(Workflow), Kinds.Delete, TargetCreation: 1)
+    {
+        Operator = new(Selection: null)
+        {
+            RootParkMark = Mark, RootParkWindow = 1_000, RootParkClear = true,
+            RootParkFacts = Facts with { Clearing = "delete-1", ProtectionRefusals = failures }
+        }
+    }, 1);
+
     private static TurnOutcome Decide(FoundationRootParkFacts facts, ParkRecoveryMode mode, params TimerSpec[] timers) =>
-        new ActorAdapter(new Headers(), new Order(timers), new FoundationSelfIssuer(Handle)).RecoverRootPark(Parked, new Delivery(Asked(facts, mode), 1));
+        Owner(timers).RecoverRootPark(Parked, new Delivery(Asked(facts, mode), 1));
 
     private static string Handle(string name) => "~" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
 
-    private static void AssertRefused(FoundationRootParkFacts facts, OperatorRefusal reason)
-    {
-        var outcome = Decide(facts, ParkRecoveryMode.Retry);
+    private static void AssertRefused(FoundationRootParkFacts facts, OperatorRefusal reason) =>
+        AssertRefused(reason, Decide(facts, ParkRecoveryMode.Retry));
 
-        Assert.Equal(reason, outcome.OperatorRefusal);
-        Assert.Null(outcome.Command);
+    private static void AssertRefused(OperatorRefusal reason, TurnOutcome outcome)
+    {
+        Assert.Equal(reason.Entry("recover-1"), outcome.Journal);
+        Assert.IsType<RefuseOperatorCommand>(outcome.Command);
         Assert.Equal(InstanceStatus.Faulted, outcome.Row!.Status);
     }
 
     private static RecoverParkedActor Recovered(TurnOutcome outcome) => Assert.IsType<RecoverParkedActor>(outcome.Command);
 
-    private static TurnCommit Turn(RecoverParkedActor command) =>
+    private static TurnCommit Turn(OperatorDecision command) =>
         new(Workflow, Parked, 9, [], [command.Operator.InboxKey], [], [], [], "[]") { Command = command };
 
     private static Message Asked(FoundationRootParkFacts facts, ParkRecoveryMode mode) => new("recover-1", new(Workflow), Kinds.Recover, TargetCreation: 1)
