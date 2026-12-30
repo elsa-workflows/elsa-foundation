@@ -167,7 +167,6 @@ public sealed record TurnCommit(
     internal ParkCatchUpFailure? FoundationCatchUpFailed { get; init; }
     internal long? FoundationPublicationSequence { get; init; }
     internal CascadeCommit? FoundationCascade { get; init; }
-    internal IReadOnlyList<FoundationValue>? FoundationValues { get; init; }
     internal IReadOnlyList<Message>? FoundationRootChildSends { get; init; }
     internal IReadOnlyList<Message>? FoundationRootPublications { get; init; }
     internal TurnContributions? Contributions { get; init; }

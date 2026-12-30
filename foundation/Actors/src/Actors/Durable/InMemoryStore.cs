@@ -241,7 +241,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
         StoreBatchRules.Validate(batch, ownedSets: true, supportsJobTrialClear: SupportsJobTrialClear,
-            supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: true,
+            supportsFoundationParkResolution: true, supportsDueBacklog: true,
             supportsFoundationSelfRecalls: false, supportsContributions: true);
         if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         if (!CommitClockAvailable) CommitClockFacts.RejectUnsupported(batch);
@@ -331,7 +331,6 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                         throw new StoreException(Failure.Definite, "The checkpoint is unavailable.");
                     var thenDelete = IsThenDeleteRetirement(turn, previous, now);
                     CreationProtocol.Validate(turn, previous, thenDelete);
-                    ValidateFoundationValues(turn);
                     if ((PrepareCascade(turn, previous, epochs, earlier, competing, thenDelete) ??
                         PrepareTerminalJobDeadlines(turn, previous, epochs, batch)) is { } cascade)
                     {
@@ -523,7 +522,6 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                         FoundationCheckpointTenants[address] = binding.Tenant;
                     var expiry = initialExpiries?.GetValueOrDefault(turn.Instance);
                     RecordFoundationMetadata(turn, stored, previous, now, expiry);
-                    ApplyFoundationValues(turn);
                     if (recorded is not null && recorded.TryGetValue(address, out var additions))
                         PublishContributionRows(address, additions);
                     if (previous?.ParkRecovery is not null && stored.ParkRecovery is null &&
@@ -539,7 +537,6 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                 if (turn.Delete)
                 {
                     var creation = turn.Row?.Creation ?? Instances.GetValueOrDefault(turn.Instance)?.Creation ?? 0;
-                    _foundationValues.Remove(new(turn.Instance, creation));
                     _contributionRows.Remove(new(turn.Instance, creation));
                     if (turn.Row is not { Retired: true } && Instances.Remove(turn.Instance, out var removed) && _referenceBirths.Count > 0)
                     {

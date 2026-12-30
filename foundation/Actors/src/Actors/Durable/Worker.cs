@@ -3339,7 +3339,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             try
             {
                 StoreBatchRules.Validate(batch, ownedSets: _store.OwnedSetsAvailable, supportsJobTrialClear: _store.SupportsJobTrialClear,
-                    supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true,
+                    supportsFoundationParkResolution: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true,
                     supportsContributions: true);
                 StoreBatchRules.RequirePhysicalCapability(batch,_store.PhysicalRetirementAvailable);
                 for (var i = 0; i < units.Count; i++)

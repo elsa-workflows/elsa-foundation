@@ -12,7 +12,7 @@ The engine keeps an instance's data in its checkpoint and in an append-only jour
 - how payloads are encrypted;
 - which parts of the record format must be settled now, because they are expensive to change later.
 
-The [storage model](storage-model.md) is the reference for the records themselves. Values by reference live in the same database in release 1 ([write volume](write-volume.md), decision 1a); this page gives their purge, erasure and costs, with the external store kept as a later adapter.
+The [storage model](storage-model.md) is the reference for the records themselves. Values by reference are cut from release 1 ([owner decisions on GA scope](decisions.md#owner-decisions-on-ga-scope-25-november)). Their chosen design keeps them in the same database ([write volume](write-volume.md), decision 1a); this page gives their purge, erasure and costs, with the external store kept as a later adapter.
 
 ## Where data lives
 
@@ -25,7 +25,7 @@ The [storage model](storage-model.md) is the reference for the records themselve
 | `Events.Payload` | Published event payloads that were kept | Swept after `keep_until` | Built |
 | `Subscriptions.Key`, `Events.Key`, `Messages.EventMatch` | Correlation values, for example an order number or an e-mail address used as a key. `EventMatch` encodes the subscription key | Subscriptions go with the instance's delete; events and matches go by sweep | Built |
 | Ids | A caller-named instance id is the caller's value. Message ids derive from the sender's id. The effect key starts with the instance origin and leaves the system as `Idempotency-Key` and `Message-ID` ([EffectKey.cs](../../engine/tests/SampleActors/EffectKey.cs)) | Deletion markers and retirement markers keep the instance id until the retirement marker below goes. Revision-0 rows keep it indefinitely | Built |
-| Values by reference (decision 10) | Large values; the checkpoint and journal keep length and SHA-256 digest | Not at all in the witness: pruning, reference tracking and erasure are unqualified. Release 1: with the instance's delete, as value rows | Witness only ([VALUES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Values/VALUES.md)), an external content-addressed directory; release 1's value rows are decided and not built |
+| Values by reference (decision 10) | Large values; the checkpoint and journal keep length and SHA-256 digest | Not at all in the witness: pruning, reference tracking and erasure are unqualified. Chosen design: with the instance's delete, as value rows | Witness only ([VALUES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Values/VALUES.md)), an external content-addressed directory; the chosen value rows are decided and not built |
 | Retirement marker | A deleted instance keeps id, status, revision and its creation high-water mark, with blank model, definition and state. Built for generated ids and rows with a creation, so a generated id is never reused (walkthrough decision 7). Proposed: for every id kind, caller keys included, so a reused key always gets a higher creation (the qualified delete's invariant) | In the shipped store: one week after the delete, once no child names it as its parent and every run that came from a scheduled run is deleted too. In the test-only store: never | Built ([Creation.cs](../../foundation/Actors/src/Actors/Durable/Creation.cs) `Retire`, EF and in-memory stores; `KeepUntil` in [DeletionWriter.cs](../../foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/DeletionWriter.cs)) |
 | Database backups, WAL archives, replicas | Every row above, as it was | Outside the engine | Not the engine's |
 
@@ -137,9 +137,9 @@ public sealed record DeleteSelection(
 
 ### Values held by reference
 
-Release 1 uses option a ([write volume](write-volume.md), decision 1a). Option b stays as a later value-store adapter, so the table keeps both.
+Values by reference are cut from release 1 ([owner decisions on GA scope](decisions.md#owner-decisions-on-ga-scope-25-november)). Option a is the chosen design ([write volume](write-volume.md), decision 1a). Option b stays as a later value-store adapter, so the table keeps both.
 
-| | **a. A values record in the same provider** (release 1) | **b. An external value store** (the built witness; a later adapter) |
+| | **a. A values record in the same provider** (chosen) | **b. An external value store** (the built witness; a later adapter) |
 |---|---|---|
 | Naming | Keyed by instance and digest | The witness names objects by SHA-256 of their content alone (`DirectoryValues` in [ValueStore.cs](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Values/ValueStore.cs)), and two writers of one digest share an object. Erasure needs names scoped to the instance (instance origin plus digest), which gives up cross-instance deduplication and changes the witness |
 | Purge | In the delete commit: the store's delete removes the instance's value rows as it removes its journal rows. This adds the value rows to the delete step, which is engine behaviour (layer 2) | After the delete commit, by a layer-3 value sweeper: the projector's handling of the deletion marker feeds a "deleted instances" read model, and the sweeper deletes that instance's objects. An ended instance runs no model turns, so "a purge job, then delete" would need a new engine path; the sweeper avoids it |
@@ -147,12 +147,11 @@ Release 1 uses option a ([write volume](write-volume.md), decision 1a). Option b
 | Erasure lag | None beyond the delete | Until the sweeper runs |
 | Costs | One row write per value, in the fenced batch, plus its own WAL and TOAST once per value; one more row delete per value at delete time | Witness: by reference costs more engine calls than inline (13 against 5 to the first value-bearing commit; 20 against 12 for a fresh owner's read), plus one object put and one read. At delete time: one read-model row per deleted instance, then object deletes |
 
-The in-memory store stages immutable value bytes beside their owning checkpoint. The fenced writer
-validates the exact creation and commits both together. Values with the same digest share one row
-within that creation. Qualified Delete erases its rows in the same commit, and caller-key reuse sees
-a new value namespace. `--foundation-value-check` exercises stale fences, immutable reads, missing
-checkpoints, lost answers and deletion. Provider persistence is K4. The model-facing API and PostgreSQL
-WAL acceptance retain their release 1 milestones.
+No store has by-reference value rows, so a large value stays whole in every row that carries it.
+[#5418](https://github.com/elsa-workflows/elsa-foundation/pull/5418) holds an in-memory implementation of
+option a: a value commits with the checkpoint of its exact creation, the same digest shares one row within
+that creation, a qualified Delete erases the rows in its commit, and a reused caller key sees a new value
+namespace.
 
 ### Proposed: archiving, after release 1
 
@@ -259,11 +258,10 @@ These cost little now and require rewriting stored history later:
 
 - delete of one ended instance, delete by filter, and terminate-then-delete, through the runtime API, as qualified deletes that the owner checks against tenant, creation, terminal mark and policy;
 - retention policies per definition with a host default, by end status, enforced by the retention worker (decision 1), with the guard for a shortened policy (decision 2);
-- removal of by-reference value rows with their instance, in the delete commit (option a): a delete must not leave them behind;
 - the format items 1 to 4 and 6; for item 5, only the rule that no reader needs non-positive rows below the cursor (the compaction job comes after release 1, decision 8);
 - storage encryption documented per provider.
 
-Later: archiving; payload encryption and per-instance keys; redaction inside running instances; compaction of non-positive journal rows; history caps for long-lived instances.
+Later: values by reference; archiving; payload encryption and per-instance keys; redaction inside running instances; compaction of non-positive journal rows; history caps for long-lived instances.
 
 ## Costs
 
@@ -325,8 +323,9 @@ For [B1](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomm
 ## Decisions (owner, 16–17 November 2026)
 
 The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them with the rest of
-the engine's. Values by reference live in the same database ([write volume](write-volume.md), decision 1a). Rejected
-options are kept for the record.
+the engine's. Values by reference, when built, live in the same database ([write volume](write-volume.md), decision 1a);
+the [GA scope decisions of 25 November](decisions.md#owner-decisions-on-ga-scope-25-november) cut them from release 1,
+which supersedes their mention in decision 3. Rejected options are kept for the record.
 
 1. **Retention runs as a retention worker over the instance-list read model (B),** with lifecycle entries at every
    history level (format item 4), landed as one rule with Park's journalling. State and Minimal write a little more.
