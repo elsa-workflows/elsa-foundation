@@ -3854,6 +3854,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     unit.OpensPark && unit.Expected is null && unit.FoundationRootChildSends is { Count: > 0 })
                     committed.Loaded = false;
             }
+            // With their final notices the store also forgets the children of an ended actor, and that writes no new revision.
+            else if (committed.Row is { Status: not InstanceStatus.Running, Children: not null }) committed.Loaded = false;
             if (unit.Delete && unit.Row is not { Retired: true } || committed.Unwritten && !unit.InMemory && unit.Row is null)
                 (committed.Row, committed.AbsentAt) = (null, _store.HasActorAliases ? _aliasBirths : 0);
             // An unpersisted minted start may leave more inputs in the slot after its own
@@ -3914,7 +3916,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private bool Evictable(Slot slot) => slot.Loaded && (!slot.Busy || Has(Flaw.EvictBusy)) && slot.Inbox.Count == 0 && slot.Replies.Count == 0 && !slot.Unwritten && !slot.DetachedAuthoredTurn;
 
     /// <summary>
-    /// Ended: its committed row has a final status, or is a retired predecessor. Its row changes no more, so it is the first
+    /// Ended: its committed row has a final status, or is a retired predecessor. It takes no more turns, so it is the first
     /// to go: above <see cref="WorkerOptions.MaxEndedInstances"/> the ones that ended longest ago are dropped, whatever
     /// room <see cref="WorkerOptions.MaxInstances"/> leaves.
     /// </summary>
