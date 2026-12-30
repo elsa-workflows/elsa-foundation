@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CShells.Lifecycle;
 using CShells.Features;
 using Elsa.Persistence.EntityFrameworkCore.SchemaBackfill;
@@ -87,8 +88,12 @@ public sealed class EfModuleMigrator<TContext>(
         var context = scope.ServiceProvider.GetService<TContext>();
         if (context is null)
             return;
+        var began = Stopwatch.GetTimestamp();
         await ApplyMigrationsAsync(context, options.Value, cancellationToken);
         await AdmitAsync(context, cancellationToken);
+        services.GetService<ILogger<EfModuleMigrator<TContext>>>()?.LogInformation(
+            "The database schema of module {Module} is ready after {DurationMs} ms ({Policy}).",
+            migration.Module, (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds, options.Value.Policy);
     }
 
     private async Task ApplyMigrationsAsync(TContext context, EfMigrateOptions migrate, CancellationToken cancellationToken)

@@ -273,7 +273,7 @@ container if you still need its data.
 
 These stacks migrate as they start
 (`Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate`). Under the image's own `Validate` policy a container
-on an empty volume exits as it starts, with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending
+on an empty volume is not ready, and its log says `EF module 'DataProtection.Keys' has pending
 migrations`, until the table exists: run `dotnet elsa persistence apply --host "<host directory>" --modules
 DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` against that file first, or set the policy.
 

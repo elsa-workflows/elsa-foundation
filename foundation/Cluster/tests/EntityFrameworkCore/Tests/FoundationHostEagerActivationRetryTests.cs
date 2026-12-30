@@ -38,6 +38,15 @@ public sealed class FoundationHostEagerActivationRetryTests(FoundationHostFeed f
         var settings = Settings(feed);
         settings["Elsa:Boot:EagerShellActivation:Retry:InitialDelay"] = "00:00:00.2";
         settings["Elsa:Boot:EagerShellActivation:Retry:MaxDelay"] = "00:00:01";
+        // What the host itself keeps in that database must not end it either.
+        settings["Elsa:Cluster:Membership:HostId"] = "early";
+        foreach (var section in (string[])["Elsa:Cluster:Membership", "Elsa:DataProtection"])
+        {
+            settings[$"{section}:EntityFrameworkCore:Enabled"] = "true";
+            settings[$"{section}:EntityFrameworkCore:Provider"] = "Sqlite";
+            settings[$"{section}:EntityFrameworkCore:ConnectionString"] = ConnectionString;
+        }
+
         _host = await FoundationHostProcess.StartAsync(
             Shells(ConnectionString, EntityFrameworkCoreFeature, OrdersFeature), feed.Directory, settings, awaitShells: false);
 
@@ -57,6 +66,7 @@ public sealed class FoundationHostEagerActivationRetryTests(FoundationHostFeed f
         // Ready, so there is no reason left to give.
         Assert.Null(await ReasonAsync());
         await WaitUntilAsync(async () => (await OrdersAsync(_host)).Status == HttpStatusCode.OK);
+        Assert.Contains("Cluster member early", _host.Output, StringComparison.Ordinal);
         Assert.True(_host.IsRunning, "The host must become ready in the process it started, not be restarted.");
     }
 

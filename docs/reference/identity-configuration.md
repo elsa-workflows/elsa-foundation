@@ -240,7 +240,7 @@ deployment still read each other's payloads when they share a key ring, wherever
   value that does not parse, a certificate without the key store, and a certificate that cannot be loaded or holds no
   private key.
 - **Migrations.** The key table belongs to an EF module the host composes itself, as it does cluster membership: under
-  `AutoMigrate` the host creates it as it starts, and under `Validate` it refuses to start until
+  `AutoMigrate` the host creates it as it starts, and under `Validate` it isn't ready until
   `dotnet elsa persistence apply --modules DataProtection.Keys` has.
 - **The first upgrade signs everyone out once.** Hosts upgraded from a build that named the application after its
   content root issued their cookies and antiforgery tokens under that name, so those are refused after the upgrade:

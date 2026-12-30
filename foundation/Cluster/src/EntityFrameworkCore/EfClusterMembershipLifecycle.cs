@@ -60,6 +60,13 @@ internal sealed class EfClusterMembershipLifecycle(
             {
                 await Task.Delay(heartbeatInterval, clock, cancellationToken);
             }
+            catch (ClusterMembershipDuplicateHostIdException)
+            {
+                // Whoever starts this service may try a failed start again. A host id that another live process holds is no
+                // reason to wait: it takes other settings.
+                StopHost(new MemberLapse(MemberLapseReason.DuplicateHostId, clock.GetUtcNow()));
+                throw;
+            }
         }
 
         _heartbeats = HeartbeatAsync(_stopping.Token);
@@ -133,12 +140,17 @@ internal sealed class EfClusterMembershipLifecycle(
             "The host stops, so nothing goes on working under an identity the fleet no longer counts; start it again under a host id of its own, " +
             "or after the other process has stopped.",
             standing.Identity, lapse.Reason, standing.Identity.HostId);
+        StopHost(lapse);
+        return true;
+    }
+
+    private void StopHost(MemberLapse lapse)
+    {
         hostStop.Record(lapse);
         if (lifetime is null)
-            logger.LogCritical("Cluster member {Member} has no host lifetime to stop; its host keeps running until it is stopped.", standing.Identity);
+            logger.LogCritical("Cluster member {Member} has no host lifetime to stop; its host keeps running until it is stopped.", member.GetLocalStanding().Identity);
         else
             lifetime.StopApplication();
-        return true;
     }
 
     private async Task StopHeartbeatsAsync()

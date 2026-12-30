@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
@@ -52,6 +53,15 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
     private InlineStarts? _publishedInlineStarts;
     private readonly CancellationTokenSource _maintenanceStop = new();
     private Task? _maintenance;
+
+    /// <summary>Logs how long one phase of the engine's start took. What makes a phase fail is reported by the shell's activation.</summary>
+    internal async Task RunStartupPhaseAsync(string phase, Func<CancellationToken, Task> run, CancellationToken token)
+    {
+        var began = Stopwatch.GetTimestamp();
+        await run(token);
+        logs.CreateLogger<EngineShellRuntime>().LogInformation("Workflow engine start: {Phase} ready in {DurationMs} ms.",
+            phase, (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds);
+    }
 
     /// <summary>
     /// Prepare phase, beside the other EF modules: decides the engine's connection, then applies or validates its migrations.
@@ -724,18 +734,18 @@ internal sealed class PrepareEngineShell(IShell shell, IShellRegistry registry, 
 internal sealed class PrepareEngineStore(EngineShellRuntime runtime) : IShellInitializer, IElsaStoreMigration
 {
     public bool HostOwned => false;
-    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PrepareStoreAsync(cancellationToken);
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.RunStartupPhaseAsync("store", runtime.PrepareStoreAsync, cancellationToken);
     public Task MigrateAsync(CancellationToken cancellationToken) => runtime.MigrateStoreAsync(cancellationToken);
 }
 
 internal sealed class PrepareEnginePublications(EngineShellRuntime runtime) : IShellInitializer
 {
-    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PreparePublicationsAsync(cancellationToken);
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.RunStartupPhaseAsync("published workflows", runtime.PreparePublicationsAsync, cancellationToken);
 }
 
 internal sealed class StartEngineShell(EngineShellRuntime runtime) : IShellInitializer
 {
-    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.StartAsync(cancellationToken);
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.RunStartupPhaseAsync("runs, timers and jobs", runtime.StartAsync, cancellationToken);
 }
 
 internal sealed class StopEngineShell(EngineShellRuntime runtime) : IShellTerminator

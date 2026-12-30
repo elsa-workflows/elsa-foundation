@@ -6,6 +6,7 @@ using Medallion.Threading.Postgres;
 using Medallion.Threading.SqlServer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Locking.Database;
@@ -61,12 +62,13 @@ public class DatabaseLockingFeature : IShellFeature
         var connectionString = ConnectionString;
         var connectionName = ConnectionName;
 
-        services.AddSingleton<IDistributedLockProvider>(serviceProvider =>
+        // It takes the place of the file-system lock, so a host adds this feature to a shell without removing that one.
+        services.Replace(ServiceDescriptor.Singleton<IDistributedLockProvider>(serviceProvider =>
         {
             var resolved = ResolveConnectionString(serviceProvider.GetService<IConfiguration>(), connectionString, connectionName);
             return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved), defaultTimeout,
                 serviceProvider.GetRequiredService<ILogger<MedallionDistributedLockProvider>>());
-        });
+        }));
     }
 
     /// <summary>Builds Medallion's provider for <paramref name="engine"/>; an engine this feature does not know is refused.</summary>
