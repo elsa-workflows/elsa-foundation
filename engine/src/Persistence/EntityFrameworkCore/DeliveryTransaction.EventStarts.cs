@@ -50,7 +50,7 @@ internal sealed partial class DeliveryTransaction
             {
                 Row = row, Bytes = (long)ActorMappings.ByteCount(row.Authority!) + ActorMappings.ByteCount(row.Payload ?? "")
             });
-        var page = await BoundedPage.ReadAsync(ordered, limit, FoundationMetadataLimits.MessageContentBytes, token);
+        var page = await EngineDb.ReadPageAsync(ordered, limit, FoundationMetadataLimits.MessageContentBytes, token);
         return page.Rows.ConvertAll(row => ToEventStart(row, isBorn: false));
     }
 

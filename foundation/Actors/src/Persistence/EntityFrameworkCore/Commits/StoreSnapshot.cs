@@ -56,10 +56,4 @@ internal sealed class StoreSnapshot : IAsyncDisposable
         await Dialect.EndSnapshotAsync(Db.Database.GetDbConnection(), _transaction);
         await Db.DisposeAsync();
     }
-
-    internal static async Task<ActorSnapshot> OpenActorSnapshotAsync(Func<ActorDb> create, CancellationToken token)
-    {
-        var snapshot = await OpenAsync(create, token);
-        return new(snapshot.Engine, snapshot.Now, snapshot);
-    }
 }

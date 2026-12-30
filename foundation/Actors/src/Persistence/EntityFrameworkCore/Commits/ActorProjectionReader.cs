@@ -6,7 +6,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// <summary>Reads host projections and the actor journal using the same snapshot.</summary>
 public abstract class ActorProjectionReader(Func<ActorDb> create)
 {
-    private ActorReadStore ActorStore => new(ct => StoreSnapshot.OpenActorSnapshotAsync(create, ct), label =>
+    private ActorReadStore ActorStore => new(ct => StoreSnapshot.OpenAsync(create, ct), label =>
     {
         var keys = SelectKeys(label);
         return new ActorListKeys(keys.First, keys.Second);
@@ -38,9 +38,9 @@ public abstract class ActorProjectionReader(Func<ActorDb> create)
 
     protected sealed class Snapshot : IAsyncDisposable
     {
-        private readonly ActorSnapshot _snapshot;
+        private readonly StoreSnapshot _snapshot;
 
-        internal Snapshot(ActorSnapshot snapshot) => _snapshot = snapshot;
+        internal Snapshot(StoreSnapshot snapshot) => _snapshot = snapshot;
         public DbContext Engine => _snapshot.Engine;
         public long Now => _snapshot.Now;
         public ValueTask DisposeAsync() => _snapshot.DisposeAsync();
@@ -54,5 +54,5 @@ public abstract class ActorProjectionReader(Func<ActorDb> create)
     }
 
     protected async Task<Snapshot> OpenAsync(CancellationToken token) =>
-        new(await StoreSnapshot.OpenActorSnapshotAsync(create, token));
+        new(await StoreSnapshot.OpenAsync(create, token));
 }

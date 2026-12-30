@@ -21,7 +21,7 @@ public static class HistoryFixture
 
     public static async Task CheckPagesAsync(Func<ActorDb> open, Func<string, int, Func<Task<int>>, Task> costsAsync, CancellationToken token)
     {
-        var reads = new ActorReadStore(ct => StoreSnapshot.OpenActorSnapshotAsync(open, ct));
+        var reads = new ActorReadStore(ct => StoreSnapshot.OpenAsync(open, ct));
         var middle = new ActorListBookmark(Rows / 2, Copy(Rows / 2));
         await costsAsync("the run list by reference", Limit, async () =>
             (await reads.ListActorsAsync(Tenant, new(), middle, Limit, token)).Items.Count);

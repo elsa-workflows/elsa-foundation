@@ -38,11 +38,10 @@ internal sealed class ParkReader(ActorDb db, DbContext engine, StoredActor workf
     /// Whether an operator can recover the workflow: by delivering the message on which it failed again, or by going on without it. A workflow
     /// that failed at its start has no state to go on from. Either way, one commit has to settle everything that arrived since.
     /// </summary>
-    internal static async Task<bool> CanRecoverAsync(ActorDb db, string tenant, string reference, FoundationParkMark mark, RecoverMode mode,
+    internal static async Task<bool> CanRecoverAsync(StoreSnapshot snapshot, string tenant, string reference, FoundationParkMark mark, RecoverMode mode,
         CancellationToken token)
     {
-        await using var engine = EngineDialect.For(db).Open(db);
-        return await FindAsync(db, engine, tenant, reference, mark, token) is { } park && (await ReadPageAsync(park.Arrived, token)).Fits &&
+        return await FindAsync(snapshot.Db, snapshot.Engine, tenant, reference, mark, token) is { } park && (await ReadPageAsync(park.Arrived, token)).Fits &&
             mode switch
             {
                 RecoverMode.Retry => await park.ReadFailedDeliveryAsync(token) is not null,
@@ -159,7 +158,7 @@ internal sealed class ParkReader(ActorDb db, DbContext engine, StoredActor workf
     /// <summary>How many of <paramref name="kept"/> one commit can settle: as many as fit, and always the first.</summary>
     private static async Task<FoundationParkPage> ReadPageAsync(IQueryable<StoredMessage> kept, CancellationToken token)
     {
-        var page = await BoundedPage.MeasureAsync(kept.OrderBy(row => row.Seq).Select(StoredSize), ParkLimits.PageRows, ParkRecoveryCredit.LimitBytes,
+        var page = await ActorDb.MeasurePageAsync(kept.OrderBy(row => row.Seq).Select(StoredSize), ParkLimits.PageRows, ParkRecoveryCredit.LimitBytes,
             token);
         return new(page.Rows, page.Bytes, page.Complete);
     }

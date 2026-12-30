@@ -23,7 +23,7 @@ public sealed class JsonSourceRuleTests
         ["foundation/Actors/src/Actors/Durable/FoundationRootCreator.cs"] = "The keyed hash of the existing wire representation names a new actor.",
         ["foundation/Actors/src/Actors/Durable/JobResultEncoding.cs"] = "The actor store bounds the encoded job result before writing the inbox row.",
         ["foundation/Actors/src/Actors/Admissions/RootAdmissionWire.cs"] = "Operator commands reject duplicate and unknown properties on admission.",
-        ["foundation/Actors/src/Persistence/EntityFrameworkCore/ReplyContent.cs"] = "The actor provider bounds the depth and size of a live reply on the wire.",
+        ["foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/ReplyContent.cs"] = "The actor provider bounds the depth and size of a live reply on the wire.",
         ["engine/src/Model/Conversions.cs"] = "The engine model references no serialization package; this writes a value as text.",
         ["engine/src/Model/WorkflowActors/MigrationPlanControl.cs"] = "The workflow actor references no serialization package; it signs plan commands and derives operation ids.",
         ["engine/src/Model/WorkflowActors/MigrationPlanDispatch.cs"] = "The workflow actor references no serialization package; the hash is an operation id.",

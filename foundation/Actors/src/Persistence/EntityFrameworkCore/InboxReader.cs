@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Actors.Durable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
@@ -8,17 +9,8 @@ using System.Linq.Expressions;
 using Db = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
-internal sealed class InboxReader(ActorSnapshot snapshot, SnapshotActor workflow, string reference)
+internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotActor workflow, string reference)
 {
-    internal const string ChildWirePrefix = "!engine-child-";
-    internal const long RootSelfScope = -5; // provider storage only; the Worker receives InboxKey.Issued (-1)
-    internal const string RootSelfTimerWire = "!foundation-self-timer/1";
-    internal const string RootSelfWire = "!foundation-self/1";
-    private static class RootPublicEventTicket
-    {
-        internal const long Scope = -1;
-    }
-
     // A header holds names of limited length. A longer one is damaged, and is not read.
     private const int MaxHeaderBytes = 24 * 1024;
 
@@ -29,7 +21,7 @@ internal sealed class InboxReader(ActorSnapshot snapshot, SnapshotActor workflow
     internal async Task<RootInboxEntry[]> ReadPageAsync(long after, int limit, CancellationToken token)
     {
         var received = Messages.Where(row => row.InboxScope == InboxKey.OccurrenceScope &&
-            (row.Start == null || !row.Start.StartsWith(ChildWirePrefix)));
+            (row.Start == null || !row.Start.StartsWith(EfStore.ChildWirePrefix)));
         var rows = await ReadAsync(received.Where(row => !row.Done), after, limit, token);
         if (workflow.ParkAt is not null) rows = [.. rows, .. await ReadKeptAsync(received, after, limit, token)];
         return [.. First(rows, limit).Select(row =>
@@ -46,8 +38,8 @@ internal sealed class InboxReader(ActorSnapshot snapshot, SnapshotActor workflow
             var (_, kind, due) = Describe(row) ?? (row.Id, row.Kind, row.Due == 0 ? null : row.Due);
             var shown = (row.InboxScope, kind) switch
             {
-                (RootSelfScope, RootSelfTimerWire) => "Timer",
-                (RootSelfScope, RootSelfWire) => "Self message",
+                (EfStore.RootSelfScope, EfStore.RootSelfTimerWire) => "Timer",
+                (EfStore.RootSelfScope, EfStore.RootSelfWire) => "Self message",
                 (RootPublicEventTicket.Scope, Kinds.Publish) => "Event publication",
                 _ => kind
             };

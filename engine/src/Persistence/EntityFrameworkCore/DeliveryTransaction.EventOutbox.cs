@@ -23,7 +23,7 @@ internal sealed partial class DeliveryTransaction
             {
                 Row = row, Bytes = ActorMappings.ByteCount(row.Payload ?? "") + (long)OutgoingEventOverheadBytes
             });
-        var page = await BoundedPage.ReadAsync(ordered, limit, FoundationMetadataLimits.MessageContentBytes, token);
+        var page = await EngineDb.ReadPageAsync(ordered, limit, FoundationMetadataLimits.MessageContentBytes, token);
         return page.Rows.ConvertAll(row => new OutgoingEvent(row.Occurrence, row.Publisher, row.Partition, row.EventName,
             (row.Payload, row.PayloadEscaped), row.CommittedAt, row.Fingerprint));
     }

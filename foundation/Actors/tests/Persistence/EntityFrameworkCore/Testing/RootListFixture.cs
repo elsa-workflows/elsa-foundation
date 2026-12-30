@@ -11,7 +11,7 @@ public static class RootListFixture
     public static async Task<(InstanceStatus Status, long? ParkAt, long AsOf)?> ReadAsync(Func<ActorDb> open, string tenant,
         string reference, CancellationToken token)
     {
-        var reads = new ActorReadStore(ct => StoreSnapshot.OpenActorSnapshotAsync(open, ct));
+        var reads = new ActorReadStore(ct => StoreSnapshot.OpenAsync(open, ct));
         return await reads.ReadActorAsync(tenant, reference, token) is { } row ? (row.Item.Status, row.Item.ParkAt, row.AsOf) : null;
     }
 

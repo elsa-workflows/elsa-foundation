@@ -7,7 +7,7 @@ public sealed class ParkedOperatorReads(Func<ActorDb> create)
 {
     public const string VersionTable = StoreVersionEntity.Table;
 
-    private readonly ActorReadStore _reads = new(token => StoreSnapshot.OpenActorSnapshotAsync(create, token));
+    private readonly ActorReadStore _reads = new(token => StoreSnapshot.OpenAsync(create, token));
 
     public sealed record InboxEntry(string Id, string Kind, short? KeptBy);
     public sealed record ActorRow(InstanceStatus Status, long? EndedAt, long? TerminalRevision, long? ParkAt, string? ParkFault);

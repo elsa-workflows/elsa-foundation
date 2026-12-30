@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Actors.Core;
 using Elsa.Actors.Admissions;
 using Elsa.Actors.Durable;
@@ -11,12 +12,9 @@ using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceE
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
 internal readonly record struct ActorListKeys(byte[]? First, byte[]? Second);
-internal sealed class ActorListReader(ActorSnapshot snapshot, string tenant, Func<KeyValuePair<string,string>,ActorListKeys>? keys = null)
+internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Func<KeyValuePair<string,string>,ActorListKeys>? keys = null)
 {
     private readonly ListDialect dialect = ListDialect.For(snapshot.Engine);
-    internal sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
-    internal const string ParkTerminating = "terminating";
-    internal const string ParkDeleting = "deleting";
     private IQueryable<ActorListItemEntity> Listed => snapshot.Engine.Set<ActorListItemEntity>().Where(run => run.Tenant == tenant);
 
     internal async Task<RootListItem?> ReadAsync(string reference, CancellationToken token) =>
@@ -92,10 +90,10 @@ internal sealed class ActorListReader(ActorSnapshot snapshot, string tenant, Fun
             ? run.ParkAt <= 0 || status != InstanceStatus.Faulted || run.ParkFault is null || run.ParkRevision is not > 0
             : run.ParkFault is not null || run.ParkRevision is not null)
             throw new StoreFormatException("The actor list Park mark is incomplete.");
-        if (run.ParkResolution is not (null or ParkTerminating or ParkDeleting) || run.ParkResolution is not null && run.ParkAt is null)
+        if (run.ParkResolution is not (null or EfStore.ParkTerminating or EfStore.ParkDeleting) || run.ParkResolution is not null && run.ParkAt is null)
             throw new StoreFormatException("The actor list Park resolution is invalid.");
 
-        var header = DurableKeyJson.Read<RootHeader>(storedHeader);
+        var header = DurableKeyJson.Read<EfStore.RootHeader>(storedHeader);
         return new(run.Reference, header.Model, status, run.EndedAt, run.TerminalRevision, header.TypeData,
             header.Labels.ToDictionary(StringComparer.Ordinal), run.ParkAt, run.ParkFault is null ? null : DurableKeyJson.Read<string>(run.ParkFault))
             { ParkRevision = run.ParkRevision, ParkResolution = run.ParkResolution, ParentReference = parent, SortAt = run.SortAt };

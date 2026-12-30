@@ -7,7 +7,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 /// <summary>Reads unmodified snapshot data through the provider while the test host supplies the database factory.</summary>
 public sealed class SnapshotProbe(Func<ActorDb> create)
 {
-    private readonly ActorReadStore _reads = new(token => StoreSnapshot.OpenActorSnapshotAsync(create, token));
+    private readonly ActorReadStore _reads = new(token => StoreSnapshot.OpenAsync(create, token));
 
     public sealed record Item(string Reference, string Type, InstanceStatus Status, long? EndedAt, long? TerminalRevision,
         long? ParkAt, string? ParkFault, long? ParkRevision, string? ParentReference);

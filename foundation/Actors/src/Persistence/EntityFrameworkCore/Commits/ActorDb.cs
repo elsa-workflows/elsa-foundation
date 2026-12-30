@@ -5,6 +5,18 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// <summary>Opens the mapped store on the connection and transaction held by the actor writer.</summary>
 public abstract partial class ActorDb(DbContextOptions options) : DbContext(options)
 {
+    /// <summary>How many rows fit, how many bytes they take, and whether these are all rows of the query.</summary>
+    protected internal static async Task<(int Rows, long Bytes, bool Complete)> MeasurePageAsync(IQueryable<long> sizes, int maxRows, long maxBytes, CancellationToken token)
+    {
+        var (rows, bytes) = (0, 0L);
+        foreach (var size in await sizes.Take(maxRows + 1).ToListAsync(token))
+        {
+            if (rows > 0 && (rows == maxRows || bytes + size > maxBytes)) return (rows, bytes, false);
+            (rows, bytes) = (rows + 1, bytes + size);
+        }
+        return (rows, bytes, true);
+    }
+
     protected abstract DbContext CreateStoreContext();
 
     protected DbContext OpenProjection() => EngineDialect.For(this).Open(this);

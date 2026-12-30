@@ -62,7 +62,7 @@ internal static class RootEventStarts
         var eventId = EventStartRules.EventId(DurableKeyJson.Read<string>(publication.EventId), publication.Occurrence, outside);
         var payload = RootAdmissionWire.DecodePayload(publication.Payload, publication.PayloadEscaped) is { } text ? DurableKeyJson.Write(text) : null;
         long shared = Encoding.UTF8.GetByteCount(eventId) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload)) + StartOverheadBytes;
-        var (staged, complete) = await BoundedPage.ReadAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
+        var (staged, complete) = await EngineDb.ReadPageAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
                 .OrderBy(row => row.Slot).ThenBy(row => row.Node)
                 .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = ActorMappings.ByteCount(row.Authority) + shared }),
             FoundationMetadataLimits.PageRows, FoundationMetadataLimits.RecoveryBytes, token);

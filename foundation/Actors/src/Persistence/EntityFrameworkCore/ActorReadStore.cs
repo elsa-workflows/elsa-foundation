@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Actors.Durable;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Admissions;
@@ -6,13 +7,13 @@ using Microsoft.EntityFrameworkCore;
 using Elsa.Actors.Core;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
-internal sealed class ActorReadStore(Func<CancellationToken,Task<ActorSnapshot>> open,
+internal sealed class ActorReadStore(Func<CancellationToken,Task<StoreSnapshot>> open,
     Func<KeyValuePair<string,string>,ActorListKeys>? keys = null) : IActorReadStore
 {
     public async Task<CommittedActorCheckpoint?> ReadCheckpointAsync(string tenant, string reference, CancellationToken token)
     {
         await using var snapshot = await open(token);
-        return await CheckpointReader.ReadFirstRootAsync(snapshot.Engine, tenant, reference, token) is { } root
+        return await EfStore.ReadFirstRootAsync(snapshot.Engine, tenant, reference, token) is { } root
             ? new(root.TypeData, root.State, (ActorStatus)root.Status, root.ParkAt is not null) : null;
     }
 
@@ -79,7 +80,7 @@ internal sealed class ActorReadStore(Func<CancellationToken,Task<ActorSnapshot>>
     public async Task<bool> CanRecoverAsync(string tenant, string reference, FoundationParkMark mark, RecoverMode mode, CancellationToken token)
     {
         await using var snapshot = await open(token);
-        return await ParkRecoveryReader.CanRecoverAsync(snapshot.Engine, tenant, reference, mark, mode, token);
+        return await ParkReader.CanRecoverAsync(snapshot, tenant, reference, mark, mode, token);
     }
 
 }
