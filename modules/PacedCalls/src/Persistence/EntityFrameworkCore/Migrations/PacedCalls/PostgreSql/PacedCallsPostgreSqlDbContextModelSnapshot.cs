@@ -84,6 +84,9 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                         .HasColumnType("character varying(128)")
                         .UseCollation("C");
 
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("FailedAttempts")
                         .HasColumnType("integer");
 
@@ -107,6 +110,11 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                     b.Property<string>("Response")
                         .HasColumnType("text");
 
+                    b.Property<string>("RunId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -120,13 +128,18 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("WaitId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.HasKey("TenantId", "Id");
 
                     b.HasIndex("SchemaVersion");
 
-                    b.HasIndex("TenantId", "Endpoint", "Status", "CreatedAt");
+                    b.HasIndex("TenantId", "Status", "ExpiresAt");
 
-                    b.HasIndex("TenantId", "Endpoint", "Status", "DueAt", "Id");
+                    b.HasIndex("TenantId", "Status", "Endpoint", "DueAt", "Id");
 
                     b.ToTable("elsa_paced_calls", (string)null);
                 });

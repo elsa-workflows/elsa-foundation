@@ -50,8 +50,11 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                     Id = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
                     TenantId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
                     Endpoint = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
+                    RunId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    WaitId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
                     Request = table.Column<string>(type: "TEXT", nullable: false),
                     CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    ExpiresAt = table.Column<long>(type: "INTEGER", nullable: false),
                     Status = table.Column<string>(type: "TEXT", maxLength: 16, nullable: false),
                     DueAt = table.Column<long>(type: "INTEGER", nullable: false),
                     Attempt = table.Column<int>(type: "INTEGER", nullable: false),
@@ -103,14 +106,14 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_paced_calls_TenantId_Endpoint_Status_CreatedAt",
+                name: "IX_elsa_paced_calls_TenantId_Status_Endpoint_DueAt_Id",
                 table: "elsa_paced_calls",
-                columns: new[] { "TenantId", "Endpoint", "Status", "CreatedAt" });
+                columns: new[] { "TenantId", "Status", "Endpoint", "DueAt", "Id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_paced_calls_TenantId_Endpoint_Status_DueAt_Id",
+                name: "IX_elsa_paced_calls_TenantId_Status_ExpiresAt",
                 table: "elsa_paced_calls",
-                columns: new[] { "TenantId", "Endpoint", "Status", "DueAt", "Id" });
+                columns: new[] { "TenantId", "Status", "ExpiresAt" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_paced_endpoints_SchemaVersion",

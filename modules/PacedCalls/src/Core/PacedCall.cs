@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Elsa.PacedCalls.Core;
 
 /// <summary>One call that waits for its turn, from the moment a workflow hands it over until it has an outcome.</summary>
@@ -6,15 +8,33 @@ public sealed record PacedCall
     // What a host needs besides the call itself, to write the result down before another host takes the call for lost.
     private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long after its start a call may still be sent. A host that stood still for longer drops the attempt, because the
+    /// call could outlast its place and overlap with the next attempt.
+    /// </summary>
+    public static readonly TimeSpan LatestSend = SettleTime / 2;
+
+    /// <summary>The wait before a result is offered to its workflow again.</summary>
+    public static readonly TimeSpan HandBackInterval = TimeSpan.FromSeconds(2);
+
     /// <summary>Identifies the call for the endpoint too: every attempt carries the same id.</summary>
     public required string Id { get; init; }
     public required string Endpoint { get; init; }
+
+    /// <summary>The workflow run that waits for the result.</summary>
+    public required string RunId { get; init; }
+
+    /// <summary>The wait in that run which the result resumes.</summary>
+    public required string WaitId { get; init; }
     public required string Request { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>When the call gives up. It stands on the call itself, so it also holds when the endpoint is no longer set up.</summary>
+    public required DateTimeOffset ExpiresAt { get; init; }
+
     public PacedCallStatus Status { get; init; }
 
-    /// <summary>When a waiting call may be sent. Calls go out in this order.</summary>
+    /// <summary>When a waiting call may be sent, in this order, or when the result of a finished one is offered to its workflow.</summary>
     public required DateTimeOffset DueAt { get; init; }
 
     /// <summary>How often the call was sent, test calls included.</summary>
@@ -55,9 +75,9 @@ public sealed record PacedCall
 
     public PacedCall Settle(CallResult result, PacedEndpoint endpoint, IRetryRule retries, DateTimeOffset now)
     {
-        if (result.Kind == CallResultKind.Accepted) return Finish(PacedCallOutcome.Accepted, result.Reason, result.Response);
-        if (result.Kind == CallResultKind.Rejected) return Finish(PacedCallOutcome.Rejected, result.Reason, result.Response);
-        if (result.Kind == CallResultKind.Unknown && !endpoint.RecognizesRepeats) return Finish(PacedCallOutcome.Unknown, result.Reason);
+        if (result.Kind == CallResultKind.Accepted) return Finish(now, PacedCallOutcome.Accepted, result.Reason, result.Response);
+        if (result.Kind == CallResultKind.Rejected) return Finish(now, PacedCallOutcome.Rejected, result.Reason, result.Response);
+        if (result.Kind == CallResultKind.Unknown && !endpoint.RecognizesRepeats) return Finish(now, PacedCallOutcome.Unknown, result.Reason) with { MayHaveArrived = true };
 
         var failed = this with
         {
@@ -65,31 +85,34 @@ public sealed record PacedCall
             MayHaveArrived = MayHaveArrived || result.Kind == CallResultKind.Unknown,
             Reason = result.Reason
         };
-        if (failed.IsTooOld(endpoint, now)) return failed.GiveUpOnAge(endpoint);
+        if (now >= ExpiresAt) return failed.GiveUpOnAge(now);
         return retries.DelayAfter(failed, endpoint) is { } delay
             ? failed with { Status = PacedCallStatus.Waiting, DueAt = now + delay, SlotUntil = null }
-            : failed.GiveUp($"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
+            : failed.GiveUp(now, $"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
     }
 
-    /// <summary>Ends a call that may not be sent anymore, because it waited too long or because it may have arrived already.</summary>
-    public PacedCall StopWaiting(PacedEndpoint endpoint, DateTimeOffset now) => IsTooOld(endpoint, now)
-        ? GiveUpOnAge(endpoint)
-        : GiveUp($"An earlier attempt may have arrived, and '{Endpoint}' doesn't recognize repeats. The last attempt: {Reason}");
+    /// <summary>Ends a waiting call that may have arrived already, at an endpoint that doesn't recognize repeats.</summary>
+    public PacedCall StopWaiting(DateTimeOffset now) =>
+        GiveUp(now, $"An earlier attempt may have arrived, and '{Endpoint}' doesn't recognize repeats. The last attempt: {Reason}");
+
+    /// <summary>Ends a call that waited too long. A call that is still under way lost its host, so it may have arrived.</summary>
+    public PacedCall Expire(DateTimeOffset now) =>
+        (this with { MayHaveArrived = MayHaveArrived || Status == PacedCallStatus.UnderWay }).GiveUpOnAge(now);
 
     /// <summary>For logs, so without the request and the response.</summary>
     public override string ToString() => $"Call {Id} to {Endpoint}: {Outcome?.ToString() ?? Status.ToString()}, attempt {Attempt}";
 
-    private bool IsTooOld(PacedEndpoint endpoint, DateTimeOffset now) => now >= CreatedAt + endpoint.MaxAge;
+    private PacedCall GiveUpOnAge(DateTimeOffset now) =>
+        GiveUp(now, $"Gave up after waiting {ExpiresAt - CreatedAt} for '{Endpoint}'. The last attempt: {Reason ?? "no result"}");
 
-    private PacedCall GiveUpOnAge(PacedEndpoint endpoint) =>
-        GiveUp($"Gave up after waiting {endpoint.MaxAge} for '{Endpoint}'. The last attempt: {Reason ?? "none was made"}");
+    private PacedCall GiveUp(DateTimeOffset now, string reason) =>
+        Finish(now, MayHaveArrived ? PacedCallOutcome.Unknown : PacedCallOutcome.GaveUp, reason);
 
-    private PacedCall GiveUp(string reason) =>
-        Finish(MayHaveArrived ? PacedCallOutcome.Unknown : PacedCallOutcome.GaveUp, reason);
-
-    private PacedCall Finish(PacedCallOutcome outcome, string? reason, string? response = null) => this with
+    private PacedCall Finish(DateTimeOffset now, PacedCallOutcome outcome, string? reason, string? response = null) => this with
     {
-        Status = PacedCallStatus.Done, Outcome = outcome, Reason = reason, Response = response, SlotUntil = null
+        Status = PacedCallStatus.Done, Outcome = outcome, Reason = reason, Response = response, SlotUntil = null,
+        // The host that settles the call offers the result at once. This is for when it can't.
+        DueAt = now + HandBackInterval
     };
 }
 
@@ -100,6 +123,8 @@ public enum PacedCallStatus
     Done
 }
 
+// Workflows compare the outcome by name.
+[JsonConverter(typeof(JsonStringEnumConverter<PacedCallOutcome>))]
 public enum PacedCallOutcome
 {
     /// <summary>The endpoint did what was asked.</summary>

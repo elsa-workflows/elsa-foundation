@@ -55,8 +55,11 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                     Id = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
                     TenantId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
                     Endpoint = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    RunId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false),
+                    WaitId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false),
                     Request = table.Column<string>(type: "longtext", nullable: false),
                     CreatedAt = table.Column<long>(type: "bigint", nullable: false),
+                    ExpiresAt = table.Column<long>(type: "bigint", nullable: false),
                     Status = table.Column<string>(type: "varchar(16)", maxLength: 16, nullable: false),
                     DueAt = table.Column<long>(type: "bigint", nullable: false),
                     Attempt = table.Column<int>(type: "int", nullable: false),
@@ -110,14 +113,14 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_paced_calls_TenantId_Endpoint_Status_CreatedAt",
+                name: "IX_elsa_paced_calls_TenantId_Status_Endpoint_DueAt_Id",
                 table: "elsa_paced_calls",
-                columns: new[] { "TenantId", "Endpoint", "Status", "CreatedAt" });
+                columns: new[] { "TenantId", "Status", "Endpoint", "DueAt", "Id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_paced_calls_TenantId_Endpoint_Status_DueAt_Id",
+                name: "IX_elsa_paced_calls_TenantId_Status_ExpiresAt",
                 table: "elsa_paced_calls",
-                columns: new[] { "TenantId", "Endpoint", "Status", "DueAt", "Id" });
+                columns: new[] { "TenantId", "Status", "ExpiresAt" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_paced_endpoints_SchemaVersion",

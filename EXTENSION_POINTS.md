@@ -137,7 +137,8 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Paced Calls core (retry and pacing rules, store) | [`modules/PacedCalls/src/Core/EXTENSION_POINTS.md`](modules/PacedCalls/src/Core/EXTENSION_POINTS.md) |
+| Paced Calls core (endpoints, call handlers, retry and pacing rules, store) | [`modules/PacedCalls/src/Core/EXTENSION_POINTS.md`](modules/PacedCalls/src/Core/EXTENSION_POINTS.md) |
+| Paced Calls (activity, worker) | [`modules/PacedCalls/src/Elsa.PacedCalls/EXTENSION_POINTS.md`](modules/PacedCalls/src/Elsa.PacedCalls/EXTENSION_POINTS.md) |
 | Paced Calls EF persistence | [`modules/PacedCalls/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/PacedCalls/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 
 ### Persistence

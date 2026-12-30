@@ -1,0 +1,60 @@
+#nullable enable
+Elsa.PacedCalls.CallToHandOver
+Elsa.PacedCalls.CallToHandOver.<Clone>$() -> Elsa.PacedCalls.CallToHandOver!
+Elsa.PacedCalls.CallToHandOver.CallToHandOver(string! Id, string! Endpoint, string! Request) -> void
+Elsa.PacedCalls.CallToHandOver.Deconstruct(out string! Id, out string! Endpoint, out string! Request) -> void
+Elsa.PacedCalls.CallToHandOver.Endpoint.get -> string!
+Elsa.PacedCalls.CallToHandOver.Endpoint.init -> void
+Elsa.PacedCalls.CallToHandOver.Equals(Elsa.PacedCalls.CallToHandOver? other) -> bool
+Elsa.PacedCalls.CallToHandOver.Id.get -> string!
+Elsa.PacedCalls.CallToHandOver.Id.init -> void
+Elsa.PacedCalls.CallToHandOver.Request.get -> string!
+Elsa.PacedCalls.CallToHandOver.Request.init -> void
+Elsa.PacedCalls.PacedCallResult
+Elsa.PacedCalls.PacedCallResult.<Clone>$() -> Elsa.PacedCalls.PacedCallResult!
+Elsa.PacedCalls.PacedCallResult.Attempts.get -> int
+Elsa.PacedCalls.PacedCallResult.Attempts.init -> void
+Elsa.PacedCalls.PacedCallResult.Deconstruct(out Elsa.PacedCalls.Core.PacedCallOutcome Outcome, out string? Response, out string? Reason, out int Attempts, out bool MayHaveArrived) -> void
+Elsa.PacedCalls.PacedCallResult.Equals(Elsa.PacedCalls.PacedCallResult? other) -> bool
+Elsa.PacedCalls.PacedCallResult.MayHaveArrived.get -> bool
+Elsa.PacedCalls.PacedCallResult.MayHaveArrived.init -> void
+Elsa.PacedCalls.PacedCallResult.Outcome.get -> Elsa.PacedCalls.Core.PacedCallOutcome
+Elsa.PacedCalls.PacedCallResult.Outcome.init -> void
+Elsa.PacedCalls.PacedCallResult.PacedCallResult(Elsa.PacedCalls.Core.PacedCallOutcome Outcome, string? Response, string? Reason, int Attempts, bool MayHaveArrived) -> void
+Elsa.PacedCalls.PacedCallResult.Reason.get -> string?
+Elsa.PacedCalls.PacedCallResult.Reason.init -> void
+Elsa.PacedCalls.PacedCallResult.Response.get -> string?
+Elsa.PacedCalls.PacedCallResult.Response.init -> void
+Elsa.PacedCalls.PacedCallsFeature
+Elsa.PacedCalls.PacedCallsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.PacedCalls.PacedCallsFeature.PacedCallsFeature() -> void
+Elsa.PacedCalls.PacedEndpoints
+Elsa.PacedCalls.SendPacedCall
+Elsa.PacedCalls.SendPacedCall.Endpoint.get -> string!
+Elsa.PacedCalls.SendPacedCall.Endpoint.set -> void
+Elsa.PacedCalls.SendPacedCall.Request.get -> System.Text.Json.JsonElement
+Elsa.PacedCalls.SendPacedCall.Request.set -> void
+Elsa.PacedCalls.SendPacedCall.SendPacedCall(Elsa.PacedCalls.PacedEndpoints! endpoints) -> void
+Elsa.PacedCalls.SendPacedCallState
+Elsa.PacedCalls.SendPacedCallState.<Clone>$() -> Elsa.PacedCalls.SendPacedCallState!
+Elsa.PacedCalls.SendPacedCallState.Deconstruct(out Elsa.PacedCalls.CallToHandOver? ToHandOver) -> void
+Elsa.PacedCalls.SendPacedCallState.Equals(Elsa.PacedCalls.SendPacedCallState? other) -> bool
+Elsa.PacedCalls.SendPacedCallState.SendPacedCallState(Elsa.PacedCalls.CallToHandOver? ToHandOver) -> void
+Elsa.PacedCalls.SendPacedCallState.ToHandOver.get -> Elsa.PacedCalls.CallToHandOver?
+Elsa.PacedCalls.SendPacedCallState.ToHandOver.init -> void
+const Elsa.PacedCalls.SendPacedCall.ActivityType = "Elsa.SendPacedCall" -> string!
+override Elsa.PacedCalls.CallToHandOver.Equals(object? obj) -> bool
+override Elsa.PacedCalls.CallToHandOver.GetHashCode() -> int
+override Elsa.PacedCalls.CallToHandOver.ToString() -> string!
+override Elsa.PacedCalls.PacedCallResult.Equals(object? obj) -> bool
+override Elsa.PacedCalls.PacedCallResult.GetHashCode() -> int
+override Elsa.PacedCalls.PacedCallResult.ToString() -> string!
+override Elsa.PacedCalls.SendPacedCallState.Equals(object? obj) -> bool
+override Elsa.PacedCalls.SendPacedCallState.GetHashCode() -> int
+override Elsa.PacedCalls.SendPacedCallState.ToString() -> string!
+static Elsa.PacedCalls.CallToHandOver.operator !=(Elsa.PacedCalls.CallToHandOver? left, Elsa.PacedCalls.CallToHandOver? right) -> bool
+static Elsa.PacedCalls.CallToHandOver.operator ==(Elsa.PacedCalls.CallToHandOver? left, Elsa.PacedCalls.CallToHandOver? right) -> bool
+static Elsa.PacedCalls.PacedCallResult.operator !=(Elsa.PacedCalls.PacedCallResult? left, Elsa.PacedCalls.PacedCallResult? right) -> bool
+static Elsa.PacedCalls.PacedCallResult.operator ==(Elsa.PacedCalls.PacedCallResult? left, Elsa.PacedCalls.PacedCallResult? right) -> bool
+static Elsa.PacedCalls.SendPacedCallState.operator !=(Elsa.PacedCalls.SendPacedCallState? left, Elsa.PacedCalls.SendPacedCallState? right) -> bool
+static Elsa.PacedCalls.SendPacedCallState.operator ==(Elsa.PacedCalls.SendPacedCallState? left, Elsa.PacedCalls.SendPacedCallState? right) -> bool
