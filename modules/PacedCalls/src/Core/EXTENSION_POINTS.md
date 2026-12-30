@@ -7,6 +7,26 @@ Nothing else in Elsa refers to this module, so a host without it carries nothing
 A call waits in the store until its endpoint's gate lets it through. The gate holds the limits and knows whether the
 endpoint is up. `PacedEndpoint` describes one endpoint: its limits, timeout, retries and recovery.
 
+## Add an endpoint
+
+`AddPacedEndpoint<THandler>(PacedEndpoint)` adds an endpoint and the `IPacedCallHandler` that sends its calls. Settings
+that can't work are refused at startup. Do this on every host, with the same settings: any host may send any call.
+
+```csharp
+services.AddPacedEndpoint<OrderHandler>(new PacedEndpoint
+{
+    Name = "orders",
+    MaxParallelCalls = 4,
+    MinInterval = TimeSpan.FromMilliseconds(100)
+});
+```
+
+A handler sends a call once and says what came back. It doesn't retry, because the module does that within the limits
+of the endpoint. An exception counts as `Unknown`, so a handler returns `Unavailable` when it is certain that the
+endpoint did nothing with the call. A host that can't create the handler also
+reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the handler sends `PacedCall.Id` along and
+the endpoint ignores an id that it has seen.
+
 ## Replace
 
 Register your own implementation before `AddPacedCallRules`.
@@ -19,7 +39,7 @@ Register your own implementation before `AddPacedCallRules`.
 
 The rules only calculate. A store calls them while it holds the endpoint's lock, so they do no I/O and read no clock.
 Another store keeps its promises by running each method as one atomic step per endpoint and by using `Start`, `CanSettle`,
-`Settle` and `StopWaiting` of `PacedCall` for every change to a call.
+`Settle`, `StopWaiting` and `Expire` of `PacedCall` for every change to a call.
 
 ## What a result means
 

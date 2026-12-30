@@ -39,7 +39,7 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
     [SkippableFact]
     public async Task A_call_that_several_hosts_add_at_once_is_added_once()
     {
-        var added = await Task.WhenAll(Stores(8).Select(store => store.AddAsync("same", _endpoint, "{}")));
+        var added = await Task.WhenAll(Stores(8).Select(store => store.AddAsync(New("same"), _endpoint)));
 
         Assert.Single(added, isNew => isNew);
     }
@@ -49,14 +49,14 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
     {
         var store = Store();
         var request = "{ \"name\" : \"Zoë 🚚\" }" + new string('x', 100_000);
-        await store.AddAsync("call", _endpoint, request);
+        await store.AddAsync(New("call", request), _endpoint);
 
         var started = (await store.StartNextAsync(_endpoint))!;
-        Assert.True(await store.SettleAsync(started, CallResult.Accepted("order 7 €"), _endpoint));
+        var settled = await store.SettleAsync(started, CallResult.Accepted("order 7 €"), _endpoint);
 
         Assert.Equal(request, started.Request);
-        Assert.Equal(started with { Status = PacedCallStatus.Done, Outcome = PacedCallOutcome.Accepted, Response = "order 7 €", SlotUntil = null },
-            await store.FindAsync("call"));
+        Assert.Equal((PacedCallStatus.Done, PacedCallOutcome.Accepted, "order 7 €"), (settled!.Status, settled.Outcome, settled.Response));
+        Assert.Equal(settled, await store.FindAsync("call"));
     }
 
     [SkippableFact]
@@ -68,6 +68,7 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
         var underWay = 0;
         var peak = 0;
         var sent = new ConcurrentBag<string>();
+        var limitReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await Task.WhenAll(Stores(8).Select(store => Task.Run(async () =>
         {
@@ -79,10 +80,13 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
                     continue;
                 }
                 lock (sent) peak = Math.Max(peak, ++underWay);
+                // The first calls wait for each other, so they overlap on a slow machine too.
+                if (peak >= 3) limitReached.TrySetResult();
+                await limitReached.Task.WaitAsync(timeout.Token);
                 await Task.Delay(50);
                 lock (sent) underWay--;
                 sent.Add(call.Id);
-                Assert.True(await store.SettleAsync(call, Accepted, _endpoint));
+                Assert.NotNull(await store.SettleAsync(call, Accepted, _endpoint));
             }
         })));
 
@@ -135,7 +139,7 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
         var store = Store();
         foreach (var id in new[] { "c", "a", "b" })
         {
-            await store.AddAsync(id, _endpoint, "{}");
+            await store.AddAsync(New(id), _endpoint);
             await Task.Delay(5);
         }
 
@@ -177,20 +181,35 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
         await store.CleanUpAsync(endpoint);
         var second = (await store.StartNextAsync(endpoint))!;
 
-        Assert.False(await store.SettleAsync(first, CallResult.Rejected("late"), endpoint));
+        Assert.Null(await store.SettleAsync(first, CallResult.Rejected("late"), endpoint));
         Assert.Equal(second, await store.FindAsync(first.Id));
     }
 
     [SkippableFact]
     public async Task A_call_that_waited_too_long_is_not_sent_but_given_up()
     {
-        var endpoint = _endpoint with { MaxAge = TimeSpan.Zero };
-        await AddAsync(1);
+        await AddAsync(1, _endpoint with { MaxAge = TimeSpan.Zero });
         var store = Store();
 
-        Assert.Null(await store.StartNextAsync(endpoint));
-        Assert.Equal(1, await store.CleanUpAsync(endpoint));
+        Assert.Null(await store.StartNextAsync(_endpoint));
+        Assert.Equal(1, await store.ExpireAsync());
         Assert.Equal(PacedCallOutcome.GaveUp, (await store.FindAsync("call-0"))!.Outcome);
+        Assert.Equal(0, await store.ExpireAsync());
+    }
+
+    [SkippableFact]
+    public async Task A_call_under_way_does_not_expire_before_its_host_must_have_stopped()
+    {
+        var store = Store();
+        await AddAsync(1, _endpoint with { MaxAge = TimeSpan.FromSeconds(1) });
+        var started = (await store.StartNextAsync(_endpoint))!;
+        await Task.Delay(TimeSpan.FromSeconds(1.1));
+        Assert.Equal(0, await store.ExpireAsync());
+
+        await EndPlaceAsync(started);
+
+        Assert.Equal(1, await store.ExpireAsync());
+        Assert.Equal(PacedCallOutcome.Unknown, (await store.FindAsync(started.Id))!.Outcome);
     }
 
     [SkippableFact]
@@ -207,22 +226,57 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
     }
 
     [SkippableFact]
+    public async Task A_finished_call_is_taken_by_one_host_at_a_time_until_it_is_removed()
+    {
+        await AddAsync(2);
+        var hosts = Stores(4);
+        var settled = (await hosts[0].SettleAsync((await hosts[0].StartNextAsync(_endpoint))!, Accepted, _endpoint))!;
+        Assert.Empty(await hosts[1].TakeFinishedAsync(10));
+
+        await Task.Delay(PacedCall.HandBackInterval + TimeSpan.FromMilliseconds(100));
+        var taken = (await Task.WhenAll(hosts.Select(host => host.TakeFinishedAsync(10)))).SelectMany(calls => calls);
+        Assert.Equal([settled], taken);
+
+        await Task.Delay(PacedCall.HandBackInterval + TimeSpan.FromMilliseconds(100));
+        Assert.Equal(settled.Id, Assert.Single(await hosts[1].TakeFinishedAsync(10)).Id);
+
+        await hosts[1].RemoveAsync(settled);
+        Assert.Null(await hosts[0].FindAsync(settled.Id));
+        Assert.NotNull(await hosts[0].StartNextAsync(_endpoint));
+    }
+
+    [SkippableFact]
+    public async Task Removing_leaves_a_call_alone_that_changed_in_the_meantime()
+    {
+        await AddAsync(1);
+        var store = Store();
+        var started = (await store.StartNextAsync(_endpoint))!;
+        await store.SettleAsync(started, Accepted, _endpoint);
+
+        await store.RemoveAsync(started);
+
+        Assert.NotNull(await store.FindAsync(started.Id));
+    }
+
+    [SkippableFact]
     public async Task Tenants_have_their_own_calls_and_limits()
     {
         var endpoint = _endpoint with { MaxParallelCalls = 1 };
         var (one, other) = (Store("tenant-a"), Store("Tenant-A"));
-        Assert.True(await one.AddAsync("call", endpoint, "1"));
+        Assert.True(await one.AddAsync(New("call", "1"), endpoint));
         Assert.Null(await other.FindAsync("call"));
-        Assert.True(await other.AddAsync("call", endpoint, "2"));
+        Assert.True(await other.AddAsync(New("call", "2"), endpoint));
 
         Assert.Equal("1", (await one.StartNextAsync(endpoint))!.Request);
         Assert.Equal("2", (await other.StartNextAsync(endpoint))!.Request);
     }
 
+    private static NewPacedCall New(string id, string request = "{}") => new(id, "run", $"wait-{id}", request);
+
     private async Task AddAsync(int calls, PacedEndpoint? endpoint = null)
     {
         var store = Store();
-        for (var i = 0; i < calls; i++) await store.AddAsync($"call-{i}", endpoint ?? _endpoint, "{}");
+        for (var i = 0; i < calls; i++) await store.AddAsync(New($"call-{i}"), endpoint ?? _endpoint);
     }
 
     private async Task EndPlaceAsync(PacedCall call)

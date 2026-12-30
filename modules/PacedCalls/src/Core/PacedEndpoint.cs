@@ -3,6 +3,8 @@ namespace Elsa.PacedCalls.Core;
 /// <summary>What one external endpoint can take, and how its calls are retried. The limits hold over all workflows and hosts together.</summary>
 public sealed record PacedEndpoint
 {
+    public const int MaxNameLength = 128;
+
     /// <summary>The name workflows send their calls to.</summary>
     public required string Name { get; init; }
 
@@ -27,7 +29,7 @@ public sealed record PacedEndpoint
     /// <summary>How many failed attempts a call may have. Test calls to a closed endpoint don't count.</summary>
     public int MaxAttempts { get; init; } = 10;
 
-    /// <summary>How long a call may wait for an answer in total, outages included.</summary>
+    /// <summary>How long a call may wait for an answer in total, outages included. A change holds for new calls.</summary>
     public TimeSpan MaxAge { get; init; } = TimeSpan.FromDays(1);
 
     /// <summary>How many calls must fail in a row before the gate closes and only test calls go out.</summary>
