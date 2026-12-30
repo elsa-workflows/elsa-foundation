@@ -1,9 +1,11 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Core;
-using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
+using static Elsa.Actors.Admissions.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -82,7 +84,7 @@ internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision,
         var metadata = new StoredScheduleControl(tenant, actorType, Key.Definition, Key.Key, Revision, (StoredScheduleControlKind)Kind, Fingerprint(tenant, actorType));
         var (header, body, kind) = EncodeDirect(Operation, 1, MessageKind, Payload, null, held: false, scheduleControl: metadata);
         if (!FitsEnvelope(header, body))
-            throw new Elsa.Workflows.Engine.Durable.MetadataLimitExceeded(nameof(SetHeader), FoundationMetadataLimits.RootContentBytes);
+            throw new Elsa.Actors.Durable.MetadataLimitExceeded(nameof(SetHeader), FoundationMetadataLimits.RootContentBytes);
         return new($"{reference}/{FoundationRootCreator.OperationDigest(Operation)}/{Guid.NewGuid():N}", header, body, kind);
     }
 

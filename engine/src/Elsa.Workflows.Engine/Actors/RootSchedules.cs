@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
@@ -125,7 +127,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
     }
 
     /// <summary>Whether <paramref name="job"/> belongs to the actor of <paramref name="schedule"/>, known outside as <paramref name="reference"/>.</summary>
-    internal Task<bool> OwnsJobAsync(WorkerJobIdentity job, string reference, JobSchedule schedule, CancellationToken cancellationToken) =>
+    internal Task<bool> OwnsJobAsync(JobSource job, string reference, JobSchedule schedule, CancellationToken cancellationToken) =>
         store.RunAsync(async (transaction, token) =>
         {
             if (await transaction.FindScheduleAsync(job.Tenant, schedule.Key, token) is not { } root || root.Definition != schedule.Definition ||

@@ -33,7 +33,7 @@ internal static class FenceLockChecks
     /// </summary>
     internal static async Task RunLockOrderAsync(EfDatabase database, bool broken)
     {
-        var store = new EfStore(database.CreateWorker()) { UnorderedFenceLocks = broken };
+        var store = StoreFixture.Create(database.CreateWorker(), unorderedFenceLocks: broken);
         var held = (await store.TakeAsync([1, 2, 3], "order", Lease)).Taken;
         var deadlocks = await database.Sessions.CountDeadlocksAsync();
         await using var hold = await database.HoldPartitionAsync(2);
@@ -45,10 +45,10 @@ internal static class FenceLockChecks
         var answers = await Task.WhenAll(x, y).WaitAsync(TimeSpan.FromSeconds(60));
         var counted = await database.Sessions.CountDeadlocksAsync() - deadlocks;
         var positions = await PositionsAsync(database);
-        Console.WriteLine($"commits: {string.Join(", ", answers)}; deadlocks {counted}, answered as a stale fence {store.KeyViolationsAsFence}; positions {positions}");
+        Console.WriteLine($"commits: {string.Join(", ", answers)}; deadlocks {counted}, answered as a stale fence {StoreFixture.FenceViolations(store)}; positions {positions}");
         Check.That(waited, "both commits waited before the row was released");
         // PostgreSQL's counter lags behind the deadlock; the store's own answer does not.
-        var deadlocked = counted > 0 || store.KeyViolationsAsFence > 0 || answers.Any(answer => answer.Contains(database.Sessions.Deadlock, StringComparison.Ordinal));
+        var deadlocked = counted > 0 || StoreFixture.FenceViolations(store) > 0 || answers.Any(answer => answer.Contains(database.Sessions.Deadlock, StringComparison.Ordinal));
         if (broken) Check.That(deadlocked, "commits that lock in their own order deadlock");
         else Check.That(!deadlocked && answers is ["landed", "refused"] or ["refused", "landed"] && positions == "0 1 1 1 0 0 0 0", "one commit lands, the other is refused, and nothing deadlocks");
 

@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 
@@ -26,7 +26,8 @@ internal static partial class EngineAuthoredEventChecks
             var path = Path.Combine(directory.FullName, "store.db");
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, token);
             await using var owned = owner;
-            CheckDirectNullHeaders();
+            await using (var db = open()) EventHeaderChecks.CheckDirectNullHeaders(db);
+            Check(true, "stored null headers fail definitively across the direct wire families");
             var target = new ActorCore.Target.Event(key);
             var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(10));
 
@@ -213,35 +214,6 @@ internal static partial class EngineAuthoredEventChecks
             }
         }
         finally { directory.Delete(recursive: true); }
-    }
-
-    private static void CheckDirectNullHeaders()
-    {
-        var prefixes = new[]
-        {
-            RootAdmissionWire.DirectPrefix, RootAdmissionWire.AuthoredEventDirectPrefix, RootAdmissionWire.PublicEventDirectPrefix,
-            RootAdmissionWire.HeldDirectPrefix, RootAdmissionWire.HeldPublicEventDirectPrefix
-        };
-        var reference = new string('A', 64);
-        foreach (var prefix in prefixes)
-        {
-            var row = new MessageEntity
-            {
-                Start = prefix + "null",
-                ReplyTo = prefix == RootAdmissionWire.HeldDirectPrefix || prefix == RootAdmissionWire.HeldPublicEventDirectPrefix
-                    ? ReplyTo.Of("owner", "request", 100) : null
-            };
-            try
-            {
-                _ = DirectRows.Decode(row, reference);
-                throw new InvalidOperationException("A null stored direct header was accepted.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite &&
-                error.Message.Contains("differs from its admitted identity", StringComparison.Ordinal))
-            {
-            }
-        }
-        Check(true, "stored null headers fail definitively across the direct wire families");
     }
 
     private sealed class PublicEventActor(Action<object?>? observeLiveAmbient = null) : ActorCore.IActorType

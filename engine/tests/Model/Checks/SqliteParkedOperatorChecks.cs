@@ -21,7 +21,7 @@ internal static partial class SqliteHostLifetimeChecks
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-control-node", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete, requests: requests, cancellationToken: token);
-            var store = new EfStore(() => OpenDb(file));
+            var store = new ComposedStore(() => OpenDb(file));
             await using var db = OpenDb(file);
             var plain = await AdmitAsync("plain", "throw-at-start");
             var delete = await AdmitAsync("delete", "plain");
@@ -59,14 +59,14 @@ internal static partial class SqliteHostLifetimeChecks
 
             var largeActor = (await store.ReadFirstRootAsync(scope.Tenant, large.Id, token))!.Actor.Id;
             var largeDeleteActor = (await store.ReadFirstRootAsync(scope.Tenant, largeDelete.Id, token))!.Actor.Id;
-            await SeedKeptPageAsync(largeActor, ParkLimits.PageRows, 8);
-            await SeedKeptPageAsync(largeDeleteActor, 2, ParkRecoveryCredit.LimitBytes / 2 + 1_024);
+            await SeedKeptPageAsync(largeActor, ParkedOperatorCommands.PageRows, 8);
+            await SeedKeptPageAsync(largeDeleteActor, 2, ParkedOperatorCommands.RecoveryBytes / 2 + 1_024);
             var compoundRetireActor = (await store.ReadFirstRootAsync(scope.Tenant, compoundRetire.Id, token))!.Actor.Id;
             var compoundKeepActor = (await store.ReadFirstRootAsync(scope.Tenant, compoundKeep.Id, token))!.Actor.Id;
-            await SeedKeptPageAsync(compoundRetireActor, ParkLimits.PageRows, 8);
-            await SeedKeptPageAsync(compoundKeepActor, ParkLimits.PageRows, 8);
+            await SeedKeptPageAsync(compoundRetireActor, ParkedOperatorCommands.PageRows, 8);
+            await SeedKeptPageAsync(compoundKeepActor, ParkedOperatorCommands.PageRows, 8);
             var exhaustedActor = (await store.ReadFirstRootAsync(scope.Tenant, exhausted.Id, token))!.Actor.Id;
-            await SeedKeptPageAsync(exhaustedActor, ParkLimits.PageRows, 8);
+            await SeedKeptPageAsync(exhaustedActor, ParkedOperatorCommands.PageRows, 8);
             var park = await ReadAsync(plain);
             var otherPark = await ReadAsync(delete);
             Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(plain), "wrong", ActorCore.Kinds.Terminate, Command(plain, otherPark.Selection!),
@@ -86,19 +86,19 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
             var observation = new QueryPlanObservation("octet_length(");
-            var probe = new EfStore(() => OpenDb(file, observation));
+            var probe = new ComposedStore(() => OpenDb(file, observation));
             await probe.PrepareOwnerAsync(token);
             probe.BindWorkerNode();
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
             var polled = await probe.PollAsync(0, probeFence.Epoch, TimeSpan.Zero, 20, token);
-            Require(polled.Messages.Any(item => item.Message is { Id: "large-delete", Operator.RootParkFacts: { Page: { Rows: 2, Fits: false } } }) &&
+            Require(polled.Messages.Any(item => item.Message.Id == "large-delete" && item.Message.ParkPage() is { Rows: 2, Fits: false }) &&
                 observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
                     step.Contains("Target=?", StringComparison.Ordinal)),
                 "SQLite quotes the byte-limited page through its actor-scoped kept-row index");
             await probe.ReleaseAsync(0, probeFence.Epoch, token);
             await using var owner = Host();
             await owner.StartAsync(token);
-            Require(await terminateReply is { Channel: Request.Response, Item: "terminated" } &&
+            Require(await terminateReply is { Channel: PendingRequest.Response, Item: "terminated" } &&
                 await WaitAsync(owner, plain, 2) is { Status: InstanceStatus.Cancelled, TerminalRevision: 2, ParkAt: null },
                 "held Terminate ends a creator Park in one fenced checkpoint");
             Require((await reads.GetAsync(scope, plain, token)) is { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null, Selection: not null },
@@ -106,13 +106,13 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await reads.TailAsync(scope, plain, cancellationToken: token)) is
                 { JournalHeadRevision: 2, JournalCancellation: { Revision: 2, At: > 0 } },
                 "the public SQLite journal snapshot includes the committed revision and cancellation of the retained Park");
-            Require(await deleteReply is { Channel: Request.Response, Item: "deleted" } && await reads.GetAsync(scope, delete, token) is null &&
-                await compound is { Channel: Request.Response, Item: "deleted" } && await reads.GetAsync(scope, pair, token) is null,
+            Require(await deleteReply is { Channel: PendingRequest.Response, Item: "deleted" } && await reads.GetAsync(scope, delete, token) is null &&
+                await compound is { Channel: PendingRequest.Response, Item: "deleted" } && await reads.GetAsync(scope, pair, token) is null,
                 "held Delete and compound Terminate and Delete each retire one selected Park");
             Require(await protectedReply is { Error: "protected" } && await WaitAsync(owner, protectedActor, 3) is
                 { Status: InstanceStatus.Faulted, TerminalRevision: null, ParkAt: > 0 }, "a protected Delete preserves the same Park");
             Require(await CallAsync(protectedActor, "protected-compound", ActorCore.Kinds.Terminate,
-                    (await ReadAsync(protectedActor)).Selection!, thenDelete: true) is { Channel: Request.Response, Item: "terminated and kept" } &&
+                    (await ReadAsync(protectedActor)).Selection!, thenDelete: true) is { Channel: PendingRequest.Response, Item: "terminated and kept" } &&
                 await WaitAsync(owner, protectedActor, 4) is { Status: InstanceStatus.Cancelled, TerminalRevision: 4, TerminalAt: > 0 } protectedEnd &&
                 (await reads.TailAsync(scope, protectedActor, cancellationToken: token)) is
                     { JournalHeadRevision: 4, JournalCancellation: { Revision: 4 } cancelled } && cancelled.At == protectedEnd.TerminalAt,
@@ -122,10 +122,10 @@ internal static partial class SqliteHostLifetimeChecks
             Require(outstandingReply is { Error: "park outstanding" } && parkedJob is
                 { Status: InstanceStatus.Faulted, Jobs: not null, ParkAt: > 0, Revision: 3 },
                 $"a Park with an outstanding job refuses Terminate and preserves the job (reply {outstandingReply.Error ?? outstandingReply.Item}, revision {parkedJob?.Revision})");
-            Require(await largeReply is { Channel: Request.Response, Item: "started" } &&
+            Require(await largeReply is { Channel: PendingRequest.Response, Item: "started" } &&
                 await WaitAsync(owner, large, 4) is { Status: InstanceStatus.Cancelled, TerminalRevision: 4, ParkAt: null },
                 "held Terminate opens a larger Park and its next durable control completes it");
-            Require(await largeDeleteReply is { Channel: Request.Response, Item: "started" }, "the byte-limited Park returns a clearing receipt");
+            Require(await largeDeleteReply is { Channel: PendingRequest.Response, Item: "started" }, "the byte-limited Park returns a clearing receipt");
             await WaitAsync(owner, largeDelete, 4);
             Require(await ReadAsync(largeDelete) is { Park.OpenResolution: "deleting", Header.EndedAt: null },
                 "inspection reports the committed Delete clearing while its retry waits");
@@ -136,8 +136,8 @@ internal static partial class SqliteHostLifetimeChecks
                     AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor} AND "Revision" = 4 AND "Entries" =
                         {Json.Write(new { Outcome = "refused", Operation = "large-delete", Reason = "unavailable" })}) AS "Value"
                 """).SingleAsync(token), "the byte cut keeps the second large row and persists a retry when final-page protection is unavailable");
-            Require(await compoundRetireReply is { Channel: Request.Response, Item: "started" } &&
-                await compoundKeepReply is { Channel: Request.Response, Item: "started" },
+            Require(await compoundRetireReply is { Channel: PendingRequest.Response, Item: "started" } &&
+                await compoundKeepReply is { Channel: PendingRequest.Response, Item: "started" },
                 "both held compound operations acknowledge paged clearing with started");
             while (await reads.GetAsync(scope, compoundRetire, token) is not null) await Task.Delay(25, token);
             var kept = await WaitAsync(owner, compoundKeep, 4);
@@ -150,9 +150,9 @@ internal static partial class SqliteHostLifetimeChecks
                         AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {compoundRetireActor}) = 1
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundRetireActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundKeepActor} AND "Revision" = 3
-                            AND "Entries" = {Json.Write(new { Outcome = "clearing", Operation = "compound-keep", Cleared = ParkLimits.PageRows })})
+                            AND "Entries" = {Json.Write(new { Outcome = "clearing", Operation = "compound-keep", Cleared = ParkedOperatorCommands.PageRows })})
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundKeepActor} AND "Revision" = {kept.Revision}
-                            AND "Entries" = {Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = "compound-keep", Cleared = ParkLimits.PageRows + 1 })})
+                            AND "Entries" = {Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = "compound-keep", Cleared = ParkedOperatorCommands.PageRows + 1 })})
                         AS "Value"
                     """).SingleAsync(token), "the last page retires one compound root and leaves the protected root Cancelled with its two outcomes");
             var originalEpoch = (await FenceAsync(file, token)).Epoch;
@@ -177,7 +177,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(await db.Database.SqlQuery<bool>($"""
                 SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" IN ({largeActor}, {largeDeleteActor}) AND "KeptBy" IS NOT NULL)
                     AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeActor} AND "Revision" = 4 AND "Entries" =
-                        {Json.Write(new { Outcome = "terminated", Operation = "large", Cleared = ParkLimits.PageRows + 1 })})
+                        {Json.Write(new { Outcome = "terminated", Operation = "large", Cleared = ParkedOperatorCommands.PageRows + 1 })})
                     AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor}) = 1
                     AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
                     AS "Value"
@@ -187,7 +187,7 @@ internal static partial class SqliteHostLifetimeChecks
                 Command(exhausted, remaining), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "a separate paged Delete opens while its protection can still be read");
             var firstRefusalRevision = 4;
-            for (var refusal = 0; refusal < FoundationRootParkFacts.MaxProtectionRefusals - 1; refusal++)
+            for (var refusal = 0; refusal < ParkedOperatorCommands.MaxProtectionRefusals - 1; refusal++)
             {
                 await WaitAsync(successor, exhausted, firstRefusalRevision + refusal);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -195,13 +195,13 @@ internal static partial class SqliteHostLifetimeChecks
                     WHERE "Target" = {exhaustedActor} AND "Kind" = {Kinds.Delete} AND NOT "Done"
                     """, token);
             }
-            var stopped = await WaitAsync(successor, exhausted, firstRefusalRevision + FoundationRootParkFacts.MaxProtectionRefusals - 1);
+            var stopped = await WaitAsync(successor, exhausted, firstRefusalRevision + ParkedOperatorCommands.MaxProtectionRefusals - 1);
             Require(stopped is { Status: InstanceStatus.Faulted, TerminalRevision: null, ParkAt: > 0 } &&
                 await ReadAsync(exhausted) is { Park.OpenResolution: null } && await db.Database.SqlQuery<bool>($"""
                     SELECT (SELECT count(*) FROM "elsa_engine_message" WHERE "Target" = {exhaustedActor} AND "KeptBy" IS NOT NULL) = 1
                         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {exhaustedActor} AND "Kind" = {Kinds.Delete} AND NOT "Done")
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {exhaustedActor} AND "Revision" = {stopped.Revision}
-                            AND "Entries" = {FoundationRootParkFacts.ProtectionStopped("exhausted-delete", ParkLimits.PageRows)}) AS "Value"
+                            AND "Entries" = {ParkedOperatorCommands.ProtectionStopped("exhausted-delete", ParkedOperatorCommands.PageRows)}) AS "Value"
                     """).SingleAsync(token), "the retry ceiling stops the clearing, keeps its last page and publishes the exact stopped outcome");
             Volatile.Write(ref protectionRestored, true);
             Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(exhausted), "delete-after-ceiling", ActorCore.Kinds.Delete,
@@ -228,7 +228,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await ingress.RequestAsync(scope, new ActorCore.Target.Ref(root), id, kind, Command(root, selection, thenDelete),
                     null, new(null, await requests.ReadClockAsync(token) + 20_000), token);
 
-            async Task<EfStore.RootImage> WaitAsync(SqliteEmbeddedHostedService service, ActorCore.ActorRef root, long revision)
+            async Task<StoreProbe.RootSnapshot> WaitAsync(SqliteEmbeddedHostedService service, ActorCore.ActorRef root, long revision)
             {
                 while (true)
                 {
@@ -247,7 +247,7 @@ internal static partial class SqliteHostLifetimeChecks
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Payload", "KeepUntil",
                         "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT {actor} || '/retained-test-' || n, {InboxKey.OccurrenceScope}, {actor}, 0, base.seq + n, 'fail', 0, printf('%.*c', {bytes}, 'x'), 0,
-                        1, 0, 0, 0, 0, {(short)ParkKeepReason.Consumed} FROM ids CROSS JOIN base
+                        1, 0, 0, 0, 0, {ParkedOperatorRows.Consumed} FROM ids CROSS JOIN base
                     """, token) == count, "the fixture adds retained inputs for a row- or byte-limited Park");
             }
         }

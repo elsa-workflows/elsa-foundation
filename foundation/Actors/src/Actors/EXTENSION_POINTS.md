@@ -36,13 +36,13 @@ leave earlier operations committed. By default, the partition count is unknown a
 and retake throw `NotSupportedException`. A retake checks the previous owner and epoch of each held
 partition. It counts a death only when requested.
 
-**Known implementations** (cross-domain, workflow engine)
+**Known implementations** (built-in actor runtime and relational provider)
 
-- [`IWorkerStore`](../../../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) inherits the ownership
-  operations. [`InMemoryStore`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.cs)
-  supplies them for the reference runtime. [`WatchedStore`](../../../../engine/src/Elsa.Workflows.Engine/Durable/Watchdog.cs)
+- [`IWorkerStore`](Durable/Store.cs) inherits the ownership
+  operations and is experimental in 4.0 (`ELSAEXP001`). [`InMemoryStore`](Durable/InMemoryStore.cs)
+  supplies them for the reference runtime. [`WatchedStore`](Durable/Watchdog.cs)
   forwards the calls to the selected store.
-- [`EfStore`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.NodeLease.cs) supplies
+- [`EfStore`](../Persistence/EntityFrameworkCore/Commits/EfStore.NodeLease.cs) supplies
   relational ownership for the embedded and server stores.
 
 ### Wake signals
@@ -56,14 +56,14 @@ void Send(InstanceRef actor);
 void Listen(Action<InstanceRef> woken);
 ```
 
-[`PartitionRuntime`](../../../../engine/src/Elsa.Workflows.Engine/Partitions/PartitionRuntime.cs)
+[`PartitionRuntime`](Partitions/PartitionRuntime.cs)
 defaults to `IWakeSignal.InProcess()` from `Elsa.Actors`. Each signal calls its own listeners
 synchronously and reaches only this process. Cross-process hints need a transport.
 In Elsa 4.0, only providers in this repository can connect a transport to the runtime.
 The interface is experimental and requires opting in to `ELSAEXP001`.
-For protected root starts, [server hosting](../../../../engine/src/Persistence/Server/ServerHosting.cs)
-uses [node signals](../../../../engine/src/Persistence/Server/NodeSignals.cs) when the reply relay
-supports them and [PostgreSQL notifications](../../../../engine/src/Persistence/EntityFrameworkCore/PostgresWakeSignal.cs)
+For protected root starts, [`ActorOwners`](../Persistence/EntityFrameworkCore/Commits/ActorOwners.cs)
+uses [node signals](../Persistence/EntityFrameworkCore/Commits/NodeSignals.cs) when the reply relay
+supports them and [PostgreSQL notifications](../Persistence/EntityFrameworkCore/Commits/PostgresWakeSignal.cs)
 otherwise. Both transports use the default signal for local delivery.
 
 ## Implementable contributor interfaces

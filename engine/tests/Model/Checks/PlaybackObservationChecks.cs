@@ -40,7 +40,7 @@ internal static partial class PlaybackChecks
             ? ServerHosting.CreateContext(with, actor.Type)
             : new EngineDb(with);
         EngineDb Open() => OpenWith(options);
-        var reads = new EfStore(Open);
+        var reads = new ComposedStore(Open);
         var query = new ActorPlaybackQuery(2, 0, null, null);
         var sqliteHost = sqlite is null ? null : new SqliteEmbeddedFoundation(sqlite, node, actor.Type);
         if (sqliteHost is not null) await sqliteHost.InstallAsync(token);

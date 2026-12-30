@@ -16,9 +16,9 @@ internal static class ServerStartBrakeChecks
     private const int Partitions = 8;
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
 
-    private sealed record Host(string Node, RootAdmissionPressure Pressure, EfStore Store, ActorCore.IIngress Ingress, ServerDirectRequests Requests)
+    private sealed record Host(string Node, RootAdmissionPressure Pressure, ComposedStore Store, ActorCore.IIngress Ingress, ServerDirectRequests Requests)
     {
-        internal StartBrake Brake => Pressure.Brake;
+        internal BrakeProbe Brake => new(Pressure);
         internal ValueTask<NodeBeat> BeatAsync(CancellationToken token) => Store.NodeHeartbeatAsync(Node, Lease, Lease, token);
     }
 
@@ -80,8 +80,8 @@ internal static class ServerStartBrakeChecks
         (taken, refused) = await OfferAsync(far, 40);
         Check(taken > 0 && refused > 0 && await StartsAsync(nearOwned) == nearStarts && await StartsAsync(farOwned) == farStarts + taken,
             "it refuses a start for those partitions and takes one for its own");
-        var edge = await EfStore.OpenStandaloneServerPressureAsync(Open, token);
-        Check(edge.Brake.IsBehindAt(0) && !edge.Brake.IsBehindAt(4), "a host that only receives requests learns it when it reads the store");
+        var edge = new BrakeProbe(await ActorOwners.OpenStandaloneServerPressureAsync(Open, token));
+        Check(edge.IsBehindAt(0) && !edge.IsBehindAt(4), "a host that only receives requests learns it when it reads the store");
 
         // A host for which no partition is open. It protects the executable of a start first, as a product does.
         var reachable = true;
@@ -116,8 +116,8 @@ internal static class ServerStartBrakeChecks
         (taken, refused) = await OfferAsync(near, 20);
         Check(taken == 20, "and it takes every start again");
 
-        await db.Nodes.Where(row => row.Id == near.Node).ExecuteUpdateAsync(set => set.SetProperty(row => row.LagMs, 7_000), token);
-        var restarted = new EfStore(Open) { AdmissionPressure = RootAdmissionPressure.CreateDefault() };
+        await BrakeProbe.SetLagAsync(db, near.Node, 7_000, token);
+        var restarted = new ComposedStore(Open) { AdmissionPressure = RootAdmissionPressure.CreateDefault() };
         await restarted.NodeHeartbeatAsync(near.Node, Lease, Lease, token);
         Check(await LagAsync(near.Node) == 0, "a new process under an owner's name clears what the old one left in the store");
         return 0;
@@ -128,7 +128,7 @@ internal static class ServerStartBrakeChecks
             var pressure = RootAdmissionPressure.CreateDefault(timeProvider: clock);
             var requests = ServerHosting.CreateRequests(open, node, actor.Type, deduplicationWindow: null, pressure, protect);
             var ingress = await ServerHosting.OpenFoundationAsync(open, actor.Type, requests, cancellationToken: token);
-            return new(node, pressure, new EfStore(open) { AdmissionPressure = pressure }, ingress, requests);
+            return new(node, pressure, new ComposedStore(open) { AdmissionPressure = pressure }, ingress, requests);
         }
 
         // Offers new starts to a host, and tells how many it took and how many its brake refused.
@@ -154,7 +154,7 @@ internal static class ServerStartBrakeChecks
         async Task<int> LagAsync(string node)
         {
             await using var read = Open();
-            return await read.Nodes.Where(row => row.Id == node).Select(row => row.LagMs).SingleAsync(token);
+            return await BrakeProbe.ReadLagAsync(read, node, token);
         }
     }
 

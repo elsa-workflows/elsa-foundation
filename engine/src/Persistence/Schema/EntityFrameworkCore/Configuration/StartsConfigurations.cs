@@ -5,66 +5,15 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Configuration;
 
-internal sealed class ReferenceIssuerConfiguration : IEntityTypeConfiguration<ReferenceIssuerEntity>
-{
-    public void Configure(EntityTypeBuilder<ReferenceIssuerEntity> b)
-    {
-        b.ToTable("elsa_engine_reference_issuer", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_reference_issuer_PartitionCount", "\"PartitionCount\" > 0");
-            t.HasCheckConstraint("CK_elsa_engine_reference_issuer_Singleton", "\"Singleton\" = true");
-        });
-        b.HasKey(x => x.Singleton);
-    }
-}
 
-internal sealed class RootBirthConfiguration : IEntityTypeConfiguration<RootBirthEntity>
-{
-    public void Configure(EntityTypeBuilder<RootBirthEntity> b)
-    {
-        b.ToTable("elsa_engine_root", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_root_FirstRevision", "\"FirstRevision\" > 0");
-        });
-        b.HasKey(x => x.Reference);
-        b.Property(x => x.FirstRevision).HasDefaultValue(1L).ValueGeneratedNever();
-        // The run was admitted at this revision. A save that changes it throws.
-        b.Property(x => x.FirstRevision).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
-        b.HasIndex(x => new { x.Actor, x.Creation }).IsUnique();
-        b.HasIndex(x => new { x.Tenant, x.Executable }, "IX_elsa_engine_root_Executable")
-            .HasFilter("\"Executable\" IS NOT NULL");
-    }
-}
 
-internal sealed class StartReceiptConfiguration : IEntityTypeConfiguration<StartReceiptEntity>
-{
-    public void Configure(EntityTypeBuilder<StartReceiptEntity> b)
-    {
-        b.ToTable("elsa_engine_start_receipt");
-        b.HasKey(x => new { x.Tenant, x.Operation });
-        b.HasIndex(x => x.Until, "IX_elsa_engine_start_receipt_Until");
-    }
-}
 
-internal sealed class ExclusiveStartConfiguration : IEntityTypeConfiguration<ExclusiveStartEntity>
-{
-    public void Configure(EntityTypeBuilder<ExclusiveStartEntity> b)
-    {
-        b.ToTable("elsa_engine_exclusive_start");
-        b.HasKey(x => new { x.Tenant, x.Key });
-        b.HasIndex(x => x.Reference, "IX_elsa_engine_exclusive_start_Reference");
-    }
-}
 
-internal sealed class DirectReceiptConfiguration : IEntityTypeConfiguration<DirectReceiptEntity>
-{
-    public void Configure(EntityTypeBuilder<DirectReceiptEntity> b)
-    {
-        b.ToTable("elsa_engine_direct_receipt");
-        b.HasKey(x => new { x.Reference, x.Operation });
-        b.HasIndex(x => x.Until, "IX_elsa_engine_direct_receipt_Until");
-    }
-}
+
+
+
+
+
 
 internal sealed class PreparedStartConfiguration : IEntityTypeConfiguration<PreparedStartEntity>
 {
@@ -106,19 +55,6 @@ internal sealed class RootResponseConfiguration : IEntityTypeConfiguration<RootR
         {
             t.HasCheckConstraint("CK_elsa_engine_root_response_Payload", "octet_length(\"Payload\") <= 16728064 AND (\"Present\" OR \"Payload\" IS NULL)");
             t.HasCheckConstraint("CK_elsa_engine_root_response_ResponseKey", "length(\"ResponseKey\") = 64");
-        });
-        b.HasKey(x => x.Reference);
-    }
-}
-
-internal sealed class ChildCascadeConfiguration : IEntityTypeConfiguration<ChildCascadeEntity>
-{
-    public void Configure(EntityTypeBuilder<ChildCascadeEntity> b)
-    {
-        b.ToTable("elsa_engine_child_cascade", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Cursor", "\"Cursor\" > 0");
-            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Revision", "\"Revision\" > 0");
         });
         b.HasKey(x => x.Reference);
     }

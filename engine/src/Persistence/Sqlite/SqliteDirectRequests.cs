@@ -5,7 +5,7 @@ using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
 
@@ -58,7 +58,6 @@ public static partial class SqliteEmbeddedHosting
         internal TimeSpan DeduplicationWindow { get; }
         internal RootAdmissionPressure? Pressure { get; }
         internal RootPublicEventHost? PublicEventHost { get; }
-        internal Requests Pending => edge.Pending;
         internal HeldRootRequests HeldEdge => edge;
 
         internal void AttachStartWake(RuntimeNode runtime) => Interlocked.CompareExchange(ref startWake, runtime, null);
@@ -298,9 +297,9 @@ public static partial class SqliteEmbeddedHosting
             internal Task<ActorCore.Admission?> OperateAsync(ActorCore.ActorRef actor, string kind, ActorCore.OperatorCommand command,
                 HeldRootRequest request, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionPressure.Operator(kind), (admission, attempt, ct) =>
-                    admission.OperateAsync(new(request.Tenant, actor.Id, request.Caller.Id, kind, command.Selection)
+                    admission.OperateAsync(new(request.Tenant, actor.Id, request.Operation, kind, command.Selection)
                     {
-                        KeepFor = request.KeepFor, ThenDelete = command.ThenDelete, Reply = new(request.Address, request.Caller.Deadline)
+                        KeepFor = request.KeepFor, ThenDelete = command.ThenDelete, Reply = request.Route
                     }, ct, attempt), token);
 
             public async ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token)

@@ -86,14 +86,14 @@ internal static class PostgresRootPollPlanChecks
         await using var db = Open();
         Check(await ServerDatabase.IsEmptyAsync(db, stop), "the poll plan fixture uses an empty PostgreSQL database");
 
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, stop, Partitions);
         await store.PrepareOwnerAsync(stop);
         store.BindWorkerNode();
         var owned = await store.TakeAsync(Enumerable.Range(0, Partitions).ToArray(), "poll-plan", Defaults.Lease, stop);
         Check(owned.Taken.Count == Partitions, "one owner takes every partition, so its poll is the owned-set form");
         // A store with no roots bound polls the owned set in the plain row form.
-        var unbound = new EfStore(Open);
+        var unbound = new ComposedStore(Open);
         Check((await unbound.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0,
             "a store with no roots bound polls the owned set");
         var threshold = double.Parse(await db.Database.SqlQueryRaw<string>("SELECT current_setting('jit_above_cost') AS \"Value\"").SingleAsync(stop),
@@ -178,7 +178,7 @@ internal static class PostgresRootPollPlanChecks
             var wideOptions = new DbContextOptionsBuilder<EngineDb>()
                 .UseServer(ServerDatabase.Separate(connection, "wide_owner")).AddInterceptors(idle).Options;
             EngineDb OpenWide() => ServerHosting.CreateContext(wideOptions, PublicActor.ActorType);
-            var owner = new EfStore(OpenWide);
+            var owner = new ComposedStore(OpenWide);
             await ProductStore.PrepareAsync(OpenWide, stop, count);
             await owner.PrepareOwnerAsync(stop);
             owner.BindWorkerNode();
@@ -186,7 +186,7 @@ internal static class PostgresRootPollPlanChecks
             await using var write = OpenWide();
             await write.Database.ExecuteSqlRawAsync($"""
                 INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
-                SELECT {EfStore.RootSelfScope}, 'future-' || n, 0, n % {count}, (n % {count}) || '/future-' || n, '!foundation-self-timer/1', 'T',
+                SELECT {StoreProbe.RootSelfScope}, 'future-' || n, 0, n % {count}, (n % {count}) || '/future-' || n, '!foundation-self-timer/1', 'T',
                     floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 3600000, 0, 0, 0, false
                 FROM generate_series(1, 20000) AS n
                 """, stop);
@@ -204,7 +204,7 @@ internal static class PostgresRootPollPlanChecks
         {
             await db.Database.ExecuteSqlRawAsync($"""
                 INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
-                SELECT {EfStore.RootSelfScope}, 'parked-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/parked-' || n, '!foundation-self-timer/1', 'T',
+                SELECT {StoreProbe.RootSelfScope}, 'parked-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/parked-' || n, '!foundation-self-timer/1', 'T',
                     floor(extract(epoch from clock_timestamp()) * 1000)::bigint - 600000 + n, 0, 0, 0, false
                 FROM generate_series((SELECT count(*) FROM "elsa_engine_message" WHERE "Id" LIKE 'parked-%') + 1, {parked}) AS n
                 """, stop);
@@ -223,7 +223,7 @@ internal static class PostgresRootPollPlanChecks
             {
                 await using (var set = new NpgsqlCommand($"SET plan_cache_mode = {mode}", session)) await set.ExecuteNonQueryAsync(stop);
                 await using var execute = new NpgsqlCommand(FormattableString.Invariant(
-                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.OccurrenceScope}, {EfStore.RootSelfScope}, {HostClock.Now})"), session);
+                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.OccurrenceScope}, {StoreProbe.RootSelfScope}, {HostClock.Now})"), session);
                 return await PollPlans.ExplainAsync(execute, stop);
             }
             return (await Explain("force_custom_plan"), await Explain("force_generic_plan"));

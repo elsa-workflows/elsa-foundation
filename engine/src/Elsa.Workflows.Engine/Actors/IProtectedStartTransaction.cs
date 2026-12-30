@@ -1,9 +1,10 @@
+using Elsa.Actors.Admissions;
 using Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>One open transaction on starts that a host protects before they are admitted.</summary>
-internal interface IProtectedStartTransaction : IRootStartTransaction, IEventStartTransaction
+internal interface IProtectedStartTransaction : IRootStartTransaction, IEventStartTransaction, IStoreHeadTransaction
 {
     /// <summary>Records a preparation, so that cleanup keeps the executable it selects.</summary>
     Task RecordPreparationAsync(PreparedRootStart prepared, string? executable, CancellationToken token);

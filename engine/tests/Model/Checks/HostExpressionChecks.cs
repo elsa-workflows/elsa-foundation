@@ -117,11 +117,11 @@ internal static class HostExpressionChecks
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
             var evaluator = new Evaluator();
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
-            var owner = new Owner("hx", 0, store, registry, new Network(), native: new NativeOptions { Expressions = evaluator });
-            var away = new Owner("hx-away", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network(), native: new NativeOptions { Expressions = new Unavailable() });
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
+            var owner = new Owner("hx", 0, store.Store, registry, new Network(), native: new NativeOptions { Expressions = evaluator });
+            var away = new Owner("hx-away", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network(), native: new NativeOptions { Expressions = new Unavailable() });
             await away.StartAsync();
-            var bare = new Owner("hx-bare", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network());
+            var bare = new Owner("hx-bare", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network());
             await owner.StartAsync();
             await bare.StartAsync();
 

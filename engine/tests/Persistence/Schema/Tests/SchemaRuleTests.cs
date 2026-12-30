@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Configuration;
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -14,13 +14,7 @@ public sealed class SchemaRuleTests
     [Fact]
     public void Actor_mappings_and_message_numbering_only_add_actor_rows()
     {
-        Type[] expected =
-        [
-            typeof(PartitionEntity), typeof(NodeEntity), typeof(InstanceEntity), typeof(MessageEntity), typeof(SubscriptionEntity),
-            typeof(JournalEntryEntity), typeof(ActorListItemEntity), typeof(ReferenceIssuerEntity), typeof(RootBirthEntity),
-            typeof(StartReceiptEntity), typeof(ExclusiveStartEntity), typeof(DirectReceiptEntity), typeof(ChildCascadeEntity),
-            typeof(WorkerAssignmentEntity), typeof(OperatorReceiptEntity), typeof(ParkSkippedEventEntity), typeof(RetentionPolicyEntity)
-        ];
+        var expected = ConstraintRows.Expected;
         var builder = new ModelBuilder();
         ActorMappings.Apply(builder);
         AssertActorRows();
@@ -38,12 +32,10 @@ public sealed class SchemaRuleTests
     {
         await using var context = new EngineSqliteDbContext(
             new DbContextOptionsBuilder<EngineSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
-        var birth = context.Attach(new RootBirthEntity { Reference = "run", Tenant = "tenant", Actor = "0/run", Creator = "creator", Fingerprint = "f", FirstRevision = 1 }).Entity;
-
-        birth.FirstRevision = 2;
+        var field = ConstraintRows.ChangeFirstRevision(context);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
-        Assert.Contains(nameof(RootBirthEntity.FirstRevision), error.Message, StringComparison.Ordinal);
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

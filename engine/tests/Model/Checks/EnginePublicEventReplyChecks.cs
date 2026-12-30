@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
@@ -220,7 +220,7 @@ internal static partial class EngineAuthoredEventChecks
     private static async Task<long> ReplyClockAsync(Func<EngineDb> open, CancellationToken token)
     {
         await using var db = open();
-        return await EngineDialect.For(db).ReadTimeAsync(db, token);
+        return await db.TimeAsync(token);
     }
 
     private static Task WaitForReplySubscriptionsAsync(Func<EngineDb> open, ActorCore.BoundScope scope, string topic,

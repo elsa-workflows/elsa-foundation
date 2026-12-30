@@ -20,7 +20,8 @@ public sealed class CrossPartitionWorkGuardTests
     [Fact]
     public void Every_key_lock_of_the_engine_names_its_cross_partition_work()
     {
-        var roots = Directory.EnumerateFiles(Path.Join(RepoPaths.RepoRoot, "engine", "src"), "*.cs", SearchOption.AllDirectories)
+        var roots = new[] { "engine/src", "foundation/Actors/src" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Join(RepoPaths.RepoRoot, folder), "*.cs", SearchOption.AllDirectories))
             .Select(file => Path.GetRelativePath(RepoPaths.RepoRoot, file).Replace('\\', '/'))
             .Where(path => !path.Split('/').Any(part => part is "obj" or "bin"))
             .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Join(RepoPaths.RepoRoot, path)), path: path).GetRoot())

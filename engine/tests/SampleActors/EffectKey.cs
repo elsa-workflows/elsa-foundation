@@ -1,3 +1,4 @@
+using Elsa.Actors.SampleActors;
 using Elsa.Actors.Addressing;
 using ContractEffectKey = Elsa.Workflows.Engine.Core.EffectKey;
 

@@ -274,7 +274,7 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.Equal("Committed", next.PersistenceOutcome);
                 Assert.Equal("Finished", next.ActorStatus);
                 Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 0), await ReadStoredRunAsync(engine, next.WorkflowExecutionId!, token));
-                Assert.True(await engine.Set<StartReceiptEntity>().AnyAsync(receipt => receipt.Reference == next.WorkflowExecutionId, token));
+                Assert.True(await engine.StartReceiptRows().AnyAsync(receipt => receipt.Reference == next.WorkflowExecutionId, token));
                 await AssertWrittenInOneTransactionAsync(runtime, [next.WorkflowExecutionId!], token);
                 // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
                 // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
@@ -282,7 +282,7 @@ public sealed partial class EnginePublishedExecuteTests
                 if (await StillHeldAsync(holder)) committingOwners.Add(holder.Owner!);
                 committed++;
             }
-            Assert.False(await engine.Set<PreparedStartEntity>().AnyAsync(token) || await engine.Set<MessageEntity>().AnyAsync(token));
+            Assert.False(await engine.Set<PreparedStartEntity>().AnyAsync(token) || await engine.MessageRows().AnyAsync(token));
 
             // A workflow outside the gate takes durable admission: accepted without a committed first turn, then it runs.
             var durable = await StartAsync(output, HttpStatusCode.OK);
@@ -331,9 +331,9 @@ public sealed partial class EnginePublishedExecuteTests
                 return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             }
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
 
-            Task<bool> StillHeldAsync(PartitionEntity holder) => engine.Set<PartitionEntity>().AnyAsync(partition =>
+            Task<bool> StillHeldAsync(ActorTables.PartitionRow holder) => engine.PartitionRows().AnyAsync(partition =>
                 partition.Id == holder.Id && partition.Epoch == holder.Epoch && partition.Owner == holder.Owner, token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
@@ -510,7 +510,7 @@ public sealed partial class EnginePublishedExecuteTests
                 return await http.SendAsync(request, token);
             }
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
@@ -579,7 +579,7 @@ public sealed partial class EnginePublishedExecuteTests
                 }
             }
 
-            Assert.Equal(2, await engine.Set<PartitionEntity>().CountAsync(token));
+            Assert.Equal(2, await engine.PartitionRows().CountAsync(token));
 
             // Eligible starts of both definitions arrive at a steady pace, whether or not earlier ones were answered, so
             // some are always queued on the owner when it begins its next batch. Meanwhile durable starts are admitted
@@ -695,7 +695,7 @@ public sealed partial class EnginePublishedExecuteTests
                     await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token)));
             }
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
@@ -913,7 +913,7 @@ public sealed partial class EnginePublishedExecuteTests
             // not run out, the run has not moved, and its timer row is in the store.
             Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 1), await ReadStoredRunAsync(engine, reference, token));
             leaseUntil = await (from partition in PartitionOf(engine, reference)
-                join node in engine.Set<NodeEntity>() on partition.Owner equals node.Id
+                join node in engine.NodeRows() on partition.Owner equals node.Id
                 where partition.Epoch == epoch
                 select node.LeaseUntil).SingleOrDefaultAsync(token);
             Assert.True(leaseUntil > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "The first host gave the partition up or its lease had run out.");
@@ -1138,7 +1138,7 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
             }
             // Each owner keeps at most the ended ones of its bound once its next pass has run.
-            var kept = 4 * new Elsa.Workflows.Engine.Durable.WorkerOptions().MaxEndedInstances;
+            var kept = 4 * Elsa.Actors.Testing.WorkerDefaults.MaxEndedInstances;
             var settled = System.Diagnostics.Stopwatch.StartNew();
             // A few more can be in flight at a given moment: an ended actor whose final row is being reloaded is not yet
             // counted as kept.

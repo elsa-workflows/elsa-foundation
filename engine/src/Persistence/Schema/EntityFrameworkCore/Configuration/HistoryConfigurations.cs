@@ -4,21 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Configuration;
 
-internal sealed class ActorListItemConfiguration : IEntityTypeConfiguration<ActorListItemEntity>
-{
-    public void Configure(EntityTypeBuilder<ActorListItemEntity> b)
-    {
-        b.ToTable("elsa_engine_actor_list");
-        b.HasKey(x => new { x.Tenant, x.Reference });
-        b.Property(x => x.DefinitionKey).HasMaxLength(32);
-        b.Property(x => x.CorrelationKey).HasMaxLength(32);
-        b.HasIndex(x => new { x.Tenant, x.SortAt, x.Reference }, "IX_elsa_engine_actor_list_Time");
-        b.HasIndex(x => new { x.Tenant, x.Status, x.SortAt, x.Reference }, "IX_elsa_engine_actor_list_Status");
-        b.HasIndex(x => new { x.Tenant, x.DefinitionKey, x.SortAt, x.Reference }, "IX_elsa_engine_actor_list_Definition");
-        b.HasIndex(x => new { x.Tenant, x.CorrelationKey, x.SortAt, x.Reference }, "IX_elsa_engine_actor_list_Correlation")
-            .HasFilter("\"CorrelationKey\" IS NOT NULL");
-    }
-}
+
 
 internal sealed class TerminalOutputConfiguration : IEntityTypeConfiguration<TerminalOutputEntity>
 {

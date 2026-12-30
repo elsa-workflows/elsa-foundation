@@ -78,7 +78,7 @@ internal static partial class WorkbenchChecks
             var published = EmbeddedActorTenant.Bind("default");
             var test = EmbeddedActorTenant.Isolate(published, "workflow-test-run");
             EngineDb Open() => ServerHosting.CreateContext(options, WorkflowActorType.ActorType, publisherScope: published);
-            var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token);
+            var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new ComposedStore(Open), Open, token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
                     await reads.GetAsync(test, new(testActor), token) is { Header.Status: Contract.ActorStatus.Finished },
                 "the configured PostgreSQL Actor database contains both exact completed hosted workflow executions.");

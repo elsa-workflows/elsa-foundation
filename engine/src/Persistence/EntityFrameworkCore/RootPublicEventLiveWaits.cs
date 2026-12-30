@@ -16,9 +16,9 @@ internal static class RootPublicEventLiveWaits
     /// <summary>Lets <paramref name="added"/>, which this transaction stored, look at the events that are kept now.</summary>
     internal static async Task CaptureAsync(EngineDb db, IReadOnlyList<SubscriptionRow> added, long now, CancellationToken token)
     {
-        await using var engine = EngineDialect.For(db).Open(db);
+        await using var engine = db.Open();
         var publications = engine.Set<EventPublicationEntity>();
-        foreach (var tenant in added.GroupBy(wait => wait.Tenant!).OrderBy(group => group.Key, StringComparer.Ordinal))
+        foreach (var tenant in added.GroupBy(EngineDb.TenantOf).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
             var retainFrom = await RootPublicEventPublications.RetentionThresholdAsync(db, engine, tenant.Key, now, token);
             var positions = publications.Where(row => row.Tenant == tenant.Key)

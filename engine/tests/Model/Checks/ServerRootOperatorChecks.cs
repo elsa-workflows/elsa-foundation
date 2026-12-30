@@ -18,7 +18,7 @@ internal static class ServerRootOperatorChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore NewStore() => new(Open);
+        ComposedStore NewStore() => new(Open);
         var store = NewStore();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -116,7 +116,7 @@ internal static class ServerRootOperatorChecks
             var host = await ServerNativeRootOwner.PrepareAsync(store, "operator-resume", 0,
                 new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), 1, ct);
             await using var owner = await host.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a new partition owner.");
-            Check(((Worker)owner).Epoch > epoch, "a fresh owner opens the suspended root at a higher epoch");
+            Check(((OwnerDriver)owner).Epoch > epoch, "a fresh owner opens the suspended root at a higher epoch");
             await Approve(root, "while-suspended", DirectApprovalWorkflow.Second, "Grace");
             // The owner first serves the commands that the other workflows of the partition still have due.
             while (await admission.ReadDueRootOperatorAsync(blue.Tenant, refs[1].Id, ct) is not null ||
@@ -128,7 +128,7 @@ internal static class ServerRootOperatorChecks
             Check((await Send(blue, root, ResumeId, ActorCore.Kinds.Resume)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the suspended root accepts Resume behind its pending approvals");
             var command = (await admission.ReadDueRootOperatorAsync(blue.Tenant, root.Id, ct))!;
-            Check((await store.PollAsync(0, ((Worker)owner).Epoch, TimeSpan.Zero, 1, ct)).Messages.Single().Message == command,
+            Check((await store.PollAsync(0, ((OwnerDriver)owner).Epoch, TimeSpan.Zero, 1, ct)).Messages.Single().Message == command,
                 "Resume is the first bounded candidate while ordinary approvals are withheld");
             while ((await Image(root)).Suspended) await Pass(owner);
             Check(await Settled(command), "the resumed checkpoint and exact occurrence share a transaction");
@@ -169,19 +169,20 @@ internal static class ServerRootOperatorChecks
         var second = await admission.ReadDueRootOperatorAsync("blue", refs[1].Id, ct);
         var third = await admission.ReadDueRootOperatorAsync(ServerMultiRootClient.Secondary, refs[2].Id, ct);
         var image = (await store.ReadFirstRootAsync("blue", refs[0].Id, ct))!;
-        Check(first is { Id: SuspendId, Kind: ActorCore.Kinds.Suspend, Due: 0, Sender: null, Operator.Selection: null, TargetCreation: 1 } &&
-            first.Operator is not null && first.Target.Id == image.Actor.Id && first.InboxKey.Scope == InboxKey.OccurrenceScope &&
-            second is { Id: "resume", Kind: ActorCore.Kinds.Resume, Due: null } && second.Operator is not null &&
-            third is { Id: SuspendId, Kind: ActorCore.Kinds.Resume } && third.Operator is not null, "cold candidate read restores the exact envelopes");
+        Check(first is { Id: SuspendId, Kind: ActorCore.Kinds.Suspend, Due: 0, Sender: null, TargetCreation: 1 } &&
+            first.HasOperatorWithoutSelection() && first.Target.Id == image.Actor.Id && first.InboxKey.Scope == InboxKey.OccurrenceScope &&
+            second is { Id: "resume", Kind: ActorCore.Kinds.Resume, Due: null } && second.HasOperator() &&
+            third is { Id: SuspendId, Kind: ActorCore.Kinds.Resume } && third.HasOperator(), "cold candidate read restores the exact envelopes");
         var ordered = await admission.ReadPendingDirectAsync("blue", refs[0].Id, ct);
         var independent = (await admission.ReadPendingDirectAsync("blue", refs[1].Id, ct)).Single();
         Check(await admission.ReadDueRootOperatorAsync("blue", refs[2].Id, ct) is null &&
-            ordered is [{ Id: "before-command", Payload: "first", Operator: null }, { Id: "after-command", Kind: NativeKinds.Resume, Operator: null }], "operator occurrences stay in their tenant and outside ordinary reads");
+            ordered is [{ Id: "before-command", Payload: "first" }, { Id: "after-command", Kind: NativeKinds.Resume }] &&
+            ordered.All(input => !input.HasOperator()), "operator occurrences stay in their tenant and outside ordinary reads");
         await using (var db = Open())
         {
             Check(await db.Messages.CountAsync(m => m.InboxScope == InboxKey.OccurrenceScope && m.Id.StartsWith("operator/") && !m.Done, ct) == 8 &&
                 await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.Due == long.MaxValue && !m.Done, ct), "sweeping a receipt preserves its pending occurrence");
-            var operation = FoundationRootCreator.OperationDigest(SuspendId);
+            var operation = StoreProbe.OperationDigest(SuspendId);
             Check(await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt" r JOIN "elsa_engine_message" m ON m."Id" = {first!.InboxKey.Id} AND m.xmin = r.xmin
                     WHERE r."Tenant" = 'blue' AND r."Operation" = {operation} AND r."Reference" = {refs[0].Id}) AS "Value"
@@ -271,13 +272,13 @@ internal static class ServerRootOperatorChecks
             await admission.ReadDueRootOperatorAsync("blue", refs[1].Id, ct) == second,
             "the next bounded poll and commit advance the independent root while both due commands stay pending");
 
-        async Task<bool> Apply(EfStore.RootImage before, Message input, PartitionFence fence)
+        async Task<bool> Apply(StoreProbe.RootSnapshot before, Message input, PartitionFence fence)
         {
             try
             {
                 var row = (await store.LoadAsync([before.Actor.Id], ct)).Single();
                 var turn = new TurnCommit(row.Id, row with { Revision = before.Revision + 1 }, before.Revision, [], [input.InboxKey], [], [], [],
-                    """["application"]""") { Command = new ContinueActor() };
+                    """["application"]""").AsContinuation();
                 return (await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, duration, false, [turn], [], []), ct)).Landed;
             }
             catch (StoreException e) when (e.Failure == Failure.Definite) { return false; }
@@ -297,8 +298,8 @@ internal static class ServerRootOperatorChecks
             });
         await using (var owner = await stale.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected the stale-test owner."))
         {
-            staleEpoch = ((Worker)owner).Epoch;
-            while (takeoverEpoch == 0 || ((Worker)owner).Owns)
+            staleEpoch = ((OwnerDriver)owner).Epoch;
+            while (takeoverEpoch == 0 || ((OwnerDriver)owner).Owns)
             {
                 await owner.WokenAsync(null, ct);
                 await owner.RunAsync(ct);
@@ -327,11 +328,11 @@ internal static class ServerRootOperatorChecks
         Console.WriteLine($"suspended {Environment.ProcessId} {refs[0].Id} {refs[1].Id} {refs[2].Id}");
         return 0;
 
-        async Task Pass(IScopeActivation owner)
+        async Task Pass(OwnerActivation owner)
         {
             await owner.WokenAsync(null, ct);
             await owner.RunAsync(ct);
-            if (!((Worker)owner).Owns) throw new InvalidOperationException("The workflow owner lost its fence.");
+            if (!((OwnerDriver)owner).Owns) throw new InvalidOperationException("The workflow owner lost its fence.");
             await Task.Delay(10, ct);
         }
 
@@ -351,7 +352,7 @@ internal static class ServerRootOperatorChecks
             return await db.Partitions.Where(partition => partition.Id == 0).Select(partition => partition.Epoch).SingleAsync(ct);
         }
 
-        async Task<EfStore.RootImage> Image(ActorCore.ActorRef root) => (await store.ReadFirstRootAsync(blue.Tenant, root.Id, ct))!;
+        async Task<StoreProbe.RootSnapshot> Image(ActorCore.ActorRef root) => (await store.ReadFirstRootAsync(blue.Tenant, root.Id, ct))!;
 
         Task Approve(ActorCore.ActorRef root, string id, string approval, string name) =>
             ServerMultiRootClient.Send(basic, blue, root, id, Gate.Open(approval, name), ActorCore.AdmissionOutcome.Accepted, ct);

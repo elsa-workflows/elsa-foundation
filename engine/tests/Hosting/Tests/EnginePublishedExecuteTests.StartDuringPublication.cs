@@ -54,7 +54,7 @@ public sealed partial class EnginePublishedExecuteTests
 
         Assert.Null(policy.Once);
         Assert.True(response.StatusCode == HttpStatusCode.Conflict, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(token)}");
-        Assert.False(await first.QueryAsync(engine => engine.Set<InstanceEntity>().AnyAsync(token)));
+        Assert.False(await first.QueryAsync(engine => engine.InstanceRows().AnyAsync(token)));
     }
 
     // A caller behind a load balancer can't choose the host that published it.

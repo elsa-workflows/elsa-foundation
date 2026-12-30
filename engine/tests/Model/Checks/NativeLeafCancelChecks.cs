@@ -108,7 +108,7 @@ internal static class NativeLeafCancelChecks
         CancellationToken token, bool mayRefuse = false)
     {
         var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(run), $"resume-{name}", NativeKinds.Resume,
-            Elsa.Workflows.Engine.Durable.Json.Write(new ResumeStimulus(name)), cancellationToken: token);
+            Elsa.Actors.Durable.Json.Write(new ResumeStimulus(name)), cancellationToken: token);
         if (!mayRefuse && sent.Outcome != ActorCore.AdmissionOutcome.Accepted)
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }

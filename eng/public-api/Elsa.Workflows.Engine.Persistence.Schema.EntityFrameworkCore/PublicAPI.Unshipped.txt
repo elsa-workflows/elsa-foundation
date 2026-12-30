@@ -29,7 +29,6 @@ const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqliteD
 override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.AddNodeSignals(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! numberType) -> void
 static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
-static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.CheckTenants(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! sql) -> void
 static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.IndexOperatorCommands(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? includeAnnotation = null) -> void
 static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.MapDocuments(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! columnType) -> void
 static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.NumberRows(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! strategyAnnotation, string! columnType) -> void

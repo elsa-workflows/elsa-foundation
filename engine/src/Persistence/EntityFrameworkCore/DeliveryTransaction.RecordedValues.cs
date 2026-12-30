@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class DeliveryTransaction
 {
     public async Task<StoredRecordedValue?> HoldRecordedValueAsync(RecordedValueKey key, CancellationToken token) =>
-        await store.Dialect.Hold<RecordedValueEntity>(store.Engine,
+        await store.Db.Hold<RecordedValueEntity>(store.Engine,
                 "\"Tenant\" = {0} AND \"Reference\" = {1} AND \"Revision\" = {2} AND \"Ordinal\" = {3} AND \"ActivityExecution\" = {4}",
                 key.Tenant, key.Reference, key.Revision, key.Ordinal, key.ActivityExecution).SingleOrDefaultAsync(token) is { } row
             ? new((ActorRecordedValueStatus)row.Status, row.ExpiresAt, row.Payload) : null;
@@ -32,7 +32,7 @@ internal sealed partial class DeliveryTransaction
     public async Task<int> ExpireRecordedValuesAsync(string tenant, long now, int limit, CancellationToken token)
     {
         // Only the keys are read: the payloads that go can be large.
-        var expired = await store.Dialect.HoldFree<RecordedValueEntity>(store.Engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
+        var expired = await store.Db.HoldFree<RecordedValueEntity>(store.Engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
                 nameof(RecordedValueEntity.ExpiresAt), limit, tenant, now)
             .Select(row => new RecordedValueEntity
             {

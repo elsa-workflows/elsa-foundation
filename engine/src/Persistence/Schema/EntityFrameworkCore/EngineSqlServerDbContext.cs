@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using System.Data;
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
@@ -75,21 +76,12 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
         }
 
         // A table without a clustered index keeps the pages that its deleted rows leave empty, so another index orders these.
-        Order<MessageEntity>(nameof(MessageEntity.Seq)).IsUnique();
-        Order<SubscriptionEntity>(nameof(SubscriptionEntity.Actor));
-        Order<ParkSkippedEventEntity>(nameof(ParkSkippedEventEntity.Reference));
+        ActorMappings.SqlServerIndexes(modelBuilder);
         Order<EventLiveReceiptEntity>(nameof(EventLiveReceiptEntity.Occurrence));
         Order<PagedEventStartEntity>(nameof(PagedEventStartEntity.Occurrence));
-        modelBuilder.Entity<MessageEntity>().HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
-
-        CheckTenants(modelBuilder, "DATALENGTH([Tenant]) BETWEEN 2 AND 128 AND [Tenant] NOT LIKE '%[^a-z0-9-]%'");
-        // A constraint can't count the entries of a JSON array here, so the store alone keeps the cursor within them.
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Children",
-            "ISJSON([Children]) = 1 AND [Children] LIKE '[[]%'"));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs",
-            "[Jobs] IS NULL OR ISJSON([Jobs]) = 1 AND JSON_QUERY([Jobs], '$.Entries[0]') IS NOT NULL"));
+        ActorMappings.SqlServerTenants(modelBuilder);
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
-        modelBuilder.HasDbFunction(() => ByteCount("")).HasTranslation(text => CountBytes(text[0]));
+        ActorMappings.MapByteCount(modelBuilder).HasTranslation(text => CountBytes(text[0]));
 
         IndexBuilder Order<TRow>(params string[] columns) where TRow : class
         {

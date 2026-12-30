@@ -73,7 +73,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         {
             host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<SqliteEmbeddedHostedService>();
-            Foundation.Requests.Pressure?.Brake.LogTo(logger);
+            Foundation.Requests.Pressure?.LogTo(logger);
             var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
                 Foundation.MatchesScheduleAsync(job, actor, schedule, host.ScheduleActorType, token));
             var owner = Foundation.CreateHostedService(settings.Actor, settings.EndProcess, logger: logger,

@@ -119,9 +119,24 @@
     <Project Path="foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
     <Project Path="foundation/Actors/src/Hosting/Elsa.Actors.Hosting.csproj" />
   </Folder>
+  <Folder Name="/foundation/Actors/src/Persistence/">
+    <Project Path="foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/src/Persistence/Schema/">
+    <Project Path="foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj" />
+  </Folder>
   <Folder Name="/foundation/Actors/tests/">
+    <Project Path="foundation/Actors/tests/Conformance/Elsa.Actors.Conformance.csproj" />
     <Project Path="foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
+    <Project Path="foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
     <Project Path="foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj" />
+    <Project Path="foundation/Actors/tests/Tests/Elsa.Actors.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/tests/Persistence/">
+    <Project Path="foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj" />
   </Folder>
   <Folder Name="/foundation/Cluster/" />
   <Folder Name="/foundation/Cluster/src/">

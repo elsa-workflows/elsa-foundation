@@ -1,10 +1,9 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Partitions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
-using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 
@@ -25,19 +24,16 @@ public sealed class LostHostTests(TestServers servers)
         await EngineMigrations.ApplyAsync(provider, database.ConnectionString, new());
         var options = StoreOptions.For(provider, database.ConnectionString);
         EngineDb Create() => ServerHosting.CreateContext(options, "workflow");
-        await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
-        await using var snapshot = await StoreSnapshot.OpenAsync(Create, default);
-        await using var lost = await StoreTransaction.OpenAsync(Create, default);
-        await HoldAsync(lost);
+        await using (var db = Create()) await db.PrepareMigratedStoreAsync(partitions: 1, default);
+        await using var snapshot = await PartitionSnapshot.OpenAsync(Create);
+        await using var lost = await PartitionLock.OpenAsync(Create);
+        await lost.HoldAsync();
 
-        await using var successor = await StoreTransaction.OpenAsync(Create, default);
-        successor.Engine.Database.SetCommandTimeout(Defaults.Lease * 2);
-        await HoldAsync(successor);
+        await using var successor = await PartitionLock.OpenAsync(Create);
+        successor.SetCommandTimeout(Defaults.Lease * 2);
+        await successor.HoldAsync();
 
-        await Assert.ThrowsAnyAsync<Exception>(() => HoldAsync(lost));
-        await Assert.ThrowsAnyAsync<Exception>(() => snapshot.Engine.Set<StoredPartition>().CountAsync());
+        await Assert.ThrowsAnyAsync<Exception>(() => lost.HoldAsync());
+        await Assert.ThrowsAnyAsync<Exception>(() => snapshot.CountAsync());
     }
-
-    private static Task HoldAsync(StoreTransaction store) =>
-        store.Dialect.Hold<StoredPartition>(store.Engine, "\"Id\" = {0}", 0).AsNoTracking().SingleAsync();
 }

@@ -249,7 +249,7 @@ public sealed class ActorRegistrationTests
             await store.InstallAsync(Protect, CancellationToken.None);
             return (store, new EngineOwnerSettings(actor, null, (_, _) => throw new InvalidOperationException(),
                 new(tenant, actor.Type, (_, _) => false, Protect), Fail, Logs,
-                new(new NoJobs(), [tenant], [Durable.JobPool.Default], [], 2, 1, _ => { })));
+                new(new NoJobs(), [tenant], [Elsa.Actors.Durable.JobPool.Default], [], 2, 1, _ => { })));
         }
 
         public void Dispose()

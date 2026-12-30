@@ -22,8 +22,8 @@ internal static class NativeTenantEffectChecks
     {
         const long start = 1_702_350_000_000;
         var now = start;
-        var store = new InMemoryStore(1, () => now);
-        var reads = new ActorList(store, 32);
+        var store = new InMemoryFixture(1, () => now);
+        var reads = store.Reads(32);
         var runtime = OpenIngress("first");
         var blue = ContractScopes.Bind("blue");
         var green = ContractScopes.Bind("green");
@@ -46,7 +46,7 @@ internal static class NativeTenantEffectChecks
 
         var blueAddress = store.FoundationTarget(blue.Tenant, a.Id)!.Id;
         var dropped = false;
-        var firstWire = new CountingStore(store, static () => { }, (batch, landed) =>
+        var firstWire = store.Observe(static () => { }, (batch, landed) =>
         {
             if (landed || dropped || receiver.Arrivals.Count != 2 ||
                 !batch.Turns.Any(turn => turn.Instance == blueAddress && turn.Row?.Status == InstanceStatus.Finished)) return;
@@ -75,10 +75,10 @@ internal static class NativeTenantEffectChecks
             await EmptyTail(blue, a, blueBookmark) && await EmptyTail(green, b, greenBookmark),
             "the first owner sent both blue effects while the store kept both original checkpoints and journal tails");
 
-        var earlierEpoch = store.Partitions[0].Epoch;
-        now = store.Nodes["first"].LeaseUntil + 1;
-        await using var successor = await Own("successor", store);
-        check(store.Partitions[0].Owner == "successor" && store.Partitions[0].Epoch > earlierEpoch,
+        var earlierEpoch = store.Epoch(0);
+        now = store.LeaseUntil("first") + 1;
+        await using var successor = await Own("successor", store.Store);
+        check(store.Owner(0) == "successor" && store.Epoch(0) > earlierEpoch,
             "a second worker acquired a newer fence after the first lease expired");
         await Drive(successor);
 
@@ -116,12 +116,12 @@ internal static class NativeTenantEffectChecks
             await JournalMatches(blue, a, bluePrefix, blueSuffix) && await JournalMatches(green, b, greenPrefix, greenSuffix),
             "exact retries returned each original receipt and changed inputs conflicted without new effects or journal entries");
 
-        PublicRuntime OpenIngress(string node) => new(new InMemoryIngress(store, new Requests(node), node), reads);
+        PublicRuntime OpenIngress(string node) => new(store.Ingress(new RequestLog(node), node), reads);
         ValueTask<ActorCore.Admission> Start(ActorCore.BoundScope scope, string payload, int delay) =>
             runtime.StartAsync(scope, Operation,
                 NativeExecutionModel.Start(Definition, Modes.Balanced, new JsonObject { ["payload"] = payload, ["delay"] = delay }),
                 callerKey: CallerKey);
-        InstanceRow? Checkpoint(ActorCore.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        InstanceRow? Checkpoint(ActorCore.BoundScope scope, ActorCore.ActorRef actor) => store.Row(scope.Tenant, actor.Id);
         async ValueTask<bool> EmptyTail(ActorCore.BoundScope scope, ActorCore.ActorRef actor, ActorCore.PageToken? bookmark) =>
             bookmark is { } token && await reads.TailAsync(scope, actor, token) is { Items.Count: 0, Next: null };
         async ValueTask<bool> JournalMatches(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
@@ -129,13 +129,13 @@ internal static class NativeTenantEffectChecks
             (await reads.TailAsync(scope, actor)).Items.SequenceEqual(prefix.Items.Concat(suffix.Items)) &&
             await EmptyTail(scope, actor, suffix.Next);
 
-        async ValueTask<IScopeActivation> Own(string node, IWorkerStore wire)
+        async ValueTask<SimulatedActivation> Own(string node, IWorkerStore wire)
         {
             var model = new PrototypeEffectModel(new NativeExecutionModel(workflow, new NativeOptions()), effect => receiver.Receive(node, effect));
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model]),
+            var worker = new SimulatedOwner(node, 0, wire, store.Bind(new PublicWorkflow([model]),
                 supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
-                new WorkerOptions { Monotonic = () => now - start, Lease = TimeSpan.FromMilliseconds(100) });
-            return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");
+                new OwnerSettings { Monotonic = () => now - start, Lease = TimeSpan.FromMilliseconds(100) });
+            return await worker.ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");
         }
 
         bool CheckDelivery(ActorCore.ActorRef actor, string payload, int copies)
@@ -172,7 +172,7 @@ internal static class NativeTenantEffectChecks
             entry.StartsWith("c:", StringComparison.Ordinal) && entry.EndsWith(":" + node, StringComparison.Ordinal);
     }
 
-    private static async Task Drive(IScopeActivation owner, Func<bool>? stop = null)
+    private static async Task Drive(SimulatedActivation owner, Func<bool>? stop = null)
     {
         for (var pass = 0; pass < 20 && stop?.Invoke() != true; pass++)
         {

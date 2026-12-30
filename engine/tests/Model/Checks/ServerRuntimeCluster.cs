@@ -1,9 +1,9 @@
-using System.Collections.Concurrent;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using System.Diagnostics;
 using System.Globalization;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -28,10 +28,10 @@ internal static class ServerRuntimeCluster
             }
         }
 
-        var store = new EfStore(factory);
+        var store = StoreFixture.Create(factory);
         var ingress = new ActorStore(store, factory);
         await ProductStore.PrepareAsync(factory, token, partitions);
-        var a = new Member(factory, partitions, wake);
+        var a = CreateMember(factory, partitions, wake);
         await using var first = a.Node;
         await a.StartAsync(token);
         var alone = await WaitForOwners(rows => rows.All(p => p.Owner == first.Node));
@@ -153,7 +153,7 @@ internal static class ServerRuntimeCluster
     internal static async Task<int> MemberAsync(int partitions, bool wake)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        var member = new Member(Database(), partitions, wake);
+        var member = CreateMember(Database(), partitions, wake);
         await using var node = member.Node;
         await member.StartAsync(limit.Token);
         if (await Console.In.ReadLineAsync(limit.Token) != "leave") return 1;
@@ -190,82 +190,14 @@ internal static class ServerRuntimeCluster
 
     private static string NodeName(int pid) => $"cluster-fixture-{pid}";
 
-    private sealed class Member
+    private static ClusterMember CreateMember(Func<EngineDb> factory, int partitions, bool wake)
     {
-        private readonly IScopeHost _host;
-        internal RuntimeNode Node { get; }
-        internal ConcurrentQueue<string> Turns { get; } = new();
-        internal ConcurrentQueue<int> Hints { get; } = new();
-        internal ConcurrentQueue<(int Scope, int Partition)> Forwarded { get; } = new();
-        internal ConcurrentQueue<int[]> Releases { get; } = new();
-
-        internal Member(Func<EngineDb> factory, int partitions, bool wake)
-        {
-            var store = new ActorStore(new EfStore(factory), factory);
-            var workflow = Wf.Workflow(Definition, TestWf.Sequence("root", TestWf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),
-                TestWf.Event("hear2", "second"), Wf.Set("record2", "second", Binding.Result("hear2", "Payload"))));
-            var actors = new WorkflowInstance([new NativeModel(new WorkflowRegistry().Add(workflow))]);
-            var id = NodeName(Environment.ProcessId);
-            var host = DurableHost.ForNode(id, store, actors, partitions, new WorkerOptions
-                { Partitions = partitions, OnTurn = (actor, _, _) => Turns.Enqueue(actor.Id) });
-            _host = new ObservedHost(host, Forwarded, Releases);
-            var signal = wake ? new PostgresWakeSignal(Connection(), partitions) : null;
-            signal?.Listen(actor => Hints.Enqueue(actor.Partition));
-            Node = new RuntimeNode(id, store, partitions, new LoopOptions
-                { BalanceEvery = TimeSpan.FromMilliseconds(125), HeartbeatEvery = TimeSpan.FromMilliseconds(125),
-                  PollInterval = wake ? TimeSpan.FromSeconds(3) : TimeSpan.FromMilliseconds(100), Window = TimeSpan.FromSeconds(1) },
-                wake: signal, beside: signal is null ? null : signal.RunAsync);
-        }
-
-        internal ValueTask StartAsync(CancellationToken token) => Node.StartAsync(_host, token);
-    }
-
-    // Observe the activation that the runtime actually chooses. Periodic polls pass null.
-    private sealed class ObservedHost(DurableHost host, ConcurrentQueue<(int, int)> forwarded, ConcurrentQueue<int[]> releases)
-        : IScopeHost, IScopeCount, INodeLeaseHost, IScopeSetGain, IScopeSetRelease
-    {
-        public TimeSpan? NodeLease => host.NodeLease;
-        public ValueTask CheckScopesAsync(int count, CancellationToken token) => host.CheckScopesAsync(count, token);
-        public IScopeHostRun? AttachRuntime() => ((IScopeHost)host).AttachRuntime();
-        public ValueTask<ClusterView?> HeartbeatAsync(TimeSpan window, CancellationToken token) => host.HeartbeatAsync(window, token);
-        public ValueTask<IReadOnlyCollection<int>> PassAsync(CancellationToken token) => host.PassAsync(token);
-        public bool SupportsSetGain => ((IScopeSetGain)host).SupportsSetGain;
-        public bool SupportsSetRelease => ((IScopeSetRelease)host).SupportsSetRelease;
-
-        public async ValueTask<IReadOnlyList<IScopeActivation>> ActivateAsync(IReadOnlyList<int> scopes, CancellationToken token)
-        {
-            var active = await ((IScopeSetGain)host).ActivateAsync(scopes, token);
-            return active.Select(scope => new ObservedActivation(scope, forwarded)).ToArray();
-        }
-
-        public async ValueTask ReleaseAsync(IReadOnlyList<IScopeActivation> scopes, CancellationToken token)
-        {
-            var active = scopes.Cast<ObservedActivation>().Select(scope => scope.Inner).ToArray();
-            await ((IScopeSetRelease)host).ReleaseAsync(active, token);
-            releases.Enqueue(active.Select(scope => scope.Scope).Order().ToArray());
-        }
-
-        public async ValueTask<IScopeActivation?> ActivateAsync(int scope, CancellationToken token)
-        {
-            var active = await host.ActivateAsync(scope, token);
-            return active is null ? null : new ObservedActivation(active, forwarded);
-        }
-    }
-
-    private sealed class ObservedActivation(IScopeActivation inner, ConcurrentQueue<(int, int)> forwarded) : IScopeActivation
-    {
-        internal IScopeActivation Inner => inner;
-        public int Scope => inner.Scope;
-        public bool Active => inner.Active;
-        public ValueTask<TimeSpan?> RunAsync(CancellationToken token) => inner.RunAsync(token);
-        public ValueTask<ScopePass> RunWithAgeAsync(CancellationToken token) => inner.RunWithAgeAsync(token);
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
-
-        public async ValueTask WokenAsync(InstanceRef? actor, CancellationToken token)
-        {
-            await inner.WokenAsync(actor, token);
-            if (actor is { } target) forwarded.Enqueue((Scope, target.Partition));
-        }
+        var store = new ActorStore(StoreFixture.Create(factory), factory);
+        var workflow = Wf.Workflow(Definition, TestWf.Sequence("root", TestWf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),
+            TestWf.Event("hear2", "second"), Wf.Set("record2", "second", Binding.Result("hear2", "Payload"))));
+        var signal = wake ? new PostgresWakeSignal(Connection(), partitions) : null;
+        return new ClusterMember(NodeName(Environment.ProcessId), store, new NativeModel(new WorkflowRegistry().Add(workflow)),
+            partitions, signal, signal is null ? null : signal.RunAsync);
     }
 
     private static void Check(bool result, string expectation)

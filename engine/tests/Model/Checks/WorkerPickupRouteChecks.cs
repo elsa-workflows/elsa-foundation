@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
 
@@ -22,7 +22,7 @@ internal static partial class WorkerPickupRouteChecks
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
                 token,
                 new RootPublicEventHost(Kind), ProductStore.MigrateSqliteAsync);
-            var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind("default");
+            var scope = Elsa.Actors.Testing.ContractScopes.Bind("default");
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
@@ -33,10 +33,10 @@ internal static partial class WorkerPickupRouteChecks
             var checksA = 0;
             var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var stopObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var discovered = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var stillQueued = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var discovered = new TaskCompletionSource<RoutedJob>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stillQueued = new TaskCompletionSource<RoutedJob>(TaskCreationOptions.RunContinuationsAsynchronously);
             var resumeRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var staleDenialRoute = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var staleDenialRoute = new TaskCompletionSource<RoutedJob>(TaskCreationOptions.RunContinuationsAsynchronously);
             var resumeStaleDenialRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, ActorCore.IJob>();
             var cancellations = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
@@ -53,7 +53,7 @@ internal static partial class WorkerPickupRouteChecks
                     }
                     return job.Key;
                 };
-            var pickup = CheckJobWorkers.For(scope.Tenant, actor, RouteAsync, synchronous ? TimeSpan.FromSeconds(3) : null);
+            var pickup = RoutedJob.For(scope.Tenant, actor, RouteAsync, synchronous ? TimeSpan.FromSeconds(3) : null);
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
                 new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, token, errors.Enqueue, requests,
@@ -93,14 +93,14 @@ internal static partial class WorkerPickupRouteChecks
                 "host stop cancels the pending route without entering its callback or reporting another route failure");
             return 0;
 
-            async Task VerifyChangeWhileRoutingAsync(ActorCore.ActorRef target, Task<QueuedWorkerDispatch> discoveredRoute,
+            async Task VerifyChangeWhileRoutingAsync(ActorCore.ActorRef target, Task<RoutedJob> discoveredRoute,
                 TaskCompletionSource resume, Task applied, bool staleDenial)
             {
                 var oldRoute = await discoveredRoute.WaitAsync(token);
                 try
                 {
                     var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, Kind, requests, token);
-                    Check(oldRoute.Binding.Labels.All(label => label.Key != "binding") &&
+                    Check(oldRoute.Labels.All(label => label.Key != "binding") &&
                         await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null },
                         "the successful route is held after reading the original header and before reserving a slot");
                     Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "change-binding", "change-binding",
@@ -114,7 +114,7 @@ internal static partial class WorkerPickupRouteChecks
                         "the updated header is committed with the original job still queued and its deadline live");
                     if (staleDenial)
                         Check(!actor.Withholds(current) && actor.Withholds(current with
-                            { Labels = oldRoute.Binding.Labels.ToDictionary(StringComparer.Ordinal) }),
+                            { Labels = oldRoute.Labels.ToDictionary(StringComparer.Ordinal) }),
                             "the same authored predicate denies the routed header and permits the committed one");
                 }
                 finally { resume.TrySetResult(); }
@@ -130,36 +130,36 @@ internal static partial class WorkerPickupRouteChecks
                     "the exact job settles on its original grant and releases its slot");
             }
 
-            async ValueTask<bool> RouteAsync(QueuedWorkerDispatch dispatch, CancellationToken stop)
+            async ValueTask<bool> RouteAsync(RoutedJob dispatch, CancellationToken stop)
             {
                 if (synchronous)
                 {
-                    if (dispatch.Queued.Job.Key == "retired")
+                    if (dispatch.Key == "retired")
                     {
                         discovered.TrySetResult(dispatch);
                         await resumeRoute.Task.WaitAsync(stop);
                         return true;
                     }
-                    if (dispatch.Queued.Job.Key == "queued")
+                    if (dispatch.Key == "queued")
                     {
                         stillQueued.TrySetResult(dispatch);
                         return false;
                     }
                     return true;
                 }
-                if (dispatch.Queued.Job.Key == "a")
+                if (dispatch.Key == "a")
                 {
                     Interlocked.Increment(ref checksA);
                     if (Volatile.Read(ref permitA) == 0) throw refusal;
                     discovered.TrySetResult(dispatch);
                     await resumeRoute.Task.WaitAsync(stop);
                 }
-                if (dispatch.Queued.Job.Key == "stale-denial")
+                if (dispatch.Key == "stale-denial")
                 {
                     staleDenialRoute.TrySetResult(dispatch);
                     await resumeStaleDenialRoute.Task.WaitAsync(stop);
                 }
-                if (dispatch.Queued.Job.Key != "stop") return true;
+                if (dispatch.Key != "stop") return true;
                 stopEntered.TrySetResult();
                 try { await Task.Delay(Timeout.InfiniteTimeSpan, stop); }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -201,10 +201,8 @@ internal static partial class WorkerPickupRouteChecks
                 Check(actor.Entries == 1 && await LeaseAsync(retired, generation: 0) is { Slot: null, EnteredAt: null },
                     "retirement between discovery and acquisition refuses the old ticket and the sweep continues");
                 Check(previous.TicketPayload != current.TicketPayload, "the two committed ticket bodies are distinct");
-                var store = new EfStore(() => SqliteHostLifetimeChecks.OpenDb(path));
-                var refused = await store.WorkerJobs.TryGrantDispatchedWorkerJobAsync(current with { TicketPayload = previous.TicketPayload },
-                    "route-control", 2, TimeSpan.FromSeconds(3), token);
-                Check(refused is null && await LeaseAsync(queued, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } &&
+                var refused = await current.RefusesPayloadAsync(() => SqliteHostLifetimeChecks.OpenDb(path), previous.TicketPayload, token);
+                Check(refused && await LeaseAsync(queued, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } &&
                     actor.Entries == 1, "a body mismatch at the exact current identity leaves the ticket queued and ungranted");
 
                 var cancelled = await StartAsync("cancel");
@@ -342,7 +340,7 @@ internal static partial class WorkerPickupRouteChecks
                 }
                 else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Elsa.Workflows.Engine.Durable.Json.Read<ActorCore.JobFinished>(payload);
+                    var result = Elsa.Actors.Durable.Json.Read<ActorCore.JobFinished>(payload);
                     Check(result.Error is null, "the qualified callback reports success");
                     if (turn.Header.TypeData == "refill")
                     {

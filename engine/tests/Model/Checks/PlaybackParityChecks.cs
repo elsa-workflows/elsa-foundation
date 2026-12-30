@@ -177,7 +177,7 @@ internal static partial class PlaybackChecks
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
-                await new EfStore(Open)
+                await new ComposedStore(Open)
                     .Reads.ReadPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()
@@ -257,7 +257,7 @@ internal static partial class PlaybackChecks
                 using var expectedObservation = JsonDocument.Parse(wanted.Observation);
                 Require(JsonElement.DeepEquals(observation.RootElement, expectedObservation.RootElement), $"{label} keeps the observation of {wanted.Activity} ({step.Observation})");
                 // An activity is the first of its own scope without a row. No expected scopes: its path to the root is unknown.
-                var scopes = wanted.Scopes.Length == 0 ? [EfStore.UnknownScope] : wanted.Scopes.Where(scope => scope != wanted.Activity);
+                var scopes = wanted.Scopes.Length == 0 ? [PlaybackWriter.UnknownScope] : wanted.Scopes.Where(scope => scope != wanted.Activity);
                 Require(step.Scopes.Order(StringComparer.Ordinal).SequenceEqual(scopes.Order(StringComparer.Ordinal)),
                     $"{label} stores the scopes of {wanted.Activity}");
             }

@@ -21,7 +21,7 @@ Built, in `prototypes/kernel-model` at main `433c79341`:
 
 | Piece | Where | Relevance |
 |---|---|---|
-| `Start(spec, Placement.WithParent \| Placement.Spread)` | [Contracts.cs](../../engine/tests/SampleActors/Contracts.cs) | A child goes to its parent's partition by default; `Spread` places it by hash. |
+| `Start(spec, Placement.WithParent \| Placement.Spread)` | [Contracts.cs](../../foundation/Actors/tests/Testing/SampleActors/Contracts.cs) | A child goes to its parent's partition by default; `Spread` places it by hash. |
 | A child's terminal notice to its parent (`ChildFinished`, with status and output) | `WorkflowInstance`, the notice id from `CreationProtocol.TerminalNoticeId` | One message per child. A generation-tracked parent takes each notice in a turn of its own (`WorkflowInstance.SingleMessage`, `SelectsAlone`). |
 | The parent's registry of children still running (`InstanceRow.Children`) | `ChildRegistry`, `WorkflowInstance` | One entry per outstanding child in the parent's row, removed when its notice is consumed. |
 | Forced termination of a tree | `WorkflowInstance` (terminate) | A terminate goes to every child the instance started that has not finished; it recurses. |
