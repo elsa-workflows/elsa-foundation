@@ -32,8 +32,8 @@ internal sealed class ActivityDraftCredentialAdmission(
                     continue;
                 refusals = await validator.Validate(new([], root, [], [], null), cancellationToken);
             }
-            // A structure handler throws this for a nested activity it can't read. Its message can quote the draft.
-            catch (JsonException)
+            // What structure handlers throw for a nested activity they can't read. The message can quote the draft.
+            catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
             {
                 throw Refused("An activity inside the draft can't be read, so it can't be checked for credentials.", []);
             }

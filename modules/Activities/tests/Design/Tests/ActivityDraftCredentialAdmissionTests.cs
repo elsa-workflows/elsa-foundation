@@ -36,13 +36,15 @@ public sealed class ActivityDraftCredentialAdmissionTests
         Assert.DoesNotContain(Secret, refusal + JsonSerializer.Serialize(refusal.Diagnostics), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task An_unreadable_nested_activity_is_refused_without_its_content()
+    [Theory]
+    [InlineData($$"""{"nodeId":"request","activityVersionId":"request-version","inputs":[{"referenceKey":"headers","value":"{{Secret}}"}],"outputs":[]}""")]
+    [InlineData("""{"nodeId":"set","activityVersionId":"set-version","inputs":[],"outputs":[],"intrinsic":{"kind":"set"}}""")]
+    [InlineData("""{"nodeId":"request","activityVersionId":"request-version","inputs":[]}""")]
+    public async Task A_nested_activity_that_cannot_be_checked_is_refused_without_its_content(string child)
     {
-        var refusal = await Assert.ThrowsAsync<ActivityAuthoringException>(() =>
-            AdmitAsync(Child($$"""{"referenceKey":"headers","value":"{{Secret}}"}""")));
+        var refusal = await Assert.ThrowsAsync<ActivityAuthoringException>(() => AdmitAsync(child));
 
-        Assert.Contains("can't be read", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("activity.draft.refused", refusal.ErrorCode);
         Assert.DoesNotContain(Secret, refusal.ToString(), StringComparison.Ordinal);
     }
 
