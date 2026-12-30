@@ -87,6 +87,9 @@ vendors. Independently selected modules retain their `/_content/<package-id>/...
 fallback document can use the standard bundle through IndexFile. For a fully custom frontend, the final
 application's direct Hosting PackageReference can set `ExcludeAssets="build;buildTransitive"`; its own frontend
 then owns SDK/vendor compatibility, while Hosting's .NET APIs and independent module assets remain available.
+`dotnet publish` adds Brotli and gzip copies of the files a host ships, and Studio sends those to browsers that accept
+them. Files added to `wwwroot` after publishing are served as they are. Do not change a published file in place, because
+its compressed copies and recorded length would no longer match.
 Same-path overlays with the standard bundle and arbitrary application PathBase are not supported contracts.
 
 Source contributors build the Studio workspace frontend before .NET build/pack. The sole standard source

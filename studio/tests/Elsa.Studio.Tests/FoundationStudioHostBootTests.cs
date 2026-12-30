@@ -44,6 +44,18 @@ public sealed class FoundationStudioHostBootTests(FoundationStudioHostBootTests.
         Assert.DoesNotContain("Elsa.Studio.Dashboard", modules);
     }
 
+    /// <summary>A frontend can be rebuilt while a built app runs, so only a published app sends its compressed copies.</summary>
+    [Fact]
+    public async Task The_built_foundation_studio_sends_its_files_as_they_are_on_disk()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/studio/assets/index.js");
+        request.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.True(response.IsSuccessStatusCode, $"/studio/assets/index.js answered {response.StatusCode}{host.OutputSection}");
+        Assert.Empty(response.Content.Headers.ContentEncoding);
+    }
+
     /// <summary>
     /// <c>/modules</c> uploads add-on packages to the feed; <c>/features</c> (FeatureManagement) enables their features. These are
     /// client routes the SPA fallback serves; the API test below proves the administration endpoints behind them are mapped.
