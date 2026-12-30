@@ -100,6 +100,7 @@ if (args is ["root-due-backlog", var backlogProvider and ("server" or "sqlite")]
 if (args is ["root-admission-pressure", var pressureProvider and ("server" or "sqlite")])
     return await RootAdmissionPressureChecks.RunAsync(pressureProvider == "server");
 if (args is ["server-start-brake"]) return await ServerStartBrakeChecks.RunAsync();
+if (args is ["server-partition-groups"]) return await ServerPartitionGroupChecks.RunAsync();
 if (args is ["sqlite-start-brake"]) return await SqliteStartBrakeChecks.RunAsync();
 if (args is ["shipped-delay-recovery", var delayProvider and ("server" or "sqlite")])
     return await ShippedDelayRecoveryChecks.RunAsync(delayProvider == "server");

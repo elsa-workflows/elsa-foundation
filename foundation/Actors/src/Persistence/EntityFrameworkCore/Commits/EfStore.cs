@@ -34,12 +34,11 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
 
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
-    /// <summary>The partition rows, written in one transaction when the database was created.</summary>
     public async ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
         await using var pinned = await Database.BeginHoldingFormatAsync(db, readOnly: true, cancellationToken);
-        return await db.Partitions.CountAsync(cancellationToken);
+        return (await StoreIssuer.ReadAsync(db, cancellationToken)).PartitionCount;
     }
 
     public async ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
@@ -59,9 +58,9 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
     // is free when it has no owner, or its owner's node record is missing or expired.
     private async Task<ClusterView> MembershipAsync(ActorDb db, long now, TimeSpan window, CancellationToken cancellationToken)
     {
-        var nodes = await db.Nodes.CountAsync(n => n.SeenAt >= now - (long)window.TotalMilliseconds, cancellationToken);
+        var heard = await db.Nodes.Where(n => n.SeenAt >= now - (long)window.TotalMilliseconds).Select(n => n.Id).ToListAsync(cancellationToken);
         var free = await db.Partitions.Where(p => p.Owner == null || !db.Nodes.Any(n => n.Id == p.Owner && n.LeaseUntil >= now)).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(cancellationToken);
-        return new ClusterView(nodes, free, now);
+        return new ClusterView(heard, free, now);
     }
 
     public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) =>

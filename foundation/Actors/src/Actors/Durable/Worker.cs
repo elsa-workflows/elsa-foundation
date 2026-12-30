@@ -1423,7 +1423,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (!_type.AcceptsQualifiedInlineStart(start, material, issuer)) return null;
         lock (_turnSync)
         {
-            var eligible = _memory.Held.Keys.Where(partition => !_handingOver.Contains(partition)).ToArray();
+            var eligible = _memory.Held.Keys.Where(partition => partition < Partitions && !_handingOver.Contains(partition)).ToArray();
             if (RootAdmissionPressure.PlaceInlineStart(name, eligible, pressure) is not { } partition) return null;
             var target = InstanceRef.In(partition, name);
             var creator = bind(target);

@@ -125,8 +125,10 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     /// once for each distinct error its loops survive (the heartbeat, the beside loop, balancing, passes), whose repeats
     /// are only counted (<see cref="Errors"/>). The host logs it; the fault is also on <see cref="LastError"/>. It runs
     /// inline on the stop's path and must not block: hand slow work off.</param>
+    /// <param name="groups">How many partition groups there may be behind the ordinary partitions (<see cref="PartitionGroups"/>).</param>
     internal RuntimeNode(string node, IMembership membership, int partitions, LoopOptions? options = null, IWakeSignal? wake = null,
-        Func<CancellationToken, Task>? beside = null, Func<CancellationToken, Task>? beforeRelease = null, Action<Exception>? onFault = null)
+        Func<CancellationToken, Task>? beside = null, Func<CancellationToken, Task>? beforeRelease = null, Action<Exception>? onFault = null,
+        int groups = 0)
     {
         _beside = beside;
         _beforeRelease = beforeRelease;
@@ -134,11 +136,12 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         _heartbeatsExit = CancellationTokenSource.CreateLinkedTokenSource(_kill.Token);
         _options = options ?? new LoopOptions();
         _disposeDeadline = ValidDisposeDeadline(_options.DisposeDeadline);     // fail fast: a refused deadline would leave dispose unable to stop
-        _runtime = new PartitionRuntime(node, membership, partitions, _options.Window, wake);
-        _due = new long[partitions];
-        _oldestWaiting = new long?[partitions];
-        _seen = new IScopeActivation?[partitions];
-        _localInboxWakes = new string?[partitions];
+        _runtime = new PartitionRuntime(node, membership, partitions, _options.Window, wake, groups: groups);
+        var scopes = PartitionGroups.Total(partitions, groups);
+        _due = new long[scopes];
+        _oldestWaiting = new long?[scopes];
+        _seen = new IScopeActivation?[scopes];
+        _localInboxWakes = new string?[scopes];
     }
 
     internal int InitialLocalOwners { init => _runtime.InitialLocalOwners = value; }
@@ -631,7 +634,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private async Task LoopAsync()
     {
         var (exit, kill) = (_exit.Token, _kill.Token);
-        var partitions = _due.Length;
+        var scopes = _due.Length;
         long pollAt = Now + (long)_options.PollInterval.TotalMilliseconds;
         var ready = new List<(int Scope, IScopeActivation Activation)>();
         while (!exit.IsCancellationRequested)
@@ -642,7 +645,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 if (Now >= pollAt)
                 {
                     pollAt = Now + (long)_options.PollInterval.TotalMilliseconds;
-                    for (var scope = 0; scope < partitions; scope++)
+                    for (var scope = 0; scope < scopes; scope++)
                         if (_runtime.Activation(scope) is { } activation)
                         {
                             await activation.WokenAsync(null, kill);
@@ -650,7 +653,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                         }
                 }
                 ready.Clear();
-                for (var scope = 0; scope < partitions; scope++)
+                for (var scope = 0; scope < scopes; scope++)
                 {
                     var activation = _runtime.Activation(scope);
                     if (activation != _seen[scope])
@@ -699,7 +702,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 catch (OperationCanceledException) { break; }
             }
             var wait = pollAt;
-            for (var scope = 0; scope < partitions; scope++)
+            for (var scope = 0; scope < scopes; scope++)
                 if (_runtime.Owns(scope)) wait = Math.Min(wait, Volatile.Read(ref _due[scope]));
             var ms = Math.Clamp(wait - Now, 0, int.MaxValue);
             if (ms == 0)

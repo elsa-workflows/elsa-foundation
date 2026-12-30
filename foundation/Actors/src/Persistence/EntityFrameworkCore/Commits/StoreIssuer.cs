@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Elsa.Actors.Partitions;
 using Microsoft.EntityFrameworkCore;
 using ReferenceIssuerEntity = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ReferenceIssuerEntity;
 using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.PartitionEntity;
@@ -20,11 +21,16 @@ internal static class StoreIssuer
         return true;
     }
 
-    /// <summary>Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>.</summary>
+    /// <summary>
+    /// Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>, with whole groups behind them
+    /// (<see cref="PartitionGroups"/>) for which this host has room.
+    /// </summary>
     internal static async Task RequirePartitionsAsync(DbContext engine, int count, CancellationToken token)
     {
         var installed = await engine.Set<StoredPartition>().Select(partition => partition.Id).Order().ToListAsync(token);
-        if (count == 0 || !installed.SequenceEqual(Enumerable.Range(0, count)))
+        var (groups, rest) = Math.DivRem(installed.Count - count, PartitionGroups.Size);
+        if (count == 0 || groups < 0 || rest != 0 || groups > PartitionGroups.RoomBehind(count) ||
+            !installed.SequenceEqual(Enumerable.Range(0, installed.Count)))
             throw new StoreFormatException("The store does not have the partitions that it was installed with.");
     }
 
