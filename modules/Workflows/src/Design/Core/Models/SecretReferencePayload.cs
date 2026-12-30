@@ -38,6 +38,22 @@ public static class SecretReferencePayload
         if (payload.ValueKind != JsonValueKind.Object)
             return SecretReferencePayloadReading.Defective("carries no object reference payload");
 
+        try
+        {
+            return ReadMembers(payload);
+        }
+        // Valid JSON can escape half a surrogate pair. That is no text, and JsonElement says so only when it is read.
+        catch (InvalidOperationException)
+        {
+            return SecretReferencePayloadReading.Defective("carries text that can't be read");
+        }
+    }
+
+    /// <summary>True when <paramref name="value"/> is a well-formed secret reference payload.</summary>
+    public static bool IsWellFormed(object? value) => Read(value).IsWellFormed;
+
+    private static SecretReferencePayloadReading ReadMembers(JsonElement payload)
+    {
         if (NonBlankText(payload, NameMember) is not { } name)
             return SecretReferencePayloadReading.Defective($"carries no '{NameMember}'");
 
@@ -53,9 +69,6 @@ public static class SecretReferencePayload
             ? SecretReferencePayloadReading.Defective($"carries a non-text '{nonText}'")
             : SecretReferencePayloadReading.WellFormed(new(name, OptionalText(payload, TypeNameMember), OptionalText(payload, ScopeMember)));
     }
-
-    /// <summary>True when <paramref name="value"/> is a well-formed secret reference payload.</summary>
-    public static bool IsWellFormed(object? value) => Read(value).IsWellFormed;
 
     private static bool IsOptionalText(JsonElement payload, string member) =>
         !payload.TryGetProperty(member, out var property) || property.ValueKind is JsonValueKind.Null or JsonValueKind.String;

@@ -44,9 +44,22 @@ public sealed record ArgumentState(
     /// True when the argument carries a value. A missing or null value, a JSON null or undefined element, an empty
     /// string, or a whitespace-only text expression (raw or portable) leaves the input unbound. Structured and literal
     /// bindings remain bound on whitespace strings and arbitrary JSON objects. The design-time required-input check and
-    /// publication's handling of unbound inputs share this one definition.
+    /// publication's handling of unbound inputs share this one definition. Text that can't be read, because the JSON
+    /// escapes half a surrogate pair, is a value too.
     /// </summary>
-    public bool IsBound() => Value?.Value switch
+    public bool IsBound()
+    {
+        try
+        {
+            return CarriesValue();
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
+        }
+    }
+
+    private bool CarriesValue() => Value?.Value switch
     {
         null => false,
         JsonElement { ValueKind: JsonValueKind.Undefined } => false,
