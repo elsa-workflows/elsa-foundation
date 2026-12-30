@@ -385,7 +385,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         ];
         using var built = BuiltHost.Run(EntryAssembly(host), arguments);
 
-        var hosted = HostedServiceNames(built.Host.Services);
+        var hosted = PreparedServiceNames(built.Host.Services);
         using var scope = built.Host.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>();
 
@@ -424,8 +424,9 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
     private const string OpenIddictTokenPruner = OpenIddictStoreNamespace + "OpenIddictTokenPruner";
 
     /// <summary>The full names of the host's hosted services, in registration order.</summary>
-    private static List<string?> HostedServiceNames(IServiceProvider root) =>
-        root.GetServices<IHostedService>().Select(service => service.GetType().FullName).ToList();
+    /// <summary>What the host starts with its first shell activation, in order. The key is internal to Elsa.Foundation.Hosting.</summary>
+    private static List<string?> PreparedServiceNames(IServiceProvider root) =>
+        root.GetKeyedServices<IHostedService>("Elsa.Foundation.Hosting.HostPreparation").Select(service => service.GetType().FullName).ToList();
 
     /// <summary>The service types the host registered as non-keyed singletons, of an Elsa or Nuplane assembly and closed, which a shell is built with copies of.</summary>
     private static Type[] SingletonServiceTypes(IServiceProvider root) => root.GetRequiredService<IRootServiceCollectionAccessor>().Services

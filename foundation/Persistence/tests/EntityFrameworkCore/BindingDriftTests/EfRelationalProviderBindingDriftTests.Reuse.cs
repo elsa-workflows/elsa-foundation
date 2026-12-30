@@ -104,8 +104,8 @@ public sealed partial class EfRelationalProviderBindingDriftTests
         BindBatch();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        // Allow EF option construction, but catch repeated expression compilation.
-        Assert.InRange(allocated, 0, 2 * 1024 * 1024);
+        // Allow EF option construction (2.5 MB), but catch repeated expression compilation (3.6 MB).
+        Assert.InRange(allocated, 0, 3 * 1024 * 1024);
 
         static void BindBatch()
         {
