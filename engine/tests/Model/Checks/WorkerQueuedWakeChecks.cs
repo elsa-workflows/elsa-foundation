@@ -209,7 +209,7 @@ internal static partial class WorkerStagedWakeChecks
             (offer, _) => { offered.TrySetResult(offer); return ValueTask.CompletedTask; }), Model, (job, reference, schedule, _) =>
         {
             owners.Enqueue(owner);
-            return ValueTask.FromResult(owner == "first" && job == Job(1, "scheduled") && reference.Id == Binding.Reference &&
+            return ValueTask.FromResult(owner == "first" && job == new JobSource(Tenant, 1, "scheduled") && reference.Id == Binding.Reference &&
                 schedule == new JobSchedule("orders", "daily"));
         });
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
@@ -217,7 +217,8 @@ internal static partial class WorkerStagedWakeChecks
         try
         {
             var offer = await offered.Task.WaitAsync(token);
-            Check(offer.Name == "publish" && store.Grants.ToArray() is ["scheduled"], "the current schedule gets one offer");
+            Check(offer.Name == "publish" && OfferedWorkerJob.Read(offer.Reference).Job == Job(1, "scheduled") &&
+                store.Grants.ToArray() is ["scheduled"], "the current schedule gets one offer for the exact job");
             owner = "replacement";
             var refused = false;
             try { await pump.RunOfferedAsync(offer.Reference, token); }

@@ -22,14 +22,14 @@ public sealed class WorkflowJobRoutingTests
         var routing = new WorkflowJobRouting(handlers, actor.Type, (job, reference, candidate, token) =>
         {
             checks++;
-            Assert.Equal(dispatch.Queued.Job, job);
+            Assert.Equal(new JobSource("blue", 2, "physical"), job);
             Assert.Equal("external", reference.Id);
             Assert.Equal(schedule, candidate);
             Assert.Equal(stop.Token, token);
             return ValueTask.FromResult(current);
         });
 
-        var route = await routing.FindAsync(dispatch, stop.Token);
+        var route = await routing.FindAsync(JobCandidate.From(dispatch), stop.Token);
 
         Assert.Equal(new WaitingJob("blue", "schedule", new("external"), "send", "type data", "args", 99, "committed"), handlers.Seen);
         Assert.Equal(hasSchedule ? 1 : 0, checks);
@@ -49,7 +49,7 @@ public sealed class WorkflowJobRoutingTests
         var routing = new WorkflowJobRouting(handlers, "schedule", (_, _, _, _) => throw new InvalidOperationException());
         var dispatch = Dispatch(actor.Type, null) with { DetachedOrigin = detached ? new("blue", 1, "starter", 1) : null };
 
-        var route = await routing.FindAsync(dispatch, CancellationToken.None);
+        var route = await routing.FindAsync(JobCandidate.From(dispatch), CancellationToken.None);
 
         if (carrier == detached) Assert.Equal(new JobRoute(actor, "send"), route);
         else
