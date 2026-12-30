@@ -155,6 +155,8 @@ public sealed class ExternalAuthenticationHttpTests : ExternalAuthenticationHttp
         using var external = await browser.GetAsync(externalCallback);
         Assert.Equal(HttpStatusCode.Found, external.StatusCode);
         Assert.Equal("external:company", (await Session(browser)).Provider);
+        host.Options.Connections[0] = host.Options.Connections[0] with { Enabled = false };
+        Assert.Contains("No sign-in method is available", await browser.GetStringAsync("_elsa/identity/login"), StringComparison.Ordinal);
     }
 
     [Fact]

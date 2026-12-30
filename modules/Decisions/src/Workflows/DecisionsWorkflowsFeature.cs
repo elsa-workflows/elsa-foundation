@@ -1,10 +1,7 @@
-using System.Security.Claims;
 using CShells.Features;
 using Elsa.Activities;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Workflows.Design.Persistence.Core.Contracts;
-using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,18 +35,5 @@ public sealed class DecisionsWorkflowsFeature : IShellFeature
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputSourceConstraintProvider, DecisionInputSourceConstraintProvider>());
         services.TryAddScoped<DecisionWorkflowResources>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPermissionResourceHandler, DecisionWorkflowResourceHandler>());
-        services.TryAddScoped<IWorkflowLibraryVisibilityPolicy, DecisionLibraryVisibilityPolicy>();
-    }
-}
-
-/// <summary>The Decision resource handler protects values and source. It leaves the workflow definition inventory unchanged.</summary>
-internal sealed class DecisionLibraryVisibilityPolicy(IEnumerable<IPermissionResourceHandler> handlers) : IWorkflowLibraryVisibilityPolicy
-{
-    public ValueTask<WorkflowLibraryReadScope> GetScopeAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (handlers.Any(handler => handler is not DecisionWorkflowResourceHandler))
-            throw new InvalidOperationException("The host must supply query visibility for its additional workflow resource policies.");
-        return ValueTask.FromResult(new WorkflowLibraryReadScope("tenant-action-v1"));
     }
 }

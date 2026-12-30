@@ -8,5 +8,6 @@ public sealed class ConnectionCredentialRequest
     public required string SourceKind { get; init; }
     public string? SecretName { get; init; }
     public string? NamedCredentialName { get; init; }
+    public required CredentialDestinations Destinations { get; init; }
     public string? Audience { get; init; }
 }

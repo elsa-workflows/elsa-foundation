@@ -1104,7 +1104,7 @@ internal sealed partial class Elsa3ExpressionRewriter(
     // quote in it, so only quoted punctuation stays: "Unexpected token ';'".
     private static string WithoutQuotedInput(string description) => QuotedJavaScript().Replace(description, "");
 
-    [GeneratedRegex(@"\s*(?:'.*\w.*'|/.*/\w*)", RegexOptions.Singleline)]
+    [GeneratedRegex(@"\s*(?:'.*[\w$].*'|/.*/\w*)", RegexOptions.Singleline)]
     private static partial Regex QuotedJavaScript();
 
     // Fluid's other messages quote its own words only.

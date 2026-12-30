@@ -18,8 +18,13 @@ Serialization work follows the [pre-stable regeneration and first-stable freeze 
 
 The repo still supports feature development, but the operating model is shaped so feature-workspace assets can later move to a dedicated `elsa-workspace` repository.
 
-For feature work, use the [issue and its linked documents](CONTRIBUTING.md#plan-feature-work).
-This process supersedes generator commands in older plans. Keep the requirements and approval gates in those plans.
+## Feature delivery
+
+Follow [Plan feature work](CONTRIBUTING.md#plan-feature-work), from the issue to the recorded results. It supersedes generator commands in older plans. Keep the requirements and approval gates in those plans. After the merge, verify the target branch. If that isn't `main`, verify `main` too when the work lands there.
+
+**Proceed autonomously** once ownership and scope are clear and required approvals are in place. Choose implementation details, run tests and address review findings within that scope without asking again.
+
+**Get approval** from the owner, or from whoever the owner delegated that decision to, for unresolved product decisions or changes to the agreed scope or acceptance criteria. For [initiatives](docs/contributing/initiatives.md), required architecture decisions and exceptions, follow the applicable approval process and wait for the designated approvers. Record the decision on the issue or link it there. Pause only the affected work. Existing holds, freezes and release authority still apply.
 
 ## Current focus
 

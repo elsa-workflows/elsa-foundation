@@ -1,3 +1,4 @@
+using System.Globalization;
 using CShells.Lifecycle;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Extensions;
@@ -167,6 +168,8 @@ public static class AspNetCoreIdentityEntityFrameworkCoreServiceCollectionExtens
                 options.DisplayName,
                 options.TenantId,
                 options.Enabled.ToString(),
+                options.MinimumPasswordLength.ToString(CultureInfo.InvariantCulture),
+                options.SessionLifetime.ToString(),
                 options.IsDefault.ToString(),
                 options.DefaultTenantId,
                 options.AllowedReturnUrlOrigins?.Count.ToString()

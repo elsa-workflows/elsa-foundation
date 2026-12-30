@@ -52,6 +52,7 @@ public static class ConnectionsServiceCollectionExtensions
         services.TryAddSingleton<IConnectionRepository, InMemoryConnectionRepository>();
         services.TryAddScoped<CredentialSources>();
         services.TryAddScoped<OwnedSecrets>();
+        services.TryAddSingleton<NamedCredentialLimits>();
         services.TryAddScoped<ReplacedCredentials>();
         services.TryAddScoped<CreateConnection>();
         services.TryAddScoped<GetConnection>();

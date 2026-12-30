@@ -1,6 +1,9 @@
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Credentials;
 using Elsa.Connections.Http;
 
 namespace Elsa.Connections.Management.Update;
@@ -11,30 +14,23 @@ namespace Elsa.Connections.Management.Update;
 /// </summary>
 internal static class CredentialTarget
 {
-    public static bool Changes(ConnectionDocument document, IDictionary<string, string> nextSettings)
+    public static bool Changes(ConnectionDocument document, IDictionary<string, string> nextSettings,
+        IConnectionTypeProvider type, IAuthenticationSchemeProvider scheme)
     {
-        if (!HasBoundExistingCredential(document))
-            return false;
+        var previous = document.Definition.Settings;
+        return document.Definition.SecretFields.Any(field => IsBoundFromElsewhere(field.Value) &&
+            (!OriginsEqual(previous, nextSettings) || !DestinationsEqual(Destinations(field.Key, previous), Destinations(field.Key, nextSettings))));
 
-        return !SettingEquals(document.Definition.Settings, nextSettings, HttpConnectionSettingKeys.AllowedHosts)
-            || !OriginsEqual(document.Definition.Settings, nextSettings)
-            || !InsecureFlagsEqual(document.Definition.Settings, nextSettings);
+        CredentialDestinations Destinations(string fieldName, IDictionary<string, string> settings) =>
+            ConnectionDestinations.Of(fieldName, type, scheme, settings);
     }
 
-    private static bool HasBoundExistingCredential(ConnectionDocument document)
-    {
-        foreach (var field in document.Definition.SecretFields.Values)
-        {
-            if (!string.IsNullOrWhiteSpace(field.NamedCredentialName) ||
-                string.Equals(field.SourceKind, ConnectionCredentialSourceKinds.NamedCredential, StringComparison.OrdinalIgnoreCase))
-                return true;
+    private static bool IsBoundFromElsewhere(ConnectionSecretField field) =>
+        !string.IsNullOrWhiteSpace(field.NamedCredentialName) || !string.IsNullOrWhiteSpace(field.SecretName) && !field.IsOwnedSecret;
 
-            if (!string.IsNullOrWhiteSpace(field.SecretName) && !field.IsOwnedSecret)
-                return true;
-        }
-
-        return false;
-    }
+    private static bool DestinationsEqual(CredentialDestinations previous, CredentialDestinations next) =>
+        previous.AllowInsecureHttp == next.AllowInsecureHttp &&
+        previous.Hosts.Hosts.SequenceEqual(next.Hosts.Hosts, StringComparer.OrdinalIgnoreCase);
 
     private static bool OriginsEqual(IDictionary<string, string> previous, IDictionary<string, string> next)
     {
@@ -44,21 +40,6 @@ internal static class CredentialTarget
             return !HttpOrigin.IsCrossOrigin(previousUri, nextUri);
         return hasPrevious == hasNext;
     }
-
-    private static bool InsecureFlagsEqual(IDictionary<string, string> previous, IDictionary<string, string> next) =>
-        AllowInsecure(previous) == AllowInsecure(next);
-
-    private static bool SettingEquals(IDictionary<string, string> previous, IDictionary<string, string> next, string key)
-    {
-        previous.TryGetValue(key, out var left);
-        next.TryGetValue(key, out var right);
-        return string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool AllowInsecure(IDictionary<string, string> settings) =>
-        settings.TryGetValue(HttpConnectionSettingKeys.AllowInsecureHttp, out var flag) &&
-        bool.TryParse(flag, out var allowed) &&
-        allowed;
 
     private static bool TryBaseUri(IDictionary<string, string> settings, out Uri uri)
     {

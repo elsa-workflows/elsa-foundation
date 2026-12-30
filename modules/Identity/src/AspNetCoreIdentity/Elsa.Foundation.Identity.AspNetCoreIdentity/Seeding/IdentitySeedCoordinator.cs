@@ -60,7 +60,8 @@ internal sealed class IdentitySeedCoordinator(
     public async Task<SeedResult> EnsureSeededAsync(IdentitySeedOptions seed, CancellationToken cancellationToken = default)
     {
         var validation = await ValidateSeedOptionsAsync(seed, cancellationToken);
-        if (validation is not Valid)
+        // The policy is for new passwords. An administrator who already exists keeps the old one after the policy got stricter.
+        if (validation is not Valid && !(validation is PasswordPolicyRejected && await userManager.FindByNameAsync(seed.UserName) is not null))
             return validation;
 
         var tenantId = identityOptions.Value.DefaultTenantId;
