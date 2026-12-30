@@ -68,6 +68,10 @@ public sealed class LaterTurnTests
     public void A_turn_that_skips_a_revision_is_not_covered() => Assert.False(Covers(Continue(Paid) with { Expected = 8 }));
 
     [Fact]
+    public void The_first_turn_of_an_actor_is_not_covered() =>
+        Assert.False(Covers(Continue(Paid) with { Row = Running with { Revision = 1 }, Expected = null }));
+
+    [Fact]
     public void A_turn_that_writes_another_actor_is_not_covered() =>
         Assert.False(Covers(Continue(Paid) with { Row = Running with { Id = "0/order-2" } }));
 

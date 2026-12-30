@@ -11,8 +11,16 @@ public static class PendingMessages
         engine.Set<RootBirthEntity>().Where(birth => birth.Tenant == tenant && birth.Reference == reference)
             .Select(birth => new CreationAddress(birth.Actor, birth.Creation)).SingleOrDefaultAsync(token);
 
-    public static Task<Message?> CreatorAsync(DbContext engine, string tenant, string reference, CancellationToken token) =>
-        CreatorRows.ReadPendingAsync(engine, tenant, reference, token);
+    /// <summary>The first message of a workflow that has not taken its first turn, or null.</summary>
+    public static async Task<Message?> CreatorAsync(DbContext engine, string tenant, string reference, CancellationToken token)
+    {
+        var row = await (
+            from birth in engine.Set<RootBirthEntity>()
+            join message in engine.Set<StoredMessage>() on birth.Creator equals message.Id
+            where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == 0 && message.Target == birth.Actor && !message.Done
+            select message).AsNoTracking().SingleOrDefaultAsync(token);
+        return row is null ? null : CreatorRows.Decode(WorkflowInbox.ToEngine(row));
+    }
 
     public static async Task<IReadOnlyList<Message>> DirectAsync(ActorDb db, DbContext engine, string tenant, string reference, CancellationToken token) =>
         [.. (await ReadAsync(engine, tenant, reference, token)).Where(row => !IsOperator(row))

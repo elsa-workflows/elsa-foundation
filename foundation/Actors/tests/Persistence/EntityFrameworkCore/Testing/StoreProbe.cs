@@ -164,7 +164,7 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
             NextJobGeneration = 0
         };
         return new(row.Id, row, null, [creator.InboxKey], [], [], [], [], entries, Unsubscribe: status != InstanceStatus.Running)
-            { Header = header, Command = new StartActor() };
+            { Header = header, Command = new StartActor(creator) };
     }
 
     /// <summary>A message a turn sends to its own actor, remembered as issued by that turn the way the runner does.</summary>

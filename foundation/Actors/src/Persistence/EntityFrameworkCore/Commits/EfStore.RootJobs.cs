@@ -5,8 +5,6 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
 {
-    internal sealed record RootJobState(string? Jobs, long? NextGeneration);
-
     internal const long RootTimedJobScope = -7;
     internal Func<string, string>? RootJobHandle { get; private set; }
 
@@ -36,17 +34,15 @@ internal sealed partial class EfStore
         return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed: true) is not null ? message : throw RootShape();
     }
 
-    private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn, bool promotingInline = false)
+    private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn)
     {
         RequireRootTimedIssuance(turn, row);
-        // A volatile Native run has already used its earlier job generations. Keep that history
-        // even though the first stored checkpoint has no physical predecessor.
-        var generation = promotingInline
-            ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
-            : 0;
+        // An actor that ran in memory has already used its earlier job generations. Keep that history
+        // even though this is the first checkpoint that is stored.
+        var generation = (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job);
         if (generation < 0) throw RootShape();
         ValidateRootJobChange(row, turn.Sent, generation);
-        return EncodeRootSends(root, row, turn.Sent, promotingInline);
+        return EncodeRootSends(root, row, turn.Sent, promotingInline: true);
     }
 
     private Message[] EncodeRootSends(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends, bool promotingInline = false)

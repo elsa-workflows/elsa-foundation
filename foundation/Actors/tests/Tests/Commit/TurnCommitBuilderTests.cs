@@ -325,7 +325,7 @@ public sealed class TurnCommitBuilderTests
         var commit = Build(turn, promotion: witness);
 
         Assert.Same(witness, commit.RootCreator);
-        Assert.IsType<StartActor>(commit.Command);
+        Assert.Same(start, Assert.IsType<StartActor>(commit.Command).Start);
     }
 
     [Fact]
@@ -410,32 +410,6 @@ public sealed class TurnCommitBuilderTests
         Assert.Equal([waiting.Message], commit.Sent);
     }
 
-    // A start that was read from the inbox
-
-    [Fact]
-    public void A_start_read_from_the_inbox_carries_its_witness_when_it_creates_the_workflow()
-    {
-        var polled = PolledStart(out var witness);
-
-        Assert.Same(witness, Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [polled] }).RootCreator);
-    }
-
-    [Fact]
-    public void A_start_read_from_the_inbox_carries_no_witness_when_the_workflow_already_has_a_row()
-    {
-        var polled = PolledStart(out _);
-
-        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Expected = 1, Consumed = [polled] }).RootCreator);
-    }
-
-    [Fact]
-    public void A_start_read_from_the_inbox_carries_no_witness_when_its_first_turn_parks()
-    {
-        var polled = PolledStart(out _);
-
-        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Parked(Stored()), Consumed = [polled], OpensPark = true }).RootCreator);
-    }
-
     // An event or a publication whose delivery failed for the last time
 
     [Fact]
@@ -473,9 +447,10 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void The_first_turn_of_an_actor_is_committed_as_the_command_to_start_it()
     {
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Row("start")] };
+        var start = Row("start", message => message with { Start = new("order", "order-v1") });
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [start] };
 
-        Assert.IsType<StartActor>(Build(turn).Command);
+        Assert.Same(start.Message, Assert.IsType<StartActor>(Build(turn).Command).Start);
     }
 
     [Fact]
@@ -596,7 +571,7 @@ public sealed class TurnCommitBuilderTests
     public void A_message_that_reaches_a_parked_actor_is_committed_as_the_command_to_park_it_with_that_message()
     {
         var input = Input("paid");
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Expected = 1, Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
 
         var command = Assert.IsType<ParkActor>(Build(turn).Command);
 
@@ -649,6 +624,7 @@ public sealed class TurnCommitBuilderTests
         AssertNotCovered(commit with { Done = [input.Message.InboxKey] });
         AssertNotCovered(commit with { Sent = [Send("sent")] });
         AssertNotCovered(commit with { Delete = true });
+        AssertNotCovered(commit with { Header = new("{}", new Dictionary<string, string>()) });
     }
 
     [Fact]
@@ -729,7 +705,7 @@ public sealed class TurnCommitBuilderTests
         AssertCovered(Build(turn));
     }
 
-    private TurnCommit Build(TurnOutcome turn, IActorType? type = null, RootCreatorWitness? promotion = null) =>
+    private TurnCommit Build(TurnOutcome turn, IActorType? type = null, InlineRootCreatorWitness? promotion = null) =>
         Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => promotion, _held));
 
     /// <summary>What the command to park carries for an actor that was started in memory, or null.</summary>
@@ -749,7 +725,7 @@ public sealed class TurnCommitBuilderTests
     /// <summary>What the Worker makes of a turn that failed on <paramref name="taken"/> when the run is parked already.</summary>
     private static TurnOutcome FailedAgain(params Delivery[] taken) => new(Workflow)
     {
-        Row = Parked(RootRun()), Consumed = [.. taken], FoundationKeep = ParkKeepReason.Consumed, Journal = """["parked"]""", Unsubscribe = true
+        Row = Parked(RootRun()), Expected = 1, Consumed = [.. taken], FoundationKeep = ParkKeepReason.Consumed, Journal = """["parked"]""", Unsubscribe = true
     };
 
     private static void AssertCovered(TurnCommit commit) => Assert.True(Assert.IsType<ParkActor>(commit.Command).Covers(commit));
@@ -782,14 +758,6 @@ public sealed class TurnCommitBuilderTests
 
     /// <summary>What the worker keeps for a start that was handed over in memory until the workflow's first write.</summary>
     private static InlineRootCreatorWitness Witness(Message start) => new(new object(), start, () => TimeSpan.FromSeconds(5));
-
-    /// <summary>A start message as a poll returns it, with the witness the store made for it.</summary>
-    private static Delivery PolledStart(out RootCreatorWitness witness)
-    {
-        var start = Send("start");
-        witness = new StoreWitness(start);
-        return new Delivery(start, 1) { Durable = true, RootCreator = witness };
-    }
 
     /// <summary>A message that is a row in the inbox table and that the worker holds.</summary>
     private Delivery Row(string id, Func<Message, Message>? change = null, long seq = 1) => Hold(id, durable: true, change, seq);
@@ -838,9 +806,6 @@ public sealed class TurnCommitBuilderTests
         _held[delivery.Message.InboxKey] = delivery;
         return delivery;
     }
-
-    /// <summary>The witness a store makes for a start message it returns from a poll.</summary>
-    private sealed record StoreWitness(Message Start) : RootCreatorWitness(Start);
 
     private class PlainType : IActorType
     {

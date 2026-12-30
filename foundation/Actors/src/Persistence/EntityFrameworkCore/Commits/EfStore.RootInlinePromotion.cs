@@ -186,11 +186,8 @@ internal sealed partial class EfStore : IInlineRootStore
         }
 
         var park = inMemoryStart is null ? null : LowerInlinePark(root, turn, row, inMemoryStart, witness);
-        var sends = EncodeRootFirstSends(root, row, turn, promotingInline: true);
-        var first = WithRootChildEffects(PrepareFirstRoot(binding.Tenant, binding.Reference, creator, fence,
-            row.FoundationNullState ? null : row.State, row.StateVersion, header.TypeData, header.Labels, turn.Journal,
-            new(row.Jobs, row.NextJobGeneration), status: row.Status,
-            terminalGrowth: dispatch.TerminalGrowth, creatorFault: park is null ? null : row.Fault, revision: row.Revision), children, null);
+        var sends = EncodeRootFirstSends(root, row, turn);
+        var first = WithRootChildEffects(PrepareFirstRoot(root, creator, fence, row, turn.Journal), children, null);
         var journal = RootEventWaits.Lower(root, turn, first.JournalTurn! with { Sent = sends });
         PreparedRootStart stage;
         PendingRootStart offer;

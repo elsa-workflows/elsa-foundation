@@ -77,7 +77,7 @@ internal static class ServerShippedFormatChecks
             "a batched worker load reads an actor without a birth as absent");
         var neighbor = await StartAsync("waits", "seen-neighbor");
         var neighborActor = (await clock.ResolveAsync(scope.Tenant, neighbor.Id, stop))!.Id;
-        await CheckCreatorWitnessRollbackAsync(Open, store, scope.Tenant, waiting.Id, waitingActor, stop);
+        await CheckChangedStartRollbackAsync(Open, store, scope.Tenant, waiting.Id, waitingActor, stop);
         await CheckRootTrialTakeoverAsync(Open, store, waitingActor, neighborActor, stop);
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var service = new ServerHostedService(Open, Node, actor, message => escalated.TrySetResult(message),
@@ -471,13 +471,13 @@ internal static class ServerShippedFormatChecks
         }
     }
 
-    private static async Task CheckCreatorWitnessRollbackAsync(Func<EngineDb> open, ComposedStore store, string tenant,
+    private static async Task CheckChangedStartRollbackAsync(Func<EngineDb> open, ComposedStore store, string tenant,
         string reference, string actor, CancellationToken token)
     {
         var leaseTime = TimeSpan.FromSeconds(15);
         var partition = new InstanceRef(actor).Partition;
-        var lease = await store.TakeAsync(partition, "creator-witness-owner", leaseTime, token)
-            ?? throw new InvalidOperationException("The creator-witness fixture could not take its partition.");
+        var lease = await store.TakeAsync(partition, "changed-start-owner", leaseTime, token)
+            ?? throw new InvalidOperationException("The changed start's owner could not take its partition.");
         var projected = await store.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor], token);
         Require(projected.Lookups is [{ Row: null } lookup] && lookup.Requested == actor && lookup.Canonical == actor,
             "the pinned owner poll projects exact absence for a pending birth");
@@ -486,27 +486,25 @@ internal static class ServerShippedFormatChecks
         Require(both.Lookups is [{ Row: null }, { Row: null } absent] && absent.Requested == unknown &&
             both.Poll.Messages.Select(row => (row.Seq, row.Message)).SequenceEqual(projected.Poll.Messages.Select(row => (row.Seq, row.Message))),
             "the pinned owner poll projects an actor without a birth as absent and preserves the inbox page");
-        var admitted = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor);
-        var creator = admitted.Message;
-        Require(admitted.WitnessEnvelope() is { } envelope && ReferenceEquals(envelope, creator),
-            "the poll issues a witness for its exact admitted creator");
-
-        var turn = FormatFixture.Birth(tenant, reference, creator, "null", admitted);
-        var batch = new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
+        var creator = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor).Message;
 
         // The birth fingerprint omits the reply route. Drift after the poll must reach the full envelope comparison.
         await using var db = open();
         var source = db.Messages.Where(message => message.Partition == partition && message.Target == actor && message.InboxScope == 0);
-        var changedRoute = ReplyTo.Of("creator-witness-owner", "changed-registration", long.MaxValue);
+        var changedRoute = ReplyTo.Of("changed-start-owner", "changed-registration", long.MaxValue);
         Require(await source.ExecuteUpdateAsync(update => update.SetProperty(message => message.ReplyTo, changedRoute), token) == 1,
             "the creator's persisted route changes after the poll");
-        var refused = await store.CommitAsync(batch, token);
-        Require(!refused.Landed &&
-            await source.AnyAsync(message => message.Id == creator.InboxKey.Id && !message.Done && message.ReplyTo == changedRoute, token) &&
-            !await db.Instances.AnyAsync(instance => instance.Id == actor, token) &&
-            !await db.Journal.AnyAsync(entry => entry.Actor == actor, token) &&
-            await db.Partitions.Where(part => part.Id == partition).Select(part => part.Position).SingleAsync(token) == lease.Position,
-            "a drifted polled creator rolls back the checkpoint, journal, message deletion and fence position");
+        foreach (var (turn, outcome) in ((TurnCommit, string)[])[(FormatFixture.Birth(tenant, reference, creator, "null"), "succeeded"),
+            (FormatFixture.FailedBirth(tenant, reference, creator), "failed")])
+        {
+            var refused = await store.CommitAsync(new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []), token);
+            Require(!refused.Landed &&
+                await source.AnyAsync(message => message.Id == creator.InboxKey.Id && !message.Done && message.ReplyTo == changedRoute, token) &&
+                !await db.Instances.AnyAsync(instance => instance.Id == actor, token) &&
+                !await db.Journal.AnyAsync(entry => entry.Actor == actor, token) &&
+                await db.Partitions.Where(part => part.Id == partition).Select(part => part.Position).SingleAsync(token) == lease.Position,
+                $"a start that changed after the poll rolls back the checkpoint, journal, message and fence position of a first turn that {outcome}");
+        }
         await source.ExecuteUpdateAsync(update => update.SetProperty(message => message.ReplyTo, creator.ReplyTo), token);
         await store.ReleaseAsync(partition, lease.Epoch, token);
     }

@@ -89,7 +89,9 @@ internal static class ServerMultiRootChecks
         async Task Drive(long a, long b, bool together = false)
         {
             await owner.WokenAsync(null, stop);
-            for (var pass = 0; pass < 8; pass++)
+            // A slow server needs more passes, so this waits for a time and not for a number of them.
+            for (var started = System.Diagnostics.Stopwatch.GetTimestamp(); System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20);
+                await Task.Delay(20, stop))
             {
                 var prior = turns.Count;
                 await owner.RunAsync(stop);

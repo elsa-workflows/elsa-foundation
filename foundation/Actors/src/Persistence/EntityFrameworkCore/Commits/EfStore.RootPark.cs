@@ -2,13 +2,25 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
 {
-    private PreparedRoot PrepareRootPark(WorkerRoot root, TurnCommit turn, ParkActor park)
+    private PreparedRoot PreparePark(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence)
     {
-        if (!park.Covers(turn) || turn.Row is not { Fault: { } fault } row || !park.Inputs.All(input => CanKeep(root, row, input))) throw RootShape();
+        if (turn.Row is not { Fault: { } fault } row) throw RootShape();
         var parent = turn.FoundationRootChildSends is { } sends ? PrepareRootChildEffects(root, row, sends) ?? throw RootShape() : null;
         if (parent is not (null or { Starts.Length: 0, Inputs.Length: 0, Notice: not null })) throw RootShape();
+        if (turn.Expected is not { } expected) return PrepareParkedStart(root, turn, park, fence, parent);
+        if (!park.Inputs.All(input => CanKeep(root, row, input))) throw RootShape();
         return new(turn.Journal is null ? null : new(root.Actor, null, null, [], [], [], [], [], turn.Journal),
-            new RootPark(root, turn.Expected!.Value, park, DurableKeyJson.Write(fault), parent, RootSelfIssuer));
+            new RootPark(root, expected, park, DurableKeyJson.Write(fault), parent, RootSelfIssuer));
+    }
+
+    /// <summary>The park of an actor whose first turn failed: the actor is written parked, and it keeps the message that started it.</summary>
+    private PreparedRoot PrepareParkedStart(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence, RootChildEffects? parent)
+    {
+        if (RootSelfIssuer is not { } issuer) throw RootShape();
+        var start = park.Inputs[0];
+        var prepared = PrepareFirstRoot(root, start, fence, turn.Row!, turn.Journal!);
+        var kept = EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(issuer, start));
+        return WithRootChildEffects(prepared with { Checkpoint = (FirstRootCheckpoint)prepared.Checkpoint with { KeptStart = kept } }, parent, turn.Row!.Parent);
     }
 
     // The inbox looks for any other message among those that the workflow sent to itself, and would report a lost commit when it is not there.

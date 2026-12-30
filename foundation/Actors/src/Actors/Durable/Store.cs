@@ -60,13 +60,9 @@ public sealed record Stored(Message Message, long Seq, long Seen, int Attempts, 
     internal ParkRelease? ReleasedBy { get; init; }
     internal int PayloadLength { get; init; }
     internal string? ReplyTenant { get; init; }
-    internal RootCreatorWitness? RootCreator { get; init; }
 }
 
-// A provider can carry exact creator evidence from its poll to its own first-checkpoint writer.
-internal abstract record RootCreatorWitness(Message Envelope);
-internal sealed record InlineRootCreatorWitness(object Issuer, Message Creator, Func<TimeSpan> LeaseRemaining)
-    : RootCreatorWitness(Creator);
+internal sealed record InlineRootCreatorWitness(object Issuer, Message Creator, Func<TimeSpan> LeaseRemaining);
 internal sealed record InlineParkInput(Message Envelope, bool Failed);
 internal sealed record InlineParkWitness(InstanceRow? Checkpoint, IReadOnlyList<InlineParkInput> Inputs);
 
@@ -148,7 +144,7 @@ public sealed record TurnCommit(
     internal TurnCommand? Command { get; init; }
 
     internal FoundationHeaderChange? Header { get; init; }
-    internal RootCreatorWitness? RootCreator { get; init; }
+    internal InlineRootCreatorWitness? RootCreator { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }
     internal IReadOnlyList<InboxKey>? FoundationReleasedHolds { get; init; }

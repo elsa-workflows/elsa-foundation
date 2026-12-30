@@ -1358,7 +1358,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 // A released hold is local to the owner that made it. A cold owner requalifies it by trial.
                 suspect: (!row.PersistedHold || row.ReleasedBy is not null) && Suspect(row, polled.Now), again: row.Seen > 0 || row.Trial > 0,
                 cancellationToken: cancellationToken, persistedHold: row.PersistedHold && row.ReleasedBy is null, releasedBy: row.ReleasedBy,
-                replyTenant: row.ReplyTenant, rootCreator: row.RootCreator);
+                replyTenant: row.ReplyTenant);
             if (!LeaseUsable()) return null;
         }
         if (ParkDrainMetrics.Enabled)
@@ -1566,7 +1566,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
 
-    private void Hold(Message message, long seq, bool durable, bool marked, bool suspect = false, int attempts = 0, bool fresh = false, bool again = false, CancellationToken cancellationToken = default, object? starterAmbient = null, bool persistedHold = false, ParkRelease? releasedBy = null, string? replyTenant = null, RootCreatorWitness? rootCreator = null)
+    private void Hold(Message message, long seq, bool durable, bool marked, bool suspect = false, int attempts = 0, bool fresh = false, bool again = false, CancellationToken cancellationToken = default, object? starterAmbient = null, bool persistedHold = false, ParkRelease? releasedBy = null, string? replyTenant = null)
     {
         if (message.ReplyTo is not null && (message.Kind == Kinds.JobFinished ||
             message.InboxScope == 0 && message.Kind is Kinds.Job or Kinds.Meet or Kinds.Publish or Kinds.JobDeadline))
@@ -1607,7 +1607,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // process. The process can rule out a death for trial accounting, not reconstruct its lost inbox.
         var item = new Delivery(message, seq)
         {
-            RootCreator = rootCreator,
             StarterAmbient = starterAmbient, ReplyTenant = replyTenant, Durable = durable, Marked = marked, Suspect = suspect, Attempts = attempts,
             Again = again, RecoveryOrdering = again, Held = persistedHold, ReleasedBy = releasedBy, Taken = _memory.Cancelling.Contains(message.InboxKey),
             ObservedOrder = Interlocked.Increment(ref _observed), ObservedAt = Now
@@ -3326,7 +3325,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private static bool HasUnissuedPrivateKind(TurnOutcome unit) =>
         unit.Sent.Exists(Kinds.IsUnissuedPrivate);
 
-    private RootCreatorWitness? PendingPromotion(TurnOutcome unit)
+    private InlineRootCreatorWitness? PendingPromotion(TurnOutcome unit)
     {
         if (unit.Expected is not null || unit.Row?.FoundationInlineBirth is null) return null;
         lock (_turnSync) return _memory.PendingInlineRoots.GetValueOrDefault(unit.Instance)?.Witness;
@@ -3488,7 +3487,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             lock (_turnSync) inlineReceipt = _memory.PendingInlineRoots.GetValueOrDefault(unit.Instance)?.Receipt;
         }
-        if (release == ReplyRelease.AfterCommit && unit.OpensPark && unit.Sent.Count != 0 && PendingPromotion(unit) is InlineRootCreatorWitness)
+        if (release == ReplyRelease.AfterCommit && unit.OpensPark && unit.Sent.Count != 0 && PendingPromotion(unit) is not null)
         {
             // The provider wrote these inputs as part of the ordered Park, without generic sends or handover sequences.
             foreach (var message in unit.Sent)
