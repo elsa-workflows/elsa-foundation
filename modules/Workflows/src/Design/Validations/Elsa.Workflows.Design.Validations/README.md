@@ -139,7 +139,8 @@ and the kind of secret, never the value.
 
 - **No warning does not prove that a workflow holds no secret.** `SuspectedSecretSearch` recognises secrets by name and
   by format only, and a warning can be a false alarm.
-- An input that its activity declares a credential is left to the credential-literal rule below, which refuses the value.
+- What the credential-literal rule below refuses gets no warning as well: the value of an input that its activity declares
+  a credential, and a map that sets a declared credential key.
 - The body of a reusable activity is not checked; draft validation covers workflows.
 - To turn the warnings off, leave the feature out of the shell. To use other rules, leave it out and register your own
   `IDraftValidator`.

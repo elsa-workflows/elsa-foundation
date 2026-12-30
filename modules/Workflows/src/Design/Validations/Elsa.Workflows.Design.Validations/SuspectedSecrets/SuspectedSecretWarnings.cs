@@ -13,7 +13,8 @@ namespace Elsa.Workflows.Design.Validations.SuspectedSecrets;
 /// <summary>
 /// Warns about each input, variable default and workflow input default that appears to hold a secret in plain text. A
 /// warning never blocks publication, because <see cref="SuspectedSecretSearch"/> can be wrong. An input that its activity
-/// declares a credential is left to <see cref="ICredentialLiteralValidator"/>, which refuses the value.
+/// declares a credential, and a map with a key that it declares one, are left to <see cref="ICredentialLiteralValidator"/>,
+/// which refuses them.
 /// </summary>
 internal sealed class SuspectedSecretWarnings(
     CatalogVersionResolver catalogResolver,
@@ -45,7 +46,7 @@ internal sealed class SuspectedSecretWarnings(
             foreach (var (path, input, ownDefinition) in activityTreeWalker.LocatedInputs(node))
             {
                 var definition = ownDefinition ?? version?.Inputs.FirstOrDefault(item => item.ReferenceKey == input.ReferenceKey);
-                if (definition?.IsCredential == true)
+                if (definition is not null && (definition.IsCredential == true || CredentialLiteralFinding.Find(node.NodeId, definition, input).Any()))
                     continue;
 
                 var name = definition?.Name ?? input.ReferenceKey;

@@ -80,6 +80,16 @@ public sealed class SuspectedSecretWarningsTests
     public async Task An_input_declared_a_credential_is_left_to_the_rule_that_refuses_it() =>
         Assert.Empty(await Validate(State([Node("call", inputs: [LiteralInput("password-key", MadeUp)])])));
 
+    [Theory]
+    [InlineData("Authorization", 0)]
+    [InlineData("X-Api-Key", 1)]
+    public async Task A_map_that_the_rule_refuses_for_its_credential_key_gets_no_warning_as_well(string header, int warnings)
+    {
+        var headers = JsonSerializer.Serialize(new Dictionary<string, string> { [header] = $"Bearer {MadeUp}" });
+
+        Assert.Equal(warnings, (await Validate(State([Node("call", inputs: [LiteralInput("headers-key", headers)])]))).Count);
+    }
+
     [Fact]
     public async Task The_script_of_a_script_activity_is_read_as_a_script()
     {
@@ -102,7 +112,7 @@ public sealed class SuspectedSecretWarningsTests
         ValidatorTestHelpers.Validate(new SuspectedSecretWarnings(CatalogResolver(Catalog), Options(), Walker(), StructureService()), state);
 
     private static StubActivityCatalog Catalog => new StubActivityCatalog()
-        .Add("av-1", [Input("body-key", "Body"), Input("password-key", "Password") with { IsCredential = true }])
+        .Add("av-1", [Input("body-key", "Body"), Input("password-key", "Password") with { IsCredential = true }, Input("headers-key", "Headers") with { CredentialKeys = ["Authorization"] }])
         .Add("script-v1", [Input("code", "Script")], designFacets: [new("elsa.outcomes", "1", JsonSerializer.SerializeToElement(new { scriptInput = "code" }))]);
 
     private static InputDefinition Input(string referenceKey, string name) =>
