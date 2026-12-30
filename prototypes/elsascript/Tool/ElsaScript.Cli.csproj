@@ -4,8 +4,8 @@
     <ToolCommandName>elsascript</ToolCommandName>
     <PackAsTool>true</PackAsTool>
     <IsPackable>true</IsPackable>
-    <Version>0.12.0-innovation</Version>
-    <Description>Run ElsaScript files and local projects with durable Elsa workflows.</Description>
+    <Version>0.13.0-innovation</Version>
+    <Description>Run local ElsaScript files and operate published workflows on a connected host.</Description>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>

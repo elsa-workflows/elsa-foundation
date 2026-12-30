@@ -19,7 +19,9 @@ try
     var command = Command.Parse(args);
     var output = new Output(json, writer);
     if (command.Name is "help" or "--help" or "-h") { output.Print(new { usage = Command.Usage }, Command.Usage); return 0; }
-    if (command.Name == "--version") { output.Print(new { version = "0.12.0-innovation" }, "0.12.0-innovation"); return 0; }
+    if (command.Name == "--version") { output.Print(new { version = "0.13.0-innovation" }, "0.13.0-innovation"); return 0; }
+    if (command.Name == "connect" || command.Has("--target"))
+        return await ConnectedClient.ExecuteAsync(command, output, token);
     var project = new Project(command);
     if (project.DescribeOrExtract(command, output)) return 0;
     if (!Directory.Exists(project.State))
@@ -65,7 +67,7 @@ catch (OperationCanceledException) when (token.IsCancellationRequested)
 }
 catch (Exception error)
 {
-    if (json) writer.WriteLine(JsonSerializer.Serialize(new { error = error.Message, line = (error as ScriptError)?.At.Line }));
+    if (json) writer.WriteLine(JsonSerializer.Serialize(new { error = error.Message, line = (error as ScriptError)?.At.Line ?? (error as RemoteDiagnostic)?.Line }));
     else Console.Error.WriteLine(error.Message);
     return 2;
 }

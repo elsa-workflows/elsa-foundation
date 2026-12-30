@@ -6,7 +6,17 @@ namespace ElsaScript.Cli;
 internal sealed record Command(string Name, string? Target, Dictionary<string,string> Options)
 {
     internal const string Usage = """
-        ElsaScript 0.12 · local innovation tool
+        ElsaScript 0.13 · innovation tool
+        Connected commands
+          elsascript connect URL --name NAME [--token-env VARIABLE] [--replace]
+          elsascript catalog --target NAME
+          elsascript check FILE.elsa --target NAME [--entry NAME]  Sends source for validation only
+          elsascript run DEFINITION --target NAME [--input JSON|@FILE] [--key KEY]
+          elsascript status|inspect|logs|wait|cancel RUN --target NAME
+          elsascript approve|reject RUN --target NAME [--task ID]
+        Default token variable ELSASCRIPT_TOKEN. Reuse the same key and inputs after a lost response.
+
+        Local commands
           elsascript FILE.elsa [--entry NAME] [--input JSON|@FILE] [--detach | --interactive]
           elsascript run FILE.elsa             Same as direct execution
           elsascript check FILE.elsa [--entry NAME]
@@ -40,7 +50,8 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
             if (word is "--help" or "-h" or "--version") { words.Add(word); continue; }
             if (!word.StartsWith('-')) { words.Add(word); continue; }
             var value = "";
-            if (word is "--project" or "--entry" or "--input" or "--task" or "--source" or "--file" or "--output")
+            if (word is "--project" or "--entry" or "--input" or "--task" or "--source" or "--file" or "--output"
+                or "--target" or "--name" or "--token-env" or "--key")
             {
                 if (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i]))
                     throw new ArgumentException($"Missing value for {word}.");
@@ -51,9 +62,24 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
         if (words.Count == 0) words.Add("help");
         if (words[0].EndsWith(".elsa", StringComparison.Ordinal)) words.Insert(0, "run");
         var name = words[0];
-        var target = name is "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
+        var target = name is "connect" or "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
         var optionalFile = name is "restore" or "forget" or "studio";
         if (words.Count != (target ? 2 : 1) && !(optionalFile && words.Count == 2)) throw new ArgumentException("Expected a single command and its required argument. See --help.");
+        if (name == "connect" || options.ContainsKey("--target"))
+        {
+            string[] remote = name switch
+            {
+                "connect" => ["--name", "--token-env", "--replace"],
+                "run" when !words[1].EndsWith(".elsa", StringComparison.OrdinalIgnoreCase) => ["--target", "--input", "--key"],
+                "check" => ["--target", "--entry"],
+                "approve" or "reject" => ["--target", "--task"],
+                "catalog" or "cancel" or "status" or "inspect" or "logs" or "wait" => ["--target"],
+                _ => throw new ArgumentException("Connected execution requires a published definition. See --help.")
+            };
+            foreach (var key in options.Keys)
+                if (key != "--json" && !remote.Contains(key)) throw new ArgumentException($"Unexpected option for connected {name}: {key}.");
+            return new(name, words.ElementAtOrDefault(1), options);
+        }
         string[] allowed = name switch
         {
             "run" => ["--source", "--entry", "--input", "--interactive", "--detach"],
@@ -96,7 +122,7 @@ internal sealed class Output(bool json, TextWriter writer)
         writer.Flush();
     }
 
-    public int Report(string command, JsonElement report)
+    public int Report(string command, JsonElement report, string? target = null)
     {
         var run = report.GetProperty("run").GetString()!;
         var status = report.GetProperty("status").GetString();
@@ -114,7 +140,7 @@ internal sealed class Output(bool json, TextWriter writer)
         {
             foreach (var task in tasks.EnumerateArray())
                 text += $"\n  {task.GetProperty("title")} · {task.GetProperty("assigneeId")} · {task.GetProperty("id")}";
-            text += $"\nUse approve or reject with run {run[..12]}." + (tasks.GetArrayLength() > 1 ? " Select a task with --task ID." : "");
+            text += $"\nUse approve or reject with run {run[..12]}" + (target == null ? "." : $" --target {target}.") + (tasks.GetArrayLength() > 1 ? " Select a task with --task ID." : "");
         }
         if (command == "logs")
         {

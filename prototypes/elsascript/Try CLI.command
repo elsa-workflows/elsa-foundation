@@ -3,17 +3,17 @@ set -eu
 root="$(cd "$(dirname "$0")" && pwd)"
 export ELSA_FEED="$root/packages"
 export ELSASCRIPT_SOURCE="$ELSA_FEED"
-home="$HOME/Library/Application Support/ElsaScript Innovation/0.12"
+home="$HOME/Library/Application Support/ElsaScript Innovation/0.13"
 export PATH="$home/bin:/usr/local/share/dotnet:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 if ! command -v dotnet >/dev/null || [[ ! -f "$root/offline.config" || ! -d "$ELSA_FEED" ]]; then
-  echo "Install the .NET 10 SDK and open this launcher from the extracted 0.12 kit." >&2
+  echo "Install the .NET 10 SDK and open this launcher from the extracted 0.13 kit." >&2
   exit 1
 fi
 mkdir -p "$home"
 cd "$home"
 if [[ ! -x "$home/bin/elsascript" ]]; then
-  NUGET_PACKAGES="$home/cache" dotnet tool install ElsaScript.Cli --version 0.12.0-innovation \
+  NUGET_PACKAGES="$home/cache" dotnet tool install ElsaScript.Cli --version 0.13.0-innovation \
     --tool-path "$home/bin" --configfile "$root/offline.config" --add-source "$ELSA_FEED"
 fi
 if [[ ! -e "$home/Samples" ]]; then
@@ -25,7 +25,7 @@ if [[ ! -e "$home/Samples" ]]; then
   cp -R "$root/CliSamples/Plant/Workflows" "$home/Samples/Plant/"
 fi
 cd "$home/Samples/Standalone"
-echo "ElsaScript 0.12 · $PWD"
+echo "ElsaScript 0.13 · $PWD"
 elsascript requirements FulfilOrder.elsa
 cat <<'HELP'
 

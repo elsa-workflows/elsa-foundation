@@ -8,7 +8,7 @@ On macOS open **Try CLI.command** in the extracted kit. It installs the tool pri
 
 ```sh
 export ELSASCRIPT_SOURCE="$PWD/packages"
-dotnet tool install ElsaScript.Cli --version 0.12.0-innovation \
+dotnet tool install ElsaScript.Cli --version 0.13.0-innovation \
   --tool-path "$PWD/bin" --configfile "$PWD/offline.config" --add-source "$ELSASCRIPT_SOURCE"
 export PATH="$PWD/bin:$PATH"
 cd Standalone

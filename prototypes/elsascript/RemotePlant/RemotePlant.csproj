@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Version>0.13.0-innovation</Version>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ElsaScript.Remote" Version="0.13.0-innovation" />
+    <PackageReference Include="Manufacturer.Activities" Version="1.1.0-innovation" />
+    <PackageReference Include="Manufacturer.Sourcing" Version="1.0.0-innovation" />
+    <PackageReference Include="Example.Resilience" Version="1.0.1-innovation" />
+    <Content Include="../Standalone/FulfilOrder.elsa" Link="Workflows/FulfilOrder.elsa" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,12 +1,12 @@
 # Run an ElsaScript file
 
-Use the extracted 0.12 innovation kit with the .NET 10 SDK. On macOS, **Try CLI.command** installs a private copy under `~/Library/Application Support/ElsaScript Innovation/0.12`, copies the examples once, lists the manufacturer's requirements and opens a shell in **Samples/Standalone**. Reopening it keeps your edits and runs. The tool is on PATH in that shell only. If you used the launcher, run `cd ..` for the older examples below and skip the installation block.
+Use the extracted 0.13 innovation kit with the .NET 10 SDK. On macOS, **Try CLI.command** installs a private copy under `~/Library/Application Support/ElsaScript Innovation/0.13`, copies the examples once, lists the manufacturer's requirements and opens a shell in **Samples/Standalone**. Reopening it keeps your edits and runs. The tool is on PATH in that shell only. If you used the launcher, run `cd ..` for the older examples below and skip the installation block.
 
 For a manual install, open a shell at the root of the extracted kit. The commands below use a POSIX shell and a private tool directory. The supplied configuration clears other feeds.
 
 ```sh
 export ELSA_FEED="$PWD/packages"
-dotnet tool install ElsaScript.Cli --version 0.12.0-innovation \
+dotnet tool install ElsaScript.Cli --version 0.13.0-innovation \
   --tool-path "$PWD/bin" --configfile "$PWD/offline.config" --add-source "$ELSA_FEED"
 export PATH="$PWD/bin:$PATH"
 cd CliSamples
@@ -67,7 +67,7 @@ Alternatively start **elsascript studio --open** while the approval is open. Cho
 - Foreground execution waits for completion or a local approval. An interactive run prompts for approve, reject or later. A decision needs `--task ID` if several tasks are open. Use the run that owns the task. IDs accept unique hexadecimal prefixes of at least eight characters.
 - **--detach** hands work to a local child process. It yields to foreground commands and exits when idle or only human decisions remain. After a reboot or lost worker, run `elsascript worker` or `elsascript wait RUN`. Opening the runtime, even to inspect a run, can advance due work. Ctrl+C interrupts the client. Use `elsascript cancel RUN` to cancel the run. Check `.elsa/worker.log` if background progress stops.
 - **--json** returns a machine-readable result on standard output. Check `status`, `tasks` and `waiting`. A successful command can report work still pending. Exit codes are 0 for a successful command, 1 for a reported workflow fault, 2 for command or host errors and 130 for interruption. **inspect** includes the pinned source, artifact, dependencies, parent and execution history. **logs** shows workflow steps.
-- Keep the entire private state directory together. It contains SQLite databases, inputs, source, cached assemblies and recovery material. Exclude it from source control. Use a fresh workspace for this prototype. Studio is an unauthenticated loopback tool for trusted local development. No remote execution or always-on service is included.
+- Keep the entire private state directory together. It contains SQLite databases, inputs, source, cached assemblies and recovery material. Exclude it from source control. Use a fresh workspace for this prototype. Studio is an unauthenticated loopback tool for trusted local development. Use a [connected target](Remote.md) to operate published workflows on a separate server.
 
 ## Project dependencies
 
