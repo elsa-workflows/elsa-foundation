@@ -155,8 +155,8 @@ The host logs every retry. An attempt that is lost with its host is not a failur
 
 ### An attempt that is lost
 
-When a host dies, or can't save a result because it loses the database, another one runs its jobs again, and an outside effect such as an email can happen twice. An activity or a job
-handler can see that this may be so:
+When a host dies, or can't save a result because it loses the database, another one runs its jobs again, and an outside effect
+such as an email can happen twice. An activity or a job handler can see that this may be so:
 
 ```csharp
 if (context.LostAttempts > 0)
