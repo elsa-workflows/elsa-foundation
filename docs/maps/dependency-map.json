@@ -9465,11 +9465,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.AzureIdentity",
-          "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Persistence.Schema",
           "path": "foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj"
         },
@@ -10030,11 +10025,6 @@
           "type": "internal",
           "id": "Elsa.Modularity.Nuplane",
           "path": "foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Persistence.AzureIdentity",
-          "path": "foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj"
         },
         {
           "type": "internal",
