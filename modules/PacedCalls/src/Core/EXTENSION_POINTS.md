@@ -23,8 +23,8 @@ services.AddPacedEndpoint<OrderHandler>(new PacedEndpoint
 
 A handler sends a call once and says what came back. It doesn't retry, because the module does that within the limits
 of the endpoint. An exception counts as `Unknown`, so a handler returns `Unavailable` when it is certain that the
-endpoint did nothing with the call. That also happens when a host can't create the handler, and it counts against the
-endpoint for all hosts. Turn `RecognizesRepeats` on only when the handler sends `PacedCall.Id` along and
+endpoint did nothing with the call. A host that can't create the handler also
+reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the handler sends `PacedCall.Id` along and
 the endpoint ignores an id that it has seen.
 
 ## Replace
