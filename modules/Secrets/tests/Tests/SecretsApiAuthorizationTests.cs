@@ -18,9 +18,8 @@ public sealed class SecretsApiAuthorizationTests
         ["write-does-not-imply-read", "write", HttpStatusCode.Forbidden],
         ["wildcard", "wildcard", HttpStatusCode.OK],
         ["untrusted", "untrusted", HttpStatusCode.Unauthorized],
-        ["ambiguous", "ambiguous", HttpStatusCode.Forbidden],
-        ["resource-denied", "resource-denied", HttpStatusCode.Forbidden],
-        ["missing-tenant", "read|no-tenant", HttpStatusCode.Forbidden]
+        ["ambiguous", "two-readers", HttpStatusCode.Unauthorized],
+        ["resource-denied", "resource-denied", HttpStatusCode.Forbidden]
     ];
 
     [Theory]
@@ -86,25 +85,23 @@ public sealed class SecretsApiAuthorizationTests
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
     }
 
-    [Fact]
-    public async Task Missing_tenant_is_forbidden_without_invoking_data_operations()
+    [Theory]
+    [InlineData("GET", "/secrets", "read", null)]
+    [InlineData("GET", ActiveSecretPath, "read", null)]
+    [InlineData("POST", "/secrets", "write", "{}")]
+    [InlineData("PUT", ActiveSecretPath, "write", "{}")]
+    [InlineData("DELETE", ActiveSecretPath, "delete", null)]
+    [InlineData("POST", ActiveSecretPath + "/rotate", "update-value", "{}")]
+    [InlineData("POST", ActiveSecretPath + "/revoke", "delete", null)]
+    [InlineData("POST", ActiveSecretPath + "/test", "test", null)]
+    [InlineData("POST", "/secrets/picker", "read", "{}")]
+    public async Task Tenant_operations_forbid_callers_with_permission_but_no_tenant(
+        string method, string path, string permission, string? body)
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
-        foreach (var (method, path, identity, body) in new[]
-                 {
-                     (HttpMethod.Get, "/secrets", "read|no-tenant", (string?)null),
-                     (HttpMethod.Post, "/secrets", "write|no-tenant", "{}"),
-                     (HttpMethod.Put, "/secrets/auth-secret", "write|no-tenant", "{}"),
-                     (HttpMethod.Delete, "/secrets/auth-secret", "delete|no-tenant", (string?)null),
-                     (HttpMethod.Post, "/secrets/auth-secret/rotate", "update-value|no-tenant", "{}"),
-                     (HttpMethod.Post, "/secrets/auth-secret/revoke", "delete|no-tenant", (string?)null),
-                     (HttpMethod.Post, "/secrets/auth-secret/test", "test|no-tenant", (string?)null),
-                     (HttpMethod.Post, "/secrets/picker", "read|no-tenant", "{}")
-                 })
-        {
-            using var response = await host.SendAsync(method, path, identity, body);
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        }
+        using var response = await host.SendAsync(new HttpMethod(method), path, $"{permission}|no-tenant", body);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }
