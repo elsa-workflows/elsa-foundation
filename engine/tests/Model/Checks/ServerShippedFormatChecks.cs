@@ -479,11 +479,10 @@ internal static class ServerShippedFormatChecks
         var lease = await store.TakeAsync(partition, "changed-start-owner", leaseTime, token)
             ?? throw new InvalidOperationException("The changed start's owner could not take its partition.");
         var projected = await store.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor], token);
-        Require(projected.Lookups is [{ Row: null } lookup] && lookup.Id == actor,
-            "the pinned owner poll projects exact absence for a pending birth");
+        Require(projected.Rows is { Count: 0 }, "the pinned owner poll answers that a pending birth has no row");
         var unknown = InstanceRef.In(partition, "unadmitted").Id;
         var both = await store.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor, unknown], token);
-        Require(both.Lookups is [{ Row: null }, { Row: null } absent] && absent.Id == unknown &&
+        Require(both.Rows is { Count: 0 } &&
             both.Poll.Messages.Select(row => (row.Seq, row.Message)).SequenceEqual(projected.Poll.Messages.Select(row => (row.Seq, row.Message))),
             "the pinned owner poll projects an actor without a birth as absent and preserves the inbox page");
         var creator = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor).Message;

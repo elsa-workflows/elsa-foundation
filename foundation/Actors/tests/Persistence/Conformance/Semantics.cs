@@ -184,10 +184,6 @@ internal static class Semantics
             var ids = new[] { "0/First", "0/first", "0/cafe", "0/café", "0/New", "0/new" };
             var lease = await c.Take(0);
             await c.Lands(() => c.Commit(lease, 0, [Make.New(ids[0]), Make.New(ids[2])]));
-            var lookups = await c.S.LoadActorsAsync(ids);
-            Context.That(lookups.Select(l => l.Id).SequenceEqual(ids), "a lookup did not answer each id once, in the order asked");
-            Context.That(lookups.Select(l => l.Row?.Id).SequenceEqual([ids[0], null, ids[2], null, null, null]),
-                "a lookup lost a row, or answered an id with the row of another spelling");
             Context.That((await c.S.LoadAsync([ids[1], ids[3]])).Count == 0, "a read by another spelling returned a row");
             Context.That((await c.S.LoadAsync(ids)).Select(row => row.Id).Order(StringComparer.Ordinal).SequenceEqual([ids[0], ids[2]]),
                 "a read by every spelling did not return each row once");

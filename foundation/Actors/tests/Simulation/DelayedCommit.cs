@@ -92,11 +92,10 @@ internal sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
     }
     public ValueTask<bool> AddAsync(Message message, CancellationToken ct = default) => inner.AddAsync(message, ct);
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken ct = default) => inner.AddEventAsync(delivery, ct);
-    public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default) => inner.LoadAsync(ids, ct);
-    public async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default)
+    public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default)
     {
         LoadCalls++;
-        var rows = await inner.LoadActorsAsync(ids, ct);
+        var rows = await inner.LoadAsync(ids, ct);
         if (AfterLoad is not null) await AfterLoad(ct);
         return rows;
     }

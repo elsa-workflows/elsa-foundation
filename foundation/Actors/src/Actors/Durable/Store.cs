@@ -41,18 +41,6 @@ public sealed record InstanceRow(string Id, string Model, string Definition, Ins
         ? this : this with { FoundationInlineBirth = null, FoundationInlineHeader = null };
 }
 
-/// <summary>An id that was asked for and the row the store has under exactly that id, or null when it has none.</summary>
-[Experimental("ELSAEXP001")]
-public sealed record ActorLookup(string Id, InstanceRow? Row)
-{
-    /// <summary>One lookup per id, in the order of <paramref name="ids"/>, matched with <paramref name="rows"/> by exact id.</summary>
-    public static IReadOnlyList<ActorLookup> Ordinal(IReadOnlyCollection<string> ids, IReadOnlyList<InstanceRow> rows)
-    {
-        var found = rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
-        return ids.Select(id => new ActorLookup(id, found.GetValueOrDefault(id))).ToList();
-    }
-}
-
 /// <summary>A message row as a poll returns it.</summary>
 [Experimental("ELSAEXP001")]
 public sealed record Stored(Message Message, long Seq, long Seen, int Attempts, long Trial)
@@ -114,13 +102,13 @@ public sealed record JournalRow(int Partition, long Position, string Instance, l
 [Experimental("ELSAEXP001")]
 public sealed record Polled(IReadOnlyList<Stored> Messages, long Now);
 
-// An optional owner read can project bounded lookups with the inbox page. A null
-// projection leaves the regular load path responsible for resolving the actual requests.
+// An optional owner read can return, with the inbox page, the rows that exist among a bounded set of actor ids it is
+// handed for that page. A null answer leaves the regular load responsible for them.
 internal interface IOwnerPollLookups
 {
     const int MaximumActors = 8;
     bool CanPollLookups { get; }
-    ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
+    ValueTask<(Polled Poll, IReadOnlyList<InstanceRow>? Rows)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
         TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken);
 }
 
@@ -395,13 +383,8 @@ public interface IWorkerStore : IActorOwnershipStore
     /// <summary>Insert the delivery derived from an event and subscription. Repeating the match is idempotent.</summary>
     ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default);
 
+    /// <summary>The rows the store has under exactly these ids. An id without a row is left out.</summary>
     ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// <see cref="LoadAsync"/> with one answer per id, in the order asked, so that a missing row is an answer too.
-    /// </summary>
-    async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
-        ActorLookup.Ordinal(ids, await LoadAsync(ids, cancellationToken));
 
     ValueTask PublishAsync(EventRow @event, CancellationToken cancellationToken = default);
 

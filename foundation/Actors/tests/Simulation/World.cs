@@ -273,8 +273,6 @@ internal sealed class Wire(World world, Actor actor) : IWorkerStore
 
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
         Send("load", $"load [{string.Join(", ", ids)}]", () => world.Store.LoadAsync(ids));
-    public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
-        Send("load", $"load [{string.Join(", ", ids)}]", () => ((IWorkerStore)world.Store).LoadActorsAsync(ids));
 
     public ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default) =>
         Send("events", $"events for [{string.Join(", ", keys)}]", () => world.Store.FindEventsAsync(keys));
@@ -312,7 +310,6 @@ internal sealed class Wire(World world, Actor actor) : IWorkerStore
         IReadOnlyList<InstanceRow> rows => $"[{string.Join(", ", rows.Select(r => $"{r.Id} r{r.Revision}"))}]",
         IReadOnlyList<EventRow> events => $"[{string.Join(", ", events.Select(e => e.Id))}]",
         IReadOnlyList<JournalRow> rows => $"[{string.Join(", ", rows.Select(j => j.Position))}]",
-        IReadOnlyList<ActorLookup> lookups => $"[{string.Join(", ", lookups.Select(l => $"{l.Id} = {(l.Row is { } row ? $"{l.Id} r{row.Revision}" : "none")}"))}]",
         IReadOnlyList<EventRoute> routes => $"[{string.Join(", ", routes.Select(r => $"{r.Event.Id} to {Describe(r.Wait)}"))}]",
         IReadOnlyList<SubscriptionRow> waits => $"[{string.Join(", ", waits.Select(Describe))}]",
         NodeBeat beat => $"owns [{string.Join(", ", beat.Owned.Select(o => $"p{o.Partition} e{o.Epoch}"))}], {Describe(beat.Cluster)}",

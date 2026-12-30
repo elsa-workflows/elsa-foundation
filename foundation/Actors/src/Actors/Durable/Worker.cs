@@ -1306,7 +1306,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         _memory.Poll.Begin();
         Polled polled;
         var fences = Fences;
-        IReadOnlyList<ActorLookup>? reads = null;
+        IReadOnlyList<InstanceRow>? reads = null;
         Dictionary<string, LookupCandidate>? candidates = null;
         try
         {
@@ -1373,7 +1373,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     private sealed record PolledLookups(long Generation, IReadOnlyList<PartitionFence> Fences,
-        Dictionary<string, LookupCandidate> Candidates, IReadOnlyList<ActorLookup> Rows);
+        Dictionary<string, LookupCandidate> Candidates, IReadOnlyList<InstanceRow> Rows);
 
     private readonly record struct LookupCandidate(Slot? Slot, InstanceRow? Row, bool Loaded)
     {
@@ -1947,18 +1947,16 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (targets.Count == 0) return;
         var generation = _generation;
         _memory.Loading = true;
-        IReadOnlyList<ActorLookup> rows;
+        // The rows that exist, by id. A slot whose id has none learns that it has no row.
+        Dictionary<string, InstanceRow> rows;
         try
         {
-            if (lookups is not null && !cancellationToken.IsCancellationRequested &&
+            // The poll may have read the rows with its page, for exactly these slots as they still are.
+            var read = lookups is not null && !cancellationToken.IsCancellationRequested &&
                 lookups.Generation == generation && lookups.Fences.SequenceEqual(Fences) &&
-                targets.All(id => lookups.Candidates.TryGetValue(id, out var candidate) && candidate.Matches(requested[id])))
-            {
-                var projected = lookups.Rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
-                rows = targets.Select(id => projected[id]).ToArray();
-            }
-            else
-                rows = await _store.LoadActorsAsync(targets, cancellationToken);
+                targets.All(id => lookups.Candidates.TryGetValue(id, out var candidate) && candidate.Matches(requested[id]))
+                ? lookups.Rows : await _store.LoadAsync(targets, cancellationToken);
+            rows = read.ToDictionary(row => row.Id, StringComparer.Ordinal);
         }
         catch (Exception)
         {
@@ -1967,14 +1965,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (generation != _generation) return;
         _memory.Loading = false;
-        foreach (var match in rows)
+        foreach (var (id, original) in requested)
         {
             // A new delivery can recreate an evicted slot at the same name in the same lease.
-            if (!requested.TryGetValue(match.Id, out var original) ||
-                !_memory.Instances.ById.TryGetValue(match.Id, out var slot) || slot != original) continue;
+            if (!_memory.Instances.ById.TryGetValue(id, out var slot) || slot != original) continue;
+            var row = rows.GetValueOrDefault(id);
             // A row that was found replaces what an idle slot had cached: that there was none.
-            if (slot.Busy || slot.Loaded && (slot.Row is not null || match.Row is null)) continue;
-            (slot.Row, slot.Loaded, slot.Used) = (match.Row, true, ++_used);
+            if (slot.Busy || slot.Loaded && (slot.Row is not null || row is null)) continue;
+            (slot.Row, slot.Loaded, slot.Used) = (row, true, ++_used);
             PublishJobEligibility(slot);
         }
         foreach (var ticket in _memory.Deliveries.All.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
