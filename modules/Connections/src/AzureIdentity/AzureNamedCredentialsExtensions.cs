@@ -15,7 +15,8 @@ public static class AzureNamedCredentialsExtensions
     /// </summary>
     /// <param name="credential">
     /// The identity to sign in as, or null for <see cref="DefaultAzureCredential"/>, which finds a workload identity or a
-    /// managed identity through the standard Azure environment variables.
+    /// managed identity through the standard Azure environment variables. It must cache its tokens, because each request asks
+    /// for one. The first registration wins, so a host's own identity takes precedence over the shell feature.
     /// </param>
     public static IServiceCollection AddAzureNamedCredentials(this IServiceCollection services, TokenCredential? credential = null)
     {

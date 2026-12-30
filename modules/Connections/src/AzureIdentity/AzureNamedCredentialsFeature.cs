@@ -16,5 +16,5 @@ namespace Elsa.Connections.AzureIdentity;
 public class AzureNamedCredentialsFeature : IShellFeature
 {
     /// <inheritdoc />
-    public void ConfigureServices(IServiceCollection services) => services.AddAzureNamedCredentials();
+    public virtual void ConfigureServices(IServiceCollection services) => services.AddAzureNamedCredentials();
 }

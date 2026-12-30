@@ -198,6 +198,7 @@
     <ProjectReference Include="..\..\..\modules\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Persistence\EntityFrameworkCore\Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Workflows\Elsa.Secrets.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\AzureIdentity\Elsa.Connections.AzureIdentity.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Elsa.Connections\Elsa.Connections.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Persistence\EntityFrameworkCore\Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Design\Elsa.Connections.Design.csproj" />

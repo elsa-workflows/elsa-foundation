@@ -7,8 +7,8 @@ using AccessToken = Elsa.Connections.Core.NamedCredentials.AccessToken;
 namespace Elsa.Connections.AzureIdentity;
 
 /// <summary>
-/// Gives a named credential of kind <c>azure</c> an access token for its <c>Scope</c> setting. The credential keeps each
-/// token and renews it before it expires, so asking for one on every request is cheap.
+/// Gives a named credential of kind <c>azure</c> an access token for its <c>Scope</c> setting. It asks for one on every
+/// request and leaves keeping and renewing tokens to the <see cref="TokenCredential"/>.
 /// </summary>
 internal sealed partial class AzureAccessTokenSource(
     TokenCredential credential,
@@ -36,6 +36,6 @@ internal sealed partial class AzureAccessTokenSource(
         }
     }
 
-    [LoggerMessage(LogLevel.Error, "Azure gave no access token for the named credential {CredentialName}.")]
+    [LoggerMessage(LogLevel.Error, "No Azure access token for the named credential {CredentialName}.")]
     private static partial void LogNoToken(ILogger logger, string credentialName, Exception exception);
 }
