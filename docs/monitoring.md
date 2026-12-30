@@ -77,9 +77,16 @@ groups:
       - alert: ElsaStartsRefused
         expr: sum(rate(elsa_engine_starts_braked_total{job="elsa"}[5m])) > 0
         for: 2m
+      - alert: ElsaStartsWait
+        expr: elsa_engine_starts_wait_milliseconds{job="elsa"} > 5000
+        for: 2m
       - alert: ElsaServerErrors
-        expr: sum(rate(http_server_request_duration_seconds_count{job="elsa", http_response_status_code="500"}[5m])) > 0
+        expr: sum(rate(http_server_request_duration_seconds_count{job="elsa", http_response_status_code=~"5..", http_route!="/health/ready"}[5m])) > 0
         for: 5m
 ```
 
-`ElsaStartsRefused` means that the hosts get more work than they can do: add hosts, or see [PostgreSQL tuning](postgresql-tuning.md). Don't alert on the wait itself: refusing starts keeps it below five seconds, however heavy the overload. `ElsaServerErrors` leaves out 503, with which Elsa asks a caller to try again. An orchestrator should watch `/health/live` and `/health/ready` instead of metrics.
+- `ElsaStartsRefused`: callers start more workflows than the hosts can run. Refusing them keeps the wait below five seconds, so the next alert stays silent.
+- `ElsaStartsWait`: there is more work that Elsa never refuses, such as schedules and events, than the hosts can run.
+- `ElsaServerErrors`: status 503 means that a host is busy or that its database is away. Elsa's log tells which.
+
+In the first two cases, add hosts or see [PostgreSQL tuning](postgresql-tuning.md). An orchestrator should watch `/health/live` and `/health/ready` instead of metrics.
