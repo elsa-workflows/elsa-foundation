@@ -18,6 +18,9 @@ Serialization work follows the [pre-stable regeneration and first-stable freeze 
 
 The repo still supports feature development, but the operating model is shaped so feature-workspace assets can later move to a dedicated `elsa-workspace` repository.
 
+For feature work, use the [issue and its linked documents](CONTRIBUTING.md#plan-feature-work).
+This process supersedes generator commands in older plans. Keep the requirements and approval gates in those plans.
+
 ## Current focus
 
 For 4.0, protect persistence, restart, recovery, cancellation, concurrency, replay and isolation. Follow [ADR 0101](docs/adr/0101-unobtrusive-activities-on-the-kernel.md) for activity work. Prefer small, verifiable changes that reuse existing code and fixtures. Preserve distinct failure coverage and support performance claims with measurements.
