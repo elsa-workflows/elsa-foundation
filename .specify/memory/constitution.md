@@ -1,7 +1,7 @@
 <!--
 SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
 MAJOR: §E2.8 compares the contract of an activity version, and stores the presentation of the newest build in place (ADR 0107). No Speckit template restates this rule.
-Approval: pending.
+Approval: Sipke Schoorstra, 2026-12-30 (ADR 0107).
 
 SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
 MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 amends: Elsa constitution §E2.8, ADR 0101 section 1, ADR 0104
 ---
