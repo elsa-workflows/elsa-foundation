@@ -68,6 +68,7 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
         var underWay = 0;
         var peak = 0;
         var sent = new ConcurrentBag<string>();
+        var limitReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await Task.WhenAll(Stores(8).Select(store => Task.Run(async () =>
         {
@@ -79,6 +80,9 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
                     continue;
                 }
                 lock (sent) peak = Math.Max(peak, ++underWay);
+                // The first calls wait for each other, so they overlap on a slow machine too.
+                if (peak >= 3) limitReached.TrySetResult();
+                await limitReached.Task.WaitAsync(timeout.Token);
                 await Task.Delay(50);
                 lock (sent) underWay--;
                 sent.Add(call.Id);
