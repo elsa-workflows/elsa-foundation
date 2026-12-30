@@ -5834,6 +5834,16 @@
           "version": "0.0.15"
         },
         {
+          "type": "external",
+          "id": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
+          "version": "1.20.1"
+        },
+        {
+          "type": "external",
+          "id": "OpenTelemetry.Extensions.Hosting",
+          "version": "1.20.1"
+        },
+        {
           "type": "pinned-transitive",
           "id": "CShells",
           "version": "0.0.36"
@@ -10809,6 +10819,16 @@
           "type": "pinned-transitive",
           "id": "OpenIddict.EntityFrameworkCore",
           "version": "7.5.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
+          "version": "1.20.1"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "OpenTelemetry.Extensions.Hosting",
+          "version": "1.20.1"
         },
         {
           "type": "pinned-transitive",
