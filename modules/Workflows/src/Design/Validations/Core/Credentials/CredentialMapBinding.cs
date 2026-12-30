@@ -57,7 +57,8 @@ internal static class CredentialMapBinding
             $"{quoted}{gap}:",                                 // { "Authorization": … }
             $@"[{{,]{gap}{name}{gap}:",                        // { Authorization: … }
             $@"[{{,]{gap}\[{gap}{quoted}{gap}\]{gap}:",        // { ["Authorization"]: … }
-            $@"[\[({{]{gap}{quoted}{gap},",                    // ["Authorization", …], append("Authorization", …)
+            $@"[({{]{gap}{quoted}{gap},",                      // append("Authorization", …)
+            $@"[\[,]{gap}\[{gap}{quoted}{gap},",               // [["Authorization", …]], but no list of names
             $@"\[{gap}{quoted}{gap}\]{assigned}",              // headers["Authorization"] = …
             $@"\.{name}{assigned}"                             // headers.Authorization = …
         ];

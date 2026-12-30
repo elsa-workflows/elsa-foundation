@@ -22,7 +22,7 @@ catalog ([#2726](https://github.com/elsa-workflows/elsa-foundation/issues/2726) 
    stores no expiry.
 6. A connector activity applies the foundation `http` connection through `IHttpConnectionApplicator`.
    `SendHttpRequest` doesn't support this scheme: it sends its request from a background job, which accepts only
-   schemes without refreshable state (`api-key`, `basic`, `bearer`). A run with an `oauth2` connection faults with
+   schemes without refreshable state, such as `api-key`, `basic` and `bearer`. A run with an `oauth2` connection faults with
    `http.connection.unavailable`, although saving, publishing and testing the connection succeed.
    The Authorization header is `Bearer` unless `tokenHeaderScheme` overrides it. An authorization-code
    connection stays `NeedsAuthorization` until the callback writes a grant, then `Ready`. Permanent

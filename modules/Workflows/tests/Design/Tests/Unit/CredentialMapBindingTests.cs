@@ -39,6 +39,7 @@ public sealed class CredentialMapBindingTests
     [InlineData("JavaScript", "({ 'X-Forwarded': input.headers['Authorization'], 'X-Note': 1 })")]
     [InlineData("JavaScript", "({ 'X-Forwarded': headers.Authorization === 'value' })")]
     [InlineData("JavaScript", "({ 'Access-Control-Request-Headers': 'authorization', 'X-Note': 1 })")]
+    [InlineData("JavaScript", "Object.fromEntries(Object.entries(headers).filter(([name]) => !['authorization', 'cookie'].includes(name)))")]
     [InlineData("JavaScript", "({ ['Author' + 'ization']: 'value' })")]
     [InlineData("Variable", "authorization")]
     public void Any_other_text_is_accepted(string expressionType, string text) => Assert.Empty(Find(expressionType, text));

@@ -147,7 +147,7 @@ An input that holds a map can declare the keys that carry a credential
 (also when Studio stored it as JSON text) and in the text of an expression that writes the key out:
 `{ "Authorization": … }`, `{ Authorization: … }`, `append("Authorization", …)` or `headers.Authorization = …`. The message
 names the keys and points to the activity's connection. An expression is read as text, not parsed, so that part is a best
-effort. Not found when the workflow is saved or published, but refused by `SendHttpRequest` when it runs, are for example:
+effort. It can refuse a name that is no key, as in `const { authorization: token } = …`; write `headers.authorization` instead. Not found when the workflow is saved or published, but refused by `SendHttpRequest` when it runs, are for example:
 
 - a key that an expression puts together, or takes from shorthand (`{ Authorization }`);
 - a map that comes from a variable, an input or a result, also when the default of that variable holds the credential.
