@@ -155,15 +155,6 @@ def declarations(source: str) -> Iterator[Declaration]:
             containers.append((block_end(source, match.end()), name, file_local))
 
 
-@dataclass(frozen=True)
-class ProtectedContract:
-    """A tested registration is valid only for its exact project and sources."""
-    project: str
-    namespace: str
-    name: str
-    inputs: frozenset[tuple[str, str]]
-
-
 def protected_operations(path: str, head: str) -> list[dict]:
     """Read observations emitted after the application tests have asserted the effects of each call."""
     run = ElementTree.parse(path).getroot()
@@ -210,7 +201,7 @@ def protected_operations(path: str, head: str) -> list[dict]:
 class Layout:
     """Source, ownership and extension evidence from a single revision."""
 
-    def __init__(self, texts: dict[str, str], *, protected: tuple[ProtectedContract, ...] = ()):
+    def __init__(self, texts: dict[str, str]):
         self.sources = {path: COMMENT_OR_LITERAL.sub(blank, text) for path, text in texts.items()
                         if is_production(path) or is_backend_file(path)}
         self.catalogs = {word for path, text in texts.items() if path.endswith("EXTENSION_POINTS.md")
@@ -248,9 +239,7 @@ class Layout:
                 for key in keys:
                     self.declarations[key].append(path)
 
-        # Match the entire fixture before stripping comments, literals or generated sources.
-        self.protected = {(proof.project, proof.namespace, proof.name)
-                          for proof in protected if proof.inputs == texts.items()}
+        self.protected: set[tuple[str, str, str]] = set()
 
         production = {path: source for path, source in self.sources.items() if is_production(path)}
         self.subtypes = subtypes(production)

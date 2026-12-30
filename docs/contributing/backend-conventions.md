@@ -214,6 +214,17 @@ test run with `--protected-results <head.trx>` on the layout command. Include
 boundary. This lets the check report a lost protection even if the interface name stays the same.
 An ordinary test run without the operation observations cannot establish an exemption.
 
+For a rename, record the old and new project, fully qualified interface and method side by
+side. Compare the permissions and tests for each pair. The check can see a removal and an
+unrelated addition. A new name listed in `EXTENSION_POINTS.md` may pass layout with no
+authorization evidence. Verify the new operation independently. Flag any intentional removal
+for review.
+
+Before introducing a protected service, wire its application tests into CI. Test the actual
+commit CI compares, including the merge commit for a pull request or merge queue entry.
+Use the base commit's own results when it already contains a protected service. Do not reuse
+a result from the source branch or relabel an earlier run.
+
 After asserting effects, each of four distinct tests writes `Elsa.ProtectedOperation`, one
 space and a JSON object on the same line. Include the tested commit in `head`, `scope` set to `production`, the
 owning project path in `project`, the fully qualified `contract` and the declared method in
