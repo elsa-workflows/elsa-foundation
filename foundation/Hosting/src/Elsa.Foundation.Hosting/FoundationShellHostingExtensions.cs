@@ -69,6 +69,7 @@ public static class FoundationShellHostingExtensions
                 .ShareSingletonWithShells<IReconciliationTriggerIngress>()
                 .ShareSingletonWithShells<IPackageArchiveReader>()
                 .ShareSingletonWithShells<HostPreparation>()
+                .ShareSingletonWithShells<HostStopTimes>()
                 // A shell with a lifetime of its own would never hear that the host stops.
                 .ShareSingletonWithShells<IHostApplicationLifetime>();
             configure?.Invoke(shells);
