@@ -11,7 +11,7 @@ internal sealed partial class EfStore
             new RootPark(root, turn.Expected!.Value, park, DurableKeyJson.Write(fault), parent, RootSelfIssuer));
     }
 
-    // What came from outside, what the workflow sent to itself, or the stored result of one of its jobs.
+    // The inbox looks for any other message among those that the workflow sent to itself, and would report a lost commit when it is not there.
     private bool CanKeep(WorkerRoot root, InstanceRow row, Message input) => root.Owns(input.InboxKey) &&
         (input.InboxKey.Scope == InboxKey.OccurrenceScope || RootSelfIssuer is not null && FoundationSelfSend.IsSelfInput(input, root.Actor, 1) ||
             RootJobTicket.IsRecordedResult(input, row));

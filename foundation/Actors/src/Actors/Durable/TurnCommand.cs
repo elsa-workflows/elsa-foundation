@@ -1,4 +1,5 @@
 using Elsa.Actors.Admissions;
+using Elsa.Actors.Storage;
 
 namespace Elsa.Actors.Durable;
 
@@ -16,7 +17,7 @@ internal abstract class TurnCommand
 {
     private protected TurnCommand() { }
 
-    /// <summary>The operator's message that this turn answers or keeps, if it has one. A store compares it with the stored message.</summary>
+    /// <summary>The operator's message that this turn answers, if it has one. A store compares it with the stored message.</summary>
     public virtual Message? Operator => null;
 }
 
@@ -112,14 +113,20 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
     /// Whether <paramref name="turn"/> takes the messages of this park and does nothing that the park leaves out. A store refuses
     /// any other turn, because it writes the park alone.
     /// </summary>
-    public bool Covers(TurnCommit turn)
+    public bool Covers(TurnCommit turn) => KeepsWhatAParkCan && Takes(turn.Done) &&
+        // An actor that ended can have failed too, but it never parks: no operator's command could settle what it kept.
+        turn.Row is { Status: InstanceStatus.Faulted, FoundationDispatchHeader: { Terminal: null, RefreshTerminal: false } } &&
+        turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+        turn.Journal is null == (Reason == ParkKeepReason.Arrived) && turn == Written(turn);
+
+    private bool KeepsWhatAParkCan => (Opens ? Reason == ParkKeepReason.Consumed : Returned.Count == 0 && Unpublished is null) &&
+        !Inputs.Any(input => OperatorEnvelope.IsOccurrence(input.InboxKey)) &&
+        (!Inputs.Any(input => input.FoundationJobResult) || Opens && Inputs.Count == 1);
+
+    private bool Takes(IReadOnlyList<InboxKey> settled)
     {
-        var taken = Inputs.Concat(Returned).Append(Unpublished?.Input).OfType<Message>().Select(message => message.InboxKey).ToHashSet();
-        return turn.Row?.Status == InstanceStatus.Faulted && (Opens ? Reason == ParkKeepReason.Consumed : Returned.Count == 0 && Unpublished is null) &&
-            !Inputs.Any(input => OperatorEnvelope.IsOccurrence(input.InboxKey) || input.FoundationJobResult && !(Opens && Inputs.Count == 1)) &&
-            taken.Count > 0 && taken.Count == turn.Done.Count && taken.SetEquals(turn.Done) &&
-            turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
-            turn.Journal is null == (Reason == ParkKeepReason.Arrived) && turn == Written(turn);
+        var messages = Inputs.Concat(Returned).Append(Unpublished?.Input).OfType<Message>().Select(message => message.InboxKey).ToHashSet();
+        return messages.Count > 0 && messages.Count == settled.Count && messages.SetEquals(settled);
     }
 
     // A park that opens also tells the parent that the actor has failed.
