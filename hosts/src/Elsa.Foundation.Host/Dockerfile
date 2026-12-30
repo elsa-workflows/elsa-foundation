@@ -69,7 +69,6 @@ COPY foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj foundation/Modul
 COPY foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj foundation/Modularity/src/EntityFrameworkCore/packages.lock.json foundation/Modularity/src/EntityFrameworkCore/
 COPY foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj foundation/Modularity/src/Nuplane/packages.lock.json foundation/Modularity/src/Nuplane/
 COPY foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj foundation/Persistence/src/EntityFrameworkCore/packages.lock.json foundation/Persistence/src/EntityFrameworkCore/
-COPY foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj foundation/Persistence/src/AzureIdentity/packages.lock.json foundation/Persistence/src/AzureIdentity/
 COPY foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj foundation/Persistence/src/Core/packages.lock.json foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj foundation/Persistence/src/Schema/packages.lock.json foundation/Persistence/src/Schema/
 COPY foundation/Pipelines/src/Core/Elsa.Pipelines.Core.csproj foundation/Pipelines/src/Core/packages.lock.json foundation/Pipelines/src/Core/
@@ -112,7 +111,6 @@ COPY foundation/Modularity/src/EntityFrameworkCore/ foundation/Modularity/src/En
 COPY foundation/Modularity/src/Nuplane/ foundation/Modularity/src/Nuplane/
 COPY foundation/Modularity/src/Planning/ foundation/Modularity/src/Planning/
 COPY foundation/Persistence/src/EntityFrameworkCore/ foundation/Persistence/src/EntityFrameworkCore/
-COPY foundation/Persistence/src/AzureIdentity/ foundation/Persistence/src/AzureIdentity/
 COPY foundation/Persistence/src/Core/ foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/ foundation/Persistence/src/Schema/
 COPY foundation/Pipelines/src/Core/ foundation/Pipelines/src/Core/

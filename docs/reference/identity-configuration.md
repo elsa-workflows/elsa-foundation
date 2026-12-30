@@ -77,6 +77,7 @@ etc.). Secrets should come from a secret store, not source control.
 | `SeedAdminPassword` | Password for the seeded administrator. | **Supply via a secret** (user-secrets / environment variable), never committed. |
 | `SeedAdminEmail` | Email for the seeded administrator. | Optional; defaults to `<username>@elsa.local`. |
 | `SeedAdminRoleName` | Role granted to the seeded administrator. | Optional; defaults to `administrator`. |
+| `Roles` | Roles that the settings own, see [Roles in the settings](#roles-in-the-settings). | Optional. Use the same list on every node. |
 
 The EF Core module owns the identity tables and their migrations; set its `Provider` and `ConnectionString`
 (or let it use the host's `Elsa:Persistence:EntityFramework:Provider` and `ConnectionStrings:Elsa`) to configure the storage
@@ -86,6 +87,33 @@ paths — there are no credential constants in code. The committed `admin` / `Pa
 under `IsDevelopmentOrDemo`. In production, either provision users through your own onboarding, or seed a first
 administrator by setting `SeedAdminUserName` and supplying `SeedAdminPassword` from a secret store (its password
 is never written to the log; the username xor password half-configured is a startup error).
+
+#### Roles in the settings
+
+Each role has a `Name`, its `Permissions` and an optional `Description`:
+
+```json
+"FoundationIdentityAspNetCoreIdentityEntityFrameworkCore": {
+  "Roles": [
+    {
+      "Name": "investigator",
+      "Permissions": [ "api-capabilities:read", "workflows/runtime:read", "workflows/activity-executions:inspect" ]
+    }
+  ]
+}
+```
+
+At each start the host gives the stored role exactly these permissions. Its id is `configured-` and the name in lower case,
+here `configured-investigator`. Use that id where a setting asks for a role, such as `DefaultRoleIds` of an external
+connection.
+
+- **A role that is removed from the settings** stops granting access at the next start. Users keep the empty role, and get
+  the access back when the role returns. So remove its id from `DefaultRoleIds` too.
+- **A role that loses permissions** ends the sessions and tokens of the users who have it, so they sign in again with the
+  new permissions.
+- The host doesn't start with a role without permissions, a misspelled setting, or a name that another role has. The
+  administrator can't get a role that is or was in this list.
+- Keep the list in one place. .NET merges lists from several files or environment variables by position, not by name.
 
 ### `FoundationIdentityOpenIddict`
 

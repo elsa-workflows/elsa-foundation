@@ -15,7 +15,7 @@ internal sealed partial class EfStore
 
     bool IOwnerPollLookups.CanPollLookups => _owner is not null;
 
-    async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(
+    async ValueTask<(Polled Poll, IReadOnlyList<InstanceRow>? Rows)> IOwnerPollLookups.PollLookupsAsync(
         IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,
         CancellationToken token)
     {
@@ -27,7 +27,7 @@ internal sealed partial class EfStore
         if (ids.Length is 0 or > IOwnerPollLookups.MaximumActors) return (poll, null);
         try
         {
-            return (poll, ActorLookup.Ordinal(ids, await LoadWorkerRootsAsync(snapshot.Engine, ids, token)));
+            return (poll, await LoadWorkerRootsAsync(snapshot.Engine, ids, token));
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {

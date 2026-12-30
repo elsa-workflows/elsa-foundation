@@ -12,7 +12,7 @@ public static class FormatFixture
     public static Task HoldFormatAsync(ActorDb db, CancellationToken token) =>
         EngineDialect.For(db).HoldFormatAsync(db, token);
 
-    public static ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> PollLookupsAsync(this StoreProbe store,
+    public static ValueTask<(Polled Poll, IReadOnlyList<InstanceRow>? Rows)> PollLookupsAsync(this StoreProbe store,
         IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken token) =>
         ((IOwnerPollLookups)store.WorkerStore).PollLookupsAsync(fences, horizon, limit, selectLookups, token);
 

@@ -276,8 +276,6 @@ internal static partial class ShortWaitChecks
         public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken token = default) => inner.KeptMatchesAsync(waits, token);
         public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
         public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
-        public bool HasActorAliases => inner.HasActorAliases;
-        public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) => inner.LoadActorsAsync(ids, cancellationToken);
         public bool CommitClockAvailable => inner.CommitClockAvailable;
         public bool OwnedSetsAvailable => inner.OwnedSetsAvailable;
         public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) => inner.RetakeAsync(held, node, lease, countDeaths, cancellationToken);

@@ -1,9 +1,12 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using CShells.Features;
+using CShells.Lifecycle;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.DependencyInjection;
+using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Seeding;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore;
@@ -54,7 +57,17 @@ public class AspNetCoreIdentityEntityFrameworkCoreFeature : IShellFeature
     [ManifestSetting(DisplayName = "Seed admin role", Description = "Role granted to the seeded administrator.", Category = "Identity")]
     public string? SeedAdminRoleName { get; set; }
 
-    public virtual void ConfigureServices(IServiceCollection services) =>
+    // Raw sections, because the binder of the shell drops what it cannot read. ConfiguredRole.Read refuses that.
+    [ManifestSetting(DisplayName = "Roles", Description = "Roles that the settings own. Each has a Name, Permissions and an optional Description. A role that is removed here stops granting access at the next start.", Category = "Identity")]
+    public List<IConfigurationSection> Roles { get; set; } = [];
+
+    public virtual void ConfigureServices(IServiceCollection services)
+    {
+        var initialAdmin = BuildInitialAdmin();
+        // Before the identity services, so their startup report of unknown permissions sees these roles.
+        services.AddSingleton(ConfiguredRole.Read(Roles, AdministratorRoleName));
+        services.AddScoped<ConfiguredRoleConvergence>();
+        services.AddSingleton<IShellInitializer, ConfiguredRoleSeeder>();
         services.AddFoundationAspNetCoreIdentityEntityFrameworkCore(
             new IdentityIamEntityFrameworkCoreOptions
             {
@@ -62,9 +75,12 @@ public class AspNetCoreIdentityEntityFrameworkCoreFeature : IShellFeature
                 ConnectionString = ConnectionString,
                 ConnectionName = ConnectionName, Schema = Schema, Pooling = Pooling
             },
-            BuildInitialAdmin(),
+            initialAdmin,
             IsDevelopmentOrDemo)
         .AddEfModuleMigrations<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext>(Provider);
+    }
+
+    private string AdministratorRoleName => string.IsNullOrWhiteSpace(SeedAdminRoleName) ? IdentitySeedOptions.DefaultRoleName : SeedAdminRoleName;
 
     private IdentitySeedOptions? BuildInitialAdmin()
     {
@@ -87,7 +103,7 @@ public class AspNetCoreIdentityEntityFrameworkCoreFeature : IShellFeature
             UserName = SeedAdminUserName!,
             Password = SeedAdminPassword!,
             Email = string.IsNullOrWhiteSpace(SeedAdminEmail) ? $"{SeedAdminUserName}@elsa.local" : SeedAdminEmail!,
-            RoleName = string.IsNullOrWhiteSpace(SeedAdminRoleName) ? IdentitySeedOptions.DefaultRoleName : SeedAdminRoleName!,
+            RoleName = AdministratorRoleName,
             IsDevelopmentSeed = IsDevelopmentOrDemo
         };
     }

@@ -13,7 +13,7 @@ The store contract includes rows, messages, formats and errors. `InMemoryStore` 
 `Durable` contains `Worker` and `WorkerMemory`, the state a worker holds for one period of ownership.
 `Turns` orders waiting messages and decides which turns end before the actor type is asked.
 `Inbox` holds the messages an owner has in memory and tracks how far it has polled its partitions. `Instances` keeps the
-instances an owner has in memory with the aliases of their ids, and picks the ones to evict. `Starts` and `Jobs` handle in-process handoffs.
+instances an owner has in memory, each under its id as written, and picks the ones to evict. `Starts` and `Jobs` handle in-process handoffs.
 `Jobs` also has the gate that a stopping host closes so that no further job enters its body.
 `Commit` handles writes, failures and live replies. `Ownership` guards leases, `Partitions` loads actors and routes wake hints,
 and `Nodes` manages the lifetime of a node.

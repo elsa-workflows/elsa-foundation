@@ -446,17 +446,6 @@
 [ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.DrainAsync(System.TimeSpan grace, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<int>!
 [ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.RunOfferedAsync(string! reference, System.Threading.CancellationToken abandon) -> System.Threading.Tasks.Task!
 [ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.Running.get -> int
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.<Clone>$() -> Elsa.Actors.Durable.ActorLookup!
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.ActorLookup(string! Requested, string! Canonical, Elsa.Actors.Durable.InstanceRow? Row) -> void
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Canonical.get -> string!
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Canonical.init -> void
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Deconstruct(out string! Requested, out string! Canonical, out Elsa.Actors.Durable.InstanceRow? Row) -> void
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Equals(Elsa.Actors.Durable.ActorLookup? other) -> bool
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Requested.get -> string!
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Requested.init -> void
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Row.get -> Elsa.Actors.Durable.InstanceRow?
-[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Row.init -> void
 [ELSAEXP001]Elsa.Actors.Durable.CommitBatch
 [ELSAEXP001]Elsa.Actors.Durable.CommitBatch.<Clone>$() -> Elsa.Actors.Durable.CommitBatch!
 [ELSAEXP001]Elsa.Actors.Durable.CommitBatch.ClearJobTrials.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>!
@@ -630,9 +619,7 @@
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRow!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FoundationClock.get -> System.Func<long>?
-[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.HasActorAliases.get -> bool
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRoute!>!>
-[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.LoadActorsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.ActorLookup!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.InstanceRow!>!>
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.OwnedSetsAvailable.get -> bool
 [ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.PhysicalRetirementAvailable.get -> bool
@@ -1205,9 +1192,6 @@
 [ELSAEXP001]override Elsa.Actors.Admissions.WaitBehind.Equals(object? obj) -> bool
 [ELSAEXP001]override Elsa.Actors.Admissions.WaitBehind.GetHashCode() -> int
 [ELSAEXP001]override Elsa.Actors.Admissions.WaitBehind.ToString() -> string!
-[ELSAEXP001]override Elsa.Actors.Durable.ActorLookup.Equals(object? obj) -> bool
-[ELSAEXP001]override Elsa.Actors.Durable.ActorLookup.GetHashCode() -> int
-[ELSAEXP001]override Elsa.Actors.Durable.ActorLookup.ToString() -> string!
 [ELSAEXP001]override Elsa.Actors.Durable.CommitBatch.Equals(object? obj) -> bool
 [ELSAEXP001]override Elsa.Actors.Durable.CommitBatch.GetHashCode() -> int
 [ELSAEXP001]override Elsa.Actors.Durable.CommitBatch.ToString() -> string!
@@ -1367,9 +1351,6 @@
 [ELSAEXP001]static Elsa.Actors.Admissions.UnseenEvents.operator ==(Elsa.Actors.Admissions.UnseenEvents? left, Elsa.Actors.Admissions.UnseenEvents? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Admissions.WaitBehind.operator !=(Elsa.Actors.Admissions.WaitBehind? left, Elsa.Actors.Admissions.WaitBehind? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Admissions.WaitBehind.operator ==(Elsa.Actors.Admissions.WaitBehind? left, Elsa.Actors.Admissions.WaitBehind? right) -> bool
-[ELSAEXP001]static Elsa.Actors.Durable.ActorLookup.Ordinal(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.InstanceRow!>! rows) -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.ActorLookup!>!
-[ELSAEXP001]static Elsa.Actors.Durable.ActorLookup.operator !=(Elsa.Actors.Durable.ActorLookup? left, Elsa.Actors.Durable.ActorLookup? right) -> bool
-[ELSAEXP001]static Elsa.Actors.Durable.ActorLookup.operator ==(Elsa.Actors.Durable.ActorLookup? left, Elsa.Actors.Durable.ActorLookup? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Durable.CommitBatch.Owned(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! fences, System.TimeSpan lease, bool handOver, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.TurnCommit!>! turns, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! seen, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! trial) -> Elsa.Actors.Durable.CommitBatch!
 [ELSAEXP001]static Elsa.Actors.Durable.CommitBatch.operator !=(Elsa.Actors.Durable.CommitBatch? left, Elsa.Actors.Durable.CommitBatch? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Durable.CommitBatch.operator ==(Elsa.Actors.Durable.CommitBatch? left, Elsa.Actors.Durable.CommitBatch? right) -> bool
