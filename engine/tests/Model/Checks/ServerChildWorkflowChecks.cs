@@ -190,6 +190,17 @@ internal static class ServerChildWorkflowChecks
             Check(cancelledChild.Revision == 2 && afterCancel.Revision == 2 && afterCancel.Status == InstanceStatus.Finished,
                 "the losing Dispatch cancels its exact child and the ended parent settles the final notice without a new model turn");
 
+            var endedParent = (await nextFoundation.GetAsync(scope, cancelParent, token))!;
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(cancelParent), "delete-cancel-parent", ActorCore.Kinds.Delete,
+                Json.Write(new ActorCore.OperatorCommand(endedParent.Selection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
+                "the deletion of a parent whose last child ended after it is admitted");
+            while (!await db.Messages.AnyAsync(message => message.Target == afterCancel.Actor.Id && message.Kind == ActorCore.Kinds.Delete && message.Done, token))
+            {
+                if (successor.LastError is { } failure) throw new InvalidOperationException("The owner failed.", failure);
+                await Task.Delay(15, token);
+            }
+            Check(await nextFoundation.GetAsync(scope, cancelParent, token) is null, "the owner knows that the last child has ended, and deletes the parent");
+
             await CheckParkedAttachedTerminationAsync("authored", fromParent: true);
             await CheckParkedAttachedTerminationAsync("selected", fromParent: false);
 
