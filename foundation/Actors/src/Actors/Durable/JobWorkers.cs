@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using Elsa.Actors.Metrics;
 using ContractActor = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Actors.Durable;
@@ -501,6 +502,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
 
     private async Task ExecuteAsync(Host host, QueuedWorkerDispatch dispatch, WorkerJobGrant grant, ContractActor handler, CancellationToken abandon)
     {
+        using var measured = EngineMetrics.Jobs.Begin();
         var (store, adapter, reportError, stop) = host;
         // The lease ends the attempt unless a renewal moves it. A refused renewal ends the wait for the handler, not the save
         // of its result. Giving the job back only cancels its handler.
