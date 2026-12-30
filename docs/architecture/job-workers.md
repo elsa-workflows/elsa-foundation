@@ -58,8 +58,9 @@ sooner with more jobs than cores, but running 64 at once cost no lease either.
 The time limit of a background activity counts from the moment a host starts it, and starts again with a new attempt. A
 run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
 the activity ends, the history shows the first time for both. A job that a module requests with `Wait.ForJob` has a
-deadline instead, which includes its wait in the queue. One that it starts with `Effect.StartJob` can wait in the queue for any
-time, and its timeout, 5 minutes by default, limits each attempt.
+deadline instead, which includes its wait in the queue and the time that no host runs. After it the activity faults, so give such
+a job more time than an outage can last, and let its handler end a slow attempt itself. One that it starts
+with `Effect.StartJob` can wait in the queue for any time, and its timeout, 5 minutes by default, limits each attempt.
 
 Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
 cancelled or its lease is lost.
