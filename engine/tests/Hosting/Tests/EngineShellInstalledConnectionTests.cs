@@ -202,7 +202,7 @@ public sealed class EngineShellInstalledConnectionTests
                         Compiled.Node("start", Compiled.Types.HttpEndpoint, [Compiled.Literal("Path", workflowPath), Compiled.Literal("SupportedMethods", new[] { "POST" }),
                             Compiled.Literal("CanStartWorkflow", true, "Boolean")]),
                         Compiled.Node("send", activity, [Compiled.Literal("Connection", new { connection = "partner", type = "http" }),
-                            .. inputs.Select(input => Compiled.Literal(input.Key, input.Value, "String"))], descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer),
+                            .. inputs.Select(input => Compiled.Literal(input.Key, input.Value, "String"))], version: "2.0.0"),
                         Compiled.Node("answer", Compiled.Types.WriteHttpResponse, [Compiled.Literal("Body", "sent", "String")])
                     ],
                     ("start", "Done", "send"), ("send", "Done", "answer"))), token);
