@@ -12,11 +12,11 @@ internal sealed class OwnerGauges
 
     internal OwnerGauges(Meter meter)
     {
-        meter.CreateObservableGauge("elsa.engine.partitions.owned", () => _hosts.Sum(host => host.Key.OwnedPartitions), "{partition}",
-            "Partitions that this host owns.");
-        meter.CreateObservableGauge("elsa.engine.inbox.oldest_age",
+        EngineMetrics.Publish(() => meter.CreateObservableGauge("elsa.engine.partitions.owned", () => _hosts.Sum(host => host.Key.OwnedPartitions), "{partition}",
+            "Partitions that this host owns."));
+        EngineMetrics.Publish(() => meter.CreateObservableGauge("elsa.engine.inbox.oldest_age",
             () => _hosts.Select(host => host.Key.OldestReadyWork.TotalSeconds).DefaultIfEmpty().Max(), "s",
-            "How long the oldest message that could be handled has waited for its turn.");
+            "How long ago this host read the oldest message that it could handle but has not handled yet."));
     }
 
     internal void Include(DurableHost host) => _hosts.Add(host, null);

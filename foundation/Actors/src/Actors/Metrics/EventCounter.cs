@@ -11,7 +11,7 @@ internal sealed class EventCounter
     private long _count;
 
     internal EventCounter(Meter meter, string name, string unit, string description) =>
-        meter.CreateObservableCounter(name, () => Count, unit, description);
+        EngineMetrics.Publish(() => meter.CreateObservableCounter(name, () => Count, unit, description));
 
     internal long Count => Interlocked.Read(ref _count);
 

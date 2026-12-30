@@ -63,13 +63,14 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | Does work pile up? | `elsa.engine.starts.waiting` | New workflows that are stored and wait for this host. |
 | | `elsa.engine.starts.wait` | How long a new start would wait before it begins, in milliseconds. |
 | | `elsa.engine.starts.braked` | Starts that Elsa refused because the host that had to run them was behind. |
-| | `elsa.engine.inbox.oldest_age` | How long the oldest message that could be handled waits for its turn. |
+| | `elsa.engine.inbox.oldest_age` | How long ago the host read the oldest message that it still has to handle. Messages that are still in the database don't count. |
 | What does a host do? | `elsa.engine.turns.active`, `elsa.engine.jobs.active` | Steps of workflows and background jobs in progress. |
-| | `elsa.engine.instance.outcomes` | Workflows that ended here, by `outcome`: `finished`, `faulted`, `cancelled`, or `parked` when the engine itself can't go on with one. Its rate is the throughput. The schedules of the engine count too when they end. |
+| | `elsa.engine.instance.outcomes` | Workflows that ended here, by `outcome`: `finished`, `faulted`, `cancelled`, or `parked` when the engine itself can't go on with one. Its rate is the throughput, or nearly so: a result whose confirmation got lost is saved but not counted. The schedules of the engine count too when they end. |
+| | `elsa.engine.turn.duration`, `elsa.engine.job.duration` | How long a step took without saving it, and how long a background job took. |
 | | `elsa.engine.commit.duration` | How long the database takes to save a step. |
 | Is the cluster healthy? | `elsa.engine.partitions.owned` | This host's share of the work. All hosts together own all partitions, 1024 by default. |
-| | `elsa.engine.nodes` | Whether the host takes work (`state` is `running`), or finishes what it started (`stopping`). |
-| | `elsa.engine.heartbeats.missed` | Times that a host could not renew its lease, because the database didn't answer or the host hung. |
+| | `elsa.engine.nodes` | How many nodes of the host take work (`state` is `running`), and how many finish what they started (`stopping`). A host runs four nodes by default, or one when the engine has a database of its own. |
+| | `elsa.engine.heartbeats.missed` | Times that a node could not renew its lease, because the database didn't answer or the host hung. Each node tries every second. |
 | | `elsa.engine.lease.takeovers` | Partitions taken from a host that died, hung or was cut off. A normal stop hands them over and doesn't count. |
 | | `elsa.engine.node.forced_stops` | Stops that ran out of time. |
 
@@ -93,7 +94,8 @@ groups:
       - alert: ElsaHostLost
         expr: sum(increase(elsa_engine_lease_takeovers_total{job="elsa"}[10m])) > 0
       - alert: ElsaDatabaseUnreachable
-        expr: increase(elsa_engine_heartbeats_missed_total{job="elsa"}[5m]) > 3
+        expr: rate(elsa_engine_heartbeats_missed_total{job="elsa"}[1m]) > 0
+        for: 2m
       - alert: ElsaWorkflowsFail
         expr: sum(increase(elsa_engine_instance_outcomes_total{job="elsa", outcome=~"faulted|parked"}[10m])) > 10
       - alert: ElsaServerErrors
@@ -103,8 +105,8 @@ groups:
 
 - `ElsaStartsRefused`: callers start more workflows than the hosts can run. Refusing them keeps the wait below five seconds, so the next alert stays silent.
 - `ElsaStartsWait`: there is more work that Elsa never refuses, such as schedules and events, than the hosts can run.
-- `ElsaHostLost`: other hosts took over the work of a host that no longer answered. Nothing is lost, but interrupted steps run again.
-- `ElsaDatabaseUnreachable`: a host can't renew its lease. If this lasts, it stops working until the database answers.
+- `ElsaHostLost`: other hosts took over the work of a host that no longer answered. Nothing is lost, but interrupted steps run again. With a single host, this alert can miss a crash, because the host takes over its own work before its first export.
+- `ElsaDatabaseUnreachable`: a host keeps failing to renew its lease. Without a lease it stops working until the database answers.
 - `ElsaWorkflowsFail`: choose a number that is normal for your workflows.
 - `ElsaServerErrors`: status 503 means that a host is busy or that its database is away. Elsa's log tells which.
 

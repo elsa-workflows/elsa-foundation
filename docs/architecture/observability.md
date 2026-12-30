@@ -91,6 +91,7 @@ reported as a histogram instead.
 |---|---|---|---|
 | `elsa.engine.inbox.depth` | gauge, {message} | Due, unconsumed messages in the partitions this node owns. Exact while a partition's last poll came back short; beyond that, question 3's capped estimate | Backlog |
 | `elsa.engine.partition.backlog` | histogram, {message} | Each owned virtual partition's due-depth estimate (question 3's `backlog` field), one sample per partition per sample interval; per-partition series opt-in | The bound of question 3, per virtual partition |
+| `elsa.engine.inbox.oldest_age`, over the stored messages | gauge, s | Time since the oldest due, unconsumed message became due. The built metric knows only the messages that the node has read | The alerting signal for a stuck or slow partition |
 | `elsa.engine.admission.refusals` | counter, {request} | Requests refused at admission, by reason and by tenant (capped) | Question 3's refusals, named here as the [fairness page](fairness-and-backpressure.md#release-1-the-basic-form) asks |
 | `elsa.engine.timer.lateness` | histogram, s | Delivery time minus due time, for timers | Timers are messages; lateness is what users notice |
 | `elsa.engine.commit.turns` | histogram, {turn} | Instance commits per flush | Batching is the cost model: 100 instance commits cost the round trips of one |

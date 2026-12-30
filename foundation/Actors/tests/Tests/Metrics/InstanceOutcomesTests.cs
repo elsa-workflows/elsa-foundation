@@ -60,6 +60,14 @@ public sealed class InstanceOutcomesTests : IDisposable
     }
 
     [Fact]
+    public void An_instance_that_is_ended_and_deleted_in_one_turn_counts()
+    {
+        _outcomes.Landed(new("order") { Slot = Slot(InstanceStatus.Running), Row = Row(InstanceStatus.Cancelled) with { Retired = true }, Delete = true });
+
+        AssertCounts(cancelled: 1);
+    }
+
+    [Fact]
     public void What_happens_after_the_end_is_not_counted_again()
     {
         Land(InstanceStatus.Finished, InstanceStatus.Finished);

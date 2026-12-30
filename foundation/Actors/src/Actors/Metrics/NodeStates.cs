@@ -7,8 +7,11 @@ internal sealed class NodeStates
 {
     private long _running, _stopping;
 
-    internal NodeStates(Meter meter) => meter.CreateObservableUpDownCounter("elsa.engine.nodes", Observe, "{node}",
-        "Nodes of this host, by whether they run or stop.");
+    internal NodeStates(Meter meter) => EngineMetrics.Publish(() => meter.CreateObservableUpDownCounter("elsa.engine.nodes", Observe, "{node}",
+        "Nodes of this host, by whether they run or stop."));
+
+    internal long Running => Interlocked.Read(ref _running);
+    internal long Ending => Interlocked.Read(ref _stopping);
 
     internal void Started() => Interlocked.Increment(ref _running);
 
@@ -21,7 +24,7 @@ internal sealed class NodeStates
     internal void Stopped() => Interlocked.Decrement(ref _stopping);
 
     private Measurement<long>[] Observe() =>
-        [new(Interlocked.Read(ref _running), State("running")), new(Interlocked.Read(ref _stopping), State("stopping"))];
+        [new(Running, State("running")), new(Ending, State("stopping"))];
 
     private static KeyValuePair<string, object?> State(string state) => new("state", state);
 }

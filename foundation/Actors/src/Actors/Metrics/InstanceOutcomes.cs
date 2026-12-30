@@ -8,13 +8,12 @@ internal sealed class InstanceOutcomes
 {
     private long _finished, _faulted, _cancelled, _parked;
 
-    internal InstanceOutcomes(Meter meter) => meter.CreateObservableCounter("elsa.engine.instance.outcomes", Observe, "{instance}",
-        "Instances that ended (finished, faulted or cancelled), or that stopped at an error and wait for an operator (parked).");
+    internal InstanceOutcomes(Meter meter) => EngineMetrics.Publish(() => meter.CreateObservableCounter("elsa.engine.instance.outcomes", Observe, "{instance}",
+        "Instances that ended (finished, faulted or cancelled), or that stopped at an error and wait for an operator (parked)."));
 
     /// <summary>Counts the instance of a turn, once its commit has landed and before its slot follows it.</summary>
     internal void Landed(TurnOutcome turn)
     {
-        if (turn.Delete) return;
         if (turn.OpensPark)
         {
             Interlocked.Increment(ref _parked);

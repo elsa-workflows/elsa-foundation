@@ -2479,7 +2479,9 @@ internal static class HostJobDrainChecks
                 return node;
             }, logger);
 
+        var (running, ending) = (EngineMetrics.Nodes.Running, EngineMetrics.Nodes.Ending);
         await service.StartAsync(CancellationToken.None);
+        await WaitFor(() => EngineMetrics.Nodes.Running == running + 1);
         var forced = EngineMetrics.ForcedStops.Count;
         using var deadline = new CancellationTokenSource();
         var stopping = service.StopAsync(deadline.Token);
@@ -2487,6 +2489,7 @@ internal static class HostJobDrainChecks
         {
             await entered.Task.WaitAsync(Timeout);
             await WaitFor(() => node.ObserveStop().Phase == phase);
+            Check((EngineMetrics.Nodes.Running, EngineMetrics.Nodes.Ending) == (running, ending + 1), "a node that finishes its work counts as stopping");
             deadline.Cancel();
             var fields = await logger.Warning.Task.WaitAsync(Timeout);
             Check(Equals(fields["Node"], node.Node) && Equals(fields["StopPhase"], phase) &&
@@ -2500,6 +2503,7 @@ internal static class HostJobDrainChecks
         await ExpectCanceled(stopping, deadline.Token);
         Check(!escalated && logger.Count == 1, "the owner can finish inside the existing escalation grace after one warning");
         Check(EngineMetrics.ForcedStops.Count == forced + 1, "a stop that its deadline kills counts as one forced stop");
+        await WaitFor(() => (EngineMetrics.Nodes.Running, EngineMetrics.Nodes.Ending) == (running, ending));
     }
 
     private sealed class DeadlineLog : ILogger

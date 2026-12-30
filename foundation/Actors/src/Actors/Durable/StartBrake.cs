@@ -64,9 +64,9 @@ internal sealed class StartBrake(TimeProvider clock)
     private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(int.MaxValue);     // the longest wait that the store can hold
     private const int Fewest = 64;                                          // fewer waiting starts never put the brake on
     private const int Unknown = -1;                                         // the store may hold anything: before the first heartbeat, or after a write whose outcome nobody learned
-    private static readonly Gauge<long> Wait = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.starts.wait", "ms",
+    private static readonly Lazy<Gauge<long>> Wait = EngineMetrics.CreateGauge("elsa.engine.starts.wait", "ms",
         "How long a new start would wait on this host before it begins.");
-    private static readonly Gauge<long> Waiting = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.starts.waiting", "{start}",
+    private static readonly Lazy<Gauge<long>> Waiting = EngineMetrics.CreateGauge("elsa.engine.starts.waiting", "{start}",
         "Number of stored starts that wait for this host.");
     private static readonly Lazy<Counter<long>> Refusals = EngineMetrics.CreateCounter("elsa.engine.starts.braked", "{start}",
         "Number of starts refused because they would have waited too long.");

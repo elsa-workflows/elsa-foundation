@@ -36,4 +36,17 @@ public sealed class WorkMeterTests
 
         Assert.Equal(0, work.Active);
     }
+
+    [Fact]
+    public void A_listener_that_fails_on_a_new_instrument_does_not_fail_the_engine()
+    {
+        using var meter = new Meter(nameof(WorkMeterTests));
+        using var listener = new MeterListener { InstrumentPublished = (instrument, _) => { if (instrument.Meter == meter) throw new InvalidOperationException("The listener failed."); } };
+        listener.Start();
+
+        var work = new WorkMeter(meter, "{piece}", "active", "", "duration", "");
+        work.Begin().Dispose();
+
+        Assert.Equal(0, work.Active);
+    }
 }

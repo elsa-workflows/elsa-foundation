@@ -110,7 +110,7 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
     internal int OwnedPartitions => Workers.Sum(worker => worker.OwnedPartitions);
 
     /// <summary>
-    /// How long the oldest message that a pass left behind has waited, although it could be handled. It grows while a pass hangs. Any thread may ask.
+    /// How long ago the node read the oldest message that its last pass left behind although it could be handled. Any thread may ask.
     /// </summary>
     internal TimeSpan OldestReadyWork => _node is { OwnedPartitions: > 0 } node && Volatile.Read(ref _workWaitsSince) is not long.MaxValue and var since
         ? TimeSpan.FromMilliseconds(Math.Max(0, node.Monotonic - since))

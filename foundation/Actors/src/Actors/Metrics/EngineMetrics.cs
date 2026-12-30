@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace Elsa.Actors.Metrics;
 
 /// <summary>
-/// The metrics of the engine. They cover the whole process, whose hosts and shells share them. What an operator does with them is in
+/// The metrics of the engine, which the hosts and shells of a process share. What an operator does with them is in
 /// <c>docs/monitoring.md</c>.
 /// </summary>
 internal static class EngineMetrics
@@ -34,6 +34,19 @@ internal static class EngineMetrics
     internal static Lazy<Counter<long>> CreateCounter(string name, string unit, string description) =>
         new(() => Meter.CreateCounter<long>(name, unit, description), LazyThreadSafetyMode.PublicationOnly);
 
+    internal static Lazy<Gauge<long>> CreateGauge(string name, string unit, string description) =>
+        new(() => Meter.CreateGauge<long>(name, unit, description), LazyThreadSafetyMode.PublicationOnly);
+
+    /// <summary>Creates an instrument that a listener reads itself.</summary>
+    internal static void Publish(Action create)
+    {
+        try { create(); }
+        catch (Exception)
+        {
+            // A listener that fails on the new instrument must not fail the static fields above, and with them the engine.
+        }
+    }
+
     internal static void Add(Lazy<Counter<long>> counter, long value, KeyValuePair<string, object?> tag)
     {
         try { counter.Value.Add(value, tag); }
@@ -43,9 +56,9 @@ internal static class EngineMetrics
         }
     }
 
-    internal static void Record(Gauge<long> gauge, long value)
+    internal static void Record(Lazy<Gauge<long>> gauge, long value)
     {
-        try { gauge.Record(value); }
+        try { gauge.Value.Record(value); }
         catch (Exception)
         {
             // As for Add: a listener must not fail the pass, the heartbeat or the admission that measured the value.
