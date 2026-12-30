@@ -29,7 +29,7 @@ internal sealed class EndpointHealth(IServiceScopeFactory scopes, PersistenceSco
         {
             await using var scope = await scopes.CreateAsyncScopeAsync(tenant);
             var check = (IPacedHealthCheck)scope.ServiceProvider.GetRequiredService(endpoint.Handler);
-            return await Task.Run(() => check.IsUpAsync(either.Token), either.Token).WaitAsync(either.Token);
+            return await Task.Run(() => check.IsUpAsync(endpoint.Endpoint, either.Token), either.Token).WaitAsync(either.Token);
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {

@@ -11,5 +11,5 @@ public interface IPacedHealthCheck
     /// Whether the endpoint can take calls again. Test what a call needs, not only that a server answers. An exception, or no
     /// answer within <see cref="PacedEndpoint.CallTimeout"/>, counts as no.
     /// </summary>
-    Task<bool> IsUpAsync(CancellationToken cancellationToken);
+    Task<bool> IsUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken);
 }

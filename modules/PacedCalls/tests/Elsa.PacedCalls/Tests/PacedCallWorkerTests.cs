@@ -314,7 +314,7 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         public Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken) => endpoint.SendAsync(call);
         public Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken) => Task.FromResult(endpoint.Find());
 
-        public Task<bool> IsUpAsync(CancellationToken cancellationToken)
+        public Task<bool> IsUpAsync(PacedEndpoint paced, CancellationToken cancellationToken)
         {
             endpoint.Checks++;
             return Task.FromResult(endpoint.IsUp());

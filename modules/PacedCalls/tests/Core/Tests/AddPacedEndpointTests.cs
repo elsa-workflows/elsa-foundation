@@ -52,7 +52,7 @@ public sealed class AddPacedEndpointTests
     private sealed class AbleHandler : IPacedCallHandler, IPacedHealthCheck, IPacedCallLookup
     {
         public Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> IsUpAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> IsUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
