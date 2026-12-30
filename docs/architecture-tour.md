@@ -81,9 +81,9 @@ Every domain documents what you can replace, what you can contribute, and which 
 | `studio/` | The Studio front end. |
 | `docs/` | Lookup knowledge: glossary, skills, maps, reports, reference docs and programme goals. |
 | `docs/program-goals/` | The shared backlog, the registry of mid-term goal buckets, and roadmap notes. |
-| `specs/` | Work units and feature plans written with **Speckit**, the spec-driven planning tool this repo uses. |
-| `.specify/` | Speckit's templates, workflows and extensions, plus the **constitution**. |
-| `.claude/` | Speckit adapters for the Claude coding agent. |
+| `specs/` | Feature specifications and supporting plans. |
+| `.specify/memory/` | The framework and Elsa constitutions. |
+| `.claude/` | Elsa skill wrappers for Claude. |
 
 > **What is the "constitution"?** Two rule files under `.specify/memory/` (`constitution-framework.md` for framework-wide rules, `constitution.md` for Elsa-specific ones). They hold the enforceable architecture gates, the rules a change must pass. You only need them when a review points you at a specific gate.
 

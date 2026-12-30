@@ -2,7 +2,7 @@ using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets.Resolution;
 
-public sealed class SecretLifecyclePolicy(TimeProvider timeProvider)
+public static class SecretLifecyclePolicy
 {
     private static SecretLifecycleDecision EvaluatePublicVisibility(Secret? secret)
     {
@@ -15,7 +15,7 @@ public sealed class SecretLifecyclePolicy(TimeProvider timeProvider)
         return SecretLifecycleDecision.Allow();
     }
 
-    public SecretLifecycleDecision EvaluateRuntimeResolution(Secret? secret, SecretReference reference)
+    public static SecretLifecycleDecision EvaluateRuntimeResolution(Secret? secret, SecretReference reference)
     {
         var visibility = EvaluatePublicVisibility(secret);
 
@@ -39,17 +39,16 @@ public sealed class SecretLifecyclePolicy(TimeProvider timeProvider)
         return SecretLifecycleDecision.Allow();
     }
 
-    public SecretLifecycleDecision EvaluateRuntimeVersion(Secret secret)
+    public static SecretLifecycleDecision EvaluateRuntimeVersion(Secret secret, DateTimeOffset now)
     {
         var version = secret.Versions
-            .Where(x => x.Status == SecretStatus.Active)
-            .OrderByDescending(x => x.Version)
-            .FirstOrDefault();
+            .Where(version => version.Status == SecretStatus.Active)
+            .MaxBy(version => version.Version);
 
         if (version is null)
             return SecretLifecycleDecision.Deny(SecretLifecycleFailureCode.NoActiveVersion, "Secret has no active version.");
 
-        if (version.IsExpired(timeProvider.GetUtcNow()))
+        if (version.IsExpired(now))
             return SecretLifecycleDecision.Deny(SecretLifecycleFailureCode.Expired, "Secret version has expired.");
 
         return SecretLifecycleDecision.Allow(version);

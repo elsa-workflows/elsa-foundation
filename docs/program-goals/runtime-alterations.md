@@ -15,7 +15,7 @@ to existing workflow executions without bypassing the runtime's single-writer, c
 or artifact-pinning invariants.
 
 This bucket coordinates the alteration substrate and its initial built-ins. Detailed requirements
-belong in the linked Speckit work unit, architectural decisions belong in ADRs, and runtime meanings
+belong in the linked work unit, architectural decisions belong in ADRs, and runtime meanings
 belong in the glossary.
 
 ## In Scope
@@ -40,7 +40,7 @@ belong in the glossary.
 ## Active Objectives
 
 1. Deliver [issue #1016](https://github.com/elsa-workflows/elsa-foundation/issues/1016) through the
-   Runtime Alterations Speckit work unit and a reviewed pull request.
+   Runtime Alterations work unit and a reviewed pull request.
 2. Establish the durable plan/job orchestration and persistence contracts with provider conformance
    evidence.
 3. Ship the initial built-in alteration handlers through the workflow actor and checkpoint boundary.
@@ -54,7 +54,7 @@ belong in the glossary.
 ## Linked Surfaces
 
 - [Runtime alterations ADR](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md)
-- [Runtime alterations Speckit work unit](https://github.com/elsa-workflows/elsa-foundation/tree/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/141-runtime-alterations)
+- [Runtime alterations work unit](https://github.com/elsa-workflows/elsa-foundation/tree/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/141-runtime-alterations)
 - [Runtime Execution Seam](runtime-execution-seam.md)
 - [Elsa glossary](../glossary/elsa.md)
 - [Elsa constitution](../../.specify/memory/constitution.md)

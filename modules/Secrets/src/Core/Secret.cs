@@ -20,10 +20,33 @@ public sealed class Secret
     public DateTimeOffset? UpdatedAt { get; set; }
     public IList<SecretVersion> Versions { get; set; } = [];
 
-    public SecretVersion? LatestActiveVersion => Versions
-        .Where(x => x.Status == SecretStatus.Active && !x.IsExpired())
-        .OrderByDescending(x => x.Version)
-        .FirstOrDefault();
+    /// <summary>Returns the highest active version still usable at the supplied instant.</summary>
+    public SecretVersion? GetLatestActiveVersion(DateTimeOffset now) => Versions
+        .Where(version => version.Status == SecretStatus.Active && !version.IsExpired(now))
+        .MaxBy(version => version.Version);
+
+    public SecretMetadata ToMetadata(DateTimeOffset now)
+    {
+        var currentVersion = GetLatestActiveVersion(now);
+
+        return new()
+        {
+            Id = Id,
+            TenantId = TenantId,
+            Name = Name,
+            DisplayName = DisplayName,
+            Description = Description,
+            TypeName = TypeName,
+            StoreName = StoreName,
+            Scope = Scope,
+            Tags = Tags.ToArray(),
+            Status = Status,
+            CurrentVersion = currentVersion?.Version,
+            CreatedAt = CreatedAt,
+            UpdatedAt = UpdatedAt,
+            ExpiresAt = currentVersion?.ExpiresAt
+        };
+    }
 
     /// <summary>Prepares the version after the latest one. It counts only once <see cref="AddVersion"/> adds it.</summary>
     public SecretVersion NextVersion(SecretPayload payload, DateTimeOffset? expiresAt, DateTimeOffset now) => new()
