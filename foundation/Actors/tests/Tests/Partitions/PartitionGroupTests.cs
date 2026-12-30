@@ -247,15 +247,21 @@ public sealed class PartitionGroupTests
     private sealed record Node(string Name, PartitionRuntime Runtime);
 
     /// <summary>Takes and releases partitions in the store, and has no work in them.</summary>
-    private sealed class Host(PartitionGroupTests cluster, string name) : IScopeHost, INodeLeaseHost
+    private sealed class Host(PartitionGroupTests cluster, string name) : IScopeHost, INodeLeaseHost, IScopeSetRelease
     {
         public TimeSpan? NodeLease => Lease;
+        public bool SupportsSetRelease => true;
 
         public async ValueTask<IScopeActivation?> ActivateAsync(int scope, CancellationToken cancellationToken) =>
             await cluster._store.TakeAsync(scope, name, Lease, cancellationToken) is { } taken ? new Scope(cluster, scope, taken.Epoch) : null;
 
         public async ValueTask<ClusterView?> HeartbeatAsync(TimeSpan window, CancellationToken cancellationToken) =>
             (await cluster._store.NodeHeartbeatAsync(name, Lease, window, cancellationToken)).Cluster;
+
+        public async ValueTask ReleaseAsync(IReadOnlyList<IScopeActivation> activations, CancellationToken cancellationToken)
+        {
+            foreach (var activation in activations) await activation.DisposeAsync();
+        }
 
         public ValueTask<IReadOnlyCollection<int>> PassAsync(CancellationToken cancellationToken) => new([]);
     }
