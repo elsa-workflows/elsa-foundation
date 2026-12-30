@@ -2,16 +2,34 @@
 
 **Part of:** [Elsa.Foundation.Host package feeds](../foundation-host-feeds.md).
 
-When a new or updated package arrives on a feed, the host **reconciles** (downloads and loads the desired package set) and then **reloads** its shells so they use it. This page explains when that happens on each host, what the reload endpoint answers when a shell refuses, and how to trigger a reconcile on demand.
+When a new or updated package arrives on a feed, the host **reconciles** (downloads and loads the desired package set) and then **reloads** its shells so they use it. A shell with the workflow engine refuses that reload and needs a [host restart](#what-needs-a-restart). This page explains when that happens on each host, what the reload endpoint answers when a shell refuses, and how to trigger a reconcile on demand.
 
 | | `Elsa.Foundation.Host` | `Elsa.Workbench` |
 |---|---|---|
-| Reloads shells after a package change | Yes, by default (`Elsa:Shells:ReloadOnPackageChange` defaults to `true`) | No, by default (its `appsettings.json` sets it to `false`); reload by hand |
+| Reloads shells without the engine after a package change | Yes, by default (`Elsa:Shells:ReloadOnPackageChange` defaults to `true`) | No, by default (its `appsettings.json` sets it to `false`); reload by hand |
+
+## What needs a restart
+
+The workflow engine runs in the default shell of both hosts and of the images built from the profiles. A shell with the
+engine can't be replaced while the host runs, so these changes wait for a host restart:
+
+| Change | On a running host with the engine |
+|---|---|
+| A feature or feature setting, edited in `shells.json` | Nothing happens. `POST /_module-management/reload` (`Elsa.Foundation.Host`) answers `500`. |
+| The same through Studio or `POST /modularity/features/apply` | It is saved. The answer is `200` with `reloadedShellCount: 0`. |
+| A new or updated package | It is loaded and its features are listed, but no shell uses it. |
+| Workflow files of `JsonWorkflowReconciliation` | They are read again at the next start. |
+
+A workflow published through Studio or the API runs at once, without a restart. In a cluster, restart the hosts
+[one by one](clustering.md).
+
+A shell without the engine takes over a change to `shells.json` at the next reload. Editing the file alone reloads nothing.
 
 ## Hot reload after a package change
 
-`Elsa.Foundation.Host` picks up a newly reconciled package without a restart. `Elsa.Workbench` refreshes its feature
-catalog when a package arrives and switches at the next shell reload (below).
+This section is about shells without the workflow engine. `Elsa.Foundation.Host` picks up a newly reconciled package
+without a restart. `Elsa.Workbench` refreshes its feature catalog when a package arrives and switches at the next shell
+reload (below).
 Both hosts configure `CShells.Nuplane` with `AddFoundationNuplane()`, and register it with
 `WithNuplaneFeatureDiscovery()` after Nuplane's auto-loader. When a reconciliation cycle that added, updated or removed a
 package completes — not when packages land on disk, which is before their assemblies are loaded — the integration
@@ -19,11 +37,11 @@ refreshes the CShells runtime feature catalog, and reloads the active shells unl
 `Elsa:Shells:ReloadOnPackageChange` is `false`. Before any shell is active, it records catalog freshness for
 the next shell build and does not schedule an automatic reload. A cycle that changed nothing is skipped, so an edited
 shell configuration waits for an explicit reload or a restart. A change the integration could not act on (the refresh
-failed, or a shell stayed on its previous generation) is retried after every cycle until it succeeds. A shell that needs
-a host restart, as every shell with the workflow engine does, refuses each retry, so the host logs that error after every
-cycle until it is restarted. The integration performs no compatibility check of its own: it reloads whatever the
-cycle applied, which is why the refusal above has to happen at reconciliation — a refused package is
-never applied, so there is nothing for the reload to pick up.
+failed, or a shell stayed on its previous generation) is retried after every cycle until it succeeds. A shell with the
+workflow engine refuses each retry, so the host logs that error after every cycle until it is restarted. The
+integration performs no compatibility check of its own: it reloads whatever the cycle applied, which is why the refusal
+above has to happen at reconciliation — a refused package is never applied, so there is nothing for the reload to pick
+up.
 
 CShells does not throw when a shell's reload fails: it keeps the previous generation active and reports the
 failure in that shell's `ReloadResult.Error`. The bridge logs each such shell at `Warning` (an EF module's
@@ -115,8 +133,9 @@ integration, described in the section [Hot reload after a package change](#hot-r
 shells at the end of the cycle only when `Elsa:Shells:ReloadOnPackageChange` is on and a shell is already active. With it
 off, an active shell keeps the feature set it was built with until `POST /_module-management/reload` (or a restart). Before
 the first activation, the next shell build consumes the pending catalog freshness without an automatic reload. A shell
-whose reload was refused after the cycle is not reported by this request: the host logs it, and `reload` answers it
-with the `409` documented in that same section.
+with the workflow engine keeps its feature set until a [restart](#what-needs-a-restart). A shell whose reload was
+refused after the cycle is not reported by this request: the host logs it, and `reload` answers it with the `409` or
+`500` documented in that same section.
 
 The answer carries Nuplane's `ManualReconcileOutcome`, with its code by name. The status says whether the cycle ran:
 
