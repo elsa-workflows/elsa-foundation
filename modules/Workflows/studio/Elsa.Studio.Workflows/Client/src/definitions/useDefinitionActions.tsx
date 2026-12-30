@@ -10,8 +10,17 @@ import { setWorkflowFavorite } from "./workflowOrganizationApi";
 const reason = (error: unknown) => error instanceof Error ? error.message : "Check your access and try again.";
 const workflows = (count: number) => `${count} ${count === 1 ? "workflow" : "workflows"}`;
 
+/** Deleting a published workflow also unpublishes it, and restoring it does not publish it again. */
+function deletionMessage(definitions: readonly WorkflowDefinitionSummary[]) {
+  const published = definitions.filter(definition => definition.publicationState === "published").length;
+  if (!published) return "You can restore deleted workflows from the Recycle bin.";
+  const subject = definitions.length === 1 ? "This workflow is" : `${workflows(published)} of these ${published === 1 ? "is" : "are"}`;
+  return `${subject} published. Deleting also unpublishes: runs in progress finish, but no new ones start. After restoring from the Recycle bin, publish again to start new runs.`;
+}
+
 function notifyRestored(definition: WorkflowDefinitionSummary) {
-  getNotifications().notify({ level: "success", title: `Restored ${definition.name}`, link: { label: "Open", path: `/workflows/definitions?definition=${encodeURIComponent(definition.id)}` } });
+  const wasPublished = definition.publicationState === "published" || definition.publicationState === "retracted";
+  getNotifications().notify({ level: "success", title: `Restored ${definition.name}`, ...(wasPublished ? { message: "Publish it to start new runs again." } : {}), link: { label: "Open", path: `/workflows/definitions?definition=${encodeURIComponent(definition.id)}` } });
 }
 
 /** The actions of the definitions list that change workflows, and what to tell the user when one fails. */
@@ -35,7 +44,7 @@ export function useDefinitionActions(context: StudioEndpointContext, { onRemoved
   /** Workflows can be restored from the Recycle bin, so several can go at once. */
   const remove = async (definitions: readonly WorkflowDefinitionSummary[]) => {
     const what = definitions.length === 1 ? definitions[0].name : workflows(definitions.length);
-    const confirmed = await getDialogs().confirm({ title: `Delete ${what}?`, message: "You can restore deleted workflows from the Recycle bin.", confirmLabel: "Delete", tone: "danger" });
+    const confirmed = await getDialogs().confirm({ title: `Delete ${what}?`, message: deletionMessage(definitions), confirmLabel: "Delete", tone: "danger" });
     if (!confirmed) return;
     setFailure(null);
     setBusy(true);

@@ -1,9 +1,9 @@
 using Elsa.Locking.Core;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
-using Elsa.Workflows.Publishing.Api;
-using Elsa.Workflows.Publishing.Api.Handlers;
+using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +28,7 @@ internal static class PublicationSlots
     {
         var services = new ServiceCollection();
         compose(services);
-        new WorkflowsPublishingApiFeature().ConfigureServices(services);
+        new WorkflowsPublishingFeature().ConfigureServices(services);
         return services.BuildServiceProvider().GetRequiredService<T>();
     }
 }

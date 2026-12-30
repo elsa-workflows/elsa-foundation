@@ -33,6 +33,8 @@ compilation enrichment is the documented **contributor** (fan-in) exception.
 | `IPublicationPolicyResolver` | `PublicationPolicyResolver` (singleton) | A host needs a different policy source while preserving explicit-request precedence and safe defaults. |
 | `IPublicationPreflightService` | `PublicationPreflightService` (singleton) | A host adds claim constraints beyond provider cardinality. |
 | `IPublicationActivator` | `PublicationActivator` (scoped) | Authority coordination uses another transactional boundary while preserving CAS and compensation invariants, and `CompleteAsync`'s journal convergence (see Activation below). |
+| `IPublicationSlotUnpublisher` | `PublicationSlotUnpublisher` (scoped) | Normally called rather than replaced: a host takes a published workflow out of service from its own code. `UnpublishAsync` withdraws whatever is published; `UnpublishAtRevisionAsync` refuses when the slot changed since the given revision. The unpublish endpoints and the deletion of a workflow use it. |
+| `IPublicationSlotRestorer` | `PublicationSlotRestorer` (scoped) | Normally called rather than replaced: `RestoreAsync` puts a withdrawn workflow back into service. The restore endpoint uses it. |
 
 Register replacements before the feature's `TryAdd` defaults, or use `services.Replace(...)`. Persistence
 packages that replace a related store family should remove and register the whole family explicitly so a host
@@ -98,8 +100,10 @@ artifact identity as an authority exemption. Trigger extraction/cardinality belo
 and compensation. A losing or failed candidate cannot make the old publication invisible.
 
 The publish, restore and unpublish handlers hold the lock `WorkflowDesignPersistenceLockKeys.DefinitionKey`, and so does the
-deletion of a definition or a version. A publish and a restore refuse a version that is gone, and a deletion refuses what is
-published, so a workflow doesn't end up serving without its definition. Code that activates a stored definition in another
+permanent deletion of a definition or a version. A publish and a restore refuse a version that is gone and a workflow in the
+recycle bin, and a permanent deletion refuses what is published, so a workflow doesn't end up serving without its definition.
+Moving a workflow to the recycle bin takes no lock: it unpublishes before and after, which also covers a publish that was
+already running. Code that activates a stored definition in another
 way takes the same lock. When the lock is lost with its database connection, the work stops where it can; a commit that is
 under way at that moment can still land.
 

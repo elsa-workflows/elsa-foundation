@@ -1030,6 +1030,7 @@ const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.SlotOwnerCon
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.SlotRevisionConflict = "slot_revision_conflict" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.TriggerConflict = "trigger_conflict" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.UnsupportedAction = "unsupported_action" -> string!
+const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.WorkflowDeleted = "workflow_deleted" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.WorkflowPolicyMismatch = "workflow_policy_mismatch" -> string!
 override Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult.GetHashCode() -> int

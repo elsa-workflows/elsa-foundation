@@ -8,12 +8,11 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Publishing.Handlers;
-using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
 
-namespace Elsa.Workflows.Publishing.Api.Handlers;
+namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Retracts a publication through the runtime-owned activation lifecycle.</summary>
 public interface IPublicationSlotUnpublisher
@@ -190,6 +189,7 @@ internal sealed class PublicationSlotRestorer(
             throw new PublicationSlotNotFoundException("The retired publication does not belong to the selected logical slot.");
         if (await versionStore.FindByIdAsync(prior.WorkflowDefinitionVersionId, cancellationToken) is null)
             throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionVersion), prior.WorkflowDefinitionVersionId);
+        DeletedWorkflowRefusal.ThrowIfDeleted(await versionStore.GetWithDefinitionAsync(prior.WorkflowDefinitionVersionId, cancellationToken));
         var material = await PublicationSlotMaterialReader.FindAsync(executableStore, prior.ArtifactId, cancellationToken);
         var executable = material is not null ? material.NativeWorkflow
             : await executableStore.FindAsync(prior.ArtifactId, cancellationToken);

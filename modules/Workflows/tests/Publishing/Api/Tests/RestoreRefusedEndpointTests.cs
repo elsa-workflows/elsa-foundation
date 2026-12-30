@@ -1,6 +1,5 @@
 using System.Net;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
-using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Testing;
 using System.Text;
@@ -11,6 +10,7 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Requests;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.AspNetCore.Http;
@@ -21,15 +21,16 @@ using Xunit;
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
 /// <summary>
-/// A retired publication that the host no longer accepts cannot be restored: the host's refusal arrives as a failed
-/// activation, the restore fails, and the saved executable and the empty slot stay as they were.
+/// A retired publication cannot be restored when the host no longer accepts it or when its workflow is deleted: the restore
+/// fails, and the saved executable and the empty slot stay as they were.
 /// </summary>
-public sealed class RestoreRefusedByHostEndpointTests : IAsyncLifetime
+public sealed class RestoreRefusedEndpointTests : IAsyncLifetime
 {
     private const string VersionId = "version-restore-refused";
     private const string DefinitionId = "capture-definition";
 
     private readonly InMemoryWorkflowExecutableStore _executables = new();
+    private readonly WorkflowDefinition _definition = new() { Id = DefinitionId, Name = "RestoreRefused" };
     private bool _hostRefuses;
     private PublishingMinimalApiScenarioHost _host = null!;
 
@@ -46,7 +47,7 @@ public sealed class RestoreRefusedByHostEndpointTests : IAsyncLifetime
             new WorkflowDefinitionVersion(DefinitionId, "1.0.0")
             {
                 Id = VersionId,
-                Definition = new WorkflowDefinition { Id = DefinitionId, Name = "RestoreRefused" },
+                Definition = _definition,
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
@@ -83,6 +84,25 @@ public sealed class RestoreRefusedByHostEndpointTests : IAsyncLifetime
         var slot = await _host.Services.GetRequiredService<IWorkflowActivationAuthority>().FindAsync(DefinitionId, "default");
         Assert.NotNull(slot);
         Assert.Null(slot.ActiveActivationId);
+    }
+
+    [Fact]
+    public async Task A_deleted_workflow_can_neither_be_restored_nor_published()
+    {
+        using var publish = await SendAsync(HttpMethod.Post, $"/publishing/workflows/{VersionId}/publish", "{}");
+        Assert.True(publish.IsSuccessStatusCode, $"{(int)publish.StatusCode}: {await publish.Content.ReadAsStringAsync()}");
+        using var unpublish = await SendAsync(HttpMethod.Delete, $"/publishing/workflows/{DefinitionId}/slots/default", null);
+        Assert.True(unpublish.IsSuccessStatusCode, $"{(int)unpublish.StatusCode}: {await unpublish.Content.ReadAsStringAsync()}");
+
+        _definition.DeletedAt = DateTimeOffset.UtcNow;
+
+        foreach (var route in new[] { $"/publishing/workflows/{DefinitionId}/slots/default/restore", $"/publishing/workflows/{VersionId}/publish" })
+        {
+            using var response = await SendAsync(HttpMethod.Post, route, "{}");
+            CodedProblemAssertions.AssertCodedProblem(response, await response.Content.ReadAsStringAsync(), HttpStatusCode.Conflict, "workflow_deleted");
+        }
+        var slot = await _host.Services.GetRequiredService<IWorkflowActivationAuthority>().FindAsync(DefinitionId, "default");
+        Assert.Null(slot!.ActiveActivationId);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string route, string? body)

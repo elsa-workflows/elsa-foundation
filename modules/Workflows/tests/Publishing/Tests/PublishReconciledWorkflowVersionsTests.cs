@@ -1,6 +1,7 @@
 using Elsa.Mediator.Core.Contracts;
 using Elsa.Primitives.Versioning;
 using Elsa.Testing;
+using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Filters;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
@@ -73,6 +74,48 @@ public sealed class PublishReconciledWorkflowVersionsTests
         await handler.Handle(Reconciled(Claim("wf-a", "1.0.0")), CancellationToken.None);
 
         Assert.Empty(sender.Sent);
+    }
+
+    [Fact]
+    public async Task Unpublishes_a_definition_its_source_deleted_also_when_the_source_does_not_publish()
+    {
+        var deleted = Definition("wf-a");
+        deleted.DeletedAt = DateTimeOffset.UtcNow;
+        var unpublisher = new SpyUnpublisher();
+        var handler = NewHandler(new SpySender(), definitions: [deleted], versions: [], unpublisher: unpublisher);
+
+        await handler.Handle(Reconciled(
+            Claim("wf-a", "1.0.0", publishRequested: false, deleted: true),
+            Claim("wf-a", "2.0.0", publishRequested: false, deleted: true)), CancellationToken.None);
+
+        Assert.Equal(["wf-a"], unpublisher.Unpublished);
+    }
+
+    [Fact]
+    public async Task Leaves_a_definition_published_when_the_store_ignored_the_sources_deletion()
+    {
+        var unpublisher = new SpyUnpublisher();
+        var handler = NewHandler(new SpySender(), definitions: [Definition("wf-a")], versions: [], unpublisher: unpublisher);
+
+        await handler.Handle(Reconciled(Claim("wf-a", "1.0.0", deleted: true)), CancellationToken.None);
+
+        Assert.Empty(unpublisher.Unpublished);
+    }
+
+    [Fact]
+    public async Task A_failed_unpublish_is_logged_and_the_remaining_definitions_continue()
+    {
+        var deleted = Definition("wf-a");
+        deleted.DeletedAt = DateTimeOffset.UtcNow;
+        var logger = new RecordingLogger<PublishReconciledWorkflowVersions>();
+        var sender = new SpySender();
+        var handler = NewHandler(sender, definitions: [deleted, Definition("wf-b")], versions: [Version("wf-b", "1.0.0", "ver-b")],
+            logger: logger, unpublisher: new SpyUnpublisher { Fails = true });
+
+        await handler.Handle(Reconciled(Claim("wf-a", "1.0.0", deleted: true), Claim("wf-b", "1.0.0")), CancellationToken.None);
+
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("unpublishing it failed"));
+        Assert.Single(sender.Sent.OfType<PublishWorkflow>());
     }
 
     [Fact]
@@ -358,7 +401,8 @@ public sealed class PublishReconciledWorkflowVersionsTests
         IReadOnlyList<WorkflowActivationSlot>? slots = null,
         IReadOnlyList<PublicationRecord>? records = null,
         IReadOnlyList<PublicationPolicy>? policies = null,
-        RecordingLogger<PublishReconciledWorkflowVersions>? logger = null) =>
+        RecordingLogger<PublishReconciledWorkflowVersions>? logger = null,
+        SpyUnpublisher? unpublisher = null) =>
         new(
             logger ?? new RecordingLogger<PublishReconciledWorkflowVersions>(),
             new StubDefinitionStore(definitions),
@@ -368,6 +412,7 @@ public sealed class PublishReconciledWorkflowVersionsTests
             new StubActivationAuthority(slots ?? []),
             new StubRecordStore(records ?? []),
             sender,
+            unpublisher ?? new SpyUnpublisher(),
             TimeProvider.System);
 
     private static WorkflowVersionsReconciled Reconciled(params WorkflowVersionSourceClaim[] claims) => new(claims);
@@ -398,6 +443,20 @@ public sealed class PublishReconciledWorkflowVersionsTests
 
     private static PublicationRecord Record(string publicationId, string definitionId, string versionId, PublicationStatus status) =>
         new(publicationId, "slot-1", definitionId, versionId, "artifact-x", null, 1, status, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, null);
+
+    private sealed class SpyUnpublisher : IWorkflowDefinitionUnpublisher
+    {
+        public List<string> Unpublished { get; } = [];
+        public bool Fails { get; init; }
+
+        public Task UnpublishAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default)
+        {
+            if (Fails)
+                throw new InvalidOperationException("The slot is owned by another source.");
+            Unpublished.AddRange(definitionIds);
+            return Task.CompletedTask;
+        }
+    }
 
     private sealed class SpySender : IRequestSender
     {

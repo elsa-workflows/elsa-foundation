@@ -58,7 +58,7 @@ coordinator yields a fully wired publish surface with zero transport.
 
 ## Cross-domain contributions
 
-This feature satisfies two Design-owned contracts:
+This feature satisfies these Design-owned contracts:
 
 - `PublishedWorkflowDeletionGuard : IWorkflowDefinitionPublicationDeletionGuard` (and the base
   `IWorkflowDefinitionPermanentDeletionGuard`) — the publication check that vetoes permanently deleting a
@@ -68,6 +68,9 @@ This feature satisfies two Design-owned contracts:
   check is composed, so composing this feature is what makes permanent deletion available at all.
   Contract semantics are on
   [the interface](../../Design/Persistence/Core/Contracts/IWorkflowDefinitionPublicationDeletionGuard.cs).
+- `WorkflowDefinitionUnpublisher : IWorkflowDefinitionUnpublisher` — unpublishes a workflow that is moved to the recycle
+  bin from every slot, so no trigger starts it anymore. Runs in progress go on to their end. Restoring the workflow does not
+  publish it again. When a slot can't be unpublished, the workflow is not deleted (HTTP 409).
 - `WorkflowVersionDeletionGuard : IWorkflowVersionDeletionGuard` — refuses to delete a version that a publication, an
   unfinished run or another workflow still uses. It needs the runtime's `IUnfinishedWorkflowRunReader`; without it,
   deleting a version answers 501.

@@ -60,6 +60,13 @@ in the message, for the latest version and for a version that is published, that
 that has unfinished runs, or that another workflow in one of those states starts. A host without Publishing or without
 workflow runs can't check that and answers 501.
 
+### Deleting workflows
+
+`DELETE .../definitions/{definitionId}`, and deleting a folder together with its workflows, move workflows to the recycle bin.
+Published ones are unpublished first, so their triggers no longer start them; runs in progress go on to their end. That also
+requires `workflows/publishing:manage` (403 without it). When unpublishing fails, for instance because another source owns the
+slot, nothing is deleted and the answer is 409 with the reason. A restored workflow is not published until someone publishes it.
+
 ## Expression tooling
 
 The routes under `design/workflows/expression-tooling` authorize (workflow design read) before they read a draft or

@@ -584,6 +584,22 @@ it("follows an address that changed while another workspace tab was in front", a
   await vi.waitFor(() => expect(row("Order intake")!.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(false));
 });
 
+it("says before the deletion of a published workflow that it stops, and after the restore that it isn't published", async () => {
+  const confirm = vi.fn<(request: { message?: string }) => Promise<boolean>>(async () => true);
+  const notify = vi.fn<StudioNotificationApi["notify"]>(() => ({ id: "", update() {}, dismiss() {} }));
+  setDialogs({ confirm, prompt: async () => null, alert: async () => {} });
+  setNotifications({ notify, track: work => work });
+  await open();
+  await choose("Order intake", "Delete");
+  await vi.waitFor(() => expect(row("Order intake")).toBeUndefined());
+  await choose("Invoice evaluator", "Delete");
+  await vi.waitFor(() => expect(row("Invoice evaluator")).toBeUndefined());
+  expect(confirm.mock.calls[0][0].message).not.toContain("published");
+  expect(confirm.mock.calls[1][0].message).toContain("This workflow is published. Deleting also unpublishes");
+  await notify.mock.calls[1][0].action!.run();
+  expect(notify.mock.lastCall![0].message).toBe("Publish it to start new runs again.");
+});
+
 it("sends nothing when the user doesn't confirm", async () => {
   setDialogs({ confirm: async () => false, prompt: async () => null, alert: async () => {} });
   await open();

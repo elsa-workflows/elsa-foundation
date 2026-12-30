@@ -87,6 +87,8 @@ Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPermanentDel
 Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPublicationDeletionGuard
 Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPublicationStateLookup
 Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPublicationStateLookup.ListByDefinitionIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! workflowDefinitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary!>!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionUnpublisher
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionUnpublisher.UnpublishAsync(System.Collections.Generic.IReadOnlyCollection<string!>! definitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowLibraryVisibilityPolicy
 Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowLibraryVisibilityPolicy.GetScopeAsync(System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope!>
 Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowVersionDeletionGuard
@@ -293,6 +295,7 @@ Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublish
 Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.DefinitionId.get -> string!
 Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.SlotNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.WorkflowDefinitionStillPublishedException(string! definitionId, System.Collections.Generic.IReadOnlyCollection<string!>! slotNames) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.WorkflowDefinitionStillPublishedException(string! definitionId, string! slotName, System.Exception! reason) -> void
 Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException
 Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException.DefinitionId.get -> string!
 Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException.Version.get -> string!
