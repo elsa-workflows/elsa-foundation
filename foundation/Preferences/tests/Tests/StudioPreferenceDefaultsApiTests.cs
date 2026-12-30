@@ -17,7 +17,7 @@ public sealed class StudioPreferenceDefaultsApiTests
     {
         await using var host = await StudioPreferencesCanaryHost.StartMigratedAsync();
         using var nothingSaved = await host.Client.SendAsync(Request(HttpMethod.Get, "read", "grace"));
-        Assert.Equal(HttpStatusCode.NotFound, nothingSaved.StatusCode);
+        await AssertNothingStoredAsync(nothingSaved);
 
         using var saved = await host.Client.SendAsync(Request(HttpMethod.Put, "manage-defaults", "ada", HideHttp));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
@@ -27,7 +27,14 @@ public sealed class StudioPreferenceDefaultsApiTests
         Assert.Equal("http", Assert.Single(document.GetProperty("value").GetProperty("hidden").EnumerateArray()).GetString());
 
         using var personal = await host.Client.SendAsync(Request(HttpMethod.Get, "read", "ada", route: "/_elsa/studio/preferences/workflow-starters"));
-        Assert.Equal(HttpStatusCode.NotFound, personal.StatusCode);
+        await AssertNothingStoredAsync(personal);
+    }
+
+    private static async Task AssertNothingStoredAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("null", await response.Content.ReadAsStringAsync());
+        Assert.Null(response.Headers.ETag);
     }
 
     [Theory]
