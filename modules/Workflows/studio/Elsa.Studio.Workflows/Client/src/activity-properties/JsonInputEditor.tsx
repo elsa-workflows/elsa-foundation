@@ -10,11 +10,13 @@ import { useInputDrafts } from "./inputDrafts";
  * The JSON text of an input that takes any JSON value. The input keeps the text as the author typed it, because parsing
  * it would round a large number. Text that isn't JSON yet waits in the input drafts of the page.
  */
-export function JsonInputEditor({ activity, input, disabled, initialFocus, onChange }: {
+export function JsonInputEditor({ activity, input, disabled, initialFocus, expanded = false, onChange }: {
   activity: ActivityNode;
   input: StudioActivityInputDescriptor;
   disabled: boolean;
   initialFocus?: boolean;
+  /** In the dialog the field is tall from the start; in the panel it grows with its text. */
+  expanded?: boolean;
   onChange(activity: ActivityNode): void;
 }) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -48,7 +50,8 @@ export function JsonInputEditor({ activity, input, disabled, initialFocus, onCha
     <StudioField label={`${input.displayName || input.name} JSON value`} error={invalid ? "Enter a valid JSON value." : undefined} errorRole="alert" disabled={disabled}>
       <textarea
         ref={fieldRef}
-        className="studio-growing-text studio-growing-text--multiline"
+        className={expanded ? undefined : "studio-growing-text studio-growing-text--multiline"}
+        rows={expanded ? 16 : undefined}
         value={text}
         placeholder={stored || "Enter JSON"}
         spellCheck={false}

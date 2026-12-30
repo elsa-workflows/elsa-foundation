@@ -1457,7 +1457,7 @@ function PropertyRow({
   const renderedValueEditor = expanded && editingMode === "text"
     ? <code className="wf-expression-source">{expressionSource}</code>
     : valueEditor;
-  const editorPresentsField = !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !expanded && (
+  const editorPresentsField = !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !(expanded && editingMode === "text") && (
     takesJson ? true
       : contributedExpressionEditor ? Boolean(inlineExpressionEditor?.presentsField)
       : !secretOnly && (valueMasked ? editingMode === "literal" && editor?.id === maskedPropertyEditorId
@@ -1942,7 +1942,7 @@ function ExpandedPropertyEditor({
         <div className="wf-property-editor-body">
           <div className="wf-property-editor-main">
             {takesJson ? (
-              <JsonInputEditor activity={activity} input={input} disabled={disabled} initialFocus onChange={onJsonChange} />
+              <JsonInputEditor activity={activity} input={input} disabled={disabled} initialFocus expanded onChange={onJsonChange} />
             ) : dictionaryType ? (
               <DictionaryValueEditor
                 input={input}
