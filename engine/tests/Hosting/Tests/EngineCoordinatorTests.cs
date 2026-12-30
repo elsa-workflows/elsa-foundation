@@ -746,6 +746,24 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
+    public async Task A_restart_serves_a_publication_beyond_the_first_page_of_references()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(Orders("orders@1"), "orders-1");
+        var published = Assert.Single(await host.References.ListAllAsync());
+        // These sort before the published one, so they fill the first page.
+        for (var index = 0; index < RuntimeStorePageRequest.MaximumLimit; index++)
+            await host.References.SaveAsync(published with { SourceReferenceId = $"activation-ref:0{index:000}", ActivationId = null });
+        host.Clock.AutoAdvanceAmount = TimeSpan.FromMilliseconds(1);
+
+        host.Restart();
+        var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
+
+        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, restored.Outcome);
+        Assert.True(host.Serving.Registry.Contains("orders@1"));
+    }
+
+    [Fact]
     public async Task Peer_refresh_replaces_the_committed_route_and_preserves_older_artifacts()
     {
         using var host = new Host();
