@@ -73,12 +73,23 @@ Do not use it for a technical call inside a step that the business never discuss
 Know these facts:
 
 - Elsa 4 does not keep an event for a wait that does not exist yet. Start the wait on one path, and send the request on another path.
-- Put the listening path first. The step that asks must run in the background, as **Send HTTP Request** does. Ask the platform team if their activity does this. Otherwise, a very fast answer can be lost.
+- Put the listening path first. The step that asks must run in the background, as **Send HTTP Request** does. Otherwise, a very fast answer can be lost.
 - Elsa 4 delivers an event at least once. A receiver must accept a repeat.
 - An event without a correlation id reaches every run that waits for its name.
 - If an **Event** only waits, turn off **Start new workflows**. The setting is on by default. With it on, the event can also start new runs.
 - To report every failure, give the inner workflow the incident strategy **Fault**. With **Continue with incidents**, a run with a failed step still ends as **Completed**.
 - If the inner workflow cannot start, **Dispatch Workflow** itself faults. Then no path runs, and an operator must inform the caller.
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A step that sends the request | The reference that comes back in the answer. That it runs in the background | [Integration activity](building-blocks.md#integration-activity) |
+| A step that asks for the status | Each status that you act on, and "Not known" | [Integration activity](building-blocks.md#integration-activity) |
+| A source that turns an outside message into an event | The name of the event, the reference, and how to recognise a repeat | [Event source](building-blocks.md#event-source) |
+| A step that reports the result to the caller | The kinds of caller, the answer "Not delivered", and the number of attempts | [Integration activity](building-blocks.md#integration-activity) |
 
 ## Check yourself
 

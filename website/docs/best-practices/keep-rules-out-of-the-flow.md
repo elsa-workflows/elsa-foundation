@@ -71,7 +71,17 @@ The default host limits **Evaluate Decision** today. The three cases below are d
 
 The host refuses the last two when you publish. In the first case you can publish, but the step faults when it runs.
 
-**Until then:** the step works when a signed-in user with the right permission starts the run through the runtime API. One input of the workflow holds all facts for the decision. For other processes, ask the platform team for a decision activity. It reads the rules from one place and has the business answers as its outcomes. See [Extending the toolbox](../solution/extending-the-toolbox.md).
+**Until then:** the step works when a signed-in user with the right permission starts the run through the runtime API. One input of the workflow holds all facts for the decision. For other processes, ask for a [decision activity](building-blocks.md#decision-activity).
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A decision that the decision table cannot make today | Each answer, the reasons and the version of the rules | [Decision activity](building-blocks.md#decision-activity) |
+| A step that checks a request | All findings at once, as a list that you can send back | [Business activity](building-blocks.md#business-activity) |
+| A step that collects the facts for the decision | Which facts, and what to do if one is missing | [Integration activity](building-blocks.md#integration-activity) |
 
 ## Check yourself
 

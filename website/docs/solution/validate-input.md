@@ -78,7 +78,7 @@ If you ask for the validation activity, give these facts:
 - the shape of a finding (location, rule code, message);
 - the fault if the activity cannot find or read the schema.
 
-A validation result must be a typed list, not a text that callers search. See [Extending the toolbox](extending-the-toolbox.md).
+A validation result must be a typed list, not a text that callers search. See [Catalogue of building blocks](../best-practices/building-blocks.md).
 
 ## Elsa 4 capabilities used
 

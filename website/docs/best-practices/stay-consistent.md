@@ -125,6 +125,17 @@ flowchart LR
 - If an operator cancels the outer run, the inner run stops too. No undo runs, and a person must complete it.
 - If the inner workflow cannot start, the outer run faults at **Dispatch Workflow**. Nothing changed yet. An operator sees the incident, and a person tells the customer.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| Each step that changes a system | The fixed number for a repeat, and the answer "We do not know" | [Integration activity](building-blocks.md#integration-activity) |
+| An undo for each of these steps | The step that it reverses, and the number of the case | [Undo activity](building-blocks.md#undo-activity) |
+| A step that registers a request | The number of the request, and the answers "Registered" and "Already registered" | [Integration activity](building-blocks.md#integration-activity) |
+| A step that asks for the status of a request | The answers "Done", "Not done" and "Not known" | [Integration activity](building-blocks.md#integration-activity) |
+
 ## Check yourself
 
 - [ ] For each step I know: can be undone, point of no return, or must succeed.

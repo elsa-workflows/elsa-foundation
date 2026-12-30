@@ -50,7 +50,7 @@ flowchart LR
 2. **The address and the credentials come from a named connection.** They are never inputs for the workflow engineer. They are never values in variables, headers or addresses.
 3. **The outcomes are the answers that the business can act on.** "Found" and "Not found" are outcomes. "The system did not answer" is a technical failure, not an outcome. It is a [fault](../glossary.md#fault). See [Separate refusals, exceptions and failures](../best-practices/refusals-exceptions-failures.md).
 4. **Use Send HTTP Request for a call that you need once.** When you need the same call a second time, ask for an activity.
-5. **Do not put one call alone into a reusable activity.** A [reusable activity](../glossary.md#reusable-activity) contains business steps. A reusable activity with only one call does the work of a connector activity. See [Extending the toolbox](extending-the-toolbox.md).
+5. **Do not put one call alone into a reusable activity.** A [reusable activity](../glossary.md#reusable-activity) contains business steps. A reusable activity with only one call does the work of a connector activity. See [Catalogue of building blocks](../best-practices/building-blocks.md).
 6. **Use the declared result.** Read the fields that you need at the step that needs them. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 
 ## In the workflow
@@ -76,7 +76,7 @@ flowchart LR
 | Connections and secret resolution composed in the host | Host setting | A step faults because no connection applicator or secret store is composed |
 | Credentials in the secret store, with a reference from the connection | Host setting | A definition or a run contains a credential |
 
-When you ask for a connector activity, give its business name, inputs, result, outcomes and failures. Also say if it writes data, and which workflows use it. [Extending the toolbox](extending-the-toolbox.md) shows the full example for "Get policy". The example starts with a Send HTTP Request step and ends with the finished activity. [Building capabilities](../solution/building-capabilities.md) shows how the platform team builds the activity.
+When you ask for a connector activity, give its business name, inputs, result, outcomes and failures. Also say if it writes data, and which workflows use it. [Ask for a building block](../best-practices/ask-for-a-building-block.md) shows an example of such a request.
 
 ## Elsa 4 capabilities used
 

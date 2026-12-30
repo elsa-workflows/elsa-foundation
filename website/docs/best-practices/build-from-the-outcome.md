@@ -83,6 +83,15 @@ Do not use it to find how people work today. That starts with watching and liste
 | One path for a full phase | The phase as a reusable activity, with its own outcomes. See [Plan for cancellation and changes of mind](cancel-and-change.md) |
 | A named end | **[Finish](../reference/activities/primitives/finish.md)** with the result. It also ends all that still waits in the run |
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| One step for each step of the main path that is technical work | The name that the business uses, and the answers from your cards | [Integration activity](building-blocks.md#integration-activity) |
+| Attempts inside that step | Which failures can disappear, and how long the business can wait | [Integration activity](building-blocks.md#integration-activity) |
+
 ## Check yourself
 
 - [ ] I can name all ends without looking at the diagram.

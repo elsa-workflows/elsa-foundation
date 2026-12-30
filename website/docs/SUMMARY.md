@@ -38,7 +38,6 @@
   * [Test a workflow and stand in for its surroundings](solution/test-and-mock.md)
   * [Operate and recover runs](solution/operate-and-recover.md)
   * [Keep the contracts a workflow depends on stable](solution/keep-contracts-stable.md)
-  * [Extending the toolbox](solution/extending-the-toolbox.md)
 * [Optional modules](extensions/README.md)
 
 ## Best practices
@@ -63,6 +62,8 @@
   * [Prove the model with scenarios](best-practices/prove-with-scenarios.md)
   * [Record evidence and measure results](best-practices/evidence-and-measures.md)
   * [Change a process with open cases](best-practices/change-with-open-cases.md)
+  * [Ask for a building block](best-practices/ask-for-a-building-block.md)
+  * [Catalogue of building blocks](best-practices/building-blocks.md)
 
 ## Contributing
 

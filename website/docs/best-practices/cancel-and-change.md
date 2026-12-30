@@ -84,6 +84,16 @@ While the steps between two phases run, nothing listens. A cancellation that arr
 
 Cancelling a *run* is different. An operator does that for a technical reason. No path and no undo runs after it. Do not use it as the business way to cancel a case.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A source for the request to cancel | The reference of the case, and the answer to the sender | [Event source](building-blocks.md#event-source) |
+| An undo for each step in the phase | The phases of your table, and which steps each one contains | [Undo activity](building-blocks.md#undo-activity) |
+| A step that changes an existing plan | That it does not make a second one | [Integration activity](building-blocks.md#integration-activity) |
+
 ## Check yourself
 
 - [ ] For each phase, the business said what can be cancelled and changed.

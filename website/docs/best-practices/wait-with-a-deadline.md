@@ -79,12 +79,22 @@ Give the reference of the case to the reusable activity as an input. The **Event
 
 Know these facts:
 
-- Put the listening path first. The step that asks must run in the background, as **Send HTTP Request** does. Ask the platform team if their activity does this. Otherwise, a very fast answer can be lost.
+- Put the listening path first. The step that asks must run in the background, as **Send HTTP Request** does. Otherwise, a very fast answer can be lost.
 - If an **Event** only waits, turn off **Start new workflows**. The setting is on by default. With it on, the event can also start new runs.
-- Elsa 4 has no calendar of working days. Ask the platform team for a way to wait until a working day.
+- Elsa 4 has no calendar of working days. Ask for a way to wait until a working day.
 - The input **Match deadline** of **Event** does not end the wait. Use a **Delay**.
 
 Inside Elsa, only one **Complete** wins. That does not stop another system from accepting a late payment. That system must also refuse it, or you must return the money.
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A step that asks, and runs in the background | The reference of the case, and that a fast answer must not be lost | [Integration activity](building-blocks.md#integration-activity) |
+| A step that refuses a late answer in the other system | An answer such as "Already closed" | [Integration activity](building-blocks.md#integration-activity) |
+| A wait in working days | The calendar, and who maintains the holidays | [Business activity](building-blocks.md#business-activity) |
 
 ## Check yourself
 

@@ -1,6 +1,6 @@
 # Best practices for modelling business processes
 
-This guide helps you design business processes that coordinate systems, people and decisions. Such a process can take seconds or months. Each page takes one modelling problem, gives a pattern for it, and shows which Elsa 4 capability supports the pattern.
+This guide helps you design business processes that coordinate systems, people and decisions. Such a process can take seconds or months. Each page takes one modelling problem, gives a pattern for it, and shows which Elsa 4 capability supports the pattern. If engineers must build a part in code, the page says what to ask for.
 
 The guide is for the person who designs the process together with the business. You do not have to be a programmer. The [glossary](../glossary.md) explains the words.
 
@@ -12,6 +12,7 @@ The guide is for the person who designs the process together with the business. 
 | Where does this process stop, and where does the next one begin? | [Set the boundaries of one process](set-the-boundaries.md) |
 | Where do we start to draw? | [Build the model from the outcome](build-from-the-outcome.md) |
 | Nobody can read our diagram. What now? | [Make the diagram readable](make-it-readable.md) |
+| The toolbox does not have what we need. | [Ask for a building block](ask-for-a-building-block.md) |
 | Our diagram is too large, or we have a copy per product. | [Split a large process](split-a-process.md) |
 | The diagram is full of conditions. | [Keep decision rules out of the flow](keep-rules-out-of-the-flow.md) |
 | A person must decide. | [Give work to people](give-work-to-people.md) |
@@ -78,6 +79,11 @@ These principles are our choice. The pages give the reasons and the evidence.
 17. [Prove the model with scenarios](prove-with-scenarios.md)
 18. [Record evidence and measure results](evidence-and-measures.md)
 19. [Change a process with open cases](change-with-open-cases.md)
+
+**Get what is missing**
+
+20. [Ask for a building block](ask-for-a-building-block.md)
+21. [Catalogue of building blocks](building-blocks.md)
 
 ## How sure are we?
 

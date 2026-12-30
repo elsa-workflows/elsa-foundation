@@ -79,7 +79,17 @@ A title, a group or a set of facts that comes from the data of the case is desig
 
 **Until then:** the title and the group are fixed text, one task step per team. Ask the platform team how a person finds the facts of the case. The task alone cannot show them.
 
-Elsa 4 does not check that two approvals come from different people. If that is necessary, ask the platform team for that check.
+Elsa 4 does not check that two approvals come from different people. If that is necessary, ask for a check.
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A check that a second person decides | Which two tasks belong together, and the answer "Same person" | [Business activity](building-blocks.md#business-activity) |
+| A step that puts the facts of the case, or a link to them, in the application of the team | Which facts the person needs, and how the person finds the case | [Integration activity](building-blocks.md#integration-activity) |
+| A message to the team leader | When it is sent, and what it says | [Integration activity](building-blocks.md#integration-activity) |
 
 ## Check yourself
 

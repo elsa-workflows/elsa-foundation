@@ -81,7 +81,7 @@ A role is not a fact. Roles decide access, and the host decides access before th
 | One connection per system that the process calls, with rights that fit what the process does | Connection | A variable holds a token, or a step forwards a token to another system |
 | For a system that must know the end user: an activity that takes the calling party as a business input | Connector activity | A step sends the credentials of the caller to another system |
 
-The entry point can be a small API in front of the trigger, a gateway that the host trusts, or your own trigger source. In each case, the entry point authenticates the caller. It is the only place that changes identity into facts. See [Extending the toolbox](extending-the-toolbox.md).
+The entry point can be a small API in front of the trigger, a gateway that the host trusts, or your own trigger source. In each case, the entry point authenticates the caller. It is the only place that changes identity into facts. See [Catalogue of building blocks](../best-practices/building-blocks.md).
 
 ## Elsa 4 capabilities used
 

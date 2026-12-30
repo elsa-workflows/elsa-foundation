@@ -75,6 +75,16 @@ Give the inner workflow the incident strategy **Fault**. With **Continue with in
 
 After the strategy **Fault** ends a run, an operator cannot continue it at the failed step. So a long case needs this protection. See [Operate and recover runs](../solution/operate-and-recover.md).
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A step with your refusals and exceptions as answers | Each answer that the business acts on | [Integration activity](building-blocks.md#integration-activity) |
+| More attempts for a failure that disappears | Which failures, how many attempts, and the time between them | [Integration activity](building-blocks.md#integration-activity) |
+| An alert for the team that repairs | Which failures, and how fast somebody must know | Work of the platform team, not a building block |
+
 ## Check yourself
 
 - [ ] Every path has a name that tells what the business does.

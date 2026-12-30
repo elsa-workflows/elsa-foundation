@@ -74,6 +74,15 @@ Two things differ from a normal run. A **Dispatch Workflow** must wait, and a wo
 
 Elsa 4 does not repeat your cases after a change, and does not show which paths nobody tested. The platform team can automate that. See [Test a workflow](../solution/test-and-mock.md).
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A test system, or a step that gives test answers | Each answer, a failure, a late answer and a repeat | [Integration activity](building-blocks.md#integration-activity) |
+| Tests that repeat after each change | Your cases with their expected end. See [Test a workflow](../solution/test-and-mock.md) | Work of the platform team, not a building block |
+
 ## Check yourself
 
 - [ ] People who do the work told at least five real cases.

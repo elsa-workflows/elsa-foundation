@@ -85,6 +85,16 @@ Studio warns when two paths write the same variable. You can still publish. Trea
 
 With the incident strategy **Fault**, a failure on one path ends the full run, also the other paths. See [Separate refusals, exceptions and failures](refusals-exceptions-failures.md).
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| Calls that run side by side | That they run in the background. A slow call must not hold the other paths | [Integration activity](building-blocks.md#integration-activity) |
+| A step that stops requested work | Which paths can make the work unnecessary | [Undo activity](building-blocks.md#undo-activity) |
+| A step that changes a total | That the owning system adds the amount. The process does not | [Integration activity](building-blocks.md#integration-activity) |
+
 ## Check yourself
 
 - [ ] The cheapest check with the most refusals comes first.

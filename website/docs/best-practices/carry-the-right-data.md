@@ -62,6 +62,16 @@ For a process of a few seconds, you can pass the values on.
 
 The host stores the data of a run with the run. Operators with the right permission can see it. So a value that must stay secret does not belong in a variable.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A step that reads current facts | Only the facts that you use, with business names | [Integration activity](building-blocks.md#integration-activity) |
+| A step that stores a large document and gives a reference | Who can read it, and how long it stays | [Integration activity](building-blocks.md#integration-activity) |
+| A calculation in several expressions | Examples with the expected result | [Function](building-blocks.md#function) |
+
 ## Check yourself
 
 - [ ] For each value I can say "current" or "agreed".

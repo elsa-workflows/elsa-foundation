@@ -66,7 +66,7 @@ Do not record each step. If nobody can name the reader, leave it out.
 | Part of the pattern | Elsa 4 |
 |---|---|
 | Technical history | The host keeps it: the timeline of each run, the incidents, and who completed a user task. The operator decides how long |
-| A recording | A step that writes to your business system, on every path. The platform team builds this activity, and makes it safe to repeat |
+| A recording | An [integration activity](building-blocks.md#integration-activity) that writes to your business system, on every path |
 | The basis of a decision | **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)** returns the rules that produced the answer. It does not return the version of the table. Record the version that the step uses |
 | A milestone | A named step or block. The timeline shows its start and its end |
 | Questions about runs | Dashboards and saved questions in Studio, for status and duration |
@@ -74,6 +74,16 @@ Do not record each step. If nobody can name the reader, leave it out.
 The figures in Studio count runs. They do not know your business result, because the host does not store it as a field of the run. Take business figures from your recordings.
 
 **[Log](../reference/activities/primitives/log.md)** is for the operator. It is not a business record.
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A step that records evidence | The events on your list, the fields, and that a repeat records only once | [Integration activity](building-blocks.md#integration-activity) |
+| The rules and version in the result of each decision | Which parts of the basis you must be able to show | [Decision activity](building-blocks.md#decision-activity) |
+| Reasons as a fixed list | The reasons that you count. If a person chooses the reason, ask for a form with this list | [Pick list](building-blocks.md#pick-list) |
 
 ## Check yourself
 

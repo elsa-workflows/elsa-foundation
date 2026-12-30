@@ -59,7 +59,7 @@ You do not need it if the changes do not depend on each other, such as adding a 
 
 | Part of the pattern | Elsa 4 |
 |---|---|
-| Check at the change | An activity that sends the version and has an outcome such as "Changed by somebody else". The platform team builds it for the system that owns the item |
+| Check at the change | An [integration activity](building-blocks.md#integration-activity) that sends the version. "Changed by somebody else" is one of its outcomes |
 | Reserve and release | Activities for the owning system, with the outcomes "Reserved" and "Taken" |
 | Release on every way out | An outer workflow reserves, and starts the work with **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** and a wait. All its outcomes lead to the release. The release ends only this reservation, and does no harm after a sale. Give both workflows the incident strategy **Fault** |
 | One open case for one item | The activation strategy **CorrelatedSingleton**, with the item as correlation id. See [Activation strategies](../essentials/activation-strategies.md) |
@@ -69,6 +69,17 @@ A second start for the same item is then refused. It does not wait in a queue. I
 The correlation id must be known when the run starts. So this strategy does not work with a start by **HTTP Endpoint**, **Timer** or **Cron**. Use an event with a correlation id, or **Dispatch Workflow**.
 
 The release does not run if an operator cancels the outer run, or if **Dispatch Workflow** itself faults. Then the end time frees the item.
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A change that the owner can refuse | That it sends the version, and the answer "Changed by somebody else" | [Integration activity](building-blocks.md#integration-activity) |
+| Reserve | The answers "Reserved" and "Taken", and the end time | [Integration activity](building-blocks.md#integration-activity) |
+| Release | That it ends only this reservation, and does no harm after a sale | [Undo activity](building-blocks.md#undo-activity) |
+| Another rule for one open case at a time | Which cases exclude each other, and how the correlation id shows it | [Start rule](building-blocks.md#start-rule) |
 
 ## Check yourself
 

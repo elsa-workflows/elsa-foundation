@@ -68,6 +68,16 @@ Do not split if the only reason is that the diagram looks large. About 50 elemen
 
 A reusable activity does not see the variables of its caller. So its inputs and outputs are its full contract.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A request to a process outside Elsa | The contract: request, answers, and who agrees on a change | [Integration activity](building-blocks.md#integration-activity) |
+| The products or variants as a list | Where the list comes from | [Pick list](building-blocks.md#pick-list) |
+| A step that behaves differently per product | Which part differs, and the values that decide it | [Business activity](building-blocks.md#business-activity) |
+
 ## Check yourself
 
 - [ ] Every part has a name that the business uses.

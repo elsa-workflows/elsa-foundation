@@ -60,6 +60,17 @@ It does not apply when a law or a contract already says who coordinates.
 
 Elsa 4 delivers an event at least once, so a receiver must accept a repeat.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A start by a message from another system | What counts as one start, and its data | [Trigger](building-blocks.md#trigger) |
+| News from another system about an open case | The name of the event, its data, and the reference of the case | [Event source](building-blocks.md#event-source) |
+| A lookup in another system | The question, and each possible answer | [Integration activity](building-blocks.md#integration-activity) |
+| A calculation or a check that needs no process of its own | The question, and each possible answer | [Business activity](building-blocks.md#business-activity) |
+
 ## Check yourself
 
 - [ ] I can name the end result, and who owns it.

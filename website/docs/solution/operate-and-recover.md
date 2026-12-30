@@ -99,7 +99,7 @@ These actions need the `workflows/runtime:manage` permission. To read runs, you 
 | The reply deadline of HTTP endpoints, and how long the host keeps finished, cancelled and faulted runs | Host setting | Callers wait too long for an answer. Or a person removes old runs by hand |
 | Roles that give the operator `workflows/runtime:manage` without the right to change or publish workflows | Permission | The people who recover runs can also change the workflow |
 
-When you ask for a connector activity, say which failures of the system can pass. Say how long the business can wait for an answer. Say which fault codes an operator must be able to tell apart. See [Extending the toolbox](extending-the-toolbox.md).
+When you ask for a connector activity, say which failures of the system can pass. Say how long the business can wait for an answer. Say which fault codes an operator must be able to tell apart. See [Catalogue of building blocks](../best-practices/building-blocks.md).
 
 ## Elsa 4 capabilities used
 

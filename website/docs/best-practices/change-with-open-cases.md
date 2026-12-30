@@ -66,6 +66,15 @@ Some parts are not fixed for an open run: activities built in code, settings, co
 
 If a rule must always be today's rule, put it in a separate workflow that you choose with an expression. Then an open case uses the newest version.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A new version next to the old one | What changes, and until when open cases need the old one | [Integration activity](building-blocks.md#integration-activity), and each other step that engineers built |
+| A list of open cases per version | What you want to count, and by which age | Work of the platform team, not a building block |
+
 ## Check yourself
 
 - [ ] The plan of the change says what happens to open cases.

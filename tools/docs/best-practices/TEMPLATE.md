@@ -36,6 +36,8 @@ A best-practices page teaches one modelling decision. The pattern comes first. T
 **Model it in Elsa 4.** Which capability plays which part of the pattern. Link each activity to the generated reference. Do not describe clicks, defaults or limits: the reference has them.
 If the default host refuses a capability, write `*Not yet run by the default host.*` beside it, once per page. Then write "**Until then:**" and a form that works today. If no such form exists, say that.
 
+End the section with `### Building blocks to ask for`: a table `| Ask for | Say in your request | Kind |`. It names the parts that engineers build in code for this problem. Link the kind to its entry in `building-blocks.md`. Do not explain the kind on the page.
+
 **Check yourself.** Three to five questions for the modeller and the reviewer, as `- [ ]` items.
 
 **How sure are we?** A table: `| Advice | Support | Limits |`. The support is one of these labels:
@@ -52,6 +54,10 @@ Do not give a label that is stronger than the source. Name conflicts between sou
 **Sources.** Links with the kind of source. Open a source before you cite it. If only the abstract was read, write "abstract". Mark a supplier as "supplier". Do not copy text.
 
 The research behind the pages is in `docs/analysis/best-practices-evidence.md`.
+
+## The catalogue
+
+`building-blocks.md` is a reference page with its own form. Each kind of building block has one entry: what it is, "Ask for it when", "Add to your request", "How you use it" and "Know this". General advice about a kind is only there. Advice for one modelling problem is only on the page of that problem.
 
 ## Language
 
@@ -95,6 +101,7 @@ One word for one meaning, and one meaning for one word. A word in the first colu
 | activity | A kind of step in the toolbox, built in code | component, custom activity, node type |
 | reusable activity | A sub-process drawn in the designer and published with a business name | reusable workflow, sub-workflow, sub-process |
 | toolbox | The list of activities that the designer offers | palette, catalog |
+| integration activity | An activity that uses another system. The guide writes "integration activity". Building and running writes "connector activity" | component, plug-in |
 | building block | Anything a workflow needs that is not drawn in it | extension, plug-in |
 | outcome | A named answer of a step. A path leaves the step from it | result code, status, exit, port, branch |
 | result | The data that a step returns | return value, response (except an HTTP response) |

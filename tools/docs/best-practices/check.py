@@ -14,6 +14,10 @@ GUIDE = os.path.join(DOCS, "best-practices")
 SECTIONS = ["The problem", "What to do", "When to use this", "Common mistakes", "Model it in Elsa 4",
             "Check yourself", "How sure are we?", "Sources"]
 LABELS = {"**Measured**", "**Defined**", "**Established practice**", "**Our choice**"}
+CATALOGUE = "building-blocks.md"
+BLOCKS = "### Building blocks to ask for"
+ENTRY = ["Ask for it when", "Add to your request", "How you use it", "Know this"]
+NO_BLOCKS = {"ask-for-a-building-block.md"}
 NOT_YET = "*Not yet run by the default host.*"
 MAX_WORDS = 25
 
@@ -77,11 +81,22 @@ def page_problems(path, text):
         yield "'Common mistakes' needs a table with three columns"
     if not 3 <= section(text, "Check yourself").count("- [ ] ") <= 5:
         yield "'Check yourself' needs three to five items"
+    if os.path.basename(path) not in NO_BLOCKS and (BLOCKS not in elsa or CATALOGUE + "#" not in elsa.split(BLOCKS)[-1]):
+        yield f"'Model it in Elsa 4' needs '{BLOCKS}' with links to {CATALOGUE}"
     rows = [row.strip().strip("|").split("|") for row in section(text, "How sure are we?").splitlines() if row.startswith("|")][2:]
     if not rows or any(len(row) != 3 or row[1].strip() not in LABELS for row in rows):
         yield "'How sure are we?' has a row without a known label"
     if not re.search(r"^- .*\]\(https://.+\)", section(text, "Sources"), re.M):
         yield "'Sources' has no source"
+
+
+def catalogue_problems(text):
+    for entry in re.findall(r"^## (.+)$", text, re.M):
+        body = section(text, entry)
+        if "- **" in body and re.findall(r"^- \*\*(.+?):\*\*", body, re.M) != ENTRY:
+            yield f"the entry '{entry}' needs {ENTRY} in this order"
+        if NOT_YET in body and "**Until then:**" not in body:
+            yield f"the entry '{entry}' needs an 'Until then' text"
 
 
 def main():
@@ -98,7 +113,7 @@ def main():
         if re.search(r"elsa[ -]?3|\bELS3", text, re.I):
             found.append("names Elsa 3")
         if name != "README.md":
-            found += page_problems(path, text)
+            found += catalogue_problems(text) if name == CATALOGUE else page_problems(path, text)
             if f"]({name})" not in index:
                 found.append("not in README.md")
             if f"](best-practices/{name})" not in summary:

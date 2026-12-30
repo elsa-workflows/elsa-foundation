@@ -103,7 +103,7 @@ If you ask for the answer shape, give these facts:
 - the headers that every answer carries;
 - the endpoints that use it.
 
-See [Extending the toolbox](extending-the-toolbox.md).
+See [Catalogue of building blocks](../best-practices/building-blocks.md).
 
 ## Elsa 4 capabilities used
 

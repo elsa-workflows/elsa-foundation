@@ -83,6 +83,16 @@ Give the item workflow the incident strategy **Fault**. With **Continue with inc
 
 With **For Each**, one failed item stops the items after it, with each incident strategy. **Parallel For Each** continues with the other items if you choose **Continue with incidents**.
 
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A step that selects items | At most 1,000 at a time, the answer "No more items", and how to prevent double selection | [Integration activity](building-blocks.md#integration-activity) |
+| A step that records the result of one item | The number of the job, and the possible results | [Integration activity](building-blocks.md#integration-activity) |
+| A step that reports the totals | Which counts, and for whom | [Integration activity](building-blocks.md#integration-activity) |
+
 ## Check yourself
 
 - [ ] One failed item does not stop the others.

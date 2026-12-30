@@ -22,6 +22,6 @@ The Elsa 4 documentation has three layers. Each layer answers one question of a 
 | Building and running (this section) | How to build building blocks, and how to configure and test a solution | The platform team |
 | [Best practices](../best-practices/README.md) | How to model a business problem as a workflow | The workflow engineer |
 
-The best-practices guide tells which part of a pattern needs a building block. This section tells how to build it. [Extending the toolbox](extending-the-toolbox.md) describes the same building blocks for the workflow engineer.
+The best-practices guide tells which part of a pattern needs a building block. This section tells how to build it. The [catalogue of building blocks](../best-practices/building-blocks.md) describes the same building blocks for the workflow engineer.
 
 The [glossary](../glossary.md) explains the words.

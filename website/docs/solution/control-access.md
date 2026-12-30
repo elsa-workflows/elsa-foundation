@@ -104,7 +104,7 @@ If you ask for a new permission, give these facts:
 - the business roles that hold it;
 - the process owner who agreed it.
 
-See [Extending the toolbox](extending-the-toolbox.md).
+See [Catalogue of building blocks](../best-practices/building-blocks.md).
 
 ## Elsa 4 capabilities used
 

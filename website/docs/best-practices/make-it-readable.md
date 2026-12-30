@@ -68,9 +68,20 @@ The reader is more important than each single rule. If a rule makes one diagram 
 | Business names on steps | The name of each step. The name of the activity is only the first value |
 | Business names on paths | The outcomes of an activity or a reusable activity that your organisation builds, such as "Covered" |
 | Steps that belong together | A named block in the designer, or a reusable activity |
-| Technical work out of sight | Activities that the platform team builds. See [Extending the toolbox](../solution/extending-the-toolbox.md) |
+| Technical work out of sight | [Building blocks](building-blocks.md) that engineers build for you |
 
 When you publish, Elsa 4 checks that the diagram can run. It does not check that people can read it. A reader must do that.
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| One step instead of three technical steps | The business name, and the data that the next step needs | [Integration activity](building-blocks.md#integration-activity) |
+| Paths with business names | Each answer in words, such as "Covered". No codes | [Business activity](building-blocks.md#business-activity) |
+| A check on size | Your rule, and the text of the message | [Check on workflows](building-blocks.md#check-on-workflows) |
+| A check on the names of steps | The words that a name must not contain | Work of the platform team, not a building block |
 
 ## Check yourself
 

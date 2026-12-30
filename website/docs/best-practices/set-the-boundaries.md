@@ -58,7 +58,16 @@ It is less useful for exploratory work, where nobody knows the possible ends at 
 | The identity of the case | The correlation id. **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)** gives the run its business key, such as the load number |
 | The start | A trigger, such as an **[Event](../reference/activities/primitives/event.md)**, an HTTP request or a schedule |
 | A named end | **[Finish](../reference/activities/primitives/finish.md)** with the business result as its outcome |
-| Owner and scope | The description of the workflow, and a tag for the owner. A workflow has no separate field for its owner |
+| Owner and scope | The description of the workflow, and a tag for the owner. A workflow has no separate field for its owner. The person who manages the tags can make a tag with a fixed list of owners |
+
+### Building blocks to ask for
+
+If the toolbox does not have these parts, [ask for them](ask-for-a-building-block.md).
+
+| Ask for | Say in your request | Kind |
+|---|---|---|
+| A start from something new, such as a message or a file | What counts as one start, and how to recognise a repeat | [Trigger](building-blocks.md#trigger) |
+| A check that each workflow has named ends | The rule, and the text of the message. A check on the owner belongs in the pipeline | [Check on workflows](building-blocks.md#check-on-workflows) |
 
 ## Check yourself
 

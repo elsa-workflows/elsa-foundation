@@ -8,7 +8,7 @@ A kind of step in the toolbox, built in code. Examples are **Send HTTP Request**
 
 ## Building block
 
-Anything that a workflow needs and that its diagram does not show. Examples are an activity, a connection, a host function, a script library, a pick list, a permission and a setting. See [Extending the toolbox](solution/extending-the-toolbox.md).
+Anything that a workflow needs and that its diagram does not show. Examples are an activity, a connection, a host function, a script library, a pick list, a permission and a setting. See [Catalogue of building blocks](best-practices/building-blocks.md).
 
 ## Connection
 
