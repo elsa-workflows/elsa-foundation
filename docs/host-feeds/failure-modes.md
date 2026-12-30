@@ -95,8 +95,8 @@ a readiness-gated load balancer never sends one: the node would stay live, not r
 
 - **What the host itself keeps in the database counts too.** Cluster membership, the key ring and the store of sign-in tokens are
   prepared as the first work of an activation. When their database is away or their migrations are pending, the shell fails to
-  activate and the host stays up. A setting that can't be right, such as a missing host id, still ends the host as it starts, and
-  so does a host id that another live host uses.
+  activate and the host stays up. Half a configuration of these three, such as
+  membership without a host id, still ends the host as it starts, and so does a host id that another live host uses.
 - **Backoff.** The delay starts at `Elsa:Boot:EagerShellActivation:Retry:InitialDelay` (default `00:00:01`), doubles after each
   failed attempt and stops at `Retry:MaxDelay` (default `00:01:00`), where it stays for as long as the shell is down: there is
   no attempt count after which the host gives up, because the cap is the bound. Each wait is shortened by up to 20% at

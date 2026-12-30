@@ -25,7 +25,7 @@ internal sealed class RefuseNodeLocalLock(
     public const int PrepareOrder = -950;
 
     /// <summary>EfHostProvider.ConfigurationKey: the engine that every module uses unless it names its own.</summary>
-    internal const string DatabaseProviderKey = "Elsa:Persistence:EntityFramework:Provider";
+    private const string DatabaseProviderKey = "Elsa:Persistence:EntityFramework:Provider";
 
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -42,9 +42,14 @@ internal sealed class RefuseNodeLocalLock(
     {
         if (memberships.FirstOrDefault(membership => membership.Kind == ClusterProviderKind.Durable) is { } durable)
             return $"this host is a member of a cluster through the durable membership provider '{durable.Name}'";
-        var database = configuration?[DatabaseProviderKey]?.Trim();
-        return string.IsNullOrEmpty(database) || database.Equals("Sqlite", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : $"{DatabaseProviderKey} is {database}, a database that other hosts can share";
+        if (configuration is null)
+            return null;
+        // Or the database that the host's default persistence resource names.
+        string[] keys = [DatabaseProviderKey, $"Elsa:Persistence:Resources:{configuration["Elsa:Persistence:DefaultResource"]}:Provider"];
+        return keys
+            .Select(key => (Key: key, Database: configuration[key]?.Trim()))
+            .Where(setting => !string.IsNullOrEmpty(setting.Database) && !setting.Database.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+            .Select(setting => $"{setting.Key} is {setting.Database}, a database that other hosts can share")
+            .FirstOrDefault();
     }
 }

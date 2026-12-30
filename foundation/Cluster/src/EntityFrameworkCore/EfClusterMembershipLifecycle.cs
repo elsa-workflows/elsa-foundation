@@ -7,15 +7,15 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Cluster.EntityFrameworkCore;
 
 /// <summary>
-/// Drives the host's member through the host's own lifecycle: it joins while the host
-/// starts, becomes active once the host has started, heartbeats on a fixed interval, drains as the host begins to stop,
+/// Drives the host's member through the host's own lifecycle: it joins as the host
+/// is prepared, becomes active once the host has started, heartbeats on a fixed interval, drains as the host begins to stop,
 /// and leaves once it has stopped. Registered after the module's migrator, so the table exists before the join.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The join waits while another incarnation of the host id is still live, one heartbeat interval between attempts, each
 /// refusal logged as a warning naming the incarnation it waits on. If that incarnation renews in the meantime, it is a
-/// live duplicate: the join throws, and so the host refuses to start rather than retrying forever.
+/// live duplicate: the join throws and stops the host rather than retrying forever.
 /// </para>
 /// <para>
 /// The heartbeat never backs off. A failed one is followed by the next one a heartbeat interval later, so a store outage

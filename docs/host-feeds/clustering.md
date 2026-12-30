@@ -43,8 +43,8 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   `DatabaseDistributedLocking` (`Elsa.Locking.Database`), which holds its locks in the shared PostgreSQL, SQL Server or
   MySQL database (#2192). It takes over from `FileSystemDistributedLocking` in a shell that has both. A shell whose locks stay in
   the default, node-local folder of the latter refuses to start once the durable provider is enabled or
-  `Elsa:Persistence:EntityFramework:Provider` is a database server, naming both ways out: the database lock, or a
-  `LocksFolderPath` every host shares. A database that only a module's own `Provider` names isn't seen. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
+  `Elsa:Persistence:EntityFramework:Provider` or the default persistence resource is a database server, naming both ways out: the database lock, or a
+  `LocksFolderPath` every host shares. A database that only a module's own `Provider` or a shell's own resource names isn't seen. SQLite has no database lock, so a SQLite composition keeps the file-system lock and is single-node by
   definition: several processes on that machine share one explicit `LocksFolderPath`. What a lock guarantees to a
   `[SingleNodeTask]` is one at a time, at shell start, and no more; see the [Tasks extension points](../../foundation/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md).
   The git workflow export takes no lock at all: every Writer node exports, and the fast-forward-only push keeps one

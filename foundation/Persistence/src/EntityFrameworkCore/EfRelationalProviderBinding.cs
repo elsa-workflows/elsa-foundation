@@ -222,6 +222,7 @@ public static class EfRelationalProviderBinding
         builder.ConfigureWarnings(warnings => warnings.Log(
             (RelationalEventId.CommandError, LogLevel.Debug),
             (RelationalEventId.TransactionError, LogLevel.Debug),
+            (CoreEventId.QueryIterationFailed, LogLevel.Debug),
             (CoreEventId.SaveChangesFailed, LogLevel.Debug)));
         // Microsoft.Data.Sqlite can lend one pooled connection to two opens that check out at once (#2209).
         if (engine == SqliteEngine)

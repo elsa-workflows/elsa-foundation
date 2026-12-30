@@ -88,12 +88,24 @@ public sealed class EfModuleMigrator<TContext>(
         var context = scope.ServiceProvider.GetService<TContext>();
         if (context is null)
             return;
+        var logger = services.GetService<ILogger<EfModuleMigrator<TContext>>>();
         var began = Stopwatch.GetTimestamp();
-        await ApplyMigrationsAsync(context, options.Value, cancellationToken);
-        await AdmitAsync(context, cancellationToken);
-        services.GetService<ILogger<EfModuleMigrator<TContext>>>()?.LogInformation(
-            "The database schema of module {Module} is ready after {DurationMs} ms ({Policy}).",
-            migration.Module, (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds, options.Value.Policy);
+        try
+        {
+            await ApplyMigrationsAsync(context, options.Value, cancellationToken);
+            await AdmitAsync(context, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            // Whoever starts the module reports the exception itself.
+            logger?.LogWarning("The database schema of module {Module} isn't ready after {DurationMs} ms ({Policy}): {Error}.",
+                migration.Module, ElapsedMs(), options.Value.Policy, exception.GetType().Name);
+            throw;
+        }
+        logger?.LogInformation("The database schema of module {Module} is ready after {DurationMs} ms ({Policy}).",
+            migration.Module, ElapsedMs(), options.Value.Policy);
+
+        long ElapsedMs() => (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds;
     }
 
     private async Task ApplyMigrationsAsync(TContext context, EfMigrateOptions migrate, CancellationToken cancellationToken)
@@ -274,7 +286,7 @@ public static class EfModuleMigrationServiceCollectionExtensions
     /// composed once on the host container rather than by a shell feature. CShells copies every root registration into
     /// each shell's container, so the shell hook <see cref="AddEfModuleMigrations{TContext}"/> adds would migrate the
     /// module again on every shell activation, resolving its context from the shell's configuration rather than the
-    /// host's. Here the host's start alone applies or validates it, before any later hosted service touches its store.
+    /// host's. Here the host alone applies or validates it, once, before any later hosted service touches its store.
     /// </summary>
     public static IServiceCollection AddEfModuleHostMigrations<TContext>(this IServiceCollection services, string provider)
         where TContext : DbContext =>

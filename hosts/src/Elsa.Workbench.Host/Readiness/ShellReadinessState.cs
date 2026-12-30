@@ -30,6 +30,24 @@ public sealed class ShellReadinessState(TimeProvider timeProvider)
         }
     }
 
+    /// <summary>Begins another attempt after a failed one.</summary>
+    public void Retry()
+    {
+        lock (_syncRoot)
+        {
+            if (_snapshot.Status != ShellReadinessStatus.Failed)
+                return;
+
+            _startedTimestamp = timeProvider.GetTimestamp();
+            Volatile.Write(ref _snapshot, new ShellReadinessSnapshot(
+                ShellReadinessStatus.Starting,
+                "shell_activation_pending",
+                _snapshot.ShellName,
+                _snapshot.Attempt + 1,
+                StartedAt: timeProvider.GetUtcNow()));
+        }
+    }
+
     public void MarkReady(int generation) => Complete(
         ShellReadinessStatus.Ready,
         "shell_active",

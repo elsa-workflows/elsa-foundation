@@ -85,6 +85,14 @@ public sealed class FileSystemLockingClusterCompositionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_host_whose_default_persistence_resource_is_on_a_database_server_refuses_the_default_folder()
+    {
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => ActivateAsync(durableMembership: false, resourceProvider: "PostgreSql"));
+
+        Assert.Contains("Elsa:Persistence:Resources:primary:Provider is PostgreSql", Messages(failure));
+    }
+
+    [Fact]
     public async Task A_host_on_sqlite_starts_with_the_default_folder()
     {
         var shell = await ActivateAsync(durableMembership: false, databaseProvider: "Sqlite");
@@ -114,11 +122,13 @@ public sealed class FileSystemLockingClusterCompositionTests : IAsyncDisposable
             Directory.Delete(_sharedFolder, recursive: true);
     }
 
-    private async Task<IShell> ActivateAsync(bool durableMembership, string? locksFolderPath = null, string? databaseProvider = null, bool? databaseLockFirst = null)
+    private async Task<IShell> ActivateAsync(bool durableMembership, string? locksFolderPath = null, string? databaseProvider = null, string? resourceProvider = null, bool? databaseLockFirst = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Configuration["Elsa:Persistence:EntityFramework:Provider"] = databaseProvider;
+        builder.Configuration["Elsa:Persistence:DefaultResource"] = "primary";
+        builder.Configuration["Elsa:Persistence:Resources:primary:Provider"] = resourceProvider;
         var services = builder.Services;
         if (durableMembership)
         {

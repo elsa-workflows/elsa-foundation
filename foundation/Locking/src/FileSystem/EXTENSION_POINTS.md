@@ -24,11 +24,11 @@ design-side draft locks, the activity publisher — therefore needs a store ever
   **node-local**: it excludes the processes of one machine that share it, and no others.
 - **Refused on its default folder when other hosts can share the data.** That is a host with a durable cluster membership
   provider (the EF provider, enabled by `Elsa:Cluster:Membership:EntityFrameworkCore:Enabled`), or one whose
-  `Elsa:Persistence:EntityFramework:Provider` is a database server. While `LocksFolderPath` is not configured its shell doesn't
+  `Elsa:Persistence:EntityFramework:Provider` or default persistence resource is a database server. While `LocksFolderPath` is not configured its shell doesn't
   start, and the message names both ways out: add `DatabaseDistributedLocking`, or set
   `LocksFolderPath` to a folder every node shares. A configured folder is trusted to be shared, even one equal to the
   default, because setting a shared path is that remedy; only a default nobody chose is known not to be. A database
-  that only a module's own `Provider` names isn't seen.
+  that only a module's own `Provider` or a shell's own resource names isn't seen.
 - **SQLite compositions keep it.** SQLite has no database lock provider, so a SQLite composition uses this feature and is
   single-node by definition. Several processes on that one machine (durable membership on SQLite serves only those) must
   name a `LocksFolderPath` they all share.

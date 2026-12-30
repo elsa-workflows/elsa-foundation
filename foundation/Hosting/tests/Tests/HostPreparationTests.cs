@@ -95,6 +95,40 @@ public sealed class HostPreparationTests : IAsyncDisposable
         Assert.Empty(_calls);
     }
 
+    [Fact]
+    public async Task A_background_service_outlives_the_activation_that_started_it()
+    {
+        var worker = new Worker();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<HostPreparation>();
+        services.AddHostPreparation(prepared => prepared.AddSingleton<IHostedService>(worker));
+        await using var provider = services.BuildServiceProvider();
+        var preparation = provider.GetRequiredService<HostPreparation>();
+        using var activation = new CancellationTokenSource();
+        await preparation.EnsurePreparedAsync(activation.Token);
+        await worker.Running.Task;
+
+        await activation.CancelAsync();
+        Assert.False(worker.Stopping.IsCancellationRequested);
+
+        await preparation.StopAsync(default);
+        Assert.True(worker.Stopping.IsCancellationRequested);
+    }
+
+    private sealed class Worker : BackgroundService
+    {
+        public TaskCompletionSource Running { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationToken Stopping { get; private set; }
+
+        protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            Stopping = stoppingToken;
+            Running.SetResult();
+            return Task.Delay(Timeout.Infinite, stoppingToken);
+        }
+    }
+
     private sealed class Recorder(string name, List<string> calls) : IHostedLifecycleService
     {
         public string Name => name;

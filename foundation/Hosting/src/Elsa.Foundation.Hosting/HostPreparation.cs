@@ -15,7 +15,8 @@ namespace Elsa.Foundation.Hosting;
 /// <remarks>
 /// The services start one after the other, in registration order. One that has started stays started, and the first that
 /// fails ends the attempt; the next activation, of any shell, goes on from there. So each must be safe to start again
-/// after a failure. Once started, a service follows the host's lifecycle as any hosted service does.
+/// after a failure. Once started, a service hears of the host's start and stop as any hosted service does. A
+/// <see cref="BackgroundService"/> whose work fails later is logged and doesn't end the host.
 /// </remarks>
 internal sealed class HostPreparation(
     [FromKeyedServices(HostPreparation.ServiceKey)] IEnumerable<IHostedService> services,
@@ -35,9 +36,10 @@ internal sealed class HostPreparation(
         await _attempts.WaitAsync(cancellationToken);
         try
         {
-            foreach (var step in _steps.Where(step => !step.Started))
+            foreach (var step in _steps)
             {
-                await StartAsync(step, cancellationToken);
+                if (!step.Started)
+                    await StartAsync(step, cancellationToken);
                 await NotifyHostStartedAsync(step, cancellationToken);
             }
         }
@@ -75,9 +77,12 @@ internal sealed class HostPreparation(
         var began = Stopwatch.GetTimestamp();
         try
         {
+            // Only the start itself listens to the activation: a BackgroundService keeps a link to the token it is given, and
+            // the token of an activation can be that of a request.
+            using var start = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (step.Service is IHostedLifecycleService lifecycle)
-                await lifecycle.StartingAsync(cancellationToken);
-            await step.Service.StartAsync(cancellationToken);
+                await lifecycle.StartingAsync(start.Token);
+            await step.Service.StartAsync(start.Token);
         }
         catch (Exception exception)
         {
@@ -90,6 +95,24 @@ internal sealed class HostPreparation(
         lock (_gate)
             step.Started = true;
         logger.LogInformation("Host preparation {Step} completed in {DurationMs} ms.", step.Name, ElapsedMs(began));
+        if (step.Service is BackgroundService { ExecuteTask: { } execution })
+            _ = ReportFaultAsync(step, execution);
+    }
+
+    private async Task ReportFaultAsync(Step step, Task execution)
+    {
+        try
+        {
+            await execution;
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped with the host.
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "{Step} stopped working. Restart the host to start it again.", step.Name);
+        }
     }
 
     /// <summary>Tells a service once that the host has started, whichever of the two starts last.</summary>
@@ -102,15 +125,27 @@ internal sealed class HostPreparation(
             step.KnowsHostStarted = true;
         }
 
-        if (step.Service is IHostedLifecycleService lifecycle)
-            await lifecycle.StartedAsync(cancellationToken);
+        try
+        {
+            if (step.Service is IHostedLifecycleService lifecycle)
+                await lifecycle.StartedAsync(cancellationToken);
+        }
+        catch
+        {
+            lock (_gate)
+                step.KnowsHostStarted = false;
+            throw;
+        }
     }
 
     /// <summary>One service that fails to stop doesn't keep the others from stopping, as in the generic host.</summary>
     private async Task ForEachStartedInReverseAsync(Func<IHostedService, Task?> action)
     {
+        Step[] started;
+        lock (_gate)
+            started = [.. _steps.Where(step => step.Started)];
         List<Exception> errors = [];
-        foreach (var step in _steps.Where(step => step.Started).Reverse())
+        foreach (var step in started.Reverse())
         {
             try
             {

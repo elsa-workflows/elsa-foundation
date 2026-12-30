@@ -54,13 +54,23 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
     private readonly CancellationTokenSource _maintenanceStop = new();
     private Task? _maintenance;
 
-    /// <summary>Logs how long one phase of the engine's start took. What makes a phase fail is reported by the shell's activation.</summary>
+    /// <summary>Logs how long one phase of the engine's start took. The shell's activation reports the exception of one that failed.</summary>
     internal async Task RunStartupPhaseAsync(string phase, Func<CancellationToken, Task> run, CancellationToken token)
     {
+        var logger = logs.CreateLogger<EngineShellRuntime>();
         var began = Stopwatch.GetTimestamp();
-        await run(token);
-        logs.CreateLogger<EngineShellRuntime>().LogInformation("Workflow engine start: {Phase} ready in {DurationMs} ms.",
-            phase, (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds);
+        try
+        {
+            await run(token);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Workflow engine start: {Phase} failed after {DurationMs} ms: {Error}.", phase, ElapsedMs(), exception.GetType().Name);
+            throw;
+        }
+        logger.LogInformation("Workflow engine start: {Phase} ready in {DurationMs} ms.", phase, ElapsedMs());
+
+        long ElapsedMs() => (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds;
     }
 
     /// <summary>

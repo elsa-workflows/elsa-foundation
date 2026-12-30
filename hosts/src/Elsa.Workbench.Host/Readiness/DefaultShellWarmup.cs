@@ -12,8 +12,12 @@ public sealed class DefaultShellWarmup(
     IShellActivationRunner activationRunner,
     ShellReadinessState readinessState,
     IOptions<ShellReadinessOptions> options,
+    TimeProvider timeProvider,
     ILogger<DefaultShellWarmup> logger) : IHostedService
 {
+    /// <summary>The wait after a failed attempt. This host is for development, so it doesn't back off as the Foundation Host does.</summary>
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+
     private readonly object _syncRoot = new();
     private CancellationTokenSource? _stopping;
     private Task? _backgroundTask;
@@ -86,7 +90,6 @@ public sealed class DefaultShellWarmup(
 
     private async Task WarmAsync(CancellationToken cancellationToken)
     {
-        IShellActivationRun? run = null;
         try
         {
             await WaitForApplicationStartedAsync(cancellationToken);
@@ -100,6 +103,25 @@ public sealed class DefaultShellWarmup(
             if (!readinessState.TryBegin(value.DefaultShellName))
                 return;
 
+            // Whoever waits for this host to get ready sends no request, so nothing else would activate the shell.
+            while (!await TryWarmAsync(value, cancellationToken))
+            {
+                await Task.Delay(RetryDelay, timeProvider, cancellationToken);
+                readinessState.Retry();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            MarkCancelled();
+        }
+    }
+
+    /// <summary>Makes one attempt. False when it failed and another one can help.</summary>
+    private async Task<bool> TryWarmAsync(ShellReadinessOptions value, CancellationToken cancellationToken)
+    {
+        IShellActivationRun? run = null;
+        try
+        {
             logger.LogInformation("Preparing default shell {ShellName} after the server began listening", value.DefaultShellName);
             var generation = await ObservePhaseAsync<int?>(
                 ShellActivationTelemetry.OverallPhase,
@@ -136,7 +158,7 @@ public sealed class DefaultShellWarmup(
             if (generation is null)
             {
                 MarkCancelled();
-                return;
+                return true;
             }
 
             logger.LogInformation(
@@ -144,15 +166,13 @@ public sealed class DefaultShellWarmup(
                 value.DefaultShellName,
                 generation,
                 readinessState.Snapshot.Duration?.TotalMilliseconds);
+            return true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            MarkCancelled();
-        }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             readinessState.MarkFailed("shell_activation_failed");
-            logger.LogError(exception, "Default shell preparation failed");
+            logger.LogError(exception, "Default shell preparation failed; trying again in {Delay}", RetryDelay);
+            return false;
         }
         finally
         {

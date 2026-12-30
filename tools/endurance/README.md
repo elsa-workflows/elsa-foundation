@@ -7,7 +7,8 @@ change to how the engine stores, owns or repeats work.
 ## Run it
 
 You need Linux with Docker, and an image. Name a published one, or
-[build one from your checkout](../../docker/profiles/README.md#build-essentials-from-your-checkout).
+[build one from your checkout](../../docker/profiles/README.md#build-essentials-from-your-checkout). Run the test from the commit that the image was
+built from, because the settings it gives the hosts belong to that image.
 
 ```bash
 dotnet run -c Release --project tools/endurance -- --image elsaworkflows/elsa-essentials-host:<version> --duration 00:10:00

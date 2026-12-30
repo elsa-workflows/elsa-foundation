@@ -66,7 +66,9 @@ public sealed class FoundationHostEagerActivationRetryTests(FoundationHostFeed f
         // Ready, so there is no reason left to give.
         Assert.Null(await ReasonAsync());
         await WaitUntilAsync(async () => (await OrdersAsync(_host)).Status == HttpStatusCode.OK);
-        Assert.Contains("Cluster member early", _host.Output, StringComparison.Ordinal);
+        // Data Protection's own loader reads the key ring only once its table is there. This is what it logs when it fails.
+        Assert.DoesNotContain("Key ring failed to load", _host.Output, StringComparison.Ordinal);
+        Assert.Matches("Cluster member early.* joined the fleet", _host.Output);
         Assert.True(_host.IsRunning, "The host must become ready in the process it started, not be restarted.");
     }
 
