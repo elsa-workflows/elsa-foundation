@@ -1,21 +1,33 @@
 <!--
-SYNC IMPACT REPORT — 9.0.0 -> 9.1.0 (2026-12-30)
-MINOR. §E6.1 extends the PascalCase convention to static readonly fields.
-Sipke Schoorstra's decision is recorded on #7679 (comment 8214951393).
-Updated .editorconfig and the AGENTS.md version pin. No template restates the field rule.
-
-SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-29)
-MAJOR. Re-pin to framework v8.0.0 and apply ADR 0106.
+SYNC IMPACT REPORT — 9.0.0 -> 10.0.0 (2026-12-30)
+MAJOR. Apply ADR 0106 after ADR 0107 and re-pin to framework v8.0.0.
 Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
+Use PascalCase for static readonly fields under Sipke Schoorstra's 30 December decision on #7679.
+The editor configuration and AGENTS.md pin follow the amendment. No template restates the field rule.
 No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
 Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
 Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
 Retain existing automated guards until their replacements and regression fixtures are verified.
+
+SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
+MAJOR: §E2.8 compares the contract of an activity version, and stores the presentation of the newest build in place (ADR 0107). No Speckit template restates this rule.
+Approval: Sipke Schoorstra, 2026-12-30 (ADR 0107).
+
+SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
+MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
+Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
+
+SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
+PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
+
+SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
+MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
+Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 -->
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 9.1.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
+**Version:** 10.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -77,7 +89,7 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 **Activity versioning** *(draft pending ratification)*: an author-owned SemVer 2.0.0 string from the declaring assembly, overridable by `[Version("…")]`; never an engine-assigned integer.
 
-**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present and the only difference is build metadata → skip (logged); present and the only content difference is input presentation (`tier`, display name, description) → rewrite `Hash` and `InputsSource` in place; present with any other `Hash` difference → throw `ActivityVersionHashMismatchException`; same hash → skip or throw per source configuration. A skipped same-hash candidate or a presentation rewrite also refreshes changed palette hints in place. No other stored content of a version changes. Versions are never deleted and sort by SemVer.
+**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present with another `Hash`, which covers the contract → throw `ActivityVersionHashMismatchException`; same hash with another presentation (labels, help texts, editors, options, order, tier, icon, palette hints) → store that presentation in place, unless it comes from an older build than the stored one; otherwise → skip or throw per source configuration. Nothing else of a stored version changes. Versions are never deleted and sort by SemVer.
 
 ### §E2.9 `WorkflowDefinitionState` scope policy + architectural triplet
 

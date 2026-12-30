@@ -78,6 +78,7 @@ public sealed class ActivityDraftValidationState : TenantEntity
 /// <summary>
 /// Immutable reusable-publication facts associated with the legacy catalog version row. The catalog
 /// row remains available to existing readers while new publication consumers use this closed snapshot.
+/// Only the labels and editors in <see cref="Contract"/> change, with those of the catalog version.
 /// </summary>
 public sealed class ActivityDefinitionVersionPublication : TenantEntity
 {

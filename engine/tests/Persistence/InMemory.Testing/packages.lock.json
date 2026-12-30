@@ -20,10 +20,21 @@
         }
       },
       "elsa.actors": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
+        }
       },
       "elsa.actors.core": {
         "type": "Project"
+      },
+      "elsa.actors.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.workflows.engine": {
         "type": "Project",

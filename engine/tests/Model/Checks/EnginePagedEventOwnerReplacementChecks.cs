@@ -97,7 +97,7 @@ internal static partial class EngineAuthoredEventChecks
                 d."LiveThroughWait" AS "CursorWait", m."Seq" AS "Sequence", m."Done", m."Attempts", m."Trial", owner."Epoch", owner."Owner"
             FROM "elsa_engine_event_dispatch" d
             JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
-            JOIN "elsa_engine_message" m ON m."Id" = d."Ticket" AND m."Target" = d."Target" AND m."InboxScope" = {RootPublicEventTicket.Scope}
+            JOIN "elsa_engine_message" m ON m."Id" = d."Ticket" AND m."Target" = d."Target" AND m."InboxScope" = {EventTicket.Scope}
             JOIN "elsa_engine_partition" owner ON owner."Id" = d."Partition"
             WHERE p."Tenant" = {tenant} AND p."EventId" = {DurableKeyJson.Write(eventId)}
             """).SingleAsync(token);

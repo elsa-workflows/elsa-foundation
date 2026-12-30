@@ -1,91 +1,1025 @@
 #nullable enable
-Elsa.Actors.Addressing.CreationAddress
-Elsa.Actors.Addressing.CreationAddress.<Clone>$() -> Elsa.Actors.Addressing.CreationAddress!
-Elsa.Actors.Addressing.CreationAddress.Creation.get -> long
-Elsa.Actors.Addressing.CreationAddress.Creation.init -> void
-Elsa.Actors.Addressing.CreationAddress.CreationAddress(string! Id, long Creation) -> void
-Elsa.Actors.Addressing.CreationAddress.Deconstruct(out string! Id, out long Creation) -> void
-Elsa.Actors.Addressing.CreationAddress.Equals(Elsa.Actors.Addressing.CreationAddress? other) -> bool
-Elsa.Actors.Addressing.CreationAddress.Id.get -> string!
-Elsa.Actors.Addressing.CreationAddress.Id.init -> void
-Elsa.Actors.Addressing.InstanceRef
-Elsa.Actors.Addressing.InstanceRef.ChildAddress.get -> bool
-Elsa.Actors.Addressing.InstanceRef.Deconstruct(out string! Id) -> void
-Elsa.Actors.Addressing.InstanceRef.Equals(Elsa.Actors.Addressing.InstanceRef other) -> bool
-Elsa.Actors.Addressing.InstanceRef.EventStartAddress.get -> bool
-Elsa.Actors.Addressing.InstanceRef.GeneratedAddress.get -> bool
-Elsa.Actors.Addressing.InstanceRef.Id.get -> string!
-Elsa.Actors.Addressing.InstanceRef.Id.init -> void
-Elsa.Actors.Addressing.InstanceRef.InstanceRef() -> void
-Elsa.Actors.Addressing.InstanceRef.InstanceRef(string! Id) -> void
-Elsa.Actors.Addressing.InstanceRef.Partition.get -> int
-Elsa.Actors.Ownership.ClusterView
-Elsa.Actors.Ownership.ClusterView.<Clone>$() -> Elsa.Actors.Ownership.ClusterView!
-Elsa.Actors.Ownership.ClusterView.ClusterView(int Nodes, System.Collections.Generic.IReadOnlyList<int>! Free, long Now, int Rank = 0) -> void
-Elsa.Actors.Ownership.ClusterView.Deconstruct(out int Nodes, out System.Collections.Generic.IReadOnlyList<int>! Free, out long Now, out int Rank) -> void
-Elsa.Actors.Ownership.ClusterView.Equals(Elsa.Actors.Ownership.ClusterView? other) -> bool
-Elsa.Actors.Ownership.ClusterView.Free.get -> System.Collections.Generic.IReadOnlyList<int>!
-Elsa.Actors.Ownership.ClusterView.Free.init -> void
-Elsa.Actors.Ownership.ClusterView.Nodes.get -> int
-Elsa.Actors.Ownership.ClusterView.Nodes.init -> void
-Elsa.Actors.Ownership.ClusterView.Now.get -> long
-Elsa.Actors.Ownership.ClusterView.Now.init -> void
-Elsa.Actors.Ownership.ClusterView.Rank.get -> int
-Elsa.Actors.Ownership.ClusterView.Rank.init -> void
-Elsa.Actors.Ownership.IMembership
-Elsa.Actors.Ownership.IMembership.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.ClusterView!>
-Elsa.Actors.Ownership.Lease
-Elsa.Actors.Ownership.Lease.<Clone>$() -> Elsa.Actors.Ownership.Lease!
-Elsa.Actors.Ownership.Lease.Deconstruct(out long Epoch, out long Position, out long Now) -> void
-Elsa.Actors.Ownership.Lease.Epoch.get -> long
-Elsa.Actors.Ownership.Lease.Epoch.init -> void
-Elsa.Actors.Ownership.Lease.Equals(Elsa.Actors.Ownership.Lease? other) -> bool
-Elsa.Actors.Ownership.Lease.For(int partition) -> Elsa.Actors.Ownership.PartitionFence!
-Elsa.Actors.Ownership.Lease.Lease(long Epoch, long Position, long Now) -> void
-Elsa.Actors.Ownership.Lease.Now.get -> long
-Elsa.Actors.Ownership.Lease.Now.init -> void
-Elsa.Actors.Ownership.Lease.Position.get -> long
-Elsa.Actors.Ownership.Lease.Position.init -> void
-Elsa.Actors.Ownership.NodeBeat
-Elsa.Actors.Ownership.NodeBeat.<Clone>$() -> Elsa.Actors.Ownership.NodeBeat!
-Elsa.Actors.Ownership.NodeBeat.Cluster.get -> Elsa.Actors.Ownership.ClusterView!
-Elsa.Actors.Ownership.NodeBeat.Cluster.init -> void
-Elsa.Actors.Ownership.NodeBeat.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>! Owned, out long Now, out Elsa.Actors.Ownership.ClusterView! Cluster) -> void
-Elsa.Actors.Ownership.NodeBeat.Equals(Elsa.Actors.Ownership.NodeBeat? other) -> bool
-Elsa.Actors.Ownership.NodeBeat.NodeBeat(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>! Owned, long Now, Elsa.Actors.Ownership.ClusterView! Cluster) -> void
-Elsa.Actors.Ownership.NodeBeat.Now.get -> long
-Elsa.Actors.Ownership.NodeBeat.Now.init -> void
-Elsa.Actors.Ownership.NodeBeat.Owned.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>!
-Elsa.Actors.Ownership.NodeBeat.Owned.init -> void
-Elsa.Actors.Ownership.OwnedEpoch
-Elsa.Actors.Ownership.OwnedEpoch.<Clone>$() -> Elsa.Actors.Ownership.OwnedEpoch!
-Elsa.Actors.Ownership.OwnedEpoch.Deconstruct(out int Partition, out long Epoch) -> void
-Elsa.Actors.Ownership.OwnedEpoch.Epoch.get -> long
-Elsa.Actors.Ownership.OwnedEpoch.Epoch.init -> void
-Elsa.Actors.Ownership.OwnedEpoch.Equals(Elsa.Actors.Ownership.OwnedEpoch? other) -> bool
-Elsa.Actors.Ownership.OwnedEpoch.OwnedEpoch(int Partition, long Epoch) -> void
-Elsa.Actors.Ownership.OwnedEpoch.Partition.get -> int
-Elsa.Actors.Ownership.OwnedEpoch.Partition.init -> void
-Elsa.Actors.Ownership.OwnedLease
-Elsa.Actors.Ownership.OwnedLease.<Clone>$() -> Elsa.Actors.Ownership.OwnedLease!
-Elsa.Actors.Ownership.OwnedLease.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! Taken, out long Now) -> void
-Elsa.Actors.Ownership.OwnedLease.Equals(Elsa.Actors.Ownership.OwnedLease? other) -> bool
-Elsa.Actors.Ownership.OwnedLease.Now.get -> long
-Elsa.Actors.Ownership.OwnedLease.Now.init -> void
-Elsa.Actors.Ownership.OwnedLease.OwnedLease(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! Taken, long Now) -> void
-Elsa.Actors.Ownership.OwnedLease.Taken.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>!
-Elsa.Actors.Ownership.OwnedLease.Taken.init -> void
-Elsa.Actors.Ownership.PartitionFence
-Elsa.Actors.Ownership.PartitionFence.<Clone>$() -> Elsa.Actors.Ownership.PartitionFence!
-Elsa.Actors.Ownership.PartitionFence.Deconstruct(out int Partition, out long Epoch, out long Position) -> void
-Elsa.Actors.Ownership.PartitionFence.Epoch.get -> long
-Elsa.Actors.Ownership.PartitionFence.Epoch.init -> void
-Elsa.Actors.Ownership.PartitionFence.Equals(Elsa.Actors.Ownership.PartitionFence? other) -> bool
-Elsa.Actors.Ownership.PartitionFence.Partition.get -> int
-Elsa.Actors.Ownership.PartitionFence.Partition.init -> void
-Elsa.Actors.Ownership.PartitionFence.PartitionFence(int Partition, long Epoch, long Position) -> void
-Elsa.Actors.Ownership.PartitionFence.Position.get -> long
-Elsa.Actors.Ownership.PartitionFence.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.<Clone>$() -> Elsa.Actors.Addressing.CreationAddress!
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.Creation.get -> long
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.Creation.init -> void
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.CreationAddress(string! Id, long Creation) -> void
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.Deconstruct(out string! Id, out long Creation) -> void
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.Equals(Elsa.Actors.Addressing.CreationAddress? other) -> bool
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Addressing.CreationAddress.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.ChildAddress.get -> bool
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.Deconstruct(out string! Id) -> void
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.Equals(Elsa.Actors.Addressing.InstanceRef other) -> bool
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.EventStartAddress.get -> bool
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.GeneratedAddress.get -> bool
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.InstanceRef() -> void
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.InstanceRef(string! Id) -> void
+[ELSAEXP001]Elsa.Actors.Addressing.InstanceRef.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer.ActorIssuer(byte[]! key, int partitionCount) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer.CreateReadCursor() -> Elsa.Actors.Durable.FoundationReadCursor!
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer.Matches(Elsa.Actors.Admissions.ActorIssuer! other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer.PartitionCount.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer.Prepare(Elsa.Actors.Admissions.PreparedRootStart! stage, Elsa.Actors.Durable.StartSpec! spec) -> Elsa.Actors.Admissions.PendingRootStart!
+[ELSAEXP001]Elsa.Actors.Admissions.ActorIssuer.Verify(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! issuance) -> Elsa.Actors.Admissions.PreparedRootStart?
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.CanRecoverAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.RecoverMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.GetAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorView?>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.HasCommittedRetirementAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.InboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.DeliveryView!>!>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.ListAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorQuery! query, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.ActorView!>!>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.ReadCommittedStateAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.CommittedActorCheckpoint?>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.ReadParkInboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.ParkInboxEntry!>?>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.ReadSequencedJournalAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, long afterSequence, long? upperSequence, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorSequencedJournalPage?>
+[ELSAEXP001]Elsa.Actors.Admissions.ActorReads.TailAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.JournalEntry!>!>
+[ELSAEXP001]Elsa.Actors.Admissions.ChildBirthProtectionOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.ChildBirthProtectionOutcome.Protected = 1 -> Elsa.Actors.Admissions.ChildBirthProtectionOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.ChildBirthProtectionOutcome.Refused = 3 -> Elsa.Actors.Admissions.ChildBirthProtectionOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.ChildBirthProtectionOutcome.Retry = 0 -> Elsa.Actors.Admissions.ChildBirthProtectionOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.ChildBirthProtectionOutcome.Stale = 2 -> Elsa.Actors.Admissions.ChildBirthProtectionOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.<Clone>$() -> Elsa.Actors.Admissions.DirectMessage!
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Deconstruct(out string! Tenant, out string! Reference, out string! Id, out string! Kind, out string? Payload) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.DirectMessage(string! Tenant, string! Reference, string! Id, string! Kind, string? Payload) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Due.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Due.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Equals(Elsa.Actors.Admissions.DirectMessage? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.KeepFor.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.KeepFor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Kind.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Kind.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Payload.get -> string?
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Payload.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Reply.get -> Elsa.Actors.Admissions.HeldReply?
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Reply.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.DirectMessage.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.<Clone>$() -> Elsa.Actors.Admissions.EndedRoot!
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.Deconstruct(out string! Reference, out long EndedAt, out string! Actor) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.EndedAt.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.EndedAt.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.EndedRoot(string! Reference, long EndedAt, string! Actor) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.Equals(Elsa.Actors.Admissions.EndedRoot? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.EndedRoot.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.<Clone>$() -> Elsa.Actors.Admissions.EventWait!
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Deconstruct(out string! Actor, out string! Wait, out int Partition, out string! Reference) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Equals(Elsa.Actors.Admissions.EventWait? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.EventWait(string! Actor, string! Wait, int Partition, string! Reference) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Wait.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.EventWait.Wait.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.FoundationChildBirthProof
+[ELSAEXP001]Elsa.Actors.Admissions.FoundationChildBirthProof.BirthRetired = 1 -> Elsa.Actors.Admissions.FoundationChildBirthProof
+[ELSAEXP001]Elsa.Actors.Admissions.FoundationChildBirthProof.IssuanceFencedAbsent = 2 -> Elsa.Actors.Admissions.FoundationChildBirthProof
+[ELSAEXP001]Elsa.Actors.Admissions.FoundationChildBirthProof.Unresolved = 0 -> Elsa.Actors.Admissions.FoundationChildBirthProof
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.<Clone>$() -> Elsa.Actors.Admissions.HeldReply!
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.Address.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.Address.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.Deadline.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.Deadline.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.Deconstruct(out string! Address, out long Deadline) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.Equals(Elsa.Actors.Admissions.HeldReply? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.HeldReply.HeldReply(string! Address, long Deadline) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.IDeliveryStore<TTransaction>
+[ELSAEXP001]Elsa.Actors.Admissions.IDeliveryStore<TTransaction>.RunAsync<T>(System.Func<TTransaction, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! work, System.Threading.CancellationToken token, bool readOnly = false, System.Threading.CancellationToken? caller = null) -> System.Threading.Tasks.Task<T>!
+[ELSAEXP001]Elsa.Actors.Admissions.IRootStartTransaction
+[ELSAEXP001]Elsa.Actors.Admissions.IRootStartTransaction.FindStartedAsync(string! tenant, string! operationDigest, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Admissions.IRootStartTransaction.TryCreateRootAsync(string! tenant, string! operationDigest, Elsa.Actors.Admissions.RootCreation! root, System.TimeSpan keepFor, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Admissions.IStoreHeadTransaction
+[ELSAEXP001]Elsa.Actors.Admissions.IStoreHeadTransaction.ReadClockAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<long>!
+[ELSAEXP001]Elsa.Actors.Admissions.IStoreHeadTransaction.ReadIssuerAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Admissions.ActorIssuer!>!
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.<Clone>$() -> Elsa.Actors.Admissions.IdleRoot!
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Content.get -> (Elsa.Actors.Core.ActorHeader! Header, string! State)?
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Content.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Deconstruct(out string! Actor, out long Revision, out (Elsa.Actors.Core.ActorHeader! Header, string! State)? Content) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Equals(Elsa.Actors.Admissions.IdleRoot? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.IdleRoot(string! Actor, long Revision, (Elsa.Actors.Core.ActorHeader! Header, string! State)? Content) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.IdleRoot.Revision.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.<Clone>$() -> Elsa.Actors.Admissions.InboxRow!
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Deconstruct(out string! Id, out int Partition, out string! Target, out string! Kind, out string! Header, out string? Payload, out long Due, out long KeepUntil, out string? ReplyTo) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Due.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Due.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Equals(Elsa.Actors.Admissions.InboxRow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Header.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Header.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.InboxRow(string! Id, int Partition, string! Target, string! Kind, string! Header, string? Payload, long Due, long KeepUntil, string? ReplyTo) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.KeepUntil.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.KeepUntil.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Kind.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Kind.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Payload.get -> string?
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Payload.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.ReplyTo.get -> string?
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.ReplyTo.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Target.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.InboxRow.Target.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.Deconstruct(out Elsa.Actors.Admissions.InlineStartOutcome Start, out Elsa.Actors.Core.Reply? Reply) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.Equals(Elsa.Actors.Admissions.InlineHeldStartOutcome other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.InlineHeldStartOutcome() -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.InlineHeldStartOutcome(Elsa.Actors.Admissions.InlineStartOutcome Start, Elsa.Actors.Core.Reply? Reply) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.Reply.get -> Elsa.Actors.Core.Reply?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.Reply.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.Start.get -> Elsa.Actors.Admissions.InlineStartOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.InlineHeldStartOutcome.Start.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.ActorType.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.AtomicPrimaryProtection.get -> Elsa.Actors.Admissions.ProtectInlineCommitAsync?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.AtomicPrimaryProtection.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.Close() -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.CommitOwners.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.CommitOwners.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.DeduplicationWindow.get -> System.TimeSpan
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.DeduplicationWindow.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.DrainSettlementsAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommit.get -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommit.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitCounts.get -> (long Groups, long GroupedSteps, long AloneSteps)
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitInFlight.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitInFlight.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitSizes.get -> (long[]! StartsPerCommit, long[]! StepsPerGroup)
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitStarts.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitStarts.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.GroupCommitWaiting.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.InlineRootRequests(Elsa.Actors.Core.BoundScope! scope, string! actorType, System.Func<Elsa.Actors.Core.StartSpec!, object!, bool>! validate, Elsa.Actors.Admissions.ProtectRootStartAsync! protect) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.InlineRootRequests(Elsa.Actors.Core.BoundScope! scope, string! actorType, System.Func<Elsa.Actors.Core.StartSpec!, object!, bool>! validate, Elsa.Actors.Admissions.ProtectRootStartAsync! protect, Elsa.Actors.Core.BoundScope! additionalScope) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.OnUnsavedFault.get -> System.Action<Elsa.Actors.Core.StartSpec!>?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.OnUnsavedFault.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.OwnersHoldingPartitions.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.ResidentActors.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.StartAdditionalAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, System.Func<Elsa.Actors.Admissions.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineStartOutcome>>! settle, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineStartOutcome>
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.StartAdditionalHeldAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, long deadline, System.Func<Elsa.Actors.Admissions.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineStartOutcome>>! settle, System.Func<Elsa.Actors.Admissions.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineStartOutcome>>! settleUnqueued, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineHeldStartOutcome>
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.StartAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineStartOutcome>
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.StartCommittedAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineStartOutcome>
+[ELSAEXP001]Elsa.Actors.Admissions.InlineRootRequests.StartHeldAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, long deadline, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.InlineHeldStartOutcome>
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartDisposition.Committed = 1 -> Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartDisposition.Refused = 2 -> Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartDisposition.Unavailable = 3 -> Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartDisposition.Unknown = 4 -> Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartDisposition.Volatile = 0 -> Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Actor.get -> Elsa.Actors.Core.ActorRef?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Deconstruct(out Elsa.Actors.Admissions.InlineStartDisposition Disposition, out Elsa.Actors.Core.ActorRef? Actor, out Elsa.Actors.Core.ActorStatus? Status) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Disposition.get -> Elsa.Actors.Admissions.InlineStartDisposition
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Disposition.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Equals(Elsa.Actors.Admissions.InlineStartOutcome other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.InlineStartOutcome() -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.InlineStartOutcome(Elsa.Actors.Admissions.InlineStartDisposition Disposition, Elsa.Actors.Core.ActorRef? Actor = null, Elsa.Actors.Core.ActorStatus? Status = null) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.RefusalReason.get -> Elsa.Actors.Core.RefusalReason?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.RefusalReason.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.RetryAfter.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.RetryAfter.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Status.get -> Elsa.Actors.Core.ActorStatus?
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartOutcome.Status.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.InlineStartRules
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.<Clone>$() -> Elsa.Actors.Admissions.OperatorCommandRequest!
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Deconstruct(out string! Tenant, out string! Reference, out string! Operation, out string! Kind, out string? Selection) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Due.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Due.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Equals(Elsa.Actors.Admissions.OperatorCommandRequest? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.ExactTarget.get -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.ExactTarget.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.KeepFor.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.KeepFor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Kind.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Kind.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Operation.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Operation.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.OperatorCommandRequest(string! Tenant, string! Reference, string! Operation, string! Kind, string? Selection) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Reply.get -> Elsa.Actors.Admissions.HeldReply?
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Reply.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.RetryFailedDelivery.get -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.RetryFailedDelivery.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Selection.get -> string?
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Selection.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.ThenDelete.get -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.OperatorCommandRequest.ThenDelete.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.<Clone>$() -> Elsa.Actors.Admissions.PendingChildBirth!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Actor.get -> Elsa.Actors.Core.ActorRef
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Deconstruct(out string! Tenant, out Elsa.Actors.Core.ActorRef Actor, out string! Type, out string! TypeData, out string! Issuance) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Equals(Elsa.Actors.Admissions.PendingChildBirth? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Issuance.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Issuance.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Parent.get -> Elsa.Actors.Admissions.PendingChildParent?
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Parent.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.PendingChildBirth(string! Tenant, Elsa.Actors.Core.ActorRef Actor, string! Type, string! TypeData, string! Issuance) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Type.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.Type.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.TypeData.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildBirth.TypeData.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.<Clone>$() -> Elsa.Actors.Admissions.PendingChildParent!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.Actor.get -> Elsa.Actors.Core.ActorRef
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.Deconstruct(out Elsa.Actors.Core.ActorRef Actor, out string! Type, out string! TypeData, out bool IsRoot) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.Equals(Elsa.Actors.Admissions.PendingChildParent? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.IsRoot.get -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.IsRoot.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.PendingChildParent(Elsa.Actors.Core.ActorRef Actor, string! Type, string! TypeData, bool IsRoot) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.Type.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.Type.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.TypeData.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingChildParent.TypeData.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.<Clone>$() -> Elsa.Actors.Admissions.PendingRootStart!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Actor.get -> Elsa.Actors.Core.ActorRef
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Deconstruct(out string! Tenant, out Elsa.Actors.Core.ActorRef Actor, out string! Type, out string! TypeData, out string! Issuance) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Equals(Elsa.Actors.Admissions.PendingRootStart? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Issuance.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Issuance.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.PendingRootStart(string! Tenant, Elsa.Actors.Core.ActorRef Actor, string! Type, string! TypeData, string! Issuance) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Type.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.Type.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.TypeData.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PendingRootStart.TypeData.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.<Clone>$() -> Elsa.Actors.Admissions.PreparedRootStart!
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Deadline.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Deadline.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Deconstruct(out string! Tenant, out string! Reference, out string! Actor, out int Partition, out string! Operation, out string! Fingerprint, out long Deadline, out long? FirstRevision) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Equals(Elsa.Actors.Admissions.PreparedRootStart? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Fingerprint.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Fingerprint.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.FirstRevision.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.FirstRevision.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Operation.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Operation.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.PreparedRootStart(string! Tenant, string! Reference, string! Actor, int Partition, string! Operation, string! Fingerprint, long Deadline, long? FirstRevision = null) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedRootStart.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.PreparedStartRules
+[ELSAEXP001]Elsa.Actors.Admissions.ProtectChildBirthsAsync
+[ELSAEXP001]Elsa.Actors.Admissions.ProtectInlineCommitAsync
+[ELSAEXP001]Elsa.Actors.Admissions.ProtectRootStartAsync
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionApproval
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionApproval.Confirms(string? receipt, long revision, Elsa.Actors.Core.ActorRetentionWindows! proposed) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionApproval.RetentionApproval(string! tenant, string! type, Elsa.Actors.Admissions.ActorIssuer! issuer) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionApproval.Seal(long revision, Elsa.Actors.Core.ActorRetentionWindows! proposed) -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionPolicySeal
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionPolicySeal.Close(Elsa.Actors.Core.ActorRetentionPolicy! policy) -> Elsa.Actors.Admissions.StoredRetentionPolicy!
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionPolicySeal.Open(Elsa.Actors.Admissions.StoredRetentionPolicy? row) -> Elsa.Actors.Core.ActorRetentionPolicy!
+[ELSAEXP001]Elsa.Actors.Admissions.RetentionPolicySeal.RetentionPolicySeal(string! tenant, string! type, Elsa.Actors.Admissions.ActorIssuer! issuer) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.<Clone>$() -> Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Deconstruct(out string! Key, out string! Wait) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Equals(Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.StoredEventWait(string! Key, string! Wait) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Wait.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Wait.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.<Clone>$() -> Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.ActorType.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.ActorType.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Deconstruct(out string! Tenant, out string! ActorType, out string! Definition, out string! Key, out long Revision, out Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind Kind, out string! Fingerprint) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Definition.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Definition.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Equals(Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Fingerprint.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Fingerprint.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Kind.get -> Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Kind.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Revision.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.StoredScheduleControl(string! Tenant, string! ActorType, string! Definition, string! Key, long Revision, Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind Kind, string! Fingerprint) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind.Set = 0 -> Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind
+[ELSAEXP001]Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind.Stop = 1 -> Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControlKind
+[ELSAEXP001]Elsa.Actors.Admissions.RootCreation
+[ELSAEXP001]Elsa.Actors.Admissions.RootCreation.Creator.get -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Admissions.RootCreation.Fingerprint.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootCreation.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.<Clone>$() -> Elsa.Actors.Admissions.RootScheduleOccurrence!
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.ArmGeneration.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.ArmGeneration.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.CreatorOperation.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Deconstruct(out Elsa.Actors.Admissions.ScheduleRootKey Schedule, out string! ScheduleReference, out long ArmGeneration, out string! TimerDelivery, out long Due) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Due.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Due.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Equals(Elsa.Actors.Admissions.RootScheduleOccurrence? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.RootScheduleOccurrence(Elsa.Actors.Admissions.ScheduleRootKey Schedule, string! ScheduleReference, long ArmGeneration, string! TimerDelivery, long Due) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Schedule.get -> Elsa.Actors.Admissions.ScheduleRootKey
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Schedule.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.ScheduleReference.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.ScheduleReference.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.TimerDelivery.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.TimerDelivery.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Validate() -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.<Clone>$() -> Elsa.Actors.Admissions.RootStart!
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Deconstruct(out string! Tenant, out string! Operation, out Elsa.Actors.Durable.StartSpec! Spec) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Due.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Due.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Equals(Elsa.Actors.Admissions.RootStart? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.KeepFor.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.KeepFor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Operation.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Operation.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Reply.get -> Elsa.Actors.Admissions.HeldReply?
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Reply.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.RootStart(string! Tenant, string! Operation, Elsa.Actors.Durable.StartSpec! Spec) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Spec.get -> Elsa.Actors.Durable.StartSpec!
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Spec.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.RootStart.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.RootStartAdmission
+[ELSAEXP001]Elsa.Actors.Admissions.RootStartAdmission.AdmitAsync(Elsa.Actors.Admissions.RootStart! start, System.Threading.CancellationToken token, Elsa.Actors.Durable.RootAdmissionPressure.Attempt? reserved = null) -> System.Threading.Tasks.Task<Elsa.Actors.Core.Admission?>!
+[ELSAEXP001]Elsa.Actors.Admissions.RootStartAdmission.RootStartAdmission(Elsa.Actors.Admissions.IDeliveryStore<Elsa.Actors.Admissions.IRootStartTransaction!>! store, System.TimeSpan deduplicationWindow, Elsa.Actors.Durable.RootAdmissionPressure? pressure) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.CreatorOperation.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Deconstruct(out string! Definition, out string! Key) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Definition.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Definition.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Equals(Elsa.Actors.Admissions.ScheduleRootKey other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.ScheduleRootKey() -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.ScheduleRootKey(string! Definition, string! Key) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.ScheduleRootKey.Validate() -> void
+[ELSAEXP001]Elsa.Actors.Admissions.SharedStoreTransaction
+[ELSAEXP001]Elsa.Actors.Admissions.SharedStoreTransaction.ProviderTransaction.get -> object!
+[ELSAEXP001]Elsa.Actors.Admissions.SharedStoreTransaction.SharedStoreTransaction(object! providerTransaction) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.<Clone>$() -> Elsa.Actors.Admissions.StoredRetentionPolicy!
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.ActorType.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.ActorType.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.Authentication.get -> byte[]!
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.Authentication.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.CancelledTicks.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.CancelledTicks.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.Deconstruct(out string! ActorType, out long Revision, out long? FinishedTicks, out long? CancelledTicks, out long? FaultedTicks, out byte[]! Authentication) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.Equals(Elsa.Actors.Admissions.StoredRetentionPolicy? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.FaultedTicks.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.FaultedTicks.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.FinishedTicks.get -> long?
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.FinishedTicks.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.Revision.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.StoredRetentionPolicy.StoredRetentionPolicy(string! ActorType, long Revision, long? FinishedTicks, long? CancelledTicks, long? FaultedTicks, byte[]! Authentication) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.<Clone>$() -> Elsa.Actors.Admissions.UnseenEvents!
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.After.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.After.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Deconstruct(out string! Tenant, out string! Key, out long After, out long Through, out long RetainFrom, out Elsa.Actors.Admissions.EventWait? Receiver) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Equals(Elsa.Actors.Admissions.UnseenEvents? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Receiver.get -> Elsa.Actors.Admissions.EventWait?
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Receiver.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.RetainFrom.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.RetainFrom.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Through.get -> long
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.Through.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.UnseenEvents.UnseenEvents(string! Tenant, string! Key, long After, long Through, long RetainFrom, Elsa.Actors.Admissions.EventWait? Receiver) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.<Clone>$() -> Elsa.Actors.Admissions.WaitBehind!
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Deconstruct(out string! Key, out string! Actor, out string! Wait, out string! Registration) -> void
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Equals(Elsa.Actors.Admissions.WaitBehind? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Registration.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Registration.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Wait.get -> string!
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.Wait.init -> void
+[ELSAEXP001]Elsa.Actors.Admissions.WaitBehind.WaitBehind(string! Key, string! Actor, string! Wait, string! Registration) -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorJobHost
+[ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.ActorJobHost(System.Collections.Generic.IReadOnlyList<string!>! tenants, string? stateForActorType, System.Func<Elsa.Actors.Durable.JobCandidate, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Actors.Durable.JobRoute?>>! find, int jobsPerHost, int jobsPerWorkflow, System.Func<string!, string!, bool>! carriesWorkForItsStarter, System.Action<Elsa.Actors.Durable.JobQueueState>? queueChanged = null, System.Func<Elsa.Actors.Durable.JobOffer!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>? offer = null, System.Collections.Generic.IReadOnlyList<string!>? pools = null, System.Collections.Generic.IReadOnlyList<string!>? otherPools = null) -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.DrainAsync(System.TimeSpan grace, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Durable.ActorJobHost.RunOfferedAsync(string! reference, System.Threading.CancellationToken abandon) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.<Clone>$() -> Elsa.Actors.Durable.ActorLookup!
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.ActorLookup(string! Requested, string! Canonical, Elsa.Actors.Durable.InstanceRow? Row) -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Canonical.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Canonical.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Deconstruct(out string! Requested, out string! Canonical, out Elsa.Actors.Durable.InstanceRow? Row) -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Equals(Elsa.Actors.Durable.ActorLookup? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Requested.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Requested.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Row.get -> Elsa.Actors.Durable.InstanceRow?
+[ELSAEXP001]Elsa.Actors.Durable.ActorLookup.Row.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.<Clone>$() -> Elsa.Actors.Durable.CommitBatch!
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.ClearJobTrials.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>!
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.ClearJobTrials.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.CommitBatch(int Partition, long Epoch, long Position, System.TimeSpan Lease, bool HandOver, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.TurnCommit!>! Turns, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Seen, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Trial) -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Deconstruct(out int Partition, out long Epoch, out long Position, out System.TimeSpan Lease, out bool HandOver, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.TurnCommit!>! Turns, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Seen, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Trial) -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Epoch.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Epoch.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Equals(Elsa.Actors.Durable.CommitBatch? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Fenced.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>!
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Fences.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>?
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Fences.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.HandOver.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.HandOver.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.HandOverDue.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.HandOverDue.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.HandsOver(Elsa.Actors.Durable.Message! message) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Lease.get -> System.TimeSpan
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Lease.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.PartitionOf(Elsa.Actors.Durable.TurnCommit! turn) -> int
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Positions.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.PositionsIn(int partition) -> int
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Seen.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>!
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Seen.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Trial.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>!
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Trial.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Turns.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.TurnCommit!>!
+[ELSAEXP001]Elsa.Actors.Durable.CommitBatch.Turns.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CommitClockFacts
+[ELSAEXP001]Elsa.Actors.Durable.Committed
+[ELSAEXP001]Elsa.Actors.Durable.Committed.<Clone>$() -> Elsa.Actors.Durable.Committed!
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Committed(bool Landed, long Now, System.Collections.Generic.IReadOnlyList<long>! Seqs) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Deconstruct(out bool Landed, out long Now, out System.Collections.Generic.IReadOnlyList<long>! Seqs) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Equals(Elsa.Actors.Durable.Committed? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Landed.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Landed.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Now.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Seqs.get -> System.Collections.Generic.IReadOnlyList<long>!
+[ELSAEXP001]Elsa.Actors.Durable.Committed.Seqs.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.ContributionRule
+[ELSAEXP001]Elsa.Actors.Durable.CreationProtocol
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.<Clone>$() -> Elsa.Actors.Durable.CreationStart!
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.CreationStart(long Generation, long Previous, string! Intent) -> void
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Deconstruct(out long Generation, out long Previous, out string! Intent) -> void
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Equals(Elsa.Actors.Durable.CreationStart? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Generation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Generation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Intent.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Intent.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Previous.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.CreationStart.Previous.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.<Clone>$() -> Elsa.Actors.Durable.EventAcceptance!
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.Added.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.Added.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.Deconstruct(out bool Added, out Elsa.Actors.Addressing.InstanceRef Target) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.Equals(Elsa.Actors.Durable.EventAcceptance? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.EventAcceptance(bool Added, Elsa.Actors.Addressing.InstanceRef Target) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.Target.get -> Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]Elsa.Actors.Durable.EventAcceptance.Target.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventDelivery
+[ELSAEXP001]Elsa.Actors.Durable.EventDelivery.At(string! unique) -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.EventDelivery.Message.get -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.<Clone>$() -> Elsa.Actors.Durable.EventMatch!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Creation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Creation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Deconstruct(out string! Key, out string! Event, out string! Instance, out string! Wait, out long Creation) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Encode() -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Equals(Elsa.Actors.Durable.EventMatch? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Event.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Event.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.EventMatch(string! Key, string! Event, string! Instance, string! Wait, long Creation = 0) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Instance.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Instance.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Wait.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventMatch.Wait.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.<Clone>$() -> Elsa.Actors.Durable.EventRoute!
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Deconstruct(out Elsa.Actors.Durable.EventRow! Event, out Elsa.Actors.Durable.SubscriptionRow! Wait) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Delivery(int partitions = 1, string? replyTo = null) -> Elsa.Actors.Durable.EventDelivery!
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Equals(Elsa.Actors.Durable.EventRoute? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Event.get -> Elsa.Actors.Durable.EventRow!
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Event.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.EventRoute(Elsa.Actors.Durable.EventRow! Event, Elsa.Actors.Durable.SubscriptionRow! Wait) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Wait.get -> Elsa.Actors.Durable.SubscriptionRow!
+[ELSAEXP001]Elsa.Actors.Durable.EventRoute.Wait.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRow
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.<Clone>$() -> Elsa.Actors.Durable.EventRow!
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Deconstruct(out string! Key, out string! Id, out string? Payload, out long KeepUntil) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Equals(Elsa.Actors.Durable.EventRow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.EventRow(string! Key, string! Id, string? Payload, long KeepUntil) -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.KeepUntil.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.KeepUntil.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Payload.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.EventRow.Payload.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.FoundationEventIdentity
+[ELSAEXP001]Elsa.Actors.Durable.FoundationMetadataLimits
+[ELSAEXP001]Elsa.Actors.Durable.FoundationReadCursor
+[ELSAEXP001]Elsa.Actors.Durable.FoundationRootCreator
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Open(string! id, long deadline, string! tenant, string! node) -> Elsa.Actors.Durable.HeldOperatorRequests.Waiter!
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Waiter
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Waiter.Completion.get -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Waiter.Disconnect() -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Waiter.ReadAsync(System.Func<string!, string!>! refusalError) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Reply!>
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Waiter.Route.get -> Elsa.Actors.Admissions.HeldReply!
+[ELSAEXP001]Elsa.Actors.Durable.HeldOperatorRequests.Waiter.Timeout() -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmission.Accepted = 0 -> Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmission.Duplicate = 1 -> Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmission.Expired = 3 -> Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmission.NoWaiter = 4 -> Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmission.Refused = 2 -> Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootAdmissions
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.<Clone>$() -> Elsa.Actors.Durable.HeldRootRequest!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Deadline.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Equals(Elsa.Actors.Durable.HeldRootRequest? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.EventAddress(int recipient) -> string!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.ExpectEventRecipients(int count) -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.IsOpen.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.KeepFor.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Operation.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Receiver.get -> Elsa.Actors.Core.ActorRef?
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Receiver.set -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Route.get -> Elsa.Actors.Admissions.HeldReply!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.SingleWait.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.SingleWait.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequest.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.HeldRootRequests(Elsa.Actors.Durable.IHeldRootAdmission! admission, string! node, string? startType) -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.Operators.get -> Elsa.Actors.Durable.HeldOperatorRequests!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.ReceiveAsync(string! destination, Elsa.Actors.Durable.Reply! reply, System.Threading.CancellationToken stop) -> System.Threading.Tasks.ValueTask<bool>
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.ReplyClock.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<long>>!
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.ReplyClock.set -> void
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.RequestAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload, Elsa.Actors.Core.AddOptions? add, Elsa.Actors.Core.RequestOptions! request, System.Threading.CancellationToken stop) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Reply!>
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.RequestOperatorAsync(Elsa.Actors.Core.BoundScope! scope, string! id, Elsa.Actors.Core.RequestOptions! request, System.TimeSpan? keepFor, System.Func<Elsa.Actors.Durable.HeldRootRequest!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Elsa.Actors.Core.Admission?>!>! issue, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorStatus?>>! observeStatus, System.Threading.CancellationToken stop) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Reply!>
+[ELSAEXP001]Elsa.Actors.Durable.HeldRootRequests.Send(string! destination, Elsa.Actors.Durable.Reply! reply) -> void
+[ELSAEXP001]Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Durable.History.Full = 0 -> Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Durable.History.Minimal = 2 -> Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Durable.History.State = 1 -> Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.PublishAsync(Elsa.Actors.Durable.HeldRootRequest! request, string! key, string? payload, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.HeldRootAdmission>!
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.ReadClockAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<long>
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.ReadStatusAsync(string! tenant, string! reference, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorStatus?>
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.RequireRoomForStart(string! tenant) -> void
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.SendAsync(Elsa.Actors.Durable.HeldRootRequest! request, string! reference, string! kind, string? payload, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.HeldRootAdmission>!
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.StartAsync(Elsa.Actors.Durable.HeldRootRequest! request, Elsa.Actors.Durable.StartSpec! spec, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
+[ELSAEXP001]Elsa.Actors.Durable.IReplyTransport
+[ELSAEXP001]Elsa.Actors.Durable.IReplyTransport.Send(string! node, Elsa.Actors.Durable.Reply! reply) -> void
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.AddAsync(Elsa.Actors.Durable.Message! message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.AddEventAsync(Elsa.Actors.Durable.EventDelivery! delivery, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Durable.EventAcceptance!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.CommitAsync(Elsa.Actors.Durable.CommitBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Durable.Committed!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.CommitClockAvailable.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.CreationIdentityAvailable.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRow!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.FoundationClock.get -> System.Func<long>?
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.HasActorAliases.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRoute!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.LoadActorsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.ActorLookup!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.InstanceRow!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.OwnedSetsAvailable.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.PhysicalRetirementAvailable.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.PollAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! owned, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Durable.Polled!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.PollAsync(int partition, long epoch, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Durable.Polled!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.PublishAsync(Elsa.Actors.Durable.EventRow! event, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.PublishedMatchesAsync(Elsa.Actors.Durable.EventRow! published, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.EventRoute!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.ReadJournalAsync(int partition, long after, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.JournalRow!>!>
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.SubscribeAsync(Elsa.Actors.Durable.SubscriptionRow! subscription, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.SupportsCascadePages.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.SupportsJobTrialClear.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.IWorkerStore.SweepAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.<Clone>$() -> Elsa.Actors.Durable.InstanceRow!
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Children.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Children.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.CommitTimes.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.CommitTimes.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Creation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Creation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.CustomHandles.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.CustomHandles.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Deconstruct(out string! Id, out string! Model, out string! Definition, out Elsa.Actors.Durable.InstanceStatus Status, out string! State, out long Revision, out string? Parent, out string? Fault, out string? Jobs, out Elsa.Actors.Durable.History History, out bool Suspended, out string? Children, out int StateVersion, out string? CommitTimes, out long Creation, out bool Retired, out string? StartIntent, out long ParentCreation, out Elsa.Actors.Storage.InboxKey? PendingStart, out string? CustomHandles, out bool IdentityOnly, out bool IdentityMetadataRequired) -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Definition.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Definition.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Equals(Elsa.Actors.Durable.InstanceRow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Fault.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Fault.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.History.get -> Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.History.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.IdentityMetadataRequired.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.IdentityMetadataRequired.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.IdentityOnly.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.IdentityOnly.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.InstanceRow(string! Id, string! Model, string! Definition, Elsa.Actors.Durable.InstanceStatus Status, string! State, long Revision, string? Parent, string? Fault = null, string? Jobs = null, Elsa.Actors.Durable.History History = Elsa.Actors.Durable.History.Full, bool Suspended = false, string? Children = null, int StateVersion = 1, string? CommitTimes = null, long Creation = 0, bool Retired = false, string? StartIntent = null, long ParentCreation = 0, Elsa.Actors.Storage.InboxKey? PendingStart = null, string? CustomHandles = null, bool IdentityOnly = false, bool IdentityMetadataRequired = false) -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Jobs.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Jobs.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Model.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Model.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Parent.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Parent.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.ParentCreation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.ParentCreation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.PendingStart.get -> Elsa.Actors.Storage.InboxKey?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.PendingStart.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Retired.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Retired.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Revision.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.StartIntent.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.StartIntent.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.State.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.State.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.StateVersion.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.StateVersion.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Status.get -> Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Status.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Suspended.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.InstanceRow.Suspended.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Durable.InstanceStatus.Cancelled = 3 -> Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Durable.InstanceStatus.Faulted = 2 -> Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Durable.InstanceStatus.Finished = 1 -> Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Durable.InstanceStatus.Running = 0 -> Elsa.Actors.Durable.InstanceStatus
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.ActorState.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.ActorState.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.ActorType.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.ActorType.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Arguments.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Arguments.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Deadline.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Deadline.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Deconstruct(out Elsa.Actors.Durable.JobSource Source, out Elsa.Actors.Core.ActorRef Reference, out string! ActorType, out string! Key, out string! TypeData, out string? Arguments, out long Deadline, out string? ActorState, out bool Detached) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Detached.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Detached.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Equals(Elsa.Actors.Durable.JobCandidate other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.JobCandidate() -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.JobCandidate(Elsa.Actors.Durable.JobSource Source, Elsa.Actors.Core.ActorRef Reference, string! ActorType, string! Key, string! TypeData, string? Arguments, long Deadline, string? ActorState, bool Detached) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Reference.get -> Elsa.Actors.Core.ActorRef
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Source.get -> Elsa.Actors.Durable.JobSource
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.Source.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.TypeData.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobCandidate.TypeData.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.<Clone>$() -> Elsa.Actors.Durable.JobFinished!
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Deconstruct(out string! Key, out string? Result, out string? Error) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Equals(Elsa.Actors.Durable.JobFinished? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Error.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Error.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.JobFinished(string! Key, string? Result, string? Error) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Result.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.JobFinished.Result.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.<Clone>$() -> Elsa.Actors.Durable.JobOffer!
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Deconstruct(out string! Reference, out string! Name, out string! Pool) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Equals(Elsa.Actors.Durable.JobOffer? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.JobOffer(string! Reference, string! Name, string! Pool) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Name.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Name.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Pool.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Pool.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Reference.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobOffer.Reference.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobPool
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Deconstruct(out string! Pool, out bool IsFull, out bool IsStuck, out int Waiting, out int Running) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Equals(Elsa.Actors.Durable.JobQueueState other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.IsFull.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.IsFull.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.IsStuck.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.IsStuck.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.JobQueueState() -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.JobQueueState(string! Pool, bool IsFull, bool IsStuck, int Waiting, int Running) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Pool.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Pool.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Running.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Running.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Waiting.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.JobQueueState.Waiting.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.Actor.get -> Elsa.Actors.Core.IActorType!
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.Deconstruct(out Elsa.Actors.Core.IActorType! Actor, out string? Name) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.Equals(Elsa.Actors.Durable.JobRoute other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.JobRoute() -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.JobRoute(Elsa.Actors.Core.IActorType! Actor, string? Name = null) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.Name.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.JobRoute.Name.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobSource
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Actor.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Actor.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Deconstruct(out string! Tenant, out int Partition, out string! Actor) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Equals(Elsa.Actors.Durable.JobSource other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.JobSource() -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.JobSource(string! Tenant, int Partition, string! Actor) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Tenant.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JobSource.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.<Clone>$() -> Elsa.Actors.Durable.JournalRow!
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Deconstruct(out int Partition, out long Position, out string! Instance, out long Revision, out string! Entries) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Entries.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Entries.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Equals(Elsa.Actors.Durable.JournalRow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Instance.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Instance.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.JournalRow(int Partition, long Position, string! Instance, long Revision, string! Entries) -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Revision.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.JournalRow.Revision.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Json
+[ELSAEXP001]Elsa.Actors.Durable.Kinds
+[ELSAEXP001]Elsa.Actors.Durable.Message
+[ELSAEXP001]Elsa.Actors.Durable.Message.<Clone>$() -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.Message.AsIssued() -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.Message.AsOrdinary() -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.Message.Deconstruct(out string! Id, out Elsa.Actors.Addressing.InstanceRef Target, out string! Kind, out string? Payload, out string? Sender, out Elsa.Actors.Durable.StartSpec? Start, out long? Due, out long? KeepUntil, out string? ReplyTo, out long? TargetCreation, out long SenderCreation) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Due.get -> long?
+[ELSAEXP001]Elsa.Actors.Durable.Message.Due.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Equals(Elsa.Actors.Durable.Message? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.Message.EventMatch.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Message.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.Message.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.InboxKey.get -> Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]Elsa.Actors.Durable.Message.InboxScope.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Message.KeepUntil.get -> long?
+[ELSAEXP001]Elsa.Actors.Durable.Message.KeepUntil.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Kind.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.Message.Kind.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Message(string! Id, Elsa.Actors.Addressing.InstanceRef Target, string! Kind, string? Payload = null, string? Sender = null, Elsa.Actors.Durable.StartSpec? Start = null, long? Due = null, long? KeepUntil = null, string? ReplyTo = null, long? TargetCreation = null, long SenderCreation = 0) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Payload.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Message.Payload.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Read<T>() -> T
+[ELSAEXP001]Elsa.Actors.Durable.Message.ReplyTo.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Message.ReplyTo.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Sender.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Message.Sender.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.SenderCreation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Message.SenderCreation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Start.get -> Elsa.Actors.Durable.StartSpec?
+[ELSAEXP001]Elsa.Actors.Durable.Message.Start.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.Target.get -> Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]Elsa.Actors.Durable.Message.Target.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.TargetCreation.get -> long?
+[ELSAEXP001]Elsa.Actors.Durable.Message.TargetCreation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Message.WithInboxScope(long scope, string? match = null) -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.MetadataLimitExceeded
+[ELSAEXP001]Elsa.Actors.Durable.MetadataLimitExceeded.MetadataLimitExceeded(string! parameter, int limit) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Polled
+[ELSAEXP001]Elsa.Actors.Durable.Polled.<Clone>$() -> Elsa.Actors.Durable.Polled!
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.Stored!>! Messages, out long Now) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Equals(Elsa.Actors.Durable.Polled? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Messages.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.Stored!>!
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Messages.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Now.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Polled.Polled(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.Stored!>! Messages, long Now) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply
+[ELSAEXP001]Elsa.Actors.Durable.Reply.<Clone>$() -> Elsa.Actors.Durable.Reply!
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Channel.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Channel.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Deconstruct(out string! Request, out string! Key, out string? Channel, out object? Item, out Elsa.Actors.Durable.InstanceStatus? Status, out string? Error) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Equals(Elsa.Actors.Durable.Reply? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Error.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Error.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Item.get -> object?
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Item.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Reply(string! Request, string! Key, string? Channel, object? Item, Elsa.Actors.Durable.InstanceStatus? Status = null, string? Error = null) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Request.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Request.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Status.get -> Elsa.Actors.Durable.InstanceStatus?
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Status.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Tenant.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.Reply.Tenant.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.ReplyTo
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionKind
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionKind.Input = 2 -> Elsa.Actors.Durable.RootAdmissionKind
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionKind.ShedLoad = 3 -> Elsa.Actors.Durable.RootAdmissionKind
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionKind.Start = 0 -> Elsa.Actors.Durable.RootAdmissionKind
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionKind.TriggeredStart = 1 -> Elsa.Actors.Durable.RootAdmissionKind
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.Committed() -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.Dispose() -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.IsBusy.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.Require(System.Collections.Generic.IReadOnlyCollection<int>! partitions) -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.Require(int partition) -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.RequireCapacity() -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.RolledBack() -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Begin(string! tenant, Elsa.Actors.Durable.RootAdmissionKind kind) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.BeginStart(string! tenant) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.LogTo(Microsoft.Extensions.Logging.ILogger! logger) -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RefreshOnDemand(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! read) -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RequireRoomForStart(string! tenant) -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused.Admission.get -> Elsa.Actors.Core.Admission!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused.Reply.get -> Elsa.Actors.Core.Reply!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused.RootAdmissionRefused(Elsa.Actors.Core.RefusalReason reason, System.TimeSpan? retryAfter, Elsa.Actors.Core.ActorRef? actor = null) -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartLabels
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.<Clone>$() -> Elsa.Actors.Durable.StartSpec!
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Creation.get -> Elsa.Actors.Durable.CreationStart?
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Creation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Deconstruct(out string! Model, out string! Definition, out string? Input, out string? Parent, out bool Ephemeral, out Elsa.Actors.Durable.History History, out Elsa.Actors.Durable.CreationStart? Creation, out long ParentCreation, out System.TimeSpan? ShortWait, out string? Labels) -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Definition.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Definition.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Ephemeral.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Ephemeral.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Equals(Elsa.Actors.Durable.StartSpec? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.ExclusiveKey.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.ExclusiveKey.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.History.get -> Elsa.Actors.Durable.History
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.History.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Input.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Input.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Labels.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Labels.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Model.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Model.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Parent.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.Parent.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.ParentCreation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.ParentCreation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.ShortWait.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.ShortWait.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StartSpec.StartSpec(string! Model, string! Definition, string? Input = null, string? Parent = null, bool Ephemeral = false, Elsa.Actors.Durable.History History = Elsa.Actors.Durable.History.Full, Elsa.Actors.Durable.CreationStart? Creation = null, long ParentCreation = 0, System.TimeSpan? ShortWait = null, string? Labels = null) -> void
+[ELSAEXP001]Elsa.Actors.Durable.StoreBatchRules
+[ELSAEXP001]Elsa.Actors.Durable.Stored
+[ELSAEXP001]Elsa.Actors.Durable.Stored.<Clone>$() -> Elsa.Actors.Durable.Stored!
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Attempts.get -> int
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Attempts.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Deconstruct(out Elsa.Actors.Durable.Message! Message, out long Seq, out long Seen, out int Attempts, out long Trial) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Equals(Elsa.Actors.Durable.Stored? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Message.get -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Message.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Seen.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Seen.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Seq.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Seq.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Stored(Elsa.Actors.Durable.Message! Message, long Seq, long Seen, int Attempts, long Trial) -> void
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Trial.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.Stored.Trial.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.StoredState
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.<Clone>$() -> Elsa.Actors.Durable.SubscriptionRow!
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Creation.get -> long
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Creation.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Deconstruct(out string! Key, out string! Instance, out string! Wait, out Elsa.Actors.Durable.StartSpec? Start, out long Creation) -> void
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Equals(Elsa.Actors.Durable.SubscriptionRow? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Instance.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Instance.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Key.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Key.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Start.get -> Elsa.Actors.Durable.StartSpec?
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Start.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.SubscriptionRow(string! Key, string! Instance, string! Wait, Elsa.Actors.Durable.StartSpec? Start = null, long Creation = 0) -> void
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Wait.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.SubscriptionRow.Wait.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.<Clone>$() -> Elsa.Actors.Durable.TurnCommit!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Consumed.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Consumed.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Deconstruct(out string! Instance, out Elsa.Actors.Durable.InstanceRow? Row, out long? Expected, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Consumed, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Done, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.Message!>! Sent, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! Subscribed, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! Unsubscribed, out string? Journal, out bool Unsubscribe, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>? Held, out bool Delete) -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Delete.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Delete.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Done.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Done.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Equals(Elsa.Actors.Durable.TurnCommit? other) -> bool
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Expected.get -> long?
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Expected.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Held.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>?
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Held.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Instance.get -> string!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Instance.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Journal.get -> string?
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Journal.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Row.get -> Elsa.Actors.Durable.InstanceRow?
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Row.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Sent.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.Message!>!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Sent.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Subscribed.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Subscribed.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.TurnCommit(string! Instance, Elsa.Actors.Durable.InstanceRow? Row, long? Expected, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Consumed, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! Done, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.Message!>! Sent, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! Subscribed, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! Unsubscribed, string? Journal, bool Unsubscribe = false, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>? Held = null, bool Delete = false) -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Unsubscribe.get -> bool
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Unsubscribe.init -> void
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Unsubscribed.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>!
+[ELSAEXP001]Elsa.Actors.Durable.TurnCommit.Unsubscribed.init -> void
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.<Clone>$() -> Elsa.Actors.Nodes.LoopOptions!
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.BalanceEvery.get -> System.TimeSpan
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.BalanceEvery.init -> void
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.DisposeDeadline.get -> System.TimeSpan
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.DisposeDeadline.init -> void
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.Equals(Elsa.Actors.Nodes.LoopOptions? other) -> bool
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.HeartbeatEvery.get -> System.TimeSpan?
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.HeartbeatEvery.init -> void
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.LoopOptions() -> void
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.PollInterval.get -> System.TimeSpan
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.PollInterval.init -> void
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.Window.get -> System.TimeSpan
+[ELSAEXP001]Elsa.Actors.Nodes.LoopOptions.Window.init -> void
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.AfterNodeStop.get -> System.Action?
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.AfterNodeStop.set -> void
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.DisposeAsync() -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.LastError.get -> System.Exception?
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.NodeFault(System.Exception! fault) -> void
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.NodeLifetime(string! displayName, string! node, System.Action<string!>! endProcess, System.TimeSpan disposeDeadline, System.Func<System.Action<System.Exception!>!, System.Action<string!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Elsa.Actors.Nodes.RuntimeNode!>!>! startNode, Microsoft.Extensions.Logging.ILogger? logger) -> void
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Nodes.NodeLifetime.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.DisposeAsync() -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.Errors.get -> long
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.Heartbeats.get -> (long Sent, long Renewed)
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.KillAsync() -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.LastError.get -> System.Exception?
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.Node.get -> string!
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.ScopeOf(Elsa.Actors.Addressing.InstanceRef actor) -> int
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.WakeAsync(Elsa.Actors.Addressing.InstanceRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+[ELSAEXP001]Elsa.Actors.Nodes.RuntimeNode.WakeLocalInbox(int scope, string! actor) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.<Clone>$() -> Elsa.Actors.Ownership.ClusterView!
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.ClusterView(int Nodes, System.Collections.Generic.IReadOnlyList<int>! Free, long Now, int Rank = 0) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Deconstruct(out int Nodes, out System.Collections.Generic.IReadOnlyList<int>! Free, out long Now, out int Rank) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Equals(Elsa.Actors.Ownership.ClusterView? other) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Free.get -> System.Collections.Generic.IReadOnlyList<int>!
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Free.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Nodes.get -> int
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Nodes.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Now.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Rank.get -> int
+[ELSAEXP001]Elsa.Actors.Ownership.ClusterView.Rank.init -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.NodeHeartbeatAsync(string! node, System.TimeSpan lease, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.NodeBeat!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.PartitionCountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int?>
@@ -94,101 +1028,496 @@ Elsa.Actors.Ownership.PartitionFence.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.RetakeAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! held, string! node, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.Lease?>
+[ELSAEXP001]Elsa.Actors.Ownership.IMembership
+[ELSAEXP001]Elsa.Actors.Ownership.IMembership.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.ClusterView!>
 [ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal
 [ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.InProcess() -> Elsa.Actors.Ownership.IWakeSignal!
 [ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
-Elsa.Actors.Storage.DurableKeyJson
-Elsa.Actors.Storage.DurableKeyJson.DurableKeyJson() -> void
-Elsa.Actors.Storage.Failure
-Elsa.Actors.Storage.Failure.Definite = 2 -> Elsa.Actors.Storage.Failure
-Elsa.Actors.Storage.Failure.Transient = 1 -> Elsa.Actors.Storage.Failure
-Elsa.Actors.Storage.Failure.Unknown = 0 -> Elsa.Actors.Storage.Failure
-Elsa.Actors.Storage.Failure.WindowExpired = 3 -> Elsa.Actors.Storage.Failure
-Elsa.Actors.Storage.InboxKey
-Elsa.Actors.Storage.InboxKey.Deconstruct(out string! Id, out long Scope, out string? Match) -> void
-Elsa.Actors.Storage.InboxKey.Equals(Elsa.Actors.Storage.InboxKey other) -> bool
-Elsa.Actors.Storage.InboxKey.HasIssuedOrigin.get -> bool
-Elsa.Actors.Storage.InboxKey.Id.get -> string!
-Elsa.Actors.Storage.InboxKey.Id.init -> void
-Elsa.Actors.Storage.InboxKey.InboxKey() -> void
-Elsa.Actors.Storage.InboxKey.InboxKey(string! Id, long Scope = 0, string? Match = null) -> void
-Elsa.Actors.Storage.InboxKey.Match.get -> string?
-Elsa.Actors.Storage.InboxKey.Match.init -> void
-Elsa.Actors.Storage.InboxKey.Scope.get -> long
-Elsa.Actors.Storage.InboxKey.Scope.init -> void
-Elsa.Actors.Storage.StoreException
-Elsa.Actors.Storage.StoreException.Failure.get -> Elsa.Actors.Storage.Failure
-Elsa.Actors.Storage.StoreException.StoreException(Elsa.Actors.Storage.Failure failure, string! message, System.Exception? inner = null) -> void
-Elsa.Actors.Storage.StoreFormatException
-Elsa.Actors.Storage.StoreFormatException.StoreFormatException(string! message, System.Exception? inner = null) -> void
-const Elsa.Actors.Storage.InboxKey.ChildCreatorScope = 9223372036854775807 -> long
-const Elsa.Actors.Storage.InboxKey.EventCreatorScope = -3 -> long
-const Elsa.Actors.Storage.InboxKey.EventDeliveryScope = -2 -> long
-const Elsa.Actors.Storage.InboxKey.OccurrenceScope = -4 -> long
-override Elsa.Actors.Addressing.CreationAddress.Equals(object? obj) -> bool
-override Elsa.Actors.Addressing.CreationAddress.GetHashCode() -> int
-override Elsa.Actors.Addressing.CreationAddress.ToString() -> string!
-override Elsa.Actors.Addressing.InstanceRef.GetHashCode() -> int
-override Elsa.Actors.Addressing.InstanceRef.ToString() -> string!
-override Elsa.Actors.Ownership.ClusterView.Equals(object? obj) -> bool
-override Elsa.Actors.Ownership.ClusterView.GetHashCode() -> int
-override Elsa.Actors.Ownership.ClusterView.ToString() -> string!
-override Elsa.Actors.Ownership.Lease.Equals(object? obj) -> bool
-override Elsa.Actors.Ownership.Lease.GetHashCode() -> int
-override Elsa.Actors.Ownership.Lease.ToString() -> string!
-override Elsa.Actors.Ownership.NodeBeat.Equals(object? obj) -> bool
-override Elsa.Actors.Ownership.NodeBeat.GetHashCode() -> int
-override Elsa.Actors.Ownership.NodeBeat.ToString() -> string!
-override Elsa.Actors.Ownership.OwnedEpoch.Equals(object? obj) -> bool
-override Elsa.Actors.Ownership.OwnedEpoch.GetHashCode() -> int
-override Elsa.Actors.Ownership.OwnedEpoch.ToString() -> string!
-override Elsa.Actors.Ownership.OwnedLease.Equals(object? obj) -> bool
-override Elsa.Actors.Ownership.OwnedLease.GetHashCode() -> int
-override Elsa.Actors.Ownership.OwnedLease.ToString() -> string!
-override Elsa.Actors.Ownership.PartitionFence.Equals(object? obj) -> bool
-override Elsa.Actors.Ownership.PartitionFence.GetHashCode() -> int
-override Elsa.Actors.Ownership.PartitionFence.ToString() -> string!
-override Elsa.Actors.Storage.DurableKeyJson.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
-override Elsa.Actors.Storage.DurableKeyJson.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
-override Elsa.Actors.Storage.DurableKeyJson.Write(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
-override Elsa.Actors.Storage.DurableKeyJson.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
-override Elsa.Actors.Storage.InboxKey.GetHashCode() -> int
-override Elsa.Actors.Storage.InboxKey.ToString() -> string!
-static Elsa.Actors.Addressing.CreationAddress.Origin(string! actor, long creation) -> string!
-static Elsa.Actors.Addressing.CreationAddress.operator !=(Elsa.Actors.Addressing.CreationAddress? left, Elsa.Actors.Addressing.CreationAddress? right) -> bool
-static Elsa.Actors.Addressing.CreationAddress.operator ==(Elsa.Actors.Addressing.CreationAddress? left, Elsa.Actors.Addressing.CreationAddress? right) -> bool
-static Elsa.Actors.Addressing.InstanceRef.ForChild(int destination, int issuer, long epoch, long ordinal) -> Elsa.Actors.Addressing.InstanceRef
-static Elsa.Actors.Addressing.InstanceRef.ForEvent(int partition, string! unique) -> Elsa.Actors.Addressing.InstanceRef
-static Elsa.Actors.Addressing.InstanceRef.In(int partition, string! name) -> Elsa.Actors.Addressing.InstanceRef
-static Elsa.Actors.Addressing.InstanceRef.Spread(string! name, int partitions) -> int
-static Elsa.Actors.Addressing.InstanceRef.operator !=(Elsa.Actors.Addressing.InstanceRef left, Elsa.Actors.Addressing.InstanceRef right) -> bool
-static Elsa.Actors.Addressing.InstanceRef.operator ==(Elsa.Actors.Addressing.InstanceRef left, Elsa.Actors.Addressing.InstanceRef right) -> bool
-static Elsa.Actors.Ownership.ClusterView.operator !=(Elsa.Actors.Ownership.ClusterView? left, Elsa.Actors.Ownership.ClusterView? right) -> bool
-static Elsa.Actors.Ownership.ClusterView.operator ==(Elsa.Actors.Ownership.ClusterView? left, Elsa.Actors.Ownership.ClusterView? right) -> bool
-static Elsa.Actors.Ownership.Lease.operator !=(Elsa.Actors.Ownership.Lease? left, Elsa.Actors.Ownership.Lease? right) -> bool
-static Elsa.Actors.Ownership.Lease.operator ==(Elsa.Actors.Ownership.Lease? left, Elsa.Actors.Ownership.Lease? right) -> bool
-static Elsa.Actors.Ownership.NodeBeat.operator !=(Elsa.Actors.Ownership.NodeBeat? left, Elsa.Actors.Ownership.NodeBeat? right) -> bool
-static Elsa.Actors.Ownership.NodeBeat.operator ==(Elsa.Actors.Ownership.NodeBeat? left, Elsa.Actors.Ownership.NodeBeat? right) -> bool
-static Elsa.Actors.Ownership.OwnedEpoch.operator !=(Elsa.Actors.Ownership.OwnedEpoch? left, Elsa.Actors.Ownership.OwnedEpoch? right) -> bool
-static Elsa.Actors.Ownership.OwnedEpoch.operator ==(Elsa.Actors.Ownership.OwnedEpoch? left, Elsa.Actors.Ownership.OwnedEpoch? right) -> bool
-static Elsa.Actors.Ownership.OwnedLease.operator !=(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
-static Elsa.Actors.Ownership.OwnedLease.operator ==(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
-static Elsa.Actors.Ownership.PartitionFence.operator !=(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
-static Elsa.Actors.Ownership.PartitionFence.operator ==(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
-static Elsa.Actors.Storage.DurableKeyJson.CodeUnits(string! value) -> byte[]!
-static Elsa.Actors.Storage.DurableKeyJson.FromCodeUnits(byte[]! bytes) -> string!
-static Elsa.Actors.Storage.DurableKeyJson.HasUnpairedSurrogate(string! value) -> bool
-static Elsa.Actors.Storage.DurableKeyJson.Read<T>(string! json) -> T
-static Elsa.Actors.Storage.DurableKeyJson.ReadKeys(string! json) -> System.Collections.Generic.List<string!>!
-static Elsa.Actors.Storage.DurableKeyJson.Write<T>(T value) -> string!
-static Elsa.Actors.Storage.DurableKeyJson.WriteKeys(System.Collections.Generic.IEnumerable<string!>! keys) -> string!
-static Elsa.Actors.Storage.InboxKey.Custom(string! actor, string! id) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.Issued(string! id) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.JobResult(string! actor, string! key, long creation, long generation = 0) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation = 0, long generation = 0) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.implicit operator Elsa.Actors.Storage.InboxKey(string! ordinaryId) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.operator !=(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
-static Elsa.Actors.Storage.InboxKey.operator ==(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
-~override Elsa.Actors.Addressing.InstanceRef.Equals(object obj) -> bool
-~override Elsa.Actors.Storage.InboxKey.Equals(object obj) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.Lease
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.<Clone>$() -> Elsa.Actors.Ownership.Lease!
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Deconstruct(out long Epoch, out long Position, out long Now) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Epoch.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Epoch.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Equals(Elsa.Actors.Ownership.Lease? other) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.For(int partition) -> Elsa.Actors.Ownership.PartitionFence!
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Lease(long Epoch, long Position, long Now) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Now.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.Lease.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.<Clone>$() -> Elsa.Actors.Ownership.NodeBeat!
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Cluster.get -> Elsa.Actors.Ownership.ClusterView!
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Cluster.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>! Owned, out long Now, out Elsa.Actors.Ownership.ClusterView! Cluster) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Equals(Elsa.Actors.Ownership.NodeBeat? other) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.NodeBeat(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>! Owned, long Now, Elsa.Actors.Ownership.ClusterView! Cluster) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Now.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Owned.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.OwnedEpoch!>!
+[ELSAEXP001]Elsa.Actors.Ownership.NodeBeat.Owned.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.<Clone>$() -> Elsa.Actors.Ownership.OwnedEpoch!
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.Deconstruct(out int Partition, out long Epoch) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.Epoch.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.Epoch.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.Equals(Elsa.Actors.Ownership.OwnedEpoch? other) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.OwnedEpoch(int Partition, long Epoch) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedEpoch.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.<Clone>$() -> Elsa.Actors.Ownership.OwnedLease!
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! Taken, out long Now) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.Equals(Elsa.Actors.Ownership.OwnedLease? other) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.Now.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.Now.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.OwnedLease(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! Taken, long Now) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.Taken.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>!
+[ELSAEXP001]Elsa.Actors.Ownership.OwnedLease.Taken.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.<Clone>$() -> Elsa.Actors.Ownership.PartitionFence!
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Deconstruct(out int Partition, out long Epoch, out long Position) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Epoch.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Epoch.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Equals(Elsa.Actors.Ownership.PartitionFence? other) -> bool
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Partition.get -> int
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Partition.init -> void
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.PartitionFence(int Partition, long Epoch, long Position) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Position.get -> long
+[ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Position.init -> void
+[ELSAEXP001]Elsa.Actors.Partitions.Defaults
+[ELSAEXP001]Elsa.Actors.Storage.DurableKeyJson
+[ELSAEXP001]Elsa.Actors.Storage.DurableKeyJson.DurableKeyJson() -> void
+[ELSAEXP001]Elsa.Actors.Storage.Failure
+[ELSAEXP001]Elsa.Actors.Storage.Failure.Definite = 2 -> Elsa.Actors.Storage.Failure
+[ELSAEXP001]Elsa.Actors.Storage.Failure.Transient = 1 -> Elsa.Actors.Storage.Failure
+[ELSAEXP001]Elsa.Actors.Storage.Failure.Unknown = 0 -> Elsa.Actors.Storage.Failure
+[ELSAEXP001]Elsa.Actors.Storage.Failure.WindowExpired = 3 -> Elsa.Actors.Storage.Failure
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Deconstruct(out string! Id, out long Scope, out string? Match) -> void
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Equals(Elsa.Actors.Storage.InboxKey other) -> bool
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.HasIssuedOrigin.get -> bool
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Id.get -> string!
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Id.init -> void
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.InboxKey() -> void
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.InboxKey(string! Id, long Scope = 0, string? Match = null) -> void
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Match.get -> string?
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Match.init -> void
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Scope.get -> long
+[ELSAEXP001]Elsa.Actors.Storage.InboxKey.Scope.init -> void
+[ELSAEXP001]Elsa.Actors.Storage.StoreException
+[ELSAEXP001]Elsa.Actors.Storage.StoreException.Failure.get -> Elsa.Actors.Storage.Failure
+[ELSAEXP001]Elsa.Actors.Storage.StoreException.StoreException(Elsa.Actors.Storage.Failure failure, string! message, System.Exception? inner = null) -> void
+[ELSAEXP001]Elsa.Actors.Storage.StoreFormatException
+[ELSAEXP001]Elsa.Actors.Storage.StoreFormatException.StoreFormatException(string! message, System.Exception? inner = null) -> void
+[ELSAEXP001]const Elsa.Actors.Admissions.InlineRootRequests.DefaultGroupCommitInFlight = 2 -> int
+[ELSAEXP001]const Elsa.Actors.Admissions.PendingRootStart.IssuancePrefix = "held-root/1." -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.CommitClockFacts.ModelPrefix = "turn:" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.EventContentBytes = 16621568 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.MaxTurnSends = 10000 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.MessageContentBytes = 16728064 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.PageRows = 170 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.RecoveryBytes = 4194304 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.RootContentBytes = 16752640 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.FoundationMetadataLimits.TypeDataBytes = 16384 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.JobPool.Default = "default" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Delete = "engine.delete" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Event = "event" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Job = "engine.job" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.JobFinished = "job-finished" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Meet = "engine.meet" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Publish = "engine.publish" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Resume = "engine.resume" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Start = "start" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Suspend = "engine.suspend" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.Kinds.Terminate = "engine.terminate" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.RootAdmissionPressure.DefaultTenantRequestsPerSecond = 1000 -> int
+[ELSAEXP001]const Elsa.Actors.Durable.StoredState.Data = "!engine-state/1:data:" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.StoredState.Family = "!engine-state/" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.StoredState.Identity = "!engine-state/2:identity-only" -> string!
+[ELSAEXP001]const Elsa.Actors.Durable.StoredState.MetadataIdentity = "!engine-state/2:identity-metadata" -> string!
+[ELSAEXP001]const Elsa.Actors.Partitions.Defaults.ServerPartitions = 1024 -> int
+[ELSAEXP001]const Elsa.Actors.Storage.InboxKey.ChildCreatorScope = 9223372036854775807 -> long
+[ELSAEXP001]const Elsa.Actors.Storage.InboxKey.EventCreatorScope = -3 -> long
+[ELSAEXP001]const Elsa.Actors.Storage.InboxKey.EventDeliveryScope = -2 -> long
+[ELSAEXP001]const Elsa.Actors.Storage.InboxKey.OccurrenceScope = -4 -> long
+[ELSAEXP001]override Elsa.Actors.Addressing.CreationAddress.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Addressing.CreationAddress.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Addressing.CreationAddress.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Addressing.InstanceRef.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Addressing.InstanceRef.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.DirectMessage.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.DirectMessage.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.DirectMessage.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.EndedRoot.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.EndedRoot.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.EndedRoot.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.EventWait.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.EventWait.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.EventWait.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.HeldReply.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.HeldReply.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.HeldReply.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.IdleRoot.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.IdleRoot.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.IdleRoot.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.InboxRow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.InboxRow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.InboxRow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.InlineHeldStartOutcome.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.InlineStartOutcome.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.OperatorCommandRequest.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.OperatorCommandRequest.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.OperatorCommandRequest.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingChildBirth.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingChildBirth.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingChildBirth.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingChildParent.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingChildParent.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingChildParent.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingRootStart.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingRootStart.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.PendingRootStart.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.PreparedRootStart.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.PreparedRootStart.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.PreparedRootStart.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.RootScheduleOccurrence.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.RootScheduleOccurrence.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.RootScheduleOccurrence.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.RootStart.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.RootStart.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.RootStart.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.ScheduleRootKey.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.StoredRetentionPolicy.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.StoredRetentionPolicy.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.StoredRetentionPolicy.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.UnseenEvents.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.UnseenEvents.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.UnseenEvents.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Admissions.WaitBehind.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Admissions.WaitBehind.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Admissions.WaitBehind.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.ActorLookup.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.ActorLookup.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.ActorLookup.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.CommitBatch.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.CommitBatch.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.CommitBatch.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.Committed.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.Committed.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.Committed.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.CreationStart.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.CreationStart.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.CreationStart.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.EventAcceptance.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.EventAcceptance.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.EventAcceptance.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.EventMatch.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.EventMatch.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.EventMatch.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.EventRoute.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.EventRoute.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.EventRoute.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.EventRow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.EventRow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.EventRow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.HeldRootRequest.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.HeldRootRequest.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.HeldRootRequest.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.InstanceRow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.InstanceRow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.InstanceRow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.JobCandidate.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JobFinished.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.JobFinished.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JobFinished.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.JobOffer.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.JobOffer.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JobOffer.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.JobQueueState.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JobRoute.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JobSource.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JournalRow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.JournalRow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.JournalRow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.Message.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.Message.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.Message.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.Polled.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.Polled.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.Polled.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.Reply.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.Reply.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.Reply.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.StartSpec.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.StartSpec.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.StartSpec.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.Stored.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.Stored.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.Stored.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.SubscriptionRow.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.SubscriptionRow.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.SubscriptionRow.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Durable.TurnCommit.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Durable.TurnCommit.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Durable.TurnCommit.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Nodes.LoopOptions.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Nodes.LoopOptions.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Nodes.LoopOptions.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Ownership.ClusterView.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Ownership.ClusterView.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Ownership.ClusterView.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Ownership.Lease.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Ownership.Lease.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Ownership.Lease.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Ownership.NodeBeat.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Ownership.NodeBeat.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Ownership.NodeBeat.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Ownership.OwnedEpoch.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Ownership.OwnedEpoch.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Ownership.OwnedEpoch.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Ownership.OwnedLease.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Ownership.OwnedLease.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Ownership.OwnedLease.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Ownership.PartitionFence.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Ownership.PartitionFence.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Ownership.PartitionFence.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
+[ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
+[ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.Write(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
+[ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
+[ELSAEXP001]override Elsa.Actors.Storage.InboxKey.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Storage.InboxKey.ToString() -> string!
+[ELSAEXP001]static Elsa.Actors.Addressing.CreationAddress.Origin(string! actor, long creation) -> string!
+[ELSAEXP001]static Elsa.Actors.Addressing.CreationAddress.operator !=(Elsa.Actors.Addressing.CreationAddress? left, Elsa.Actors.Addressing.CreationAddress? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Addressing.CreationAddress.operator ==(Elsa.Actors.Addressing.CreationAddress? left, Elsa.Actors.Addressing.CreationAddress? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Addressing.InstanceRef.ForChild(int destination, int issuer, long epoch, long ordinal) -> Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]static Elsa.Actors.Addressing.InstanceRef.ForEvent(int partition, string! unique) -> Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]static Elsa.Actors.Addressing.InstanceRef.In(int partition, string! name) -> Elsa.Actors.Addressing.InstanceRef
+[ELSAEXP001]static Elsa.Actors.Addressing.InstanceRef.Spread(string! name, int partitions) -> int
+[ELSAEXP001]static Elsa.Actors.Addressing.InstanceRef.operator !=(Elsa.Actors.Addressing.InstanceRef left, Elsa.Actors.Addressing.InstanceRef right) -> bool
+[ELSAEXP001]static Elsa.Actors.Addressing.InstanceRef.operator ==(Elsa.Actors.Addressing.InstanceRef left, Elsa.Actors.Addressing.InstanceRef right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.DirectMessage.FromRequest(Elsa.Actors.Durable.HeldRootRequest! request, string! reference, string! kind, string? payload) -> Elsa.Actors.Admissions.DirectMessage?
+[ELSAEXP001]static Elsa.Actors.Admissions.DirectMessage.operator !=(Elsa.Actors.Admissions.DirectMessage? left, Elsa.Actors.Admissions.DirectMessage? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.DirectMessage.operator ==(Elsa.Actors.Admissions.DirectMessage? left, Elsa.Actors.Admissions.DirectMessage? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.EndedRoot.operator !=(Elsa.Actors.Admissions.EndedRoot? left, Elsa.Actors.Admissions.EndedRoot? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.EndedRoot.operator ==(Elsa.Actors.Admissions.EndedRoot? left, Elsa.Actors.Admissions.EndedRoot? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.EventWait.operator !=(Elsa.Actors.Admissions.EventWait? left, Elsa.Actors.Admissions.EventWait? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.EventWait.operator ==(Elsa.Actors.Admissions.EventWait? left, Elsa.Actors.Admissions.EventWait? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.HeldReply.operator !=(Elsa.Actors.Admissions.HeldReply? left, Elsa.Actors.Admissions.HeldReply? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.HeldReply.operator ==(Elsa.Actors.Admissions.HeldReply? left, Elsa.Actors.Admissions.HeldReply? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.IdleRoot.operator !=(Elsa.Actors.Admissions.IdleRoot? left, Elsa.Actors.Admissions.IdleRoot? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.IdleRoot.operator ==(Elsa.Actors.Admissions.IdleRoot? left, Elsa.Actors.Admissions.IdleRoot? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InboxRow.operator !=(Elsa.Actors.Admissions.InboxRow? left, Elsa.Actors.Admissions.InboxRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InboxRow.operator ==(Elsa.Actors.Admissions.InboxRow? left, Elsa.Actors.Admissions.InboxRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InlineHeldStartOutcome.operator !=(Elsa.Actors.Admissions.InlineHeldStartOutcome left, Elsa.Actors.Admissions.InlineHeldStartOutcome right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InlineHeldStartOutcome.operator ==(Elsa.Actors.Admissions.InlineHeldStartOutcome left, Elsa.Actors.Admissions.InlineHeldStartOutcome right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InlineStartOutcome.operator !=(Elsa.Actors.Admissions.InlineStartOutcome left, Elsa.Actors.Admissions.InlineStartOutcome right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InlineStartOutcome.operator ==(Elsa.Actors.Admissions.InlineStartOutcome left, Elsa.Actors.Admissions.InlineStartOutcome right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.InlineStartRules.OneWayOperation(string! operation) -> string!
+[ELSAEXP001]static Elsa.Actors.Admissions.OperatorCommandRequest.operator !=(Elsa.Actors.Admissions.OperatorCommandRequest? left, Elsa.Actors.Admissions.OperatorCommandRequest? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.OperatorCommandRequest.operator ==(Elsa.Actors.Admissions.OperatorCommandRequest? left, Elsa.Actors.Admissions.OperatorCommandRequest? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingChildBirth.operator !=(Elsa.Actors.Admissions.PendingChildBirth? left, Elsa.Actors.Admissions.PendingChildBirth? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingChildBirth.operator ==(Elsa.Actors.Admissions.PendingChildBirth? left, Elsa.Actors.Admissions.PendingChildBirth? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingChildParent.operator !=(Elsa.Actors.Admissions.PendingChildParent? left, Elsa.Actors.Admissions.PendingChildParent? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingChildParent.operator ==(Elsa.Actors.Admissions.PendingChildParent? left, Elsa.Actors.Admissions.PendingChildParent? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingRootStart.OwnsIssuance(string! issuance) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingRootStart.operator !=(Elsa.Actors.Admissions.PendingRootStart? left, Elsa.Actors.Admissions.PendingRootStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PendingRootStart.operator ==(Elsa.Actors.Admissions.PendingRootStart? left, Elsa.Actors.Admissions.PendingRootStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PreparedRootStart.operator !=(Elsa.Actors.Admissions.PreparedRootStart? left, Elsa.Actors.Admissions.PreparedRootStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PreparedRootStart.operator ==(Elsa.Actors.Admissions.PreparedRootStart? left, Elsa.Actors.Admissions.PreparedRootStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.PreparedStartRules.CommittedInlineFingerprint(string! operation, Elsa.Actors.Core.StartSpec! spec) -> string?
+[ELSAEXP001]static Elsa.Actors.Admissions.PreparedStartRules.OneWayDeadline(long now) -> long
+[ELSAEXP001]static Elsa.Actors.Admissions.PreparedStartRules.OneWayFingerprint(string! operation, Elsa.Actors.Durable.StartSpec! spec) -> string!
+[ELSAEXP001]static Elsa.Actors.Admissions.PreparedStartRules.ProtectAsync(Elsa.Actors.Admissions.ProtectRootStartAsync! protect, Elsa.Actors.Admissions.PendingRootStart! offer, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.DecodePayload(string? text, bool escaped) -> string?
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.EncodeDirect(string! id, long creation, string! kind, (string? Text, bool Escaped) stored, long? due, bool held, Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? eventWait = null, Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null) -> (string! Header, string? Payload, string! Kind)
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.EncodeDirect(string! id, long creation, string! kind, string? payload, long? due, bool held, Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? eventWait = null, Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null) -> (string! Header, string? Payload, string! Kind)
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.EncodePayload(string? payload) -> (string? Text, bool Escaped)
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.FitsEnvelope(string! header, string? payload, string? replyTo = null) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.PublicEventOccurrence(string! reference, string! publication, string! id, string! wait) -> string!
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.ReadOperatorCommand(string! payload) -> Elsa.Actors.Core.OperatorCommand?
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.ReceiptWindow(System.TimeSpan deduplicationWindow, System.TimeSpan? keepFor) -> System.TimeSpan
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.operator !=(Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? left, Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait.operator ==(Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? left, Elsa.Actors.Admissions.RootAdmissionWire.StoredEventWait? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.operator !=(Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? left, Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl.operator ==(Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? left, Elsa.Actors.Admissions.RootAdmissionWire.StoredScheduleControl? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootCreation.ForOccurrence(string! tenant, Elsa.Actors.Admissions.RootScheduleOccurrence! occurrence, Elsa.Actors.Durable.StartSpec! workflow, Elsa.Actors.Admissions.ActorIssuer! issuer) -> Elsa.Actors.Admissions.RootCreation!
+[ELSAEXP001]static Elsa.Actors.Admissions.RootCreation.ForSchedule(string! tenant, Elsa.Actors.Admissions.ScheduleRootKey key, Elsa.Actors.Durable.StartSpec! schedule, Elsa.Actors.Admissions.ActorIssuer! issuer) -> Elsa.Actors.Admissions.RootCreation!
+[ELSAEXP001]static Elsa.Actors.Admissions.RootScheduleOccurrence.operator !=(Elsa.Actors.Admissions.RootScheduleOccurrence? left, Elsa.Actors.Admissions.RootScheduleOccurrence? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootScheduleOccurrence.operator ==(Elsa.Actors.Admissions.RootScheduleOccurrence? left, Elsa.Actors.Admissions.RootScheduleOccurrence? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootStart.FromRequest(Elsa.Actors.Durable.HeldRootRequest! request, Elsa.Actors.Durable.StartSpec! spec) -> Elsa.Actors.Admissions.RootStart!
+[ELSAEXP001]static Elsa.Actors.Admissions.RootStart.operator !=(Elsa.Actors.Admissions.RootStart? left, Elsa.Actors.Admissions.RootStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootStart.operator ==(Elsa.Actors.Admissions.RootStart? left, Elsa.Actors.Admissions.RootStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.RootStartAdmission.PlaceAsync(Elsa.Actors.Admissions.RootStart! start, Elsa.Actors.Admissions.ActorIssuer! issuer, Elsa.Actors.Durable.RootAdmissionPressure.Attempt? attempt, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>!>! findStarted, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<(string? Started, Elsa.Actors.Admissions.RootCreation? Root)>!
+[ELSAEXP001]static Elsa.Actors.Admissions.ScheduleRootKey.NamePrefix(string! tenant) -> string!
+[ELSAEXP001]static Elsa.Actors.Admissions.ScheduleRootKey.operator !=(Elsa.Actors.Admissions.ScheduleRootKey left, Elsa.Actors.Admissions.ScheduleRootKey right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.ScheduleRootKey.operator ==(Elsa.Actors.Admissions.ScheduleRootKey left, Elsa.Actors.Admissions.ScheduleRootKey right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.StoredRetentionPolicy.operator !=(Elsa.Actors.Admissions.StoredRetentionPolicy? left, Elsa.Actors.Admissions.StoredRetentionPolicy? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.StoredRetentionPolicy.operator ==(Elsa.Actors.Admissions.StoredRetentionPolicy? left, Elsa.Actors.Admissions.StoredRetentionPolicy? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.UnseenEvents.operator !=(Elsa.Actors.Admissions.UnseenEvents? left, Elsa.Actors.Admissions.UnseenEvents? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.UnseenEvents.operator ==(Elsa.Actors.Admissions.UnseenEvents? left, Elsa.Actors.Admissions.UnseenEvents? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.WaitBehind.operator !=(Elsa.Actors.Admissions.WaitBehind? left, Elsa.Actors.Admissions.WaitBehind? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Admissions.WaitBehind.operator ==(Elsa.Actors.Admissions.WaitBehind? left, Elsa.Actors.Admissions.WaitBehind? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.ActorLookup.Ordinal(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.InstanceRow!>! rows) -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.ActorLookup!>!
+[ELSAEXP001]static Elsa.Actors.Durable.ActorLookup.operator !=(Elsa.Actors.Durable.ActorLookup? left, Elsa.Actors.Durable.ActorLookup? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.ActorLookup.operator ==(Elsa.Actors.Durable.ActorLookup? left, Elsa.Actors.Durable.ActorLookup? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CommitBatch.Owned(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Ownership.PartitionFence!>! fences, System.TimeSpan lease, bool handOver, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.TurnCommit!>! turns, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! seen, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Storage.InboxKey>! trial) -> Elsa.Actors.Durable.CommitBatch!
+[ELSAEXP001]static Elsa.Actors.Durable.CommitBatch.operator !=(Elsa.Actors.Durable.CommitBatch? left, Elsa.Actors.Durable.CommitBatch? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CommitBatch.operator ==(Elsa.Actors.Durable.CommitBatch? left, Elsa.Actors.Durable.CommitBatch? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CommitClockFacts.Read(Elsa.Actors.Durable.InstanceRow! row) -> System.Collections.Generic.Dictionary<string!, long?>?
+[ELSAEXP001]static Elsa.Actors.Durable.CommitClockFacts.RejectUnsupported(Elsa.Actors.Durable.CommitBatch! batch) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.Committed.operator !=(Elsa.Actors.Durable.Committed? left, Elsa.Actors.Durable.Committed? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Committed.operator ==(Elsa.Actors.Durable.Committed? left, Elsa.Actors.Durable.Committed? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.ContributionRule.For<T>(System.Func<T, T>! copy, bool onFinish = false) -> Elsa.Actors.Durable.ContributionRule!
+[ELSAEXP001]static Elsa.Actors.Durable.ContributionRule.Validate(Elsa.Actors.Core.IActorType! primary, Elsa.Actors.Core.IActorType? auxiliary, System.ReadOnlySpan<Elsa.Actors.Durable.ContributionRule!> supported) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.Fingerprint(Elsa.Actors.Durable.StartSpec? start, string! kind = "start", string? payload = null) -> string?
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.HasTerminalNoticeId(Elsa.Actors.Durable.Message! message, string! child, long creation) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.HeaderError(Elsa.Actors.Durable.InstanceRow! row, bool born) -> string?
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.IsPhysicalAddress(string! id) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.Qualified(Elsa.Actors.Durable.Message! message) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.Qualified(Elsa.Actors.Durable.SubscriptionRow! subscription) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.RejectUnsupported(Elsa.Actors.Durable.CommitBatch! batch, bool physicalRetirement = false) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.RejectUnsupported(Elsa.Actors.Durable.Message! message) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.RejectUnsupported(Elsa.Actors.Durable.SubscriptionRow! subscription) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.Retire(Elsa.Actors.Durable.InstanceRow! row) -> Elsa.Actors.Durable.InstanceRow!
+[ELSAEXP001]static Elsa.Actors.Durable.CreationProtocol.TerminalNoticeId(string! actor, long creation, long revision) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.CreationStart.operator !=(Elsa.Actors.Durable.CreationStart? left, Elsa.Actors.Durable.CreationStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.CreationStart.operator ==(Elsa.Actors.Durable.CreationStart? left, Elsa.Actors.Durable.CreationStart? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventAcceptance.implicit operator bool(Elsa.Actors.Durable.EventAcceptance! result) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventAcceptance.operator !=(Elsa.Actors.Durable.EventAcceptance? left, Elsa.Actors.Durable.EventAcceptance? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventAcceptance.operator ==(Elsa.Actors.Durable.EventAcceptance? left, Elsa.Actors.Durable.EventAcceptance? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventMatch.Decode(string! text) -> Elsa.Actors.Durable.EventMatch!
+[ELSAEXP001]static Elsa.Actors.Durable.EventMatch.operator !=(Elsa.Actors.Durable.EventMatch? left, Elsa.Actors.Durable.EventMatch? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventMatch.operator ==(Elsa.Actors.Durable.EventMatch? left, Elsa.Actors.Durable.EventMatch? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventRoute.operator !=(Elsa.Actors.Durable.EventRoute? left, Elsa.Actors.Durable.EventRoute? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventRoute.operator ==(Elsa.Actors.Durable.EventRoute? left, Elsa.Actors.Durable.EventRoute? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventRow.operator !=(Elsa.Actors.Durable.EventRow? left, Elsa.Actors.Durable.EventRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.EventRow.operator ==(Elsa.Actors.Durable.EventRow? left, Elsa.Actors.Durable.EventRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationEventIdentity.PublishId(Elsa.Actors.Durable.EventRow! publication, System.Guid incarnation) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationMetadataLimits.FitsContent(string? value, int limit = 16728064) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationMetadataLimits.FitsLiveWaitName(string! value) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationMetadataLimits.FitsName(string! value, bool preservesCodeUnits = false) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationMetadataLimits.FitsRetainedEventPayload(string? payload) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationMetadataLimits.IsOutsideMessageId(string! id) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationMetadataLimits.IsReservedKind(string! kind) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationRootCreator.Create(Elsa.Actors.Addressing.InstanceRef address, string! id, string! digest, Elsa.Actors.Durable.StartSpec! spec, long? due, string? replyTo) -> Elsa.Actors.Durable.Message!
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationRootCreator.IsGeneratedReference(string? reference) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationRootCreator.OperationDigest(string! id) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationRootCreator.ReferenceFor(byte[]! issuerKey, string! tenant, Elsa.Actors.Addressing.CreationAddress! address) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.FoundationRootCreator.RequireCreator(string! operation, Elsa.Actors.Durable.StartSpec! spec) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.HeldRootAdmissions.ForCaller(this Elsa.Actors.Core.Admission? admission) -> Elsa.Actors.Durable.HeldRootAdmission
+[ELSAEXP001]static Elsa.Actors.Durable.HeldRootRequest.operator !=(Elsa.Actors.Durable.HeldRootRequest? left, Elsa.Actors.Durable.HeldRootRequest? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.HeldRootRequest.operator ==(Elsa.Actors.Durable.HeldRootRequest? left, Elsa.Actors.Durable.HeldRootRequest? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.InstanceRow.operator !=(Elsa.Actors.Durable.InstanceRow? left, Elsa.Actors.Durable.InstanceRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.InstanceRow.operator ==(Elsa.Actors.Durable.InstanceRow? left, Elsa.Actors.Durable.InstanceRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobCandidate.operator !=(Elsa.Actors.Durable.JobCandidate left, Elsa.Actors.Durable.JobCandidate right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobCandidate.operator ==(Elsa.Actors.Durable.JobCandidate left, Elsa.Actors.Durable.JobCandidate right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobFinished.operator !=(Elsa.Actors.Durable.JobFinished? left, Elsa.Actors.Durable.JobFinished? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobFinished.operator ==(Elsa.Actors.Durable.JobFinished? left, Elsa.Actors.Durable.JobFinished? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobOffer.operator !=(Elsa.Actors.Durable.JobOffer? left, Elsa.Actors.Durable.JobOffer? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobOffer.operator ==(Elsa.Actors.Durable.JobOffer? left, Elsa.Actors.Durable.JobOffer? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobPool.IsName(string! name) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobQueueState.operator !=(Elsa.Actors.Durable.JobQueueState left, Elsa.Actors.Durable.JobQueueState right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobQueueState.operator ==(Elsa.Actors.Durable.JobQueueState left, Elsa.Actors.Durable.JobQueueState right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobRoute.operator !=(Elsa.Actors.Durable.JobRoute left, Elsa.Actors.Durable.JobRoute right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobRoute.operator ==(Elsa.Actors.Durable.JobRoute left, Elsa.Actors.Durable.JobRoute right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobSource.operator !=(Elsa.Actors.Durable.JobSource left, Elsa.Actors.Durable.JobSource right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JobSource.operator ==(Elsa.Actors.Durable.JobSource left, Elsa.Actors.Durable.JobSource right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JournalRow.operator !=(Elsa.Actors.Durable.JournalRow? left, Elsa.Actors.Durable.JournalRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.JournalRow.operator ==(Elsa.Actors.Durable.JournalRow? left, Elsa.Actors.Durable.JournalRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Json.Read(string! json, System.Type! type) -> object!
+[ELSAEXP001]static Elsa.Actors.Durable.Json.Read<T>(string! json) -> T
+[ELSAEXP001]static Elsa.Actors.Durable.Json.Write(object? value) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.Kinds.IsControl(string! kind) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Kinds.RequireApplicationSend(string! kind) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.Message.operator !=(Elsa.Actors.Durable.Message? left, Elsa.Actors.Durable.Message? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Message.operator ==(Elsa.Actors.Durable.Message? left, Elsa.Actors.Durable.Message? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Polled.operator !=(Elsa.Actors.Durable.Polled? left, Elsa.Actors.Durable.Polled? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Polled.operator ==(Elsa.Actors.Durable.Polled? left, Elsa.Actors.Durable.Polled? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Reply.operator !=(Elsa.Actors.Durable.Reply? left, Elsa.Actors.Durable.Reply? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Reply.operator ==(Elsa.Actors.Durable.Reply? left, Elsa.Actors.Durable.Reply? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.ReplyTo.Of(string! node, string! request, long deadline, bool beforeCommit = false) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.ReplyTo.Parse(string! address) -> (string! Node, string! Request, long Deadline, bool BeforeCommit)
+[ELSAEXP001]static Elsa.Actors.Durable.RootAdmissionPressure.CreateDefault(int tenantRequestsPerSecond = 1000, System.TimeProvider? timeProvider = null) -> Elsa.Actors.Durable.RootAdmissionPressure!
+[ELSAEXP001]static Elsa.Actors.Durable.RootAdmissionPressure.Operator(string! kind) -> Elsa.Actors.Durable.RootAdmissionKind
+[ELSAEXP001]static Elsa.Actors.Durable.StartLabels.Encode(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? labels) -> string?
+[ELSAEXP001]static Elsa.Actors.Durable.StartLabels.Executable(Elsa.Actors.Durable.StartSpec? spec) -> string?
+[ELSAEXP001]static Elsa.Actors.Durable.StartLabels.TryEncode(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? labels, out string? encoded) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.StartSpec.ForRoot(Elsa.Actors.Core.StartSpec! spec, string? labels) -> Elsa.Actors.Durable.StartSpec!
+[ELSAEXP001]static Elsa.Actors.Durable.StartSpec.operator !=(Elsa.Actors.Durable.StartSpec? left, Elsa.Actors.Durable.StartSpec? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.StartSpec.operator ==(Elsa.Actors.Durable.StartSpec? left, Elsa.Actors.Durable.StartSpec? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.AddressPartition(string! id) -> int?
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.RequireDistinct(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! owned) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.RequirePhysicalCapability(Elsa.Actors.Durable.CommitBatch! batch, bool available) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.TicketsOnly(Elsa.Actors.Durable.TurnCommit! turn) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.Validate(Elsa.Actors.Durable.CommitBatch! batch, bool ownedSets = false, bool supportsJobTrialClear = false, bool supportsFoundationParkResolution = false, bool supportsDueBacklog = false, bool supportsFoundationSelfRecalls = false) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.ValidateIdentity(Elsa.Actors.Durable.InstanceRow! row) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.Stored.operator !=(Elsa.Actors.Durable.Stored? left, Elsa.Actors.Durable.Stored? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.Stored.operator ==(Elsa.Actors.Durable.Stored? left, Elsa.Actors.Durable.Stored? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.StoredState.Decode(string! stored) -> (string! State, bool IdentityOnly, bool IdentityMetadataRequired)
+[ELSAEXP001]static Elsa.Actors.Durable.StoredState.Encode(Elsa.Actors.Durable.InstanceRow! row) -> string!
+[ELSAEXP001]static Elsa.Actors.Durable.StoredState.Restore(Elsa.Actors.Durable.InstanceRow! physical) -> Elsa.Actors.Durable.InstanceRow!
+[ELSAEXP001]static Elsa.Actors.Durable.SubscriptionRow.operator !=(Elsa.Actors.Durable.SubscriptionRow? left, Elsa.Actors.Durable.SubscriptionRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.SubscriptionRow.operator ==(Elsa.Actors.Durable.SubscriptionRow? left, Elsa.Actors.Durable.SubscriptionRow? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.TurnCommit.operator !=(Elsa.Actors.Durable.TurnCommit? left, Elsa.Actors.Durable.TurnCommit? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Durable.TurnCommit.operator ==(Elsa.Actors.Durable.TurnCommit? left, Elsa.Actors.Durable.TurnCommit? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Nodes.LoopOptions.operator !=(Elsa.Actors.Nodes.LoopOptions? left, Elsa.Actors.Nodes.LoopOptions? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Nodes.LoopOptions.operator ==(Elsa.Actors.Nodes.LoopOptions? left, Elsa.Actors.Nodes.LoopOptions? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Nodes.RuntimeNode.Cadence(System.TimeSpan lease, Elsa.Actors.Nodes.LoopOptions! options) -> System.TimeSpan
+[ELSAEXP001]static Elsa.Actors.Nodes.RuntimeNode.ValidDisposeDeadline(System.TimeSpan deadline) -> System.TimeSpan
+[ELSAEXP001]static Elsa.Actors.Ownership.ClusterView.operator !=(Elsa.Actors.Ownership.ClusterView? left, Elsa.Actors.Ownership.ClusterView? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.ClusterView.operator ==(Elsa.Actors.Ownership.ClusterView? left, Elsa.Actors.Ownership.ClusterView? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.Lease.operator !=(Elsa.Actors.Ownership.Lease? left, Elsa.Actors.Ownership.Lease? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.Lease.operator ==(Elsa.Actors.Ownership.Lease? left, Elsa.Actors.Ownership.Lease? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.NodeBeat.operator !=(Elsa.Actors.Ownership.NodeBeat? left, Elsa.Actors.Ownership.NodeBeat? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.NodeBeat.operator ==(Elsa.Actors.Ownership.NodeBeat? left, Elsa.Actors.Ownership.NodeBeat? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.OwnedEpoch.operator !=(Elsa.Actors.Ownership.OwnedEpoch? left, Elsa.Actors.Ownership.OwnedEpoch? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.OwnedEpoch.operator ==(Elsa.Actors.Ownership.OwnedEpoch? left, Elsa.Actors.Ownership.OwnedEpoch? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.OwnedLease.operator !=(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.OwnedLease.operator ==(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.PartitionFence.operator !=(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Ownership.PartitionFence.operator ==(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.CodeUnits(string! value) -> byte[]!
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.FromCodeUnits(byte[]! bytes) -> string!
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.HasUnpairedSurrogate(string! value) -> bool
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.Read<T>(string! json) -> T
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.ReadKeys(string! json) -> System.Collections.Generic.List<string!>!
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.Write<T>(T value) -> string!
+[ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.WriteKeys(System.Collections.Generic.IEnumerable<string!>! keys) -> string!
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.Custom(string! actor, string! id) -> Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.Issued(string! id) -> Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.JobResult(string! actor, string! key, long creation, long generation = 0) -> Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation = 0, long generation = 0) -> Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.implicit operator Elsa.Actors.Storage.InboxKey(string! ordinaryId) -> Elsa.Actors.Storage.InboxKey
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.operator !=(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
+[ELSAEXP001]static Elsa.Actors.Storage.InboxKey.operator ==(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
+[ELSAEXP001]static readonly Elsa.Actors.Admissions.InlineStartRules.OneWayBudget -> System.TimeSpan
+[ELSAEXP001]static readonly Elsa.Actors.Nodes.NodeLifetime.KillGrace -> System.TimeSpan
+[ELSAEXP001]static readonly Elsa.Actors.Partitions.Defaults.Lease -> System.TimeSpan
+[ELSAEXP001]virtual Elsa.Actors.Admissions.ProtectChildBirthsAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Admissions.PendingChildBirth!>! births, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.ChildBirthProtectionOutcome>
+[ELSAEXP001]virtual Elsa.Actors.Admissions.ProtectInlineCommitAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Admissions.PendingRootStart!>! starts, System.Func<Elsa.Actors.Admissions.SharedStoreTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! write, System.Func<bool>! canCommit, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<bool>
+[ELSAEXP001]virtual Elsa.Actors.Admissions.ProtectRootStartAsync.Invoke(Elsa.Actors.Admissions.PendingRootStart! start, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+~[ELSAEXP001]override Elsa.Actors.Addressing.InstanceRef.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Admissions.InlineHeldStartOutcome.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Admissions.InlineHeldStartOutcome.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Admissions.InlineStartOutcome.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Admissions.InlineStartOutcome.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Admissions.ScheduleRootKey.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Admissions.ScheduleRootKey.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Durable.JobCandidate.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Durable.JobCandidate.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Durable.JobQueueState.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Durable.JobQueueState.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Durable.JobRoute.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Durable.JobRoute.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Durable.JobSource.Equals(object obj) -> bool
+~[ELSAEXP001]override Elsa.Actors.Durable.JobSource.ToString() -> string
+~[ELSAEXP001]override Elsa.Actors.Storage.InboxKey.Equals(object obj) -> bool

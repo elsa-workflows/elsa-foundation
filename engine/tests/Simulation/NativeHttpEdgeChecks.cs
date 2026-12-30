@@ -30,18 +30,18 @@ internal static partial class NativeHttpEdgeChecks
         var retention = TimeSpan.FromMinutes(1);
         long timestamp = initial;
         long Now() => Interlocked.Read(ref timestamp);
-        var store = new InMemoryStore(1, Now);
+        var store = new InMemoryFixture(1, Now);
         var scope = ContractScopes.Bind("http-edge");
         const string node = "http-edge-owner";
-        var requests = new Requests(node);
-        var reads = new ActorList(store, 16);
-        var ingress = new RecordingIngress(new InMemoryIngress(store, requests, node), approvalKey);
+        var requests = new RequestLog(node);
+        var reads = store.Reads(16);
+        var ingress = new RecordingIngress(store.Ingress(requests, node), approvalKey);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = deadline.Token;
         var enteringCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refuseNextFinish = 0;
-        var wire = new CountingStore(store, () => { }, beforeCommit: async batch =>
+        var wire = store.Observe(() => { }, beforeCommit: async batch =>
         {
             if (batch.Turns.Any(turn => turn.Expected is null && turn.Row?.Status == InstanceStatus.Running) && enteringCommit.TrySetResult())
                 await releaseCommit.Task.WaitAsync(token);
@@ -95,10 +95,10 @@ internal static partial class NativeHttpEdgeChecks
                 PrototypeHttp.HttpEndpoint("start", "bad-headers"),
                 PrototypeHttp.Respond("refused", "never sent", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/html" })))));
         var routes = new HttpRoutes(registry);
-        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new FaultingModel(new NativeExecutionModel(registry, new NativeOptions()))]), (requests, node),
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
-            new WorkerOptions { Lease = TimeSpan.FromMinutes(2), Monotonic = () => Now() - initial, Transport = transport, Flaws = flaws });
-        await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
+        var worker = new SimulatedOwner(node, 0, wire, store.Bind(new PublicWorkflow([new FaultingModel(new NativeExecutionModel(registry, new NativeOptions()))]), (requests, node),
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+            new OwnerSettings { Lease = TimeSpan.FromMinutes(2), Monotonic = () => Now() - initial, Transport = transport, Flaws = flaws });
+        await using var activation = await worker.ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The Embedded owner could not activate.");
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -120,7 +120,7 @@ internal static partial class NativeHttpEdgeChecks
             using (var missing = await PostApprovalRetryAsync("abandoned"))
                 Require(missing.StatusCode == HttpStatusCode.NotFound &&
                     await missing.Content.ReadAsStringAsync(token) == "no workflow waits on this route" &&
-                    store.FoundationEvents.Count == 0 && store.EventRows.Count == 0 && store.Messages.Count == 0 && requests.All.Count == 0 &&
+                    store.FoundationEvents.Count == 0 && store.EventRows.Count == 0 && store.MessageCount == 0 && requests.All.Count == 0 &&
                     ingress.Attempts.ToArray() is [var miss] && miss == new EventAttempt(retryId, retention),
                     $"An unmatched HTTP event with KeepFor returns 404 and leaves no publication, delivery or reply registration. Observed {(int)missing.StatusCode} and {store.FoundationEvents.Count} publications.");
 
@@ -466,7 +466,7 @@ internal static partial class NativeHttpEdgeChecks
             scalar.TryGetValue<string>(out var text) ? text : answer.Body?.ToJsonString(), answer.ContentType, statusCode: answer.StatusCode);
     }
 
-    private static async Task RunOwnerAsync(Worker owner, CancellationToken token)
+    private static async Task RunOwnerAsync(SimulatedOwner owner, CancellationToken token)
     {
         try
         {
@@ -506,7 +506,7 @@ internal static partial class NativeHttpEdgeChecks
             inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
     }
 
-    private sealed class LocalTransport(string localNode, Requests requests) : IReplyTransport
+    private sealed class LocalTransport(string localNode, RequestLog requests) : IReplyTransport
     {
         private int _responses;
         private string? _wrongDestination;

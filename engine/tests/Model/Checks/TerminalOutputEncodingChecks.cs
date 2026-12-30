@@ -107,7 +107,7 @@ internal static class TerminalOutputEncodingChecks
 
     private static void CheckEncodingBudget()
     {
-        Require(TerminalOutputEncoding.Limit == EfStore.RootContentBytes, "the encoder uses the root checkpoint budget");
+        Require(TerminalOutputEncoding.Limit == StoreProbe.RootContentBytes, "the encoder uses the root checkpoint budget");
         const int limit = 64 * 1024;
         var split = new string('a', 4095) + "💠" + "\n";
         var within = new JsonObject

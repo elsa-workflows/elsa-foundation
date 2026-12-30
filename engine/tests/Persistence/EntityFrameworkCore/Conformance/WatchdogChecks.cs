@@ -51,7 +51,7 @@ internal static class WatchdogChecks
             await using var hold = await blocker.Database.BeginTransactionAsync(token);
             var blockerPid = await HoldPostgresBlockerAsync(blocker, token);
             var pause = new PauseBeforeCommit();
-            var result = await EndAsync(new EfStore(database.CreateWorker(pause)), first, blocked => WaitForPostgresFenceAsync(database, blockerPid, () => blocked.IsCompleted, token), token);
+            var result = await EndAsync(StoreFixture.Create(database.CreateWorker(pause)), first, blocked => WaitForPostgresFenceAsync(database, blockerPid, () => blocked.IsCompleted, token), token);
             Check.That(pause.ObservedCancellation, "the waiting PostgreSQL command reported the watchdog's cancellation");
             Check.That(await FenceCanBeLockedAsync(database, token), "the worker's fence lock cleared after cancellation");
             await RequirePostgresBlockerAsync(blocker, blockerPid, token);
@@ -77,11 +77,11 @@ internal static class WatchdogChecks
         await database.Core.TakeAsync(0, OldOwner, LeaseTime, token) ?? throw new InvalidOperationException("The old owner did not take the partition.");
 
     // Commits under a watchdog whose clock the check moves, once the commit is stuck.
-    private static async Task<string> EndAsync(EfStore store, Lease first, Func<Task, Task> untilStuck, CancellationToken token)
+    private static async Task<string> EndAsync(IWorkerStore store, Lease first, Func<Task, Task> untilStuck, CancellationToken token)
     {
         long monotonic = 0;
         var ended = new List<string>();
-        var watchdog = new Watchdog(LeaseTime, ended.Add, () => monotonic);
+        var watchdog = new WatchdogProbe(LeaseTime, ended.Add, () => monotonic);
         var commit = watchdog.Watch(store).CommitAsync(Flush(first), token).AsTask();
         await untilStuck(commit);
         Check.That(!commit.IsCompleted && watchdog.Check() == 0, "the commit is stuck before the watchdog's deadline");
@@ -298,19 +298,19 @@ internal static class WatchdogChecks
         var lease = new Lease(epoch, position, 0);
         if (stage is OwnerExit or OwnerExitUnnoticed)
         {
-            await new EfStore(provider.Factory(connection, new PauseBeforeCommit(stage == OwnerExit))).CommitAsync(Flush(lease));
+            await StoreFixture.Create(provider.Factory(connection, new PauseBeforeCommit(stage == OwnerExit))).CommitAsync(Flush(lease));
             throw new InvalidOperationException("The commit ended before the process was killed.");
         }
 
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var token = limit.Token;
         long monotonic = 0;
-        var watchdog = new Watchdog(LeaseTime, message =>
+        var watchdog = new WatchdogProbe(LeaseTime, message =>
         {
             Console.WriteLine(message);
             Environment.Exit(1);
         }, () => monotonic);
-        var commit = watchdog.Watch(new EfStore(provider.Factory(connection))).CommitAsync(Flush(lease), token).AsTask();
+        var commit = watchdog.Watch(StoreFixture.Create(provider.Factory(connection))).CommitAsync(Flush(lease), token).AsTask();
         if (await Console.In.ReadLineAsync(token) is not "cancel") return 2;
         Check.That(!commit.IsCompleted && watchdog.Check() == 0, "the commit is stuck before the watchdog's deadline");
         monotonic = (long)(LeaseTime.TotalMilliseconds * 2);

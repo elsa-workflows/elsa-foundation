@@ -447,10 +447,10 @@ public sealed partial class WorkflowExecutableCompilerTests
             SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity), new WorkflowArgumentState("Text", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null)),
             [typeof(TestWriteLineActivity)]);
 
-        Pin("sha256:aeed4f281b4037bb164b502568ab08598cef1ef5bdee49f8f8c80200567a4f9e", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
+        Pin("sha256:5aa7ff6ae2412b6030e463c0fd263288a22228e4ccc8bc4763dc21effb7f3719", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
         Assert.Equal(unbound.RootActivity.ActivityContract.SchemaFingerprint, literal.RootActivity.ActivityContract!.SchemaFingerprint);
-        Pin("sha256:10a588c4c5ddc725f18ab40d86873ebdc8ae33be95b252c56c9e8137381f658a", unbound.Identity.ArtifactHash);
-        Pin("sha256:920bb934db2d0bf9de0b9bef0b0ebca40ef114b0b6143b0a98d3b4876b3cc9c5", literal.Identity.ArtifactHash);
+        Pin("sha256:c56f64bbd3043b7554930eafd8eccabac8c7fa565b5f726c350d4f5b48023d20", unbound.Identity.ArtifactHash);
+        Pin("sha256:d49f92754f76c54743ce1892093529ec61b8e30d78f852fd775aec8438fc1655", literal.Identity.ArtifactHash);
         AssertLegacyHash(unbound, "sha256:0e1f299d066b2d136264598e6b1725ba9a28e974807cd7db0df8a7330b4a67ff");
         AssertLegacyHash(literal, "sha256:7b4d6b3a6d8b5c00b228dcb91f73de2f775839f9adc14beddd0b3639d96adf0d");
 

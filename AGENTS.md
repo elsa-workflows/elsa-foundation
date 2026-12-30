@@ -119,7 +119,7 @@ Maintainers publish organization-repository branches and contributors use fork P
 
 ## Constitution boundary
 
-Both constitutions are ratified at the document level (2026-08-08; now framework v8.0.0 and Elsa v9.1.0); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md).
+Both constitutions are ratified at the document level (2026-08-08; now framework v8.0.0 and Elsa v10.0.0); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md).
 
 New work moves toward this rule: constitution for gates and governance, glossary for meanings, skills for executable workflows, maps and catalogs for navigation and generated facts, issues for current findings and unfinished work.
 

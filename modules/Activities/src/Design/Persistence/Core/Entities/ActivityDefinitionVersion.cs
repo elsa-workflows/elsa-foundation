@@ -84,12 +84,9 @@ public sealed class ActivityDefinitionVersion(string version, string definitionI
     public string SourceId { get; set; } = null!;
 
     /// <summary>
-    /// Write-once content hash of this version's projection, generated at construction by the
-    /// version factory (<c>IActivityDefinitionHasher</c>). Under Model X, subsequent reconciliation
-    /// passes that observe the same <c>(DefinitionId, Version)</c> compare their candidate's hash
-    /// against this stored value to detect source-side breakage. The single sanctioned in-place
-    /// rewrite is the reconciler's input-presentation refresh (<c>IRefreshActivityDefinitionVersionCommand</c>),
-    /// which also rewrites <see cref="InputsSource"/>.
+    /// Write-once hash of this version's contract, set by the version factory (<c>IActivityDefinitionHasher</c>). Reconciliation
+    /// compares it with the hash of a candidate for the same <c>(DefinitionId, Version)</c>, to detect a source that changed the
+    /// contract without a new version number.
     /// </summary>
     public string? Hash { get; set; }
 

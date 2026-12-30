@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;

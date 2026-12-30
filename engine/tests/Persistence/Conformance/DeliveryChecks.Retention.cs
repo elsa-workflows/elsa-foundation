@@ -1,8 +1,8 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
-using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
-using InstanceStatus = Elsa.Workflows.Engine.Durable.InstanceStatus;
-using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
+using static Elsa.Actors.Persistence.Conformance.Context;
+using InstanceStatus = Elsa.Actors.Durable.InstanceStatus;
+using Kinds = Elsa.Actors.Durable.Kinds;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
@@ -139,7 +139,7 @@ internal static partial class DeliveryChecks
 
         Equal(0, await DeleteAsync(seen.ToDictionary(run => run.Key, run => run.Value - 1)), "deleted workflows that have changed since");
         var terminal = (await host.ReadAsync(ended))!.Terminal!;
-        var selection = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, terminal.Revision, terminal.At), ended);
+        var selection = await host.SelectAsync((cursor, tenant, reference) => AdmissionFixtures.SealTerminal(cursor, tenant, reference, terminal.Revision, terminal.At), ended);
         await host.CommandAsync(ended, "delete", Kinds.Delete, selection);
         Equal(0, await DeleteAsync(seen), "deleted workflows that got a message since");
         await host.RunUntilAsync(async () => await host.ReadAsync(ended) is null);

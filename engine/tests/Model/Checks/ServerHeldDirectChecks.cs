@@ -34,13 +34,13 @@ internal static class ServerHeldDirectChecks
         var started = await new WorkflowRuntime(api, api).StartAsync(scope, "start", NativeExecutionModel.Start(Definition), cancellationToken: stop);
         Check(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
         var actor = started.Actor!.Value;
-        var requests = new Requests();
+        var requests = new RequestLog();
         var transport = new EdgeLink(requests);
         var first = await Take(store, "first");
-        EfStore.RootImage waiting;
+        StoreProbe.RootSnapshot waiting;
         ActorCore.PageToken bookmark;
         Message pending;
-        Request request;
+        PendingRequest request;
         Task<Reply> answer;
         long oldEpoch;
         await using (first)
@@ -141,12 +141,12 @@ internal static class ServerHeldDirectChecks
                 await cold.Messages.AsNoTracking().AnyAsync(row => row.Id == pending.InboxKey.Id && row.Done && row.ReplyTo == null, stop);
         }
 
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
 
-        Task<Worker> Take(EfStore source, string node, Action<TurnCommit, object?, Message?>? prepare = null) =>
+        Task<OwnerDriver> Take(ComposedStore source, string node, Action<TurnCommit, object?, Message?>? prepare = null) =>
             TakeAsync(source, node, registry, transport, stop, prepare);
 
-        async Task<EfStore.RootImage> Drive(Worker worker, EfStore source, long revision)
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerDriver worker, ComposedStore source, long revision)
         {
             for (var pass = 0; pass < 20; pass++)
             {
@@ -158,7 +158,7 @@ internal static class ServerHeldDirectChecks
             throw new InvalidOperationException($"The owner did not commit revision {revision}.");
         }
 
-        async Task Pass(Worker worker)
+        async Task Pass(OwnerDriver worker)
         {
             await worker.WokenAsync(null, stop);
             await worker.RunAsync(stop);
@@ -166,31 +166,29 @@ internal static class ServerHeldDirectChecks
         }
     }
 
-    internal static async Task<Worker> TakeAsync(EfStore source, string node, WorkflowRegistry registry, IReplyTransport transport,
+    internal static async Task<OwnerDriver> TakeAsync(ComposedStore source, string node, WorkflowRegistry registry, IReplyTransport transport,
         CancellationToken stop, Action<TurnCommit, object?, Message?>? prepare = null)
     {
         var (host, worker) = await PrepareAsync(source, node, registry,
-            new WorkerOptions { Transport = transport, OnPreparedCheckpoint = prepare }, stop);
+            new DriverOptions { Transport = transport, OnPreparedCheckpoint = prepare }, stop);
         await host.HeartbeatAsync(worker.Lease, stop);
-        return (Worker?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner did not take.");
+        return (OwnerDriver?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner did not take.");
     }
 
-    internal static async Task<(DurableHost Host, Worker Worker)> PrepareAsync(EfStore source, string node,
-        WorkflowRegistry registry, WorkerOptions options, CancellationToken stop)
+    internal static async Task<(OwnerHost Host, OwnerDriver Worker)> PrepareAsync(ComposedStore source, string node,
+        WorkflowRegistry registry, DriverOptions options, CancellationToken stop)
     {
         await source.PrepareOwnerAsync(stop);
         var actor = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode(actor, null)), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
-            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-            supported: WorkflowContributions.Supported);
-        var worker = new Worker(node, 0, source, type, options with { Partitions = await source.PartitionCountAsync(stop) ?? 0 });
-        return (new DurableHost([worker]), worker);
+        var type = source.Adapter(source.BindWorkerNode(actor, null), actor);
+        var worker = new OwnerDriver(node, 0, source.WorkerStore, type, options with { Partitions = await source.WorkerStore.PartitionCountAsync(stop) ?? 0 });
+        return (new OwnerHost([worker]), worker);
     }
 
     internal static Workflow Build() => Wf.Workflow(Definition, TestWf.Sequence("flow",
         TestWf.Node<Gate>("approve"), PrototypeHttp.Respond("response", "approved", 202)));
 
-    private sealed class EdgeLink(Requests requests) : IReplyTransport
+    private sealed class EdgeLink(RequestLog requests) : IReplyTransport
     {
         internal int Attempts { get; private set; }
         internal int Accepted { get; private set; }

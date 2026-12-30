@@ -26,7 +26,7 @@ internal static class ServerShippedHistoryChecks
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb OpenFor(DbContextOptions<EngineDb> configured) => ProductStore.OpenServer(configured);
         EngineDb Open() => OpenFor(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = timeout.Token;
         await using var db = Open();
@@ -46,13 +46,13 @@ internal static class ServerShippedHistoryChecks
         var actorType = new PublicActor([new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("finish", TestWf.Sequence("instant"))), new NativeOptions())]);
         var target = (await runtime.StartAsync(tenant, "retired", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
         var kept = (await runtime.StartAsync(tenant, "kept", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
-        EfStore.RootImage finished;
+        StoreProbe.RootSnapshot finished;
         await using (var owner = await Own("first"))
         {
             finished = await Drive(owner, target);
             await Drive(owner, kept);
         }
-        var type = (await cold.Reads.ReadActorAsync(tenant.Tenant, target.Id, stop))!.Value.Item.Type;
+        var type = (await cold.Snapshot.ReadActorAsync(tenant.Tenant, target.Id, stop))!.Value.Item.Type;
         Check((await Listed()).SequenceEqual(new[] { target.Id, kept.Id }.Order(StringComparer.Ordinal)), "both finished roots of the real path are listed");
         Check(await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i
@@ -111,29 +111,29 @@ internal static class ServerShippedHistoryChecks
                 { Reference: "ref-parked", Status: InstanceStatus.Faulted, TerminalRevision: null, EndedAt: null, ParkAt: > 0, ParkFault: "parked on purpose" }] &&
             await Seeded(true) is [{ Reference: "ref-parked" }] && await Seeded(false) is [{ Reference: "ref-ended" }],
             "one list read shows the terminal mark and the Park mark, and the parked filter separates them");
-        Check(await cold.Reads.ReadActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0) &&
-            await cold.Reads.ReadActorAsync(tenant.Tenant, "ref-ended", stop) is ({ TerminalRevision: 2, ParkAt: null }, > 0),
+        Check(await cold.Snapshot.ReadActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0) &&
+            await cold.Snapshot.ReadActorAsync(tenant.Tenant, "ref-ended", stop) is ({ TerminalRevision: 2, ParkAt: null }, > 0),
             "point reads carry the same marks");
 
         return 0;
 
-        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.Reads.ListActorsAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
+        async Task<SnapshotProbe.Item[]> Seeded(bool? parked) => [.. (await cold.Snapshot.ListActorsAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
 
-        async Task<string[]> Listed() => [.. (await cold.Reads.ListActorsAsync(tenant.Tenant, new(type), default, 10, stop)).Items
+        async Task<string[]> Listed() => [.. (await cold.Snapshot.ListActorsAsync(tenant.Tenant, new(type), default, 10, stop)).Items
             .Select(item => item.Reference).Order(StringComparer.Ordinal)];
 
         Task<long> StoredRows(ActorCore.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
 
-        async Task<IScopeActivation> Own(string node)
+        async Task<OwnerActivation> Own(string node)
         {
             var store = Store();
             var adapter = await ProductStore.BindOwnerAsync(store, actorType, stop);
-            var host = new DurableHost([new Worker(node, 0, store, adapter, new WorkerOptions { Partitions = 1 })]);
+            var host = new OwnerHost([new OwnerDriver(node, 0, store.WorkerStore, adapter, new DriverOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef reference)
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerActivation owner, ActorCore.ActorRef reference)
         {
             for (var turn = 0; turn < 50; turn++)
             {

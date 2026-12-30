@@ -91,7 +91,7 @@ internal static class HttpSurfaceChecks
                 PrototypeHttp.Respond("out", "never", headers: Binding.Literal(new JsonObject { ["X-List"] = new JsonArray(1, 2) })))));
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            var owner = new Owner("surface", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network());
+            var owner = new Owner("surface", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network());
             await using var worker = owner.Worker;
             await owner.StartAsync();
 

@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Partitions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -35,9 +35,9 @@ internal static class IngressCalls
         ReadDirect(await admission.SendAsync(new(tenant, reference, id, kind, payload) { Due = due, KeepFor = keepFor }, cancellationToken));
 
     internal static async Task<DirectResult> AdmitDirectRequestAsync(this RootAdmission admission, string tenant, string reference,
-        string kind, string? payload, string node, Request request, bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null,
+        string kind, string? payload, string node, PendingRequest request, bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null,
         long? dueAt = null) =>
-        DirectMessage.FromRequest(new(tenant, node, request, early, keepFor), reference, kind, payload) is { } message
+        DirectMessage.FromRequest(request.Hold(tenant, node, early, keepFor), reference, kind, payload) is { } message
             ? ReadDirect(await admission.SendAsync(message with { Due = dueAt }, cancellationToken))
             : DirectResult.Refused;
 

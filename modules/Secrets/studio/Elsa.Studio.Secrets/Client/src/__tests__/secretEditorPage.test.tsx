@@ -54,15 +54,21 @@ function fill(host: HTMLElement) { change(control(host, "name"), "DbConnectionSt
 function submit(host: HTMLElement) { flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))); }
 
 describe("standalone secret editor lifetime and navigation", () => {
-  it("shows a secret without a save bar to a user who may not change it", async () => {
-    auth.permissions = ["secrets:read"];
+  it.each([
+    { may: "read", permissions: ["secrets:read"], save: false, rotate: false },
+    { may: "rotate", permissions: ["secrets:read", "secrets:update-value"], save: false, rotate: true },
+    { may: "do everything", permissions: ["secrets:*"], save: true, rotate: true }
+  ])("offers a user who may $may only what the permissions allow", async ({ permissions, save, rotate }) => {
+    auth.permissions = permissions;
     const saved = { id: "db", name: "Db", displayName: "Database", description: "", typeName: "text", storeName: "encrypted", status: "active", tags: [] };
     const context = endpoint();
     vi.mocked(context.http.getJson).mockImplementation(async (url: string) => url.includes("descriptors") ? descriptors : saved as never);
     const { host } = renderEditor({ context, name: "Db" });
     await vi.waitFor(() => expect(host.querySelector("textarea")).not.toBeNull());
-    expect(host.querySelector("textarea")!.readOnly).toBe(true);
-    expect(button(host, "Save")).toBeUndefined();
+    expect(host.querySelector("textarea")!.readOnly).toBe(!save);
+    expect(Boolean(button(host, "Save"))).toBe(save);
+    expect(host.textContent).toContain("The existing value stays hidden.");
+    expect(host.textContent!.includes("Rotate the secret to replace it.")).toBe(rotate);
   });
   it("confirms one accepted create without carrying a replayable confirmation in the return URL", async () => {
     const { host, navigate, notifications } = renderEditor(); await ready(host); fill(host); submit(host);

@@ -86,7 +86,7 @@ public sealed class SourceVersionRefusalTests
             .BuildReconciler(new(), source, DuplicateHandling.Throw, sourceVersionPublisher: publisher, diagnosticStore: diagnostics, logger: logger)
             .Reconcile(CancellationToken.None));
 
-        Assert.Contains("matching content hash", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("the same contract", thrown.Message, StringComparison.Ordinal);
         Assert.Equal("acme.refused", Assert.Single(diagnostics.Find(ActivityCatalogStableIds.VersionId(TypeKey, "1.0.0")!)).Code);
         Assert.Contains(logger.Entries, entry => entry.Message.Contains("acme.refused", StringComparison.Ordinal));
     }

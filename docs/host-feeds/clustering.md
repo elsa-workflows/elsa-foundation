@@ -92,6 +92,9 @@ Where Studio offers both, don't choose **Resume without retry**: it drops what t
 
 A new outcome isn't refused: an older host never takes it.
 
+Studio shows the activity labels, help texts and options of the newest release, on every host and also after you go back to
+the older one.
+
 **Rolling a new module version out.** Install the new release of an EF module on one host and it reads the new schema
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the
 old version, and a feature that needs the new one answers `409` with code `schema-version-not-finalized`, saying it

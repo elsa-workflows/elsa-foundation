@@ -37,45 +37,40 @@ internal sealed record RuntimeScheduleOccurrenceOrigin(string? TenantId, string 
 /// <summary>Commits a schedule occurrence and its retained executable under the same publication transaction boundary.</summary>
 internal interface IRuntimeScheduleOccurrenceStore
 {
+    /// <summary>Decides an offered occurrence within this attempt's deadline.</summary>
     /// <param name="occurrence">The authenticated offer.</param>
+    /// <param name="material">
+    /// The identity the offer's artifact is stored under, which the pinned start names. Only its artifact id and hash must equal
+    /// those of the offer's executable.
+    /// </param>
+    /// <param name="attemptDeadline">The deadline of this attempt, never earlier than the offer's own.</param>
     /// <param name="readScheduleClock">The bound workflow engine clock that issued the due time and deadline.</param>
     /// <param name="cancellationToken">Cancellation for the current attempt.</param>
-    /// <returns>True when the exact occurrence was accepted or is an immutable replay. False when authority has moved or expired.</returns>
-    ValueTask<bool> TryAcceptAsync(RuntimeScheduleOccurrence occurrence,
+    /// <returns>
+    /// Accepted when the occurrence is stored, now or by an earlier attempt. Refused when its publication no longer holds the
+    /// slot. Retry when it is not due, its window has passed, or its publication cannot be fenced as live and serving.
+    /// </returns>
+    /// <remarks>A replay answers from the stored occurrence, which keeps the deadline of its first attempt.</remarks>
+    ValueTask<RuntimeScheduleAttemptOutcome> TryAcceptAsync(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity material,
+        DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Decides the timer of <paramref name="origin"/> under the publication that replaced its own.</summary>
+    /// <param name="origin">The offer that owns the timer.</param>
+    /// <param name="successor">The same timer, offered by the publication that now holds the slot.</param>
+    /// <param name="material">The identity the successor's artifact is stored under, which its pinned start names.</param>
+    /// <param name="continuity">The stamp of the schedule's unbroken ownership, which the successor must still carry.</param>
+    /// <param name="attemptDeadline">The deadline of this attempt, never earlier than the offer's own.</param>
+    /// <param name="readScheduleClock">The bound workflow engine clock that issued the due time and deadline.</param>
+    /// <param name="cancellationToken">Cancellation for the current attempt.</param>
+    /// <returns>
+    /// Accepted when the timer's occurrence is stored: under the successor now, or by any earlier attempt. Refused when the
+    /// successor may not carry this timer. Retry when the slot has moved on from the successor, the timer is not due, its
+    /// window has passed, or the successor's publication cannot be fenced as live and serving.
+    /// </returns>
+    ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffAsync(RuntimeScheduleOccurrence origin, RuntimeScheduleOccurrence successor,
+        WorkflowExecutableIdentity material, string continuity, DateTimeOffset attemptDeadline,
         Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default);
-
-    /// <summary>Decides the original occurrence within a separately fenced job deadline.</summary>
-    /// <remarks>Replays retain the original occurrence bytes, including their first attempt's deadline.</remarks>
-    async ValueTask<RuntimeScheduleAttemptOutcome> TryAcceptAttemptAsync(RuntimeScheduleOccurrence occurrence,
-        DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default)
-    {
-        if (attemptDeadline != occurrence.AcceptBefore)
-            throw new NotSupportedException("The Runtime provider does not support renewed schedule attempts.");
-        // The predecessor contract cannot distinguish an expired attempt from displaced authority.
-        return await TryAcceptAsync(occurrence, readScheduleClock, cancellationToken)
-            ? RuntimeScheduleAttemptOutcome.Accepted
-            : RuntimeScheduleAttemptOutcome.Retry;
-    }
-
-    /// <summary>Decides an occurrence whose selected Native start carries the exact canonical material identity.</summary>
-    ValueTask<RuntimeScheduleAttemptOutcome> TryAcceptSelectedAttemptAsync(RuntimeScheduleOccurrence occurrence,
-        WorkflowExecutableIdentity material, DateTimeOffset attemptDeadline,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default) =>
-        material == occurrence.Executable ? TryAcceptAttemptAsync(occurrence, attemptDeadline, readScheduleClock, cancellationToken) :
-            throw new NotSupportedException("The Runtime provider does not support distinct scheduled source and material identities.");
-
-    /// <summary>Decides the same timer under a currently authorized successor publication.</summary>
-    ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffAttemptAsync(RuntimeScheduleOccurrence origin,
-        RuntimeScheduleOccurrence successor, string continuity, DateTimeOffset attemptDeadline,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("The Runtime provider does not support schedule publication handoff.");
-
-    /// <summary>Decides a carried timer using the successor's exact canonical material identity.</summary>
-    ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffSelectedAttemptAsync(RuntimeScheduleOccurrence origin,
-        RuntimeScheduleOccurrence successor, WorkflowExecutableIdentity material, string continuity, DateTimeOffset attemptDeadline,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default) =>
-        material == successor.Executable ? TryHandoffAttemptAsync(origin, successor, continuity, attemptDeadline, readScheduleClock, cancellationToken) :
-            throw new NotSupportedException("The Runtime provider does not support distinct scheduled source and material identities.");
 }
 
 /// <summary>Whether a managed schedule attempt resolved its immutable occurrence.</summary>

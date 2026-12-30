@@ -128,7 +128,7 @@ internal static class WorkerIndexStartupChecks
 
         async Task StartOwnerAsync()
         {
-            var workers = CheckJobWorkers.For(Tenant);
+            var workers = RoutedJob.For(Tenant);
             await using var owner = server
                 ? await ServerHosting.StartAsync(Open, Node, actor, Escalate, null, token, null,
                     ServerHosting.CreateRequests(Open, Node, actor.Type), jobWorkers: workers)
@@ -139,7 +139,7 @@ internal static class WorkerIndexStartupChecks
         async Task CheckAsync(string index, string damage, string store, Func<Task> open)
         {
             var name = "IX_elsa_engine_worker_assignment_" + index;
-            await using var engine = EngineDialect.For(db).Open(db);
+            await using var engine = db.OpenActorContext();
             var installed = engine.GetService<IDesignTimeModel>().Model.GetRelationalModel().FindTable("elsa_engine_worker_assignment", null)!
                 .Indexes.Single(candidate => candidate.Name == name);
             var definition = Sql(CreateIndexOperation.CreateFrom(installed));
@@ -177,9 +177,9 @@ internal static class WorkerIndexStartupChecks
 
         async Task<string> StartingRowsAsync()
         {
-            await using var engine = EngineDialect.For(db).Open(db);
-            var issuer = await StoreIssuer.FindAsync(engine, token);
-            return $"{await db.Partitions.CountAsync(token)}/{await db.Nodes.CountAsync(token)}/{(issuer is null ? "none" : Convert.ToHexString(issuer.Key))}";
+            await using var engine = db.OpenActorContext();
+            var issuer = await AdmissionProbe.IssuerAsync(engine, token);
+            return $"{await db.Partitions.CountAsync(token)}/{await db.Nodes.CountAsync(token)}/{issuer}";
         }
     }
 

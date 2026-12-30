@@ -82,5 +82,5 @@ the workflow records no step values. The run details authorize inspection before
 callers see redacted output names. Retirement removes the result with its history. Engine headers and journal reads carry
 no output values.
 
-The shipped store uses [`StoreFormat.Shipped`](../../../../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.Versions.cs).
+The shipped store uses [`StoreFormat.Current`](../../../../../../../foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/EfStore.Versions.cs).
 EF migrations create its tables on PostgreSQL and SQLite.

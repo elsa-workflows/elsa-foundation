@@ -13,28 +13,28 @@ internal static class EventPages
     internal static async Task DeliverAsync(EngineDb db, EngineDbContext engine, EventPublicationEntity publication, EventDispatchEntity dispatch,
         CancellationToken token)
     {
-        SubscriptionPosition? after = dispatch.LiveThroughActor is { } actor ? new(actor, dispatch.LiveThroughWait!) : null;
+        (string Instance, string Wait)? after = dispatch.LiveThroughActor is { } actor ? (actor, dispatch.LiveThroughWait!) : null;
         var eventId = DurableKeyJson.Read<string>(publication.EventId);
-        var waits = await EventWaits.HoldAsync(db, engine, publication.Tenant, publication.Key, eventId, after, ParkLimits.PageRows, token);
+        var waits = await EventWaits.HoldAsync(db, engine, publication.Tenant, publication.Key, eventId, after, FoundationMetadataLimits.PageRows, token);
         var (messages, bytes) = (new List<InboxRow>(waits.Count), 0L);
         foreach (var wait in waits)
         {
             var message = EventMessages.Create(wait, publication.Key, eventId, publication.Occurrence, (publication.Payload, publication.PayloadEscaped),
                 publication.KeepUntil!.Value);
             var size = EventMessages.ContentBytes(message);
-            if (size > EfStore.RootContentBytes) throw new StoreFormatException("A publication has a wait outside the committed Event envelope.");
-            if (messages.Count > 0 && bytes + size > ParkRecoveryCredit.LimitBytes) break;
+            if (size > FoundationMetadataLimits.RootContentBytes) throw new StoreFormatException("A publication has a wait outside the committed Event envelope.");
+            if (messages.Count > 0 && bytes + size > FoundationMetadataLimits.RecoveryBytes) break;
             messages.Add(message);
             bytes += size;
             (dispatch.LiveThroughActor, dispatch.LiveThroughWait) = (wait.Actor, wait.Wait);
         }
-        dispatch.LiveComplete = messages.Count == waits.Count && waits.Count < ParkLimits.PageRows;
+        dispatch.LiveComplete = messages.Count == waits.Count && waits.Count < FoundationMetadataLimits.PageRows;
         if (dispatch.LiveComplete && !await RootEventStarts.HasStagedMatchesAsync(engine, publication.Occurrence, token))
             dispatch.Status = (int)Contract.PublicationStatus.Matched;
 
         // A workflow that began to wait after the event was published can have got it already, by looking at the kept events.
         var missing = await ClaimAsync(engine, publication.Occurrence, messages, token);
-        await DeliveryStore.SendAsync(db, engine, missing.ConvertAll(DeliveryTransaction.ToMessage), token);
+        await db.DeliverAsync(engine, missing, token);
     }
 
     /// <summary>Records these deliveries of an event, and returns those that had not been made before.</summary>

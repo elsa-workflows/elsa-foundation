@@ -1,3 +1,4 @@
+using Elsa.Actors.Admissions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -43,7 +44,7 @@ internal sealed class PreparedStartProofs(IDeliveryStore store, ActorCore.BoundS
         await transaction.RemoveExpiredPreparationsAsync(scope.Tenant, await transaction.ReadClockAsync(ct), ct), token);
 
     private async Task<PreparedRootStart?> VerifyAsync(IProtectedStartTransaction transaction, ActorCore.ActorRef actor, string issuance,
-        CancellationToken token) => PreparedStartRules.Verify((await transaction.ReadIssuerAsync(token)).Key, scope, actor, issuance);
+        CancellationToken token) => (await transaction.ReadIssuerAsync(token)).Verify(scope, actor, issuance);
 
     private async Task<T> OrUnknownAsync<T>(Func<Task<T>> prove, T unknown, CancellationToken token)
     {

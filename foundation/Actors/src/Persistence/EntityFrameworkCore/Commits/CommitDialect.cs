@@ -1,0 +1,399 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+
+/// <summary>One fence row of a commit: the virtual partition, what the owner believes, and where the position moves.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed record FenceRow(int Id, long Epoch, long Position, long NewPosition)
+{
+    internal int? Backlog { get; init; }
+}
+
+/// <summary>What one result set of an owned command must say: nothing, a row count, the fence's count and time, or seqs.</summary>
+internal enum Expect { Skip, Count, Fence, Seq }
+
+/// <summary>
+/// One command of the owned commit: statements, parameters and what each result set must say. A dialect appends to it;
+/// The store runs it through EF's relational command (so the store's interceptors and the transaction apply)
+/// and reads the result sets in order.
+/// </summary>
+/// <remarks>
+/// Every value is a parameter, so the text never depends on values. The rows of one kind are one row set
+/// (<see cref="CommitDialect.Set"/>), whose text depends at most on the size bucket of the rows. A database that compiles
+/// a statement per distinct text then reuses a few plans for every commit.
+/// A parameter's name is a placeholder until <see cref="Render"/> numbers the parameters in the order they appear in the
+/// text: the rows of a group are gathered turn by turn, so a number taken when the value was added would depend on how
+/// the turns' rows interleave, and with it the text.
+/// </remarks>
+internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
+{
+    public readonly System.Text.StringBuilder Text = new();
+    public readonly List<(string Name, object? Value, RelationalTypeMapping Mapping)> Parameters = [];
+    public readonly List<(Expect Kind, int Count)> Results = [];
+    private readonly Dictionary<string, string> _shared = new(StringComparer.Ordinal);
+
+    private static readonly System.Text.RegularExpressions.Regex Placeholders = new("@\\u001f([0-9]+)\\u001f",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>A parameter typed as the column it is compared with or written to.</summary>
+    public string P(IProperty column, object? value)
+    {
+        var name = "@\u001f" + Parameters.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\u001f";
+        Parameters.Add((name, value, column.GetRelationalTypeMapping()));
+        return name;
+    }
+
+    /// <summary>A parameter typed as <paramref name="column"/> of <typeparamref name="TEntity"/>.</summary>
+    public string P<TEntity>(string column, object? value) => P(Column<TEntity>(column), value);
+
+    /// <summary>Column <paramref name="column"/> of <typeparamref name="TEntity"/> in the engine model.</summary>
+    public IProperty Column<TEntity>(string column) => model.FindEntityType(typeof(TEntity))?.FindProperty(column)
+        ?? throw new InvalidOperationException($"The engine model has no column {typeof(TEntity).Name}.{column}.");
+
+    /// <summary>Opens every owned commit command, so a plan cache or a statement log shows which commands are the commit's.</summary>
+    public const string Marker = "/* engine owned commit */\n";
+
+    /// <summary>A text built once per command, such as a list of parameters several statements of the command share.</summary>
+    public string Shared(string key, Func<string> make) => _shared.TryGetValue(key, out var text) ? text : _shared[key] = make();
+
+    /// <summary>The command, ready to run on the connection and the transaction of <paramref name="db"/>.</summary>
+    public (IRelationalCommand Command, RelationalCommandParameterObject Parameters) Build(Microsoft.EntityFrameworkCore.DbContext db)
+    {
+        var (text, parameters) = Render(dialect.Prelude);
+        var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);
+        var values = new Dictionary<string, object?>();
+        foreach (var (name, value, mapping) in parameters)
+        {
+            builder.AddParameter(name, name, mapping, value is null);
+            values[name] = value;
+        }
+        return (builder.Build(), new(db.GetService<IRelationalConnection>(), values, null, db, db.GetService<IRelationalCommandDiagnosticsLogger>()));
+    }
+
+    /// <summary>The command's text after <paramref name="prelude"/>, with its parameters named @p0, @p1, ... in order of appearance.</summary>
+    public (string Text, List<(string Name, object? Value, RelationalTypeMapping Mapping)> Parameters) Render(string prelude)
+    {
+        var renamed = new Dictionary<int, string>();
+        var ordered = new List<(string Name, object? Value, RelationalTypeMapping Mapping)>();
+        var text = Placeholders.Replace(Text.ToString(), match =>
+        {
+            var index = int.Parse(match.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+            if (renamed.TryGetValue(index, out var name)) return name;
+            name = renamed[index] = "@p" + ordered.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var (_, value, mapping) = Parameters[index];
+            ordered.Add((name, value, mapping));
+            return name;
+        });
+        return (prelude + Marker + text, ordered);
+    }
+
+    /// <summary>A statement that yields no result set the reader must step over.</summary>
+    public void Statement(string sql) => Text.Append(dialect.Quote(sql)).Append(";\n");
+
+    /// <summary>A statement that yields one result set, read as <paramref name="expect"/> says (<see cref="Expect.Skip"/>: stepped over).</summary>
+    public void Statement(string sql, Expect expect, int count = 0)
+    {
+        Statement(sql);
+        Results.Add((expect, count));
+    }
+}
+
+/// <summary>A column of a row set: the name its values go by in the set (<c>v</c> + name) and the model column that types them.</summary>
+internal readonly record struct SetColumn(string Name, IProperty Column)
+{
+    public string Ref(string alias) => $"{alias}.\"v{Name}\"";
+}
+
+/// <summary>
+/// One engine's dialect of the owned commit: how a statement reports its affected rows, how a sent message reports its
+/// seq, how a row set is read from its JSON parameter, and the SQL that differs. The shape of the commit is
+/// The store's (EfStore.Owned.cs).
+/// </summary>
+/// <remarks>
+/// The commit is the one write that EF doesn't do, because it is by far the most frequent one. EF needs at least 6 round trips where this
+/// needs 3, 2 to 3 times the CPU of the host, and on PostgreSQL it saves less than half as many workflows per second
+/// (docs/architecture/ownership-and-fencing.md#why-the-commit-is-not-ef).
+/// </remarks>
+internal abstract class CommitDialect : IJournalSql
+{
+    /// <summary>Database time in milliseconds, as an SQL expression.</summary>
+    public abstract string Now { get; }
+    public virtual string Quote(string sql) => sql;
+    public abstract string True { get; }
+    public abstract string False { get; }
+
+    /// <summary>Statements that open every command.</summary>
+    public virtual string Prelude => "";
+
+    /// <summary>Whether an exception says the commit did not land (a server-side count check): answered as the fence, not as a failure.</summary>
+    public virtual bool NotLanded(Exception e) => false;
+
+    /// <summary>For a <see cref="NotLanded"/> exception, whether the fence had held (a later count failed); null when the exception does not say.</summary>
+    public virtual bool? FenceHeldAfter(Exception e) => null;
+
+    /// <summary>
+    /// The fence, for k rows in ascending Id order: Position moves where
+    /// (Id, Epoch, Position) is what the owner believes. The result says how many rows matched (must be k) and the time.
+    /// <paramref name="ignoreCount"/> is the FenceIgnoresCount mutation: a dialect whose server checks the count skips that check too.
+    /// </summary>
+    public abstract void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false);
+
+    /// <summary>A statement that must affect exactly <paramref name="count"/> rows, else the commit did not land.</summary>
+    public abstract void Checked(OwnedCommand c, string dml, int count);
+
+    /// <summary>A statement whose count does not matter (idempotent).</summary>
+    public abstract void Free(OwnedCommand c, string dml);
+
+    /// <summary>
+    /// Up to this many rows use individual parameters. One row is a SELECT, more are a VALUES list padded with rows of
+    /// NULLs to the next of 2, 4, 8, ... rows, so its text is one of a few. Larger sets are one JSON parameter. A small
+    /// VALUES list costs the database less than unpacking JSON, a large one more parameters than the JSON costs to read.
+    /// Each database has the number with the least CPU per commit of 1 to 16 workflows (#6350). 0: always JSON.
+    /// </summary>
+    public abstract int ValuesRows { get; }
+
+    /// <summary>
+    /// The rows of <paramref name="rows"/> as a derived table <c>(...) AS alias</c>: column <c>ord</c> is a row's place
+    /// (1-based), and each of <paramref name="columns"/> is <c>v</c> + its name, typed as its model column. Its text depends
+    /// on the columns and on the size bucket of the rows (<see cref="ValuesRows"/>), never on their values.
+    /// </summary>
+    public string Set(OwnedCommand c, string alias, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        // A single row needs neither a nested VALUES table nor the filter for padding rows.
+        if (rows.Count == 1 && ValuesRows > 0)
+            return "(SELECT 1 AS \"ord\"" + string.Concat(columns.Select((column, i) =>
+                $", {c.P(column.Column, rows[0][i])} AS \"v{column.Name}\"")) + $") AS {alias}";
+        return rows.Count > 0 && rows.Count <= ValuesRows
+            ? $"({ValuesSelect(ValuesList(c, columns, rows), columns)}) AS {alias}"
+            : $"({SetSelect(c.P<InstanceEntity>("State", SetJson(columns, rows)), columns)}) AS {alias}";
+    }
+
+    /// <summary>
+    /// The rows as VALUES rows, each a parameter per value typed as its column, then rows of NULLs up to the next power of
+    /// two; the SELECT around them (<see cref="ValuesSelect"/>) keeps the rows whose ord is not NULL.
+    /// </summary>
+    private List<string> ValuesList(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        var size = 1;
+        while (size < rows.Count) size <<= 1;
+        var list = new List<string>(size);
+        for (var r = 0; r < size; r++)
+            list.Add(r < rows.Count
+                ? (r + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + string.Concat(columns.Select((column, i) => ", " + c.P(column.Column, rows[r][i])))
+                : "NULL" + string.Concat(Enumerable.Repeat(", NULL", columns.Count)));
+        return list;
+    }
+
+    /// <summary>The SELECT over VALUES rows (each "ord, v0, v1, ..."): PostgreSQL and SQL Server name the columns on the VALUES.</summary>
+    protected virtual string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
+        $"SELECT * FROM (VALUES {string.Join(", ", rows.Select(row => "(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
+
+    /// <summary>The SELECT that reads a row set's JSON array of rows (each <c>[ord, v0, v1, ...]</c>).</summary>
+    protected abstract string SetSelect(string json, IReadOnlyList<SetColumn> columns);
+
+    /// <summary>
+    /// Whether a column's values are text. A row set reads them as the engine's unbounded text type: a value longer than
+    /// its column is then refused by the column, as a typed parameter was, where a bounded type in the set would cut it.
+    /// </summary>
+    protected static bool Text(SetColumn column) =>
+        (column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType ?? column.Column.ClrType) == typeof(string);
+
+    /// <summary>Whether a column's values are bytes, sent as hexadecimal text.</summary>
+    protected static bool Bytes(SetColumn column) => column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType == typeof(byte[])
+        || column.Column.ClrType == typeof(byte[]);
+
+    protected static string SetJson(IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        // Relaxed escaping: text outside ASCII is written as itself, so the parameter is not several times the values' size.
+        using (var json = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            json.WriteStartArray();
+            for (var r = 0; r < rows.Count; r++)
+            {
+                json.WriteStartArray();
+                json.WriteNumberValue(r + 1);
+                for (var i = 0; i < columns.Count; i++)
+                {
+                    var value = rows[r][i];
+                    if (value is not null && columns[i].Column.GetRelationalTypeMapping().Converter is { } converter) value = converter.ConvertToProvider(value);
+                    switch (value)
+                    {
+                        case null: json.WriteNullValue(); break;
+                        case string text: json.WriteStringValue(text); break;
+                        case bool flag: json.WriteNumberValue(flag ? 1 : 0); break;
+                        case byte[] bytes: json.WriteStringValue(Convert.ToHexString(bytes)); break;
+                        case Enum or long or int or short or byte or sbyte or ushort or uint:
+                            json.WriteNumberValue(Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)); break;
+                        default: throw new NotSupportedException($"A row set cannot carry a {value.GetType().Name} ({columns[i].Name}).");
+                    }
+                }
+                json.WriteEndArray();
+            }
+            json.WriteEndArray();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>An UPDATE of table <paramref name="table"/> (alias <c>t</c>) joined with a row set: <paramref name="set"/> assigns columns of t.</summary>
+    public abstract string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on);
+
+    /// <summary>A DELETE of the rows of <paramref name="table"/> (alias <c>t</c>) that a row set's row matches.</summary>
+    public abstract string DeleteJoin(string table, string source, string on);
+
+    /// <summary>The value that <paramref name="select"/>, a query without its first word, finds in its last row by <paramref name="order"/>.</summary>
+    public virtual string Last(string select, string order) => $"(SELECT {select} ORDER BY {order} DESC LIMIT 1)";
+
+    /// <summary>An INSERT of what <paramref name="select"/> reads from <paramref name="queries"/>, which can refer to themselves.</summary>
+    public virtual string InsertRecursive(string insert, string queries, string select) => $"{insert}\nWITH RECURSIVE {queries}\n{select}";
+
+    /// <summary>
+    /// A DELETE of up to <paramref name="count"/> rows of <paramref name="table"/> whose <paramref name="until"/> has passed,
+    /// oldest first. Several nodes may run it at once.
+    /// </summary>
+    public string DeleteExpired(string table, string until, int count, string and = "") =>
+        // Read the clock once in a subquery so PostgreSQL can seek by a value fixed for the statement.
+        DeletePage(table, until, count, $"""WHERE "{until}" < (SELECT {Now}){and}""");
+
+    // A worker accepts a replay only while now < ReceiptUntil. The preflight also counts equality as expired.
+    public virtual string DeleteWorkerReceipts(int count) =>
+        DeletePage("elsa_engine_worker_assignment", "ReceiptUntil", count,
+            $$"""WHERE "ReceiptUntil" <= (SELECT {{Now}}) AND "Tenant" = {0}""");
+
+    protected abstract string DeletePage(string table, string until, int count, string where);
+
+    /// <summary>
+    /// An insert of messages: <paramref name="rows"/> is a VALUES list or a SELECT from a row set, in send order either way;
+    /// the result yields their seqs, ascending in send order. <paramref name="key"/> matches a message row <c>t</c> with a
+    /// row of <paramref name="keys"/>, a set of the messages' keys only (MySQL reads the seqs back by key).
+    /// </summary>
+    public abstract void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count);
+
+    /// <summary>The seq of a sent message, as an expression of its place in send order, where the store assigns it (SQLite); null where the database does.</summary>
+    public virtual string? Seq(string ordinal) => null;
+
+    /// <summary>Waits that may be there already (set columns Key, Instance, Wait, Partition): each is inserted once.</summary>
+    public abstract string SubscribeIfAbsent(string source);
+
+    /// <summary>Reads one result set as the dialect wrote it: the row count it stands for, and the values it carries (the fence's time, or seqs).</summary>
+    public abstract Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken);
+
+    /// <summary>Locks the fence rows with these ids before the fence's UPDATE; the statement counts them (a missing row: the fence missed).</summary>
+    protected abstract void Lock(OwnedCommand c, IReadOnlyList<int> ids);
+
+    /// <summary>
+    /// The k fence rows, locked before the fence's UPDATE so that two owners over overlapping rows cannot wait for each other:
+    /// in ascending Id, one statement. Rows in another order come only from the UnorderedFenceLocks
+    /// mutation, and are locked one statement per row in that order.
+    /// </summary>
+    protected void LockRows(OwnedCommand c, IReadOnlyList<FenceRow> rows)
+    {
+        if (rows.Zip(rows.Skip(1)).All(p => p.First.Id < p.Second.Id)) Lock(c, [.. rows.Select(r => r.Id)]);
+        else foreach (var r in rows) Lock(c, [r.Id]);
+    }
+
+    protected static string Id(OwnedCommand c, int id) => c.P<PartitionEntity>("Id", id);
+    protected static string Epoch(OwnedCommand c, long epoch) => c.P<PartitionEntity>("Epoch", epoch);
+    protected static string Position(OwnedCommand c, long position) => c.P<PartitionEntity>("Position", position);
+    /// <summary>Also writes the due-backlog estimate of one fence row, if it has one.</summary>
+    /// <remarks>It has the type of a partition id, so that the column need not be in the model.</remarks>
+    protected static string Backlog(OwnedCommand c, FenceRow row) =>
+        row.Backlog is { } backlog ? $", \"Backlog\" = {c.P<PartitionEntity>("Id", backlog)}" : "";
+
+    /// <summary>The same for the rows of <see cref="FenceSet"/> as f, joined with the partitions as <paramref name="partitions"/>.</summary>
+    protected static string Backlogs(IReadOnlyList<FenceRow> rows, string partitions) =>
+        HasBacklog(rows) ? $", \"Backlog\" = COALESCE(f.\"vBacklog\", {partitions}.\"Backlog\")" : "";
+
+    private static bool HasBacklog(IReadOnlyList<FenceRow> rows) => rows.Any(row => row.Backlog.HasValue);
+
+    /// <summary>A row count the server compares with, as a parameter (an int).</summary>
+    protected static string Count(OwnedCommand c, int count) => c.P<PartitionEntity>("Id", count);
+
+    /// <summary>The ids of fence rows, as a row set with column vId.</summary>
+    protected string IdSet(OwnedCommand c, string alias, IEnumerable<int> ids) =>
+        Set(c, alias, [new("Id", c.Column<PartitionEntity>("Id"))], [.. ids.Select(id => new object?[] { id })]);
+
+    /// <summary>Fence rows as a row set: vId, vEpoch, vPos, vNp and, when a row has one, vBacklog.</summary>
+    protected string FenceSet(OwnedCommand c, string alias, IReadOnlyList<FenceRow> rows)
+    {
+        var includeBacklog = HasBacklog(rows);
+        var (id, epoch, position) = (c.Column<PartitionEntity>("Id"), c.Column<PartitionEntity>("Epoch"), c.Column<PartitionEntity>("Position"));
+        SetColumn[] columns = includeBacklog
+            ? [new("Id", id), new("Epoch", epoch), new("Pos", position), new("Np", position), new("Backlog", id)]
+            : [new("Id", id), new("Epoch", epoch), new("Pos", position), new("Np", position)];
+        return Set(c, alias, columns, [.. rows.Select(r => includeBacklog
+            ? new object?[] { r.Id, r.Epoch, r.Position, r.NewPosition, r.Backlog }
+            : new object?[] { r.Id, r.Epoch, r.Position, r.NewPosition })]);
+    }
+
+    /// <summary>The fenced partitions, as what a statement tests "Partition" against. A database reads the index range of a few parameters.</summary>
+    public string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) => partitions.Count <= ValuesRows
+        ? string.Join(", ", partitions.Select(p => c.P<MessageEntity>("Partition", p)))
+        : $"SELECT b.\"vPartition\" FROM {Set(c, "b", [new("Partition", c.Column<MessageEntity>("Partition"))], [.. partitions.Select(p => new object?[] { p })])}";
+
+    /// <summary>The epoch of a message row's partition (message row alias <c>t</c>), for a mark: one value for one partition, else one per partition.</summary>
+    public string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
+        ? c.P<MessageEntity>("Seen", epochs[0].Value)
+        : $"(SELECT e.\"vSeen\" FROM {Set(c, "e", [new("Partition", c.Column<MessageEntity>("Partition")), new("Seen", c.Column<MessageEntity>("Seen"))], [.. epochs.Select(e => new object?[] { e.Key, e.Value })])} WHERE e.\"vPartition\" = t.\"Partition\")";
+
+    protected static string Assignments(IReadOnlyList<(string Column, string Value)> set, string qualifier = "") =>
+        string.Join(", ", set.Select(a => $"{qualifier}\"{a.Column}\" = {a.Value}"));
+}
+
+/// <summary>
+/// PostgreSQL and SQLite: every statement ends in RETURNING, so every statement yields one result set and the rows it
+/// returns are the rows it affected. A fence row returns the time; a sent message returns its seq.
+/// </summary>
+internal abstract class ReturningDialect(string now, string @true, string @false) : CommitDialect
+{
+    public override string Now => now;
+    public override string True => @true;
+    public override string False => @false;
+
+    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
+    {
+        if (rows.Count == 1)
+        {
+            var r = rows[0];
+            var set = Position(c, r.NewPosition) + Backlog(c, r);
+            var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
+            c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {set} WHERE "Id" = {Id(c, r.Id)} AND ({held}) RETURNING {Now} AS "Value" """, Expect.Fence, 1);
+            return;
+        }
+        // k rows: locked in ascending Id order first, then one UPDATE.
+        LockRows(c, rows);
+        var matched = unfenced ? "1 = 1" : """ "elsa_engine_partition"."Epoch" = f."vEpoch" AND "elsa_engine_partition"."Position" = f."vPos" """;
+        c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = f."vNp"{Backlogs(rows, "\"elsa_engine_partition\"")} FROM {FenceSet(c, "f", rows)} WHERE "elsa_engine_partition"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
+    }
+
+    public override void Checked(OwnedCommand c, string dml, int count) => c.Statement(dml + " RETURNING 1", Expect.Count, count);
+    public override void Free(OwnedCommand c, string dml) => c.Statement(dml + " RETURNING 1", Expect.Skip);
+
+    public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
+        $"""UPDATE "{table}" AS t SET {Assignments(set)} FROM {source} WHERE {on}""";
+
+    /// <summary>The rows in send order make the seqs: identity (PostgreSQL) or max + place (SQLite), assigned row by row.</summary>
+    public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count) =>
+        c.Statement($"""INSERT INTO "elsa_engine_message" ({columns}) {rows} RETURNING "Seq" """, Expect.Seq, count);
+
+    /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
+    protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
+        c.Statement($"""SELECT "Id" FROM "elsa_engine_partition" WHERE "Id" IN (SELECT l."vId" FROM {IdSet(c, "l", ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
+
+    /// <summary>A WHERE keeps SQLite from reading ON CONFLICT as a join's ON.</summary>
+    public override string SubscribeIfAbsent(string source) =>
+        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM {source} WHERE 1 = 1 ON CONFLICT DO NOTHING""";
+
+    public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
+    {
+        var (rows, values) = (0L, new List<long>());
+        while (await reader.ReadAsync(cancellationToken))
+            if (rows++ == 0 && kind is Expect.Fence || kind is Expect.Seq) values.Add(reader.GetInt64(0));
+        if (kind is Expect.Seq) values.Sort();     // seqs are assigned in send order; RETURNING need not keep it
+        return (rows, values);
+    }
+}

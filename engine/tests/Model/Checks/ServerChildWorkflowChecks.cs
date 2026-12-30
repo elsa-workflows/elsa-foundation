@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 
@@ -23,7 +23,7 @@ internal static class ServerChildWorkflowChecks
         await using (var empty = Open())
             Check(await ServerDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
 
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
 
         var aliases = new WorkflowRegistry()
@@ -87,7 +87,7 @@ internal static class ServerChildWorkflowChecks
         var parentPlans = new ParentReferenceReadChecks.Observation(server: true);
         var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(
             ServerDatabase.Connection).AddInterceptors(parentPlans).Options;
-        var parentProbe = new EfStore(() => ServerHosting.CreateContext(plannedOptions,
+        var parentProbe = new ComposedStore(() => ServerHosting.CreateContext(plannedOptions,
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType));
         await ParentReferenceReadChecks.VerifyAsync(server: true, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);
@@ -154,7 +154,7 @@ internal static class ServerChildWorkflowChecks
             Check(await store.ReadFirstRootAsync(scope.Tenant, childRef, token) is { Status: InstanceStatus.Finished, Revision: 5 } &&
                 parent.Children is null, "the child finished once and the parent removed it from the live registry");
             Check(!await db.Messages.AnyAsync(message => !message.Done, token), "the creator and notice are consumed");
-            Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&
+            Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Fence().Epoch &&
                 await displaced.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.IssuanceFencedAbsent &&
                 await birth.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
                 "the committed parent checkpoint disarms the absent issue in the same epoch; child finish alone does not release");
@@ -185,7 +185,7 @@ internal static class ServerChildWorkflowChecks
             var cancelledChild = await WaitForAsync(new(cancelChild), image => image.Status == InstanceStatus.Cancelled, successor);
             var afterCancel = await WaitForAsync(cancelParent, image => image.Children is null, successor);
             Check(await db.Database.SqlQuery<int>($"""
-                SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {afterCancel.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {afterCancel.Actor.Id} AND "Kind" = {ChildWitness.ChildFinished} AND NOT "Done"
                 """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelledChild.Revision == 2 && afterCancel.Revision == 2 && afterCancel.Status == InstanceStatus.Finished,
                 "the losing Dispatch cancels its exact child and the ended parent settles the final notice without a new model turn");
@@ -197,7 +197,7 @@ internal static class ServerChildWorkflowChecks
                 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("cascade-parent"))), "cascade-parent-1", ActorCore.Kinds.Start,
                 cancellationToken: token);
             var cascadeReference = cascadeAdmitted.Actor!.Value;
-            var cascadeParent = await WaitForAsync(cascadeReference, image => ChildRegistry.Read(image.Children).Count == 2, successor);
+            var cascadeParent = await WaitForAsync(cascadeReference, image => CommitObservations.Children(image.Children).Count == 2, successor);
             List<string> children;
             do
             {
@@ -229,8 +229,8 @@ internal static class ServerChildWorkflowChecks
             await CheckOnlyChildEndedAsync(db, bulkParent, token);
             Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(bulkParent), "bulk-spawn", ChildFixtureActor.Spawn,
                 cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the bounded cascade fixture starts one registry larger than a page");
-            var registry = await WaitForAsync(bulkParent, image => ChildRegistry.Read(image.Children).Count > CascadeProtocol.PageLimit, successor);
-            var last = ChildRegistry.Read(registry.Children)[^1].Id;
+            var registry = await WaitForAsync(bulkParent, image => CommitObservations.Children(image.Children).Count > ChildWitness.CascadePageLimit, successor);
+            var last = CommitObservations.Children(registry.Children)[^1].Id;
             var lastReference = await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {last}
                 """).SingleAsync(token);
@@ -316,14 +316,14 @@ internal static class ServerChildWorkflowChecks
                 Check(admitted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the first owner admits the creator-fault parent");
                 var target = admitted.Actor!.Value;
                 var registered = await WaitForAsync(target, row => row.Children is not null, service);
-                var exactChild = ChildRegistry.Read(registered.Children).Single();
+                var exactChild = CommitObservations.Children(registered.Children).Single();
                 ActorCore.ActorRef address = new(await ReferenceAsync(exactChild));
                 var parked = await WaitForAsync(address, row => row is { Revision: 1, ParkAt: not null }, service);
                 var noticed = await WaitForAsync(target, row => row.Revision == 2, service);
                 Check(parked.Parent == registered.Actor.Id && noticed is { Status: InstanceStatus.Running, Children: not null } &&
                     await db.Database.SqlQuery<bool>($"""
                         SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id}
-                            AND "InboxScope" = {EfStore.RootSelfScope} AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                            AND "InboxScope" = {StoreProbe.RootSelfScope} AND "Done" AND "KeptBy" = {ParkedOperatorRows.Consumed}) AS "Value"
                         """).SingleAsync(token), "the first child checkpoint keeps the failed start and commits the non-final parent notice");
                 var creatorPark = await ChildBirthProofChecks.ReadBirthAsync(Open, scope, target, address, 1, token);
                 if (protection is not null)
@@ -342,12 +342,12 @@ internal static class ServerChildWorkflowChecks
                 lane + "-parent", ActorCore.Kinds.Start, cancellationToken: token);
             var parent = added.Actor!.Value;
             var waitingParent = await WaitForAsync(parent, image => image.Children is not null, successor);
-            var childLife = ChildRegistry.Read(waitingParent.Children).Single();
+            var childLife = CommitObservations.Children(waitingParent.Children).Single();
             var childId = await ReferenceAsync(childLife);
             var attached = new ActorCore.ActorRef(childId);
             var runningChild = await WaitForAsync(attached, image => image.Status == InstanceStatus.Running &&
                 (fromParent ? image.Children is not null : image.Jobs is not null), successor);
-            var descendant = fromParent ? await ReferenceAsync(ChildRegistry.Read(runningChild.Children).Single()) : null;
+            var descendant = fromParent ? await ReferenceAsync(CommitObservations.Children(runningChild.Children).Single()) : null;
             if (descendant is not null)
                 await WaitForAsync(new(descendant), image => image.Status == InstanceStatus.Running, successor);
             else await partner.Entered.Task.WaitAsync(token);
@@ -391,7 +391,7 @@ internal static class ServerChildWorkflowChecks
             else
             {
                 await partner.Cancelled.Task.WaitAsync(token);
-                Check(!await db.Messages.AnyAsync(row => row.Target == parkedChild.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token),
+                Check(!await db.Messages.AnyAsync(row => row.Target == parkedChild.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                     "terminating the parked attached child releases its pinned timed job and cancels its entered callback");
             }
         }
@@ -400,7 +400,7 @@ internal static class ServerChildWorkflowChecks
             SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {life.Id}
             """).SingleAsync(token);
 
-        async Task<EfStore.RootImage> WaitForAsync(ActorCore.ActorRef target, Func<EfStore.RootImage, bool> ready, ServerHostedService owner)
+        async Task<StoreProbe.RootSnapshot> WaitForAsync(ActorCore.ActorRef target, Func<StoreProbe.RootSnapshot, bool> ready, ServerHostedService owner)
         {
             while (true)
             {
@@ -467,7 +467,7 @@ internal static class ServerChildWorkflowChecks
                 return ValueTask.CompletedTask;
             }
             if (!turn.Inbox.Any(message => message.Kind == Spawn)) return workflow.TurnAsync(turn, token);
-            for (var i = 0; i <= CascadeProtocol.PageLimit; i++)
+            for (var i = 0; i <= ChildWitness.CascadePageLimit; i++)
                 turn.Start(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("child")));
             return ValueTask.CompletedTask;
         }

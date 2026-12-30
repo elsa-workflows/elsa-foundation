@@ -160,8 +160,8 @@ internal static class PortChecks
             foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
             {
                 var outbound = new List<OutboundSending>();
-                var store = new InMemoryStore(1, () => Environment.TickCount64);
-                var owner = new Owner("ports", 0, store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
+                var store = new InMemoryFixture(1, () => Environment.TickCount64);
+                var owner = new Owner("ports", 0, store.Store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
                 await owner.StartAsync();
 
                 async Task<NativeState?> Run(string workflow)

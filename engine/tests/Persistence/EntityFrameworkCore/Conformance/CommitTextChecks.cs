@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Text.RegularExpressions;
-using Elsa.Workflows.Engine.Simulation;
 using Elsa.Workflows.Engine.Persistence.Conformance;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -19,7 +18,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 internal static class CommitTextChecks
 {
     // Every command of a commit opens with the marker. The commands of the other operations do not.
-    private static readonly Regex Owned = new(Regex.Escape(OwnedCommand.Marker.Trim()), RegexOptions.CultureInvariant);
+    private static readonly Regex Owned = new(Regex.Escape(StoreFixture.CommitMarker.Trim()), RegexOptions.CultureInvariant);
 
     public static async Task<int> RunAsync(EfProvider provider, string[] options)
     {
@@ -33,18 +32,16 @@ internal static class CommitTextChecks
         var texts = new Texts();
         await using var database = await provider.CreateAsync(8);
         var open = database.CreateWorker(texts);
-        var store = new ActorStore(new EfStore(open), open);
-        var owner = new Worker("owner", 0, store, new WorkflowInstance(Stress.Models()),
-            new WorkerOptions { Lease = TimeSpan.FromHours(1), Partitions = 8 });
-        await new DurableHost([owner]).ActivateAsync(owner.Partition);
-        await owner.PollAsync();
+        var store = new ActorStore(StoreFixture.Create(open), open);
+        var owner = new SequenceOwner(store);
+        await owner.StartAsync();
         texts.Reset();
         var n = 0;
-        foreach (var mode in new[] { Sequence.Durable, Sequence.Balanced })
+        foreach (var mode in new[] { SequenceOwner.Durable, SequenceOwner.Balanced })
             for (var run = 0; run < runs; run++)
             {
-                owner.Post(new Message($"m{++n}", InstanceRef.In(0, $"{mode}{n}"), Kinds.Start, Start: Sequence.Spec(10, mode)), fresh: true);
-                await Cost.Drain(owner, poll: false);
+                owner.Post($"m{++n}", InstanceRef.In(0, $"{mode}{n}"), 10, mode);
+                await owner.DrainAsync();
             }
         // Bursts of 1 to 8 workflows started together, so the batches carry different numbers of rows of each kind.
         var bursts = 0;
@@ -52,8 +49,8 @@ internal static class CommitTextChecks
             for (var size = 1; size <= 8; size++, bursts++)
             {
                 for (var i = 0; i < size; i++)
-                    owner.Post(new Message($"m{++n}", InstanceRef.In(0, $"burst{n}"), Kinds.Start, Start: Sequence.Spec(3, Sequence.Balanced)), fresh: true);
-                await Cost.Drain(owner, poll: false);
+                    owner.Post($"m{++n}", InstanceRef.In(0, $"burst{n}"), 3, SequenceOwner.Balanced);
+                await owner.DrainAsync();
             }
         // An owned set of four partitions: each commit marks 1 to 9 new messages in each of them.
         var set = await store.TakeAsync([1, 2, 3, 4], "text-set", TimeSpan.FromHours(1));
@@ -96,8 +93,8 @@ internal static class CommitTextChecks
         // An actor id longer than the key column: the column must refuse it. A row set that read it as the column's own type would cut it short and store the shorter id.
         var bounded = provider.Engine != "sqlite";
         var longId = InstanceRef.In(0, new string('L', 600));
-        owner.Post(new Message("long-start", longId, Kinds.Start, Start: Sequence.Spec(1, Sequence.Durable)), fresh: true);
-        var drain = Cost.Drain(owner, poll: false);
+        owner.Post("long-start", longId, 1, SequenceOwner.Durable);
+        var drain = owner.DrainAsync();
         if (await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(60))) != drain)
         {
             Console.WriteLine("FAIL the long actor id's start did not drain within 60 s");

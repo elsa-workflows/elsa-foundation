@@ -1,10 +1,9 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
-using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
-using HeldRootAdmission = Elsa.Workflows.Engine.Durable.HeldRootAdmission;
-using HeldRootRequest = Elsa.Workflows.Engine.Durable.HeldRootRequest;
-using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
-using Requests = Elsa.Workflows.Engine.Durable.Requests;
+using static Elsa.Actors.Persistence.Conformance.Context;
+using HeldRootAdmission = Elsa.Actors.Durable.HeldRootAdmission;
+using HeldRootRequest = Elsa.Actors.Durable.HeldRootRequest;
+using Kinds = Elsa.Actors.Durable.Kinds;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
@@ -209,7 +208,7 @@ internal static partial class DeliveryChecks
 
     private static async Task HeldEvent(TestHost host)
     {
-        var requests = new Requests();
+        var requests = new RequestLog("node");
         var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
         Equal(HeldRootAdmission.NoWaiter, await RequestAsync(Open("1")), "an event for which nobody waits");
         var first = await host.WaitForAsync(Paid, "first");
@@ -224,12 +223,12 @@ internal static partial class DeliveryChecks
         Equal(HeldRootAdmission.Refused, await RequestAsync(Open("2") with { SingleWait = true }), "an event for one of two workflows that wait");
         var both = Open("2");
         Equal(HeldRootAdmission.Accepted, await RequestAsync(both), "an event for both");
-        Equal(2, both.Caller.EventRecipientCount, "answers that the publisher expects");
+        Equal(2, AdmissionFixtures.EventRecipientCount(both), "answers that the publisher expects");
         await host.RunUntilAsync(() => EventsFor(host, second) == "answer 2" && EventsFor(host, first) == "answer 1, answer 2");
 
         HeldRootRequest Open(string id, long? deadline = null) =>
-            new(Tenant, "node", requests.OpenBound(id, deadline ?? tomorrow, Tenant, ambient: null), ReleaseBeforeCommit: false, KeepFor: null);
-        Task<HeldRootAdmission> RequestAsync(HeldRootRequest request) => EventsOf(host).PublishAsync(request, Paid, "answer " + request.Caller.Id, default);
+            AdmissionFixtures.Open(requests, Tenant, "node", id, deadline ?? tomorrow);
+        Task<HeldRootAdmission> RequestAsync(HeldRootRequest request) => EventsOf(host).PublishAsync(request, Paid, "answer " + request.Operation, default);
     }
 
     private static async Task PreparedWaits(TestHost host)

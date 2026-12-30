@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 /// <summary>Runs one node for the lifetime of its application host.</summary>
 internal sealed class ServerHostedService : IEngineNode
 {
-    private readonly NodeHostedService _service;
+    private readonly NodeLifetime _service;
 
     /// <summary>Creates a hosted node.</summary>
     /// <param name="logger">Each fault the node or this service records about its stop is logged once, at Error: a lost
@@ -27,15 +27,15 @@ internal sealed class ServerHostedService : IEngineNode
         IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
     {
         ArgumentNullException.ThrowIfNull(endProcess);
-        Elsa.Workflows.Engine.Durable.ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
+        ActorOwners.RequireActors(actor, auxiliaryActor, WorkflowContributionMappings.Mappings);
         if (requests is not null && requests.Node != node)
             throw new ArgumentException($"The held callers wait for node '{requests.Node}', and this node is '{node}'.", nameof(requests));
 
-        _service = new NodeHostedService("workflow engine", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
+        _service = new NodeLifetime("workflow engine", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) =>
             {
                 if (StartNode is { } start) return start(fault, token);
-                Elsa.Workflows.Engine.Durable.IReplyTransport? replies = requests;
+                Elsa.Actors.Durable.IReplyTransport? replies = requests;
                 if (replies is not null && ObserveReplies is { } observe) replies = observe(replies);
                 return ServerHosting.StartAsync(create, node, actor, escalate, options, token, fault, replies,
                     auxiliaryActor: auxiliaryActor, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
@@ -46,17 +46,17 @@ internal sealed class ServerHostedService : IEngineNode
     /// <summary>Confirms an exact protected child using the same installed store as the owner.</summary>
     public static ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Func<EngineDb> create, BoundScope scope,
         ActorRef child, string issuance, CancellationToken cancellationToken = default) =>
-        EfStore.ConfirmRootChildBirthAsync(create, scope, child, issuance, cancellationToken);
+        ActorOwners.ConfirmRootChildBirthAsync(create, scope, child, issuance, cancellationToken);
 
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
     /// <summary>Runs the background jobs of this store. Set it before the start.</summary>
-    internal Elsa.Workflows.Engine.Durable.JobWorkers? JobWorkers { get; set; }
-    internal Func<Elsa.Workflows.Engine.Durable.IReplyTransport, Elsa.Workflows.Engine.Durable.IReplyTransport>? ObserveReplies { get; init; }
+    internal ActorJobHost? JobWorkers { get; set; }
+    internal Func<Elsa.Actors.Durable.IReplyTransport, Elsa.Actors.Durable.IReplyTransport>? ObserveReplies { get; init; }
     internal Action? AfterNodeStop { get => _service.AfterNodeStop; init => _service.AfterNodeStop = value; }
     internal void NodeFault(Exception fault) => _service.NodeFault(fault);
 
     /// <summary>The grace the deadline's kill gets to end the stop before the process policy runs.</summary>
-    public static readonly TimeSpan KillGrace = NodeHostedService.KillGrace;
+    public static readonly TimeSpan KillGrace = NodeLifetime.KillGrace;
 
     /// <summary>The shutdown fault, if any, or the last fault recorded by the node.</summary>
     public Exception? LastError => _service.LastError;

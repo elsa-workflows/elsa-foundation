@@ -46,11 +46,10 @@ internal static class SqliteShippedInstallChecks
                 VALUES ('tenant-test', {invalidTenant}, 'tenant-test', 0, 1, 'creator', 'fingerprint')
                 """, token), "SQLite refuses an embedded NUL in a tenant name", CheckConstraint);
             await CheckStoredRulesAsync(db, token);
-            var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
-            Task VerifyOperationalFormatAsync() => SqliteDialect.Instance.HoldFormatAsync(db, token);
+            Task VerifyOperationalFormatAsync() => StoreMarker.HoldSqliteFormatAsync(db, token);
             await VerifyOperationalFormatAsync();
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Current.MessageProtocol - 1), token);
+            await StoreMarker.SetProtocolAsync(db, StoreMarker.CurrentProtocol - 1, token);
             await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
@@ -61,7 +60,7 @@ internal static class SqliteShippedInstallChecks
                 "the SQLite retention policy reader refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(() => policies.TryApplyRetentionPolicyAsync(tenant, 0, new(), 0, cancellationToken: token).AsTask(),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Current.MessageProtocol), token);
+            await StoreMarker.SetProtocolAsync(db, StoreMarker.CurrentProtocol, token);
 
             await db.Database.OpenConnectionAsync(token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);

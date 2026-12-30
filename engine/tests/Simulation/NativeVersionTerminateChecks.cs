@@ -31,12 +31,12 @@ internal static class NativeVersionTerminateChecks
         var fallback = kind == Kind.ExplicitFallback;
         var withoutMetadata = kind == Kind.WithoutMetadata;
         var expands = kind != Kind.NativeUpgrade;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var bound = ContractScopes.Bind("native-version-terminate");
-        var requests = new Requests("version-terminate");
-        var ingress = new InMemoryIngress(store, requests, "successor",
+        var requests = new RequestLog("version-terminate");
+        var ingress = store.Ingress(requests, "successor",
             (_, command) => command is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Suspend);
-        var reads = new ActorList(store, 16);
+        var reads = store.Reads(16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
                 TestWf.Node<Gate>("idle"),
@@ -53,7 +53,7 @@ internal static class NativeVersionTerminateChecks
         var target = new ActorCore.Target.Ref(reference);
         var root = store.FoundationTarget(bound.Tenant, reference.Id)!.Id;
         var terminal = new List<TurnCommit>();
-        var wire = new CountingStore(store, () => { }, (batch, landed) =>
+        var wire = store.Observe(() => { }, (batch, landed) =>
         {
             if (!landed) return;
             terminal.AddRange(batch.Turns.Where(turn => turn.Instance == root && turn.Row?.Status == InstanceStatus.Cancelled &&
@@ -67,9 +67,9 @@ internal static class NativeVersionTerminateChecks
         await using (var first = await Own("writer", firstActor))
         {
             await DriveUntil(first, () => Row(root) is { Children: { } children } &&
-                ChildRegistry.Read(children).SingleOrDefault() is { } child && Row(child.Id)?.Status == InstanceStatus.Running);
+                CommitObservations.Children(children).SingleOrDefault() is { } child && Row(child.Id)?.Status == InstanceStatus.Running);
             var staged = Row(root)!;
-            child = ChildRegistry.Read(staged.Children).Single().Id;
+            child = CommitObservations.Children(staged.Children).Single().Id;
             var state = State(staged);
             var header = (await reads.GetAsync(bound, reference))!.Header;
             originalGrowth = firstActor.TerminalGrowth(header, staged.State);
@@ -154,7 +154,7 @@ internal static class NativeVersionTerminateChecks
             $"ending writes {string.Join(",", terminal.Select(t => $"{t.Expected}->{t.Row?.Revision} / sends {t.Sent.Count}"))}");
         Verify(ended is { Status: InstanceStatus.Cancelled, Retired: false } && terminal is [var turn] && turn.Expected == priorRevision && turn.Row?.Revision == priorRevision + 1 &&
             turn.Sent.Where(message => message.Kind == Kinds.Terminate).ToArray() is [var terminate] &&
-            terminate.CascadeOrigin && terminate.Sender == root && terminate.SenderCreation == saved.Creation &&
+            terminate.FromCascade() && terminate.Sender == root && terminate.SenderCreation == saved.Creation &&
             terminate.Target.Id == child && terminate.TargetCreation == Row(child)?.Creation &&
             Row(child)?.Status == InstanceStatus.Cancelled && reader.OrdinaryRootTurns == 0,
             "the successor commits cancellation and the bound descendant terminate before any ordinary root turn");
@@ -192,14 +192,14 @@ internal static class NativeVersionTerminateChecks
             if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The fixture delivery '{id}' was refused: {result.Reason}.");
         }
-        async Task<IScopeActivation> Own(string node, Workflow actor) =>
-            await new DurableHost([new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node),
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
-                new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) })]).ActivateAsync(0)
+        async Task<SimulatedActivation> Own(string node, Workflow actor) =>
+            await new SimulatedOwner(node, 0, wire, store.Bind(actor, (requests, node),
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+                new OwnerSettings { Monotonic = () => 0, Transport = new Replies(requests) }).ActivateAsync(0)
             ?? throw new InvalidOperationException("The fixture owner failed to acquire its partition.");
     }
 
-    private static async Task DriveUntil(IScopeActivation owner, Func<bool> finished)
+    private static async Task DriveUntil(SimulatedActivation owner, Func<bool> finished)
     {
         await owner.WokenAsync(null);
         for (var pass = 0; pass < 32 && !finished(); pass++) await owner.RunAsync();
@@ -218,7 +218,7 @@ internal static class NativeVersionTerminateChecks
     private static int HeaderBytes(ActorCore.ActorHeader header) => Encoding.UTF8.GetByteCount(header.TypeData) +
         header.Labels.Sum(pair => Encoding.UTF8.GetByteCount(pair.Key) + Encoding.UTF8.GetByteCount(pair.Value));
 
-    private sealed class Replies(Requests requests) : IReplyTransport
+    private sealed class Replies(RequestLog requests) : IReplyTransport
     {
         public void Send(string node, Reply reply) => requests.Receive(reply);
     }

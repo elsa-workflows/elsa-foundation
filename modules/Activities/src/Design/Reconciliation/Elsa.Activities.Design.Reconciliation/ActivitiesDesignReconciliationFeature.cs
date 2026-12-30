@@ -36,7 +36,7 @@ public class ActivitiesDesignReconciliationFeature : IShellFeature
     {
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(ReconcilerOptions));
 
-        // The content hasher + entity factories are registered by the persistence feature (entity
+        // The hasher + entity factories are registered by the persistence feature (entity
         // construction lives with persistence); the reconciler consumes the factories.
         services.AddScoped<IActivityVersionReconciler, ActivityVersionReconciler>();
         // Replaceable: the latest refusal of each source-owned version that a publishing bridge refused.

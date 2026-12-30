@@ -14,6 +14,13 @@ internal static class PreparedStarts
 {
     private const int CleanupPage = 32;
 
+    internal static async Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(EngineDbContext engine, PreparedRootStart birth, string responseKey,
+        CancellationToken token) =>
+        await IsBornAsync(engine, birth, token)
+            ? await engine.Set<RootResponseEntity>().Where(row => row.Reference == birth.Reference && row.ResponseKey == responseKey)
+                .Select(row => new PreparedRootResponse(row.CapturedAt, row.Present, row.Payload)).SingleOrDefaultAsync(token)
+            : null;
+
     /// <param name="executable">The executable that the start selected, so that <see cref="HasLiveExecutableAsync"/> sees the start before its birth.</param>
     internal static Task RecordAsync(EngineDbContext engine, PreparedRootStart prepared, string? executable, CancellationToken token)
     {
@@ -70,29 +77,6 @@ internal static class PreparedStarts
         var isKnown = await ActorBirths.PossibleMatches(engine, root, preparations).AnyAsync(token);
         return isKnown ? RootStartProof.Unresolved : RootStartProof.PreparationDisarmed;
     }
-
-    /// <summary>
-    /// Turns a preparation into the birth and the receipt of a workflow whose first turn already ran. False when the start is late, or when another
-    /// start of the same operation holds the receipt. The transaction must then end without a commit.
-    /// </summary>
-    internal static async Task<bool> TryCreateAsync(EngineDialect dialect, EngineDbContext engine, PreparedRootStart prepared, string? executable,
-        long now, long until, CancellationToken token)
-    {
-        if (now >= prepared.Deadline || !await TryRemoveAsync(engine, prepared, token)) return false;
-        if (!await ActorBirths.TryClaimReceiptAsync(dialect, engine, prepared.Tenant, prepared.Operation, prepared.Reference, now, until, token))
-            return false;
-
-        AddBirth(engine, prepared, executable);
-        try { await engine.SaveChangesAsync(token); }
-        catch (DbUpdateException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { return false; }
-        return true;
-    }
-
-    internal static void AddReceipt(EngineDbContext engine, PreparedRootStart prepared, long until) =>
-        ActorBirths.AddReceipt(engine, prepared.Tenant, prepared.Operation, prepared.Reference, until);
-
-    internal static void AddBirth(EngineDbContext engine, PreparedRootStart prepared, string? executable) =>
-        ActorBirths.Add(engine, Root(prepared), executable);
 
     private static ActorBirths.Root Root(PreparedRootStart prepared) =>
         new(prepared.Tenant, prepared.Reference, prepared.Actor, prepared.Partition, "root:" + prepared.Actor,

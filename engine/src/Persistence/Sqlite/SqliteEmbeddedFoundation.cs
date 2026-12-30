@@ -1,7 +1,7 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
 
@@ -86,7 +86,7 @@ public sealed partial class SqliteEmbeddedFoundation
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
-        ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
+        ActorOwners.RequireActors(actor, auxiliaryActor, WorkflowContributionMappings.Mappings);
         return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, logger,
             () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths);
     }

@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using ActorCore = Elsa.Actors.Core;
@@ -220,7 +220,7 @@ internal static class RetainedRootResponseChecks
             }
             else if (turn.Header.TypeData == "large")
             {
-                response.RetainFirstResponse(ResponseKey, new string('x', Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.MessageContentBytes + 1));
+                response.RetainFirstResponse(ResponseKey, new string('x', Elsa.Actors.Durable.FoundationMetadataLimits.MessageContentBytes + 1));
                 turn.End(ActorCore.ActorStatus.Finished);
             }
             else response.RetainFirstResponse(ResponseKey, First);

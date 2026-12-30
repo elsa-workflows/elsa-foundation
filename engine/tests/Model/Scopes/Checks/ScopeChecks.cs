@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Durable;
 using Elsa.Workflows.Engine.Simulation.Native;
 using static Elsa.Workflows.Engine.Model.Binding;
 using static Elsa.Workflows.Engine.Model.Scopes.Checks.ScopeRun;

@@ -19,7 +19,7 @@ internal static class ServerHeldOperatorChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store(Func<EngineDb>? open = null) => new(open ?? Open);
+        ComposedStore Store(Func<EngineDb>? open = null) => new(open ?? Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -29,7 +29,7 @@ internal static class ServerHeldOperatorChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var reads = cold.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 8);
         var tenant = EmbeddedActorTenant.Bind("held-operator");
-        var requests = new Requests();
+        var requests = new RequestLog();
         var (databaseTime, observedAt) = await ServerHttpPreview.SampleClockAsync(admission, delayedSample: true, stop);
         long Clock() => databaseTime + (long)Stopwatch.GetElapsedTime(observedAt).TotalMilliseconds;
         const string receiver = "operator-edge";
@@ -42,7 +42,7 @@ internal static class ServerHeldOperatorChecks
         var allowDelete = false;
         var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
             (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => allowDelete && ReferenceEquals(scope, tenant),
-            (requests, receiver, Clock));
+            (requests.Operators, receiver, Clock));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry().Add(Wf.Workflow("wait", TestWf.Node<Gate>("receive")));
         var remove = await Start("remove");
@@ -101,7 +101,7 @@ internal static class ServerHeldOperatorChecks
         var retirementOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(retirement).Options;
         await using (var owner = await Own("successor", (turn, _, _) =>
         {
-            if (turn.Command?.Operator is not { ReplyTo: { } address, Id: "remove" or "keep" }) return;
+            if (turn.OperatorInput() is not { ReplyTo: { } address, Id: "remove" or "keep" }) return;
             if (transport.RepliedTo(ReplyTo.Parse(address).Request) || removal.IsCompleted || kept.IsCompleted)
                 throw new InvalidOperationException("The waiting callers received a result before commit.");
             prepared++;
@@ -181,7 +181,7 @@ internal static class ServerHeldOperatorChecks
                     following = await db.Messages.AsNoTracking().SingleOrDefaultAsync(row =>
                         row.Target == firstInput.Target.Id && row.Id != firstInput.InboxKey.Id && !row.Done && row.ReplyTo != null, stop);
                 }
-                Remember(OperatorRows.Decode(following, competing.Id));
+                Remember(ParkedOperatorRows.Decode(following, competing.Id));
                 var key = following.Id;
                 retirement.BeforeClearingReplies = async () =>
                 {
@@ -203,7 +203,7 @@ internal static class ServerHeldOperatorChecks
             var queue = new AdmissionPause();
             var pausedOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(queue.Opening, queue.Commit).Options;
             var pausedIngress = ProductStore.OpenIngress(() => ProductStore.OpenServer(pausedOptions), PublicActor.ActorType,
-                (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
+                (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests.Operators, receiver, Clock));
 
             var opening = queue.Opening.Arm();
             var blocked = Call(delayedSelection, "blocked", Clock() + 700, edge: pausedIngress).AsTask();
@@ -308,7 +308,7 @@ internal static class ServerHeldOperatorChecks
         {
             await Drive(owner, limited, InstanceStatus.Running);
             var limitedSelection = (await reads.GetAsync(tenant, limited, stop))!;
-            for (var i = 0; i < OperatorAdmission.HeldCallerLimit - 1; i++)
+            for (var i = 0; i < ParkedOperatorCommands.HeldCallerLimit - 1; i++)
             {
                 var id = $"reserved-{i}";
                 var reservedUntil = Clock() + 15_000;
@@ -319,7 +319,7 @@ internal static class ServerHeldOperatorChecks
             var reservation = new CapacityRead();
             var limitOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(reservation).Options;
             var limitEdge = ProductStore.OpenIngress(() => ProductStore.OpenServer(limitOptions), PublicActor.ActorType,
-                (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
+                (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests.Operators, receiver, Clock));
             var slotUnderLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseSlot = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             reservation.BeforeCount = () =>
@@ -347,14 +347,14 @@ internal static class ServerHeldOperatorChecks
                 var limitedRoot = (await cold.ReadFirstRootAsync(tenant.Tenant, limited.Id, stop))!.Actor.Id;
                 var held = await db.Messages.AsNoTracking().Where(row => row.Target == limitedRoot && !row.Done && row.ReplyTo != null)
                     .ToListAsync(stop);
-                var remainingOperation = held.Select(row => OperatorRows.Decode(row, limited.Id).Id)
+                var remainingOperation = held.Select(row => ParkedOperatorRows.Decode(row, limited.Id).Id)
                     .SingleOrDefault(id => id is "last-a" or "last-b");
                 var lastReceipts = await db.Database.SqlQuery<string>($"""
                     SELECT "Operation" AS "Value" FROM "elsa_engine_operator_receipt"
                     WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {limited.Id} AND "Operation" IN
                         ({FoundationRootCreator.OperationDigest("last-a")}, {FoundationRootCreator.OperationDigest("last-b")})
                     """).ToListAsync(stop);
-                Check(birthLocked.Error == "operator reply capacity" && held.Count == OperatorAdmission.HeldCallerLimit &&
+                Check(birthLocked.Error == "operator reply capacity" && held.Count == ParkedOperatorCommands.HeldCallerLimit &&
                     remainingOperation is not null && lastReceipts.SequenceEqual([FoundationRootCreator.OperationDigest(remainingOperation)]) &&
                     (await lastA).Error == "timeout" && (await lastB).Error == "operator reply capacity",
                     "the final held slot leaves exactly one competing occurrence and its receipt under the birth lock");
@@ -379,7 +379,7 @@ internal static class ServerHeldOperatorChecks
 
         void Remember(Message input, long revision = 2) => routes.Add(ReplyTo.Parse(input.ReplyTo!).Request, (input, revision));
 
-        async Task Deliver(Worker owner, int count)
+        async Task Deliver(OwnerDriver owner, int count)
         {
             while (transport.Attempts < count) await Next(owner);
             if (transport.Attempts != count || transport.Committed != count ||
@@ -387,7 +387,7 @@ internal static class ServerHeldOperatorChecks
                 throw new InvalidOperationException("The transport did not deliver the expected committed operator replies.");
         }
 
-        async Task ForceRollback(Worker owner, ActorCore.ActorRef actor, Message input, Task<ActorCore.Reply> result)
+        async Task ForceRollback(OwnerDriver owner, ActorCore.ActorRef actor, Message input, Task<ActorCore.Reply> result)
         {
             var epoch = owner.Epoch;
             try
@@ -416,23 +416,23 @@ internal static class ServerHeldOperatorChecks
         async Task<ActorCore.ActorRef> Start(string id) =>
             (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start("wait"), cancellationToken: stop)).Actor!.Value;
 
-        async Task<Worker> Own(string node, Action<TurnCommit, object?, Message?>? prepared = null, Func<EngineDb>? open = null)
+        async Task<OwnerDriver> Own(string node, Action<TurnCommit, object?, Message?>? prepared = null, Func<EngineDb>? open = null)
         {
             var store = Store(open);
-            var worker = new Worker(node, 0, store, await ProductStore.BindOwnerAsync(store, actorType, stop),
-                new WorkerOptions { Partitions = 1, Transport = transport, OnPreparedCheckpoint = prepared });
-            var host = new DurableHost([worker]);
+            var worker = new OwnerDriver(node, 0, store.WorkerStore, await ProductStore.BindOwnerAsync(store, actorType, stop),
+                new DriverOptions { Partitions = 1, Transport = transport, OnPreparedCheckpoint = prepared });
+            var host = new OwnerHost([worker]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
-            return (Worker?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take.");
+            return (OwnerDriver?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take.");
         }
 
-        async Task Next(Worker worker)
+        async Task Next(OwnerDriver worker)
         {
             await worker.WokenAsync(null, stop);
             await worker.RunAsync(stop);
         }
 
-        async Task<EfStore.RootImage?> Drive(Worker worker, ActorCore.ActorRef actor, InstanceStatus status)
+        async Task<StoreProbe.RootSnapshot?> Drive(OwnerDriver worker, ActorCore.ActorRef actor, InstanceStatus status)
         {
             while (true)
             {
@@ -568,7 +568,7 @@ internal static class ServerHeldOperatorChecks
             _replies.Enqueue(reply);
         }
 
-        internal int Deliver(Requests requests, long now)
+        internal int Deliver(RequestLog requests, long now)
         {
             var count = 0;
             while (_replies.TryDequeue(out var reply))

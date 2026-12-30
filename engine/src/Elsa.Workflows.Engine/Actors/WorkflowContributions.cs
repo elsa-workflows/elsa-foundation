@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using System.Text.Json;
 using System.Text.Unicode;
 using Elsa.Workflows.Engine.Core;
@@ -14,8 +15,6 @@ internal static class WorkflowContributions
     private static readonly ContributionRule[] Rules = [Value, Output];
 
     internal static ReadOnlySpan<ContributionRule> Supported => Rules;
-
-    internal static ReadOnlySpan<InMemoryContributionMapping> InMemory => InMemoryWorkflowContributions.Supported;
 
     private static WorkflowOutputProjection SnapshotOutput(WorkflowOutputProjection output)
     {

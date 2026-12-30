@@ -20,6 +20,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <ProjectReference Include="../../Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
@@ -31,9 +32,13 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Sqlite" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
     <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Admissions" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Commit" />
+    <Using Include="Elsa.Actors.Persistence.EntityFrameworkCore.Commits" />
     <Using Include="Elsa.Actors.Ownership" />
     <Using Include="Elsa.Actors.Storage" />
-    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Actors.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
   </ItemGroup>
   <ItemGroup>

@@ -1,26 +1,9 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
-
-/// <summary>What staging a change to an activation projection in the caller's transaction did (#2230).</summary>
-internal enum ProjectionStaging
-{
-    /// <summary>
-    /// What had to change is tracked, for the caller to save and commit. That is nothing when the switch is already made,
-    /// or when there is no projection to delete.
-    /// </summary>
-    Staged,
-
-    /// <summary>A projection state moved while it was read; the caller rolls back and reads again.</summary>
-    Moved,
-
-    /// <summary>The projection serves, so a deletion that spares a serving projection left it alone.</summary>
-    Serves
-}
 
 internal static class EfRuntimeOperationalStoreSupport
 {
@@ -43,19 +26,6 @@ internal static class EfRuntimeOperationalStoreSupport
     private static bool LostSerializableRace(Exception exception) =>
         EfRelationalExceptionClassifier.IsTransientWriteConflict(exception) ||
         EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey);
-
-    /// <summary>
-    /// Whether the activation projection state <paramref name="state"/> selects no longer stands where <paramref name="read"/>
-    /// saw it, or no longer stands missing when it was. Its generation is compared (<see cref="IActivationProjectionState"/>),
-    /// so a projection deleted and prepared again with other content has moved, though its revision is back where it was.
-    /// Read without tracking, so a tracked state cannot answer for the row.
-    /// </summary>
-    public static async Task<bool> StateMovedAsync<TState>(IQueryable<TState> state, TState? read, CancellationToken ct)
-        where TState : class, IActivationProjectionState =>
-        await state.AsNoTracking().Select(x => new ProjectionGeneration(x.Revision, x.ProjectionFingerprint)).SingleOrDefaultAsync(ct)
-        != (read is null ? null : new ProjectionGeneration(read.Revision, read.ProjectionFingerprint));
-
-    private sealed record ProjectionGeneration(long Revision, string ProjectionFingerprint);
 
     /// <summary>Saves the context's changes, unless there are none, commits the store's own transaction, and clears the tracker.</summary>
     public static async Task CommitAndClearAsync(this DbContext context, IDbContextTransaction transaction, CancellationToken ct,
@@ -101,11 +71,11 @@ internal static class EfRuntimeOperationalStoreSupport
 
     /// <summary>
     /// What <paramref name="operation"/> reports for a commit that failed with <paramref name="failure"/>, or for a retry that
-    /// ran out on it: a lost race, or no failure at all when the last attempt read a state that moved, changed concurrently;
-    /// a transient conflict, as one; any other provider failure, as not committed.
+    /// ran out on it: a lost race, as changed concurrently; a transient conflict, as one; any other provider failure, as
+    /// not committed.
     /// </summary>
-    public static InvalidOperationException CommitFailure(string operation, Exception? failure) =>
-        failure is null || EfRelationalExceptionClassifier.IsSaveConflict(failure, EfWriteConflict.Concurrency) ? ChangedConcurrently(operation, failure)
+    public static InvalidOperationException CommitFailure(string operation, Exception failure) =>
+        EfRelationalExceptionClassifier.IsSaveConflict(failure, EfWriteConflict.Concurrency) ? ChangedConcurrently(operation, failure)
         : EfRelationalExceptionClassifier.IsTransientWriteConflict(failure) ? new($"{operation} encountered a transient write conflict; retry the operation.", failure)
         : new($"{operation} could not be committed.", failure);
 

@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         // The host's owners share its limits, so their number does not change what a tenant gets.
         private readonly RootAdmissionPressure _pressure;
         // The host's owners are nodes that reach each other without the database.
-        private readonly ConcurrentDictionary<string, NodeSignals> _localNodes = [];
+        private readonly LocalReplyNodes _localNodes = new();
         private DbContextOptions<EngineDb>? _options;
         private ServerDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
@@ -45,7 +46,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
             ConnectionString = connectionString;
             var options = new DbContextOptionsBuilder<EngineDb>();
             // On MySQL the engine changes the idle limit of its sessions, so they can't come from the application's pool.
-            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? MySqlDialect.OwnPool(connectionString) : connectionString;
+            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? ActorOwners.MySqlOwnerPool(connectionString) : connectionString;
             EfRelationalProviderBinding.Use(options, _provider, ownPool, EngineEfModule.HistoryTableName);
             _options = options.Options;
         }
@@ -60,7 +61,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The engine store has no connection string."), token);
             await using var db = OpenDatabase();
-            await EfStore.PrepareMigratedStoreAsync(db, Elsa.Workflows.Engine.Partitions.Defaults.ServerPartitions, token);
+            await db.PrepareMigratedStoreAsync(Elsa.Actors.Partitions.Defaults.ServerPartitions, token);
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
@@ -117,7 +118,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         public async ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             await ServerHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
-        private ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
+        private ValueTask<bool> MatchesScheduleAsync(JobSource job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
             new(new RootSchedules(new DeliveryStore(OpenDatabase), _host.ScheduleActorType)
                 .OwnsJobAsync(job, reference.Id, schedule, token));
 
@@ -125,7 +126,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             _host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<ServerHostedService>();
-            _pressure.Brake.LogTo(logger);
+            _pressure.LogTo(logger);
             var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };

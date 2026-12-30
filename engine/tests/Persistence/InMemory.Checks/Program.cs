@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.Conformance;
 using Elsa.Workflows.Engine.Persistence.Conformance;
 
 // The conformance suite against the reference, the in-memory store:

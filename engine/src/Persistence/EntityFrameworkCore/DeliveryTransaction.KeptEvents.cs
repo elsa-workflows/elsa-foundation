@@ -12,7 +12,7 @@ internal sealed partial class DeliveryTransaction
         SubscriptionCatchUp.NextAsync(store.Engine, token);
 
     public Task<UnseenEvents?> HoldWaitBehindAsync(WaitBehind wait, CancellationToken token) =>
-        SubscriptionCatchUp.HoldAsync(store, wait, token);
+        SubscriptionCatchUp.HoldAsync(store.Db, store.Engine, wait, token);
 
     public async Task<(KeptEvent? Event, long Seen)> FindUnseenEventAsync(UnseenEvents unseen, CancellationToken token)
     {
@@ -20,7 +20,7 @@ internal sealed partial class DeliveryTransaction
         // The contents can be large, so they stay behind.
         var page = await publications
             .Where(row => row.Tenant == unseen.Tenant && row.Key == unseen.Key && row.Ordinal > unseen.After && row.Ordinal <= unseen.Through)
-            .OrderBy(row => row.Ordinal).Take(ParkLimits.PageRows).Select(row => new { row.Ordinal, row.KeepUntil, row.CleanupAt }).ToListAsync(token);
+            .OrderBy(row => row.Ordinal).Take(FoundationMetadataLimits.PageRows).Select(row => new { row.Ordinal, row.KeepUntil, row.CleanupAt }).ToListAsync(token);
         if (page.Find(row => row.KeepUntil >= unseen.RetainFrom && row.CleanupAt == row.KeepUntil) is not { } next)
             return (null, page.LastOrDefault()?.Ordinal ?? unseen.Through);
         var publication = await publications.SingleAsync(row => row.Ordinal == next.Ordinal, token);
@@ -59,7 +59,7 @@ internal sealed partial class DeliveryTransaction
     {
         var horizon = store.Engine.Set<EventHorizonEntity>().Where(row => row.Tenant == tenant && row.Through < through);
         if (await RaiseAsync() == 1) return;
-        await store.Engine.Database.ExecuteSqlRawAsync(store.Dialect.AddEventHorizon, [tenant], token);
+        await store.Engine.Database.ExecuteSqlRawAsync(store.Db.AddEventHorizon, [tenant], token);
         await RaiseAsync();
 
         Task<int> RaiseAsync() => horizon.ExecuteUpdateAsync(set => set.SetProperty(row => row.Through, through), token);

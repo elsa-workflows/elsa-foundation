@@ -30,18 +30,16 @@ internal static class ServerTenantStartLoadChecks
             Require(await ServerDatabase.IsEmptyAsync(empty, token), "The fixture database must start empty.");
         await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(options, actor.Type), token, Defaults.ServerPartitions);
 
-        var pressure = limited ? RootAdmissionPressure.CreateDefault() : new RootAdmissionPressure(
-            new(250_000, 200_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
-            ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(250_000, 250_000), operatorRate: new(100, 100));
+        var pressure = limited ? RootAdmissionPressure.CreateDefault() : PressureFixture.LoadControl();
         var requests = ServerHosting.CreateRequests(Open, Node, actor.Type, deduplicationWindow: null, pressure);
         var ingress = await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
         await using var owner = await ServerHosting.StartAsync(Open, Node, actor,
             cause => throw new InvalidOperationException(cause), cancellationToken: token,
             onFault: error => Console.Error.WriteLine(error.Message), requests: requests);
         await using var observer = Open();
-        var marker = await observer.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
+        var marker = await StoreMarker.ReadAsync(observer, token, track: true);
         var partitionCount = await observer.Partitions.CountAsync(token);
-        Require(marker.Format == StoreFormat.Current && partitionCount > 0,
+        Require(marker.IsCurrent && partitionCount > 0,
             "Expected the shipped pressure profile and installed partitions.");
         while (await observer.Partitions.CountAsync(row => row.Owner == Node, token) != partitionCount)
             await Task.Delay(100, token);
@@ -111,7 +109,7 @@ internal static class ServerTenantStartLoadChecks
             await Task.Delay(1_000, token);
         }
 
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         var latency = new List<double>(quietClock.Count);
         foreach (var (reference, requestedAt) in quietClock)
         {

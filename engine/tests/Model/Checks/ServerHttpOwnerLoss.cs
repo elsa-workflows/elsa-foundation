@@ -31,7 +31,7 @@ internal static class ServerHttpOwnerLoss
         var open = OpenDatabase(options);
         await using var db = open();
         Require(await ServerDatabase.IsEmptyAsync(db, stop), "Use a fresh database for the owner-loss fixture.");
-        var store = new EfStore(open);
+        var store = new ComposedStore(open);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(open, stop);
         var scope = EmbeddedActorTenant.Bind(Tenant);
@@ -207,7 +207,7 @@ internal static class ServerHttpOwnerLoss
         async Task CheckReceiverResetAsync(EngineServing configured)
         {
             var (host, worker) = await ServerHeldDirectChecks.PrepareAsync(store, Receiver, configured.Registry,
-                new WorkerOptions { Lease = Lease, Transport = receiver }, stop);
+                new DriverOptions { Lease = Lease, Transport = receiver }, stop);
             await host.HeartbeatAsync(Lease, stop);
             await using var activation = await host.ActivateAsync(0, stop)
                 ?? throw new InvalidOperationException("The HTTP receiver must take ownership for the local reset case.");
@@ -246,7 +246,7 @@ internal static class ServerHttpOwnerLoss
             Console.WriteLine($"ok HTTP event receiver-local reset: HTTP 503, durable event remains pending.");
         }
 
-        async Task<EfStore.RootImage> ImageAsync() => await store.ReadFirstRootAsync(Tenant, actor.Id, stop)
+        async Task<StoreProbe.RootSnapshot> ImageAsync() => await store.ReadFirstRootAsync(Tenant, actor.Id, stop)
             ?? throw new InvalidOperationException("Expected the recorded Native checkpoint.");
         Task<IReadOnlyList<Message>> PendingAsync() => admission.ReadPendingDirectAsync(Tenant, actor.Id, stop);
         Task<LeaseImage> ReadLeaseAsync() => db.Database.SqlQueryRaw<LeaseImage>("""
@@ -261,12 +261,12 @@ internal static class ServerHttpOwnerLoss
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = limit.Token;
         var open = OpenDatabase(DatabaseOptions());
-        var store = new EfStore(open);
+        var store = new ComposedStore(open);
         var node = OwnerNode(Environment.ProcessId);
         await using var carrier = await LiveCarrier.OpenAsync(open, node, _ => { }, stop);
         var turns = 0;
         string? approvalId = null;
-        var workerOptions = new WorkerOptions
+        var workerOptions = new DriverOptions
         {
             Lease = Lease,
             Transport = new ProcessLink(carrier.Relay, () => ApprovalSettledAsync().GetAwaiter().GetResult(),
@@ -383,7 +383,7 @@ internal static class ServerHttpOwnerLoss
 
     private static string OwnerNode(int pid) => $"http-owner-{pid}";
 
-    private sealed class ProcessLink(ReplyRelay relay, Func<bool> committed, Action landed) : IReplyTransport
+    private sealed class ProcessLink(ObservedRelay relay, Func<bool> committed, Action landed) : IReplyTransport
     {
         public void Send(string node, Reply reply)
         {
@@ -394,15 +394,15 @@ internal static class ServerHttpOwnerLoss
         }
     }
 
-    private sealed class LiveCarrier(ReplyRelay relay, CancellationTokenSource lifetime, Task run, ConcurrentQueue<Exception> faults)
+    private sealed class LiveCarrier(ObservedRelay relay, CancellationTokenSource lifetime, Task run, ConcurrentQueue<Exception> faults)
         : IAsyncDisposable
     {
-        internal ReplyRelay Relay => relay;
+        internal ObservedRelay Relay => relay;
 
         internal static async Task<LiveCarrier> OpenAsync(Func<EngineDb> open, string node, Action<Reply> receive, CancellationToken stop)
         {
             var faults = new ConcurrentQueue<Exception>();
-            var relay = await ReplyRelay.OpenAsync(open, node, [], receive, () => true, faults.Enqueue, stop);
+            var relay = await ObservedRelay.OpenAsync(open, node, receive, () => true, faults.Enqueue, stop);
             var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var carrier = new LiveCarrier(relay, lifetime, relay.RunAsync(lifetime.Token), faults);
             try { await relay.ReadyAsync(stop); return carrier; }

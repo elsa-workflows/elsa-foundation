@@ -28,8 +28,18 @@
     <Using Include="Elsa.Actors.Addressing" />
     <Using Include="Elsa.Actors.Ownership" />
     <Using Include="Elsa.Actors.Storage" />
-    <Using Include="Elsa.Workflows.Engine.Partitions" />
-    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Actors.Partitions" />
+    <Using Include="Elsa.Actors.Durable" />
     <Using Include="Elsa.Workflows.Engine.SampleActors" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
+    <Using Include="Elsa.Actors.Simulation" />
+    <Using Include="Elsa.Actors.Testing.SimulationFlaw" Alias="Flaw" />
+    <Using Include="Elsa.Actors.Testing.InMemory" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Actors.SampleActors" />
+  </ItemGroup>
+  <ItemGroup><Using Include="Elsa.Actors.Testing" /></ItemGroup>
 </Project>

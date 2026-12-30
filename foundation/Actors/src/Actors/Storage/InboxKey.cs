@@ -6,6 +6,7 @@ namespace Elsa.Actors.Storage;
 /// A provider identifies an inbox row by its wire ID, scope and event match. The scope of a job ticket
 /// records the split between the actor and job key, even when either contains <c>!</c>.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public readonly record struct InboxKey(string Id, long Scope = 0, string? Match = null)
 {
     /// <summary>A start message that creates a child actor.</summary>

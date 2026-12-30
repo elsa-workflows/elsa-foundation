@@ -12,7 +12,7 @@ internal static class StalledTakeChecks
     private static readonly TimeSpan Steady = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Slack = TimeSpan.FromSeconds(3);
 
-    internal static async Task Run(Func<EngineDb> create, EfStore store)
+    internal static async Task Run(Func<EngineDb> create, IWorkerStore store)
     {
         await using (var admin = create())
             await admin.Database.ExecuteSqlRawAsync("SET GLOBAL innodb_lock_wait_timeout = 50");

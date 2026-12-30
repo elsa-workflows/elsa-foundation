@@ -73,7 +73,7 @@ internal static class ShippedWriteBudget
             : new EngineDb(settings);
         EngineDb Open() => At(hostedOptions ?? options.Options);
         EngineDb Observe() => At(observerOptions.Options);
-        var observer = new EfStore(Observe);
+        var observer = new ComposedStore(Observe);
         var previousOutput = WriteLine.Out;
         try
         {
@@ -101,13 +101,13 @@ internal static class ShippedWriteBudget
             }
             await using (var db = Observe())
             {
-                var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-                Check(marker.Format == StoreFormat.Current,
+                var marker = await StoreMarker.ReadAsync(db, token);
+                Check(marker.IsCurrent,
                     "The fixture must run the shipped profile with its pressure capability.");
                 Console.WriteLine($"{(server ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, one warm partition.");
             }
 
-            var store = new EfStore(Open) { AdmissionPressure = pressure };
+            var store = new ComposedStore(Open) { AdmissionPressure = pressure };
             Check(pressure is not null, "The measurement must have the pressure of a host.");
             await store.PrepareOwnerAsync(token);
             var items = forEach?.Items();
@@ -119,18 +119,16 @@ internal static class ShippedWriteBudget
                 new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
             var roots = store.BindWorkerNode(actor, null);
-            var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
-                rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-                supported: WorkflowContributions.Supported);
+            var adapter = store.Adapter(roots, actor);
             var lease = TimeSpan.FromMinutes(forEach is null ? 2 : 10);
             // The cadence clock stays fixed across the three warm samples. Database time, ownership and all SQL remain real.
             var sampledAt = Environment.TickCount64;
-            await using var worker = new Worker(Node, 0, store, adapter, new WorkerOptions
+            await using var worker = new OwnerDriver(Node, 0, store.WorkerStore, adapter, new DriverOptions
             {
-                Partitions = 1, Lease = lease, Backlog = pressure!.Backlog, Transport = transport,
+                Partitions = 1, Lease = lease, Pressure = pressure, Transport = transport,
                 Monotonic = forEach is null ? () => sampledAt : () => Environment.TickCount64
             });
-            var host = new DurableHost([worker]);
+            var host = new OwnerHost([worker]);
             await host.HeartbeatAsync(lease, token);
             Check(await host.ActivateAsync(0, token) == worker, "The benchmark owner could not take the partition.");
             await store.PrimeAdmissionPressureAsync(token);
@@ -163,7 +161,7 @@ internal static class ShippedWriteBudget
                 await worker.WokenAsync(null, token);
                 var written = admitted;
                 List<Measurement> passCosts = [];
-                EfStore.RootImage? landed = null;
+                StoreProbe.RootSnapshot? landed = null;
                 var passes = 0;
                 while (landed is null && passes < 8)
                 {
@@ -258,7 +256,7 @@ internal static class ShippedWriteBudget
                             CAST(octet_length(i."State") AS bigint) + coalesce(octet_length(i."StateWire"), 0)
                                 + coalesce(octet_length(i."Header"), 0) + coalesce(octet_length(i."Jobs"), 0) AS "Bytes",
                             (SELECT max(m."Id") FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
-                                AND m."InboxScope" = {EfStore.RootSelfScope} AND m."Due" > 0 AND NOT m."Done") AS "Timer"
+                                AND m."InboxScope" = {StoreProbe.RootSelfScope} AND m."Due" > 0 AND NOT m."Done") AS "Timer"
                         FROM "elsa_engine_actor" i
                         WHERE i."Tenant" = {scope.Tenant} AND i."Reference" = {reference.Id} AND NOT i."Retired"
                         """).SingleOrDefaultAsync(token);

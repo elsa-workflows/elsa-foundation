@@ -1,3 +1,4 @@
+using Elsa.Actors.Admissions;
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>A schedule root as stored, with the birth its reference names.</summary>
@@ -34,7 +35,7 @@ internal interface IRootScheduleTransaction : IStoreHeadTransaction
 
     /// <summary>
     /// Writes a workflow's birth, lineage and first message. False, with nothing written, when the birth already exists. Throws
-    /// <see cref="Elsa.Workflows.Engine.Durable.RootAdmissionRefused"/> when another workflow holds its exclusive key.
+    /// <see cref="Elsa.Actors.Durable.RootAdmissionRefused"/> when another workflow holds its exclusive key.
     /// </summary>
     Task<bool> TryCreateScheduledWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
 

@@ -112,6 +112,8 @@ export function AnchoredPopover({
   // while rendering, because callers move the focus into the popover as soon as it opens.
   const container = open ? anchorRef.current?.closest('[aria-modal="true"]') ?? document.body : null;
   const positioned = open && position !== null;
+  const positionedRef = useRef(positioned);
+  positionedRef.current = positioned;
 
   useLayoutEffect(() => {
     if (positioned) onPositionedRef.current?.();
@@ -123,7 +125,11 @@ export function AnchoredPopover({
     if (!anchor || !popover) return;
 
     const anchorRect = anchor.getBoundingClientRect();
-    if (anchorRect.width === 0 && anchorRect.height === 0) return;
+    // No size: not laid out yet, or no longer, such as in a panel that a narrow window hides.
+    if (anchorRect.width === 0 && anchorRect.height === 0) {
+      if (positionedRef.current) onDismissRef.current?.("anchor-hidden");
+      return;
+    }
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     if (!isVisible(anchorRect, viewport)) {
       onDismissRef.current?.("anchor-hidden");

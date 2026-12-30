@@ -586,6 +586,8 @@ internal static class PersistenceProviderNeutralityBoundary
 {
     public static IReadOnlyList<string> ProjectNames { get; } =
     [
+        "Elsa.Actors",
+        "Elsa.Workflows.Engine",
         "Elsa.Workflows.Runtime.Core",
         "Elsa.Foundation.Identity.Core",
         "Elsa.Foundation.Identity",

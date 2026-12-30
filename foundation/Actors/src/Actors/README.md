@@ -1,9 +1,24 @@
 # Elsa.Actors
 
 The built-in actor runtime uses partition ownership to decide which worker may commit a batch.
-Store authors implement `IActorOwnershipStore` in the same provider that checks the fences at commit.
-See [ownership and membership](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Actors/EXTENSION_POINTS.md)
-for the operations and defaults. The provider interface is experimental in 4.0 (`ELSAEXP001`).
+Its public types support host and storage integrations and are experimental in 4.0 (`ELSAEXP001`).
+Actor authors can use `Elsa.Actors.Core` without opting in.
+
+`IWorkerStore` extends `IActorOwnershipStore`. Store authors implement both in the provider that checks
+the fences at commit. See [ownership and membership](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Actors/EXTENSION_POINTS.md)
+for the operations and defaults.
+The store contract includes rows, messages, formats and errors. `InMemoryStore` is the reference implementation.
+`WatchedStore` forwards calls to the selected provider. The worker, its turns, `DurableHost` and partition balancing are internal.
+
+`Durable` contains `Worker` and `WorkerMemory`, the state a worker holds for one period of ownership.
+`Turns` orders waiting messages. `Starts` and `Jobs` handle in-process handoffs. `Commit` handles writes,
+failures and live replies. `Ownership` guards leases, `Partitions` loads actors and routes wake hints,
+and `Nodes` manages the lifetime of a node.
+
+`ActorAdapter.ActorTurn` implements [`IRetainedRootResponseTurn`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#retained-first-response),
+staging a persisted root's first response with its checkpoint.
+`ActorRowStager` implements [`IActorRowStager`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+It accepts registered row types only on the thread running the mapper or projector and closes when the call ends. See [ADR 0105](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md).
 
 The built-in providers use the experimental `IWakeSignal` interface (`ELSAEXP001`) to tell an owner
 that its partition may have work.

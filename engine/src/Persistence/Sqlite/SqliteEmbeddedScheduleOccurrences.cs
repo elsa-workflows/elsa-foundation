@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Actors;
 using ActorCore = Elsa.Actors.Core;
@@ -18,7 +19,7 @@ public sealed partial class SqliteEmbeddedFoundation
     }
 
     // The owner's workers ask this, also while the owner stops, so the read does not keep the reply edge open.
-    internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorCore.ActorRef actor, JobSchedule schedule,
+    internal ValueTask<bool> MatchesScheduleAsync(JobSource job, ActorCore.ActorRef actor, JobSchedule schedule,
         string scheduleActorType, CancellationToken token) =>
         new(BindSchedules(scheduleActorType, requests.Value, holdReplyEdge: false).OwnsJobAsync(job, actor.Id, schedule, token));
 
