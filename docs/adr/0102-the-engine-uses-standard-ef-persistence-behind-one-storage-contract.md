@@ -102,11 +102,11 @@ Rules for the contract:
 
 Business rules stay above the contract, in C#, once. A provider only guarantees atomicity, uniqueness, ordering and the ownership check.
 
-For a commit, the owner of the actor decides what a turn does. It gives the store a command (`TurnCommand`) that holds the whole decision. The
-store locks the actor's row, checks that the row still has the revision on which the owner decided, and writes. It does not make the decision
-again. `RecoverParkedActor` works this way. The other commands follow one at a time
-([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A check that would cost the owner another round trip stays in the store
-and is listed here. There is none yet.
+For a commit, the owner of the actor decides what a turn does and tells the store with a command (`TurnCommand`). The store locks the actor's row,
+checks that the row still has the revision on which the owner decided and that the operator's message is still the next one due, and writes. It does
+not make the decision again. `RecoverParkedActor` works this way. The other commands follow one at a time
+([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A business rule that would cost the owner another round trip stays in the
+store and is listed here.
 
 ### 2. All tables in EF, with normal migrations
 
