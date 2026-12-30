@@ -98,7 +98,7 @@ test("closes the list when a narrower window hides its field", async ({ page }) 
   await page.setViewportSize(phone);
   await page.goto("/?mode=activity-duplicate-editor&step-variables");
   await page.getByText("Notify buyer").first().click();
-  // A phone shows the canvas again after this, and so does a wide window that becomes narrow.
+  // Closing it on a phone makes the canvas its view, so that narrowing the window again hides the field.
   await page.getByRole("button", { name: "Close inspector", exact: true }).click();
   await page.setViewportSize(desktop);
   await inspectorTab(page, "Outputs").click();
