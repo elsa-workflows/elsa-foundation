@@ -2,17 +2,20 @@ import { getViewportForBounds, type FitViewOptions, type Node, type Rect, type V
 import { READ_ONLY_CONTROLS_INSET, READ_ONLY_MINIMAP_INSET_BOTTOM, READ_ONLY_MINIMAP_INSET_RIGHT } from "./readOnlyMinimap";
 
 /**
- * Smallest zoom at which a run canvas's first view keeps outcome port labels readable.
- * `.wf-node-port-label` is 10px, so any zoom below 1 renders it under the 10px floor (#4064).
+ * Smallest zoom at which the first view still shows the whole graph. An activity's 14px name is then
+ * 7px on screen: small, but enough to recognise the steps. Below it, the first view shows a part instead.
  */
-export const READ_ONLY_READABLE_ZOOM = 1;
+const smallestOverviewZoom = 0.5;
+
+/** Zoom of a first view that shows a part of the graph: full size, so its 10px outcome labels are readable (#4064). */
+const partialViewZoom = 1;
 
 /** Screen margin, in pixels, on each side of the pane. */
 export interface ReadableEdgeMargin { top: number; right: number; bottom: number; left: number }
 
 /**
- * Screen margins that keep the graph's own edges in view when the first view is clamped to a
- * readable zoom. The right margin leaves room for outcome labels drawn beyond the node box, and the
+ * Screen margins that keep the graph's own edges in view when the first view is limited to a
+ * part of it. The right margin leaves room for outcome labels drawn beyond the node box, and the
  * bottom margin keeps the graph above the bottom-left zoom controls row (#4196).
  */
 export const readableEdgeMargin: ReadableEdgeMargin = { top: 24, right: 112, bottom: READ_ONLY_CONTROLS_INSET, left: 32 };
@@ -62,19 +65,18 @@ export interface ReadableFitViewportInput {
   padding: FitViewOptions["padding"];
   minZoom: number;
   maxZoom: number;
-  readableZoom: number;
-  /** Screen margins for the clamped readable view; use {@link readableMinimapEdgeMargin} when the MiniMap is shown. */
+  /** Screen margins for a view of a part of the graph; use {@link readableMinimapEdgeMargin} when the MiniMap is shown. */
   margin?: ReadableEdgeMargin;
 }
 
 /**
- * Fit the whole graph when that keeps labels readable. Otherwise use the readable zoom, centre the
- * graph's reading start, and clamp so the view never scrolls past the graph's edges into empty canvas.
+ * Fit the whole graph when its activities stay recognisable. Otherwise show a part at full size: centre
+ * the focus activity, and clamp so the view never scrolls past the graph's edges into empty canvas.
  */
-export function getReadableFitViewport({ graph, focus, width, height, padding, minZoom, maxZoom, readableZoom, margin = readableEdgeMargin }: ReadableFitViewportInput): Viewport {
+export function getReadableFitViewport({ graph, focus, width, height, padding, minZoom, maxZoom, margin = readableEdgeMargin }: ReadableFitViewportInput): Viewport {
   const overview = getViewportForBounds(graph, width, height, minZoom, maxZoom, padding ?? 0.1);
-  if (overview.zoom >= readableZoom || !focus) return overview;
-  const zoom = Math.min(readableZoom, maxZoom);
+  if (overview.zoom >= smallestOverviewZoom || !focus) return overview;
+  const zoom = Math.min(partialViewZoom, maxZoom);
   return {
     zoom,
     x: clampAxis(focus.x, focus.width, graph.x, graph.width, width, margin.left, margin.right, zoom),
