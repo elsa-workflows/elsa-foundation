@@ -68,6 +68,7 @@ internal sealed class StartActor(Message start) : TurnCommand
 /// <summary>What holds for the first turn of an actor, also when it failed: it writes the actor that the start asks for.</summary>
 file static class FirstTurn
 {
+    // The owner puts one and the same header in the turn and in the row, so the labels need no comparison by content.
     public static bool Covers(TurnCommit turn, Message start) => turn.Expected is null && turn.Journal is not null && turn.Instance == start.Target.Id &&
         turn.Row is { Revision: 1, Suspended: false, NextJobGeneration: not null, FoundationDispatchHeader: { } dispatch } row &&
         dispatch.Header == turn.Header && start.Start is { } spec &&

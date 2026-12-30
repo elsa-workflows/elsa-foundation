@@ -488,7 +488,6 @@ internal static class ServerShippedFormatChecks
             "the pinned owner poll projects an actor without a birth as absent and preserves the inbox page");
         var creator = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor).Message;
 
-
         // The birth fingerprint omits the reply route. Drift after the poll must reach the full envelope comparison.
         await using var db = open();
         var source = db.Messages.Where(message => message.Partition == partition && message.Target == actor && message.InboxScope == 0);

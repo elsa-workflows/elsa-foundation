@@ -624,6 +624,7 @@ public sealed class TurnCommitBuilderTests
         AssertNotCovered(commit with { Done = [input.Message.InboxKey] });
         AssertNotCovered(commit with { Sent = [Send("sent")] });
         AssertNotCovered(commit with { Delete = true });
+        AssertNotCovered(commit with { Header = new("{}", new Dictionary<string, string>()) });
     }
 
     [Fact]
