@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Version>1.0.0-innovation</Version>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <Description>Manufacturer C# sourcing policy module for the local CLI example.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Manufacturer/SourcingPolicy.cs" />
+    <PackageReference Include="ElsaScript.Hosting" Version="0.12.0-innovation" />
+  </ItemGroup>
+</Project>

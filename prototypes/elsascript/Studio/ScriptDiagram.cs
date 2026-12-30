@@ -14,12 +14,16 @@ internal static class ScriptDiagram
 {
     public static object Project(PreviewRequest request, Catalog catalog, ScriptDirectory? host,
         Func<string, JsonObject> defaults, Action<Script, string>? validate = null,
-        Func<string, string, string>? localId = null)
+        Func<string, string, string>? localId = null, Action<string>? validateHost = null)
     {
         if (!request.Name.EndsWith(".elsa", StringComparison.Ordinal)) throw new InvalidDataException("Choose an ElsaScript file.");
         var service = new LanguageService(catalog);
         var colors = service.Highlight(request.Source);
-        try { return ProjectScript(request, catalog, colors, host, defaults, validate, localId); }
+        try
+        {
+            validateHost?.Invoke(request.Source);
+            return ProjectScript(request, catalog, colors, host, defaults, validate, localId);
+        }
         catch (ScriptError e)
         {
             string? id = null;

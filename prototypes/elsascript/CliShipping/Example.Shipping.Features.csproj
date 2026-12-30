@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Version>1.0.0-innovation</Version>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <Description>Native Elsa shipping features for CShells hosts.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="CShells.Abstractions" Version="0.0.36" />
+    <PackageReference Include="Example.Shipping" Version="1.2.0-innovation" />
+  </ItemGroup>
+</Project>

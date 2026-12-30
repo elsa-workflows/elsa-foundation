@@ -16,6 +16,7 @@ namespace ElsaScript.Cli;
 internal sealed record Manifest
 {
     public Dictionary<string, string> Packages { get; init; } = [];
+    public Dictionary<string,JsonObject> Features { get; init; } = [];
     public string[] Activities { get; init; } = [];
     public string Workflows { get; init; } = ".";
     public string Storage { get; init; } = ".elsa";
@@ -24,9 +25,7 @@ internal sealed record Manifest
 }
 
 internal sealed record PackageLock(string Format, JsonElement Nuget, SortedDictionary<string,string> Assemblies);
-internal sealed record Plugins(IScriptModule[] Modules, Type[] Extensions);
-
-internal sealed class Project
+internal sealed partial class Project
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -38,15 +37,18 @@ internal sealed class Project
     public string Folder { get; }
     public string State { get; }
     private readonly string manifest;
-    private string LockFile => Path.Join(Root, "elsascript.lock.json");
+    private string LockFile => SingleFile == null ? Path.Join(Root, "elsascript.lock.json") : Path.Join(State, "lock.json");
+    private string Portable => Path.Join(Root, SingleFile + ".lock.json");
+    private string Profile => Path.Join(State, "requirements.json");
     private string Libraries => Path.Join(State, "libraries");
     private string Trust => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".elsascript", "trusted", Hash(Root));
+        ".elsascript", "trusted", Hash(SingleFile == null ? Root : State));
     private static string Hash(string data) => Hash(Encoding.UTF8.GetBytes(data));
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    public Project(string? directory)
+    public Project(Command command)
     {
+        var directory = command.Get("--project");
         Root = CanonicalDirectory(Path.GetFullPath(directory ?? "."));
         if (!Directory.Exists(Root)) throw new DirectoryNotFoundException($"Project directory not found: {Root}");
         var path = Path.Join(Root, "elsascript.json");
@@ -54,6 +56,57 @@ internal sealed class Project
         Settings = JsonSerializer.Deserialize<Manifest>(manifest, Json) ?? throw new InvalidDataException("Expected a project object.");
         Folder = Resolve(Settings.Workflows);
         State = Resolve(Settings.Storage);
+        var target = command.Name is "run" or "check" or "studio" or "restore" or "requirements" or "init" or "forget"
+            ? command.Target : null;
+        if (target != null)
+        {
+            var file = Source(target);
+            var stored = Path.Join(Path.GetDirectoryName(file), ".elsa", "files", Path.GetFileName(file), "requirements.json");
+            var reopen = command.Name == "studio" && File.Exists(stored);
+            var header = reopen ? null : ScriptRequirements.Read(File.ReadAllText(file));
+            if (reopen || header is { IsEmpty: false })
+            {
+                if (File.Exists(path) || File.Exists(Path.Join(Path.GetDirectoryName(file), "elsascript.json")))
+                    throw new InvalidDataException("Choose inline requirements or elsascript.json. Do not mix the two.");
+                if (new FileInfo(file).LinkTarget != null) throw new InvalidDataException("Use the original script path.");
+                Root = Folder = Path.GetDirectoryName(file)!;
+                SingleFile = Path.GetFileName(file);
+                State = Path.Join(Root, ".elsa", "files", SingleFile);
+                // Reopen against the approved host even when the editor saved a changed or incomplete header.
+                manifest = reopen ? File.ReadAllText(Profile) : JsonSerializer.Serialize(FromHeader(header!), Json);
+                Settings = JsonSerializer.Deserialize<Manifest>(manifest, Json) ?? throw new InvalidDataException("Invalid stored requirements.");
+            }
+        }
+        else if (!File.Exists(path))
+        {
+            var selected = command.Get("--file");
+            if (selected != null)
+            {
+                var file = Path.GetFullPath(selected, Root);
+                Root = Folder = CanonicalDirectory(Path.GetDirectoryName(file)!);
+                SingleFile = Path.GetFileName(file);
+                if (!SingleFile.EndsWith(".elsa", StringComparison.Ordinal)) throw new InvalidDataException("Select an .elsa source.");
+            }
+            else if (Directory.Exists(Path.Join(State, "files")) && !Directory.Exists(Path.Join(State, "live")))
+            {
+                var choices = Directory.EnumerateDirectories(Path.Join(State, "files"), "*.elsa")
+                    .Where(dir => File.Exists(Path.Join(dir, "requirements.json"))).ToArray();
+                if (choices.Length > 1) throw new InvalidDataException("Select a standalone workspace with --file FILE.elsa.");
+                if (choices.Length == 1) SingleFile = Path.GetFileName(choices[0]);
+            }
+            if (SingleFile != null)
+            {
+                State = Path.Join(Root, ".elsa", "files", SingleFile);
+                if (!File.Exists(Profile)) throw new InvalidDataException("Run or restore this script first.");
+                manifest = File.ReadAllText(Profile);
+                Settings = JsonSerializer.Deserialize<Manifest>(manifest, Json) ?? throw new InvalidDataException("Invalid stored requirements.");
+            }
+        }
+        else if (command.Has("--file")) throw new InvalidDataException("Use --project for manifest projects.");
+        if (Settings.Features.Count != 0 && Settings.Packages.Count == 0)
+            throw new InvalidDataException("Declare a package providing the requested features.");
+        if (Settings.Features.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Settings.Features.Count)
+            throw new InvalidDataException("Select each feature once.");
         if (State == Root || State == Folder) throw new InvalidDataException("Use a separate storage directory.");
         if (Settings.Packages.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Settings.Packages.Count)
             throw new InvalidDataException("Package IDs must be unique regardless of case.");
@@ -88,8 +141,9 @@ internal sealed class Project
 
     public string Source(string file)
     {
+        if (SingleFile != null) return Path.Join(Root, SingleFile);
         var mounted = Path.GetFullPath(file, Folder);
-        var path = file == Path.GetFileName(file) && File.Exists(mounted) || !File.Exists(file)
+        var path = (file == Path.GetFileName(file) && File.Exists(mounted)) || !File.Exists(file)
             ? mounted : Path.GetFullPath(file);
         if (!path.EndsWith(".elsa", StringComparison.Ordinal) || !File.Exists(path))
             throw new FileNotFoundException($"Expected an existing .elsa file: {file}");
@@ -100,11 +154,10 @@ internal sealed class Project
         "local." + Hash(Path.GetRelativePath(Folder, Path.GetFullPath(path, Folder)) + "\n" + entry)[..24];
     private string Stamp(string serialized) => Hash(Root + "\n" + manifest + "\n" + serialized);
 
-    // Restore in a new directory with one explicit offline feed. The lock travels with source, trust does not.
-    public async Task RestoreAsync(string source, CancellationToken token)
+    // Restore in a new directory with one explicit NuGet source. The lock travels with source, trust does not.
+    private async Task<string> RestoreAsync(string source, string? approved, CancellationToken token)
     {
         if (Settings.Packages.Count == 0) throw new InvalidOperationException("Declare packages in elsascript.json before restoring.");
-        if (!Directory.Exists(source)) throw new DirectoryNotFoundException("Choose a local package directory with --source.");
         var temp = Directory.CreateTempSubdirectory("elsascript-restore-").FullName;
         try
         {
@@ -117,13 +170,22 @@ internal sealed class Project
             spec.Save(Path.Join(temp, "Project.csproj"));
             File.WriteAllText(Path.Join(temp, "NuGet.Config"), "<configuration><packageSources><clear /></packageSources></configuration>");
             var original = File.Exists(LockFile) ? File.ReadAllText(LockFile) : null;
+            if (SingleFile != null && File.Exists(Portable))
+            {
+                var portable = File.ReadAllText(Portable);
+                if (original != null && original != portable) throw new InvalidDataException("The portable lock conflicts with the local lock.");
+                original = portable;
+            }
+            if (approved != null && original != null && approved != original)
+                throw new InvalidDataException("Lock differs from your automatic installation approval.");
+            original ??= approved;
             var locked = original != null ? ReadLock(original) : null;
             var nuget = Path.Join(temp, "packages.lock.json");
             if (locked != null) File.WriteAllText(nuget, locked.Nuget.GetRawText());
             var start = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = temp, RedirectStandardOutput = true, RedirectStandardError = true,
-                ArgumentList = { "restore", "Project.csproj", "--configfile", "NuGet.Config", "--source", Path.GetFullPath(source),
+                ArgumentList = { "restore", "Project.csproj", "--configfile", "NuGet.Config", "--source", source,
                     "--packages", cache, "--use-lock-file", "-p:NuGetAudit=false", "-v:q" }
             };
             if (locked != null) start.ArgumentList.Add("--locked-mode");
@@ -167,9 +229,8 @@ internal sealed class Project
                 JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(nuget)), hashes), Json) + "\n" : original!;
             Directory.CreateDirectory(Libraries);
             foreach (var (name, bytes) in files) AtomicWrite(Path.Join(Libraries, name), bytes);
-            if (locked == null) AtomicWrite(LockFile, Encoding.UTF8.GetBytes(data));
-            Directory.CreateDirectory(Path.GetDirectoryName(Trust)!);
-            AtomicWrite(Trust, Encoding.UTF8.GetBytes(Stamp(data)));
+            if (!File.Exists(LockFile)) AtomicWrite(LockFile, Encoding.UTF8.GetBytes(data));
+            return data;
         }
         finally { Directory.Delete(temp, true); }
     }
@@ -187,11 +248,11 @@ internal sealed class Project
 
     public Plugins Load()
     {
-        if (Settings.Packages.Count == 0) return new([], []);
-        if (!File.Exists(LockFile) || !File.Exists(Trust))
+        if (Settings.Packages.Count == 0) return new([], [], [], []);
+        if (!File.Exists(LockFile) || !Restored && !File.Exists(Trust))
             throw new InvalidOperationException("Review this project and run restore --source DIR --trust first.");
         var text = File.ReadAllText(LockFile);
-        if (File.ReadAllText(Trust) != Stamp(text)) throw new InvalidDataException("Manifest or lock changed. Review it and restore explicitly.");
+        if (Restored ? text != restoredLock : File.ReadAllText(Trust) != Stamp(text)) throw new InvalidDataException("Manifest or lock changed. Review it and restore explicitly.");
         var files = new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, digest) in ReadLock(text).Assemblies)
         {
@@ -206,8 +267,7 @@ internal sealed class Project
         var context = new ExtensionContext(files);
         var types = files.Keys.SelectMany(name => context.LoadFromAssemblyName(new AssemblyName(name)).GetExportedTypes())
             .Where(t => !t.IsAbstract && !t.ContainsGenericParameters).ToArray();
-        return new(types.Where(t => typeof(IScriptModule).IsAssignableFrom(t)).Select(t => (IScriptModule)Activator.CreateInstance(t)!).ToArray(),
-            types.Where(t => typeof(IScriptExtension).IsAssignableFrom(t)).ToArray());
+        return Plugins.Bind(types, Settings);
     }
 
     private sealed class ExtensionContext(Dictionary<string,byte[]> files) : AssemblyLoadContext

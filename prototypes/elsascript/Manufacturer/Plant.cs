@@ -4,9 +4,9 @@ using Microsoft.Data.Sqlite;
 namespace Manufacturer;
 
 // The application supplies the inventory service. Neither activity depends on the scripting API.
-public sealed class Inventory
+public sealed class Inventory(long frames = 40, long motors = 12)
 {
-    public long Available(string part) => part switch { "frame" => 40, "motor" => 12, _ => 0 };
+    public long Available(string part) => part switch { "frame" => frames, "motor" => motors, _ => 0 };
 }
 
 [Activity("Plant.StockOnHand"), Elsa.Activities.Version("1.0.0"), EffectFree]

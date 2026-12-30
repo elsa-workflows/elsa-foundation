@@ -17,7 +17,7 @@ internal sealed class PreviewChanged() : InvalidOperationException("The selected
 internal static class Connected
 {
     public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, IServiceScopeFactory drafts, ScriptFiles workspace, Func<string, JsonObject> defaults,
-        Func<string, string, string>? localId = null)
+        Func<string, string, string>? localId = null, Action<string>? validateHost = null)
     {
         Task<T> Author<T>(CancellationToken token, Func<ScriptDirectory, Task<T>> action) =>
             LocalElsa.InScope(factory, async services =>
@@ -54,10 +54,11 @@ internal static class Connected
             Task.FromResult(new { source = new LanguageService(scripts.Language).Format(req.Source) })));
         api.MapPost("/preview", (PreviewRequest req, CancellationToken token) => Author(token, scripts =>
             Task.FromResult(workspace.IsJson(req.Name) ? JsonDiagram.Project(req.Source) :
-                ScriptDiagram.Project(req, scripts.Language, scripts, defaults, localId: localId))));
+                ScriptDiagram.Project(req, scripts.Language, scripts, defaults, localId: localId, validateHost: validateHost))));
 
         PublishedScript CheckPreview(ScriptDirectory scripts, string source, string entry, string? artifact, string? name)
         {
+            validateHost?.Invoke(source);
             PublishedScript script;
             try
             {

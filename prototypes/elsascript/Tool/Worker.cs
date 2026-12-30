@@ -43,6 +43,11 @@ internal sealed class Worker(Project project)
             WorkingDirectory = project.Root,
             ArgumentList = { Assembly.GetExecutingAssembly().Location, "worker", "--background", "--project", project.Root }
         };
+        if (project.SingleFile != null)
+        {
+            start.ArgumentList.Add("--file");
+            start.ArgumentList.Add(project.SingleFile);
+        }
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Run 'elsascript worker' to resume local work.");
         child.StandardInput.Close();
     }

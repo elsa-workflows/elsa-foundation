@@ -33,7 +33,7 @@ def build(feed, work, destination):
     assert {Path(f).resolve() for f in graph["packageFolders"]} == {(work / "packages").resolve()}
     assert {Path(f).resolve() for f in graph["project"]["restore"]["sources"]} == {feed.resolve()}
     deps = sorted(graph["libraries"])
-    assert "ElsaScript.Hosting/0.11.0-innovation" in deps and "Example.Resilience/1.0.1-innovation" in deps
+    assert "ElsaScript.Hosting/0.12.0-innovation" in deps and "Example.Resilience/1.0.1-innovation" in deps
     assert not any(n.startswith(("ElsaScript.InvoiceHost/", "elsascript-cli/", "Example.Shipping/")) for n in deps)
     save(destination / "packages.json", deps)
     print(f"PASS  {len(deps)} NuGet dependencies, empty cache, only the local feed, no project references", flush=True)

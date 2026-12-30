@@ -15,7 +15,7 @@ export function register(api: ElsaStudioModuleApi) {
   api.routes.add({ ...page, component: Workspace });
 }
 
-type Mount = { hosted?: boolean; inspection?: boolean; files: string[]; location: string; writable: boolean;
+type Mount = { singleFile?: string; hosted?: boolean; inspection?: boolean; files: string[]; location: string; writable: boolean;
   package?: { workflows: { id: string; file: string; entry: string; version: string }[] } };
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
@@ -318,7 +318,7 @@ function Workspace() {
         <Button disabled={busy} onClick={() => viewRun("", true)}>Draft runs</Button>
         <Button disabled={busy} onClick={() => viewRun("")}>Runs</Button>
       </>}
-      {mount?.writable && <Button ref={newButton} disabled={busy} onClick={() => {
+      {mount?.writable && !mount.singleFile && <Button ref={newButton} disabled={busy} onClick={() => {
         if (mayLeave()) { setError(""); setCreating(true); }
       }}><FilePlus2 size={16}/>New script</Button>}
       </div>

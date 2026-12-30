@@ -662,7 +662,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
-          "ElsaScript": "[0.10.0-innovation, )"
+          "ElsaScript": "[0.12.0-innovation, )"
         }
       },
       "elsascript.hosting": {
@@ -670,15 +670,15 @@
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
-          "ElsaScript.Activities": "[0.10.0-innovation, )",
-          "ElsaScript.Native": "[0.10.0-innovation, )"
+          "ElsaScript.Activities": "[0.12.0-innovation, )",
+          "ElsaScript.Native": "[0.12.0-innovation, )"
         }
       },
       "elsascript.native": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "ElsaScript": "[0.10.0-innovation, )"
+          "ElsaScript": "[0.12.0-innovation, )"
         }
       },
       "Acornima": {

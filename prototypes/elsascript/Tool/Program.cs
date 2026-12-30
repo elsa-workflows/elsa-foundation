@@ -19,8 +19,9 @@ try
     var command = Command.Parse(args);
     var output = new Output(json, writer);
     if (command.Name is "help" or "--help" or "-h") { output.Print(new { usage = Command.Usage }, Command.Usage); return 0; }
-    if (command.Name == "--version") { output.Print(new { version = "0.11.0-innovation" }, "0.11.0-innovation"); return 0; }
-    var project = new Project(command.Get("--project"));
+    if (command.Name == "--version") { output.Print(new { version = "0.12.0-innovation" }, "0.12.0-innovation"); return 0; }
+    var project = new Project(command);
+    if (project.DescribeOrExtract(command, output)) return 0;
     if (!Directory.Exists(project.State))
     {
         Directory.CreateDirectory(project.State);
@@ -48,7 +49,7 @@ try
     if (json && command.Name != "studio") output = new Output(true, response);
     await worker.ForegroundAsync(async () =>
     {
-        if (command.Name == "restore") await project.RestoreAsync(command.Get("--source")!, token);
+        await project.PrepareAsync(command, token);
         var execution = new Execution(project, project.Load(), command, output);
         await execution.OpenAsync(factory => execution.ExecuteAsync(factory, token), token);
         code = execution.ExitCode;

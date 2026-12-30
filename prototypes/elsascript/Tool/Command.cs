@@ -6,18 +6,22 @@ namespace ElsaScript.Cli;
 internal sealed record Command(string Name, string? Target, Dictionary<string,string> Options)
 {
     internal const string Usage = """
-        ElsaScript 0.11 · local innovation tool
+        ElsaScript 0.12 · local innovation tool
           elsascript FILE.elsa [--entry NAME] [--input JSON|@FILE] [--detach | --interactive]
           elsascript run FILE.elsa             Same as direct execution
           elsascript check FILE.elsa [--entry NAME]
-          elsascript restore --source DIR --trust
+          elsascript requirements FILE.elsa     Inspect declarations without loading packages
+          elsascript restore [FILE.elsa] --source DIR_OR_HTTPS --trust [--remember] [--lock]
+          elsascript forget [FILE.elsa]         Revoke automatic installation for these requirements
+          elsascript init FILE.elsa [--output DIR]
           elsascript list | catalog
           elsascript status|inspect|logs|wait|cancel RUN
           elsascript approve|reject RUN [--task ID] [--detach]
           elsascript worker                    Process outstanding work until idle
-          elsascript studio [--open] [--write]
+          elsascript studio [FILE.elsa] [--open] [--write]
 
-        Common options: --project DIR (default current directory), --json
+        Common options: --project DIR, --file FILE.elsa for run management, --json
+        Use --source or ELSASCRIPT_SOURCE for first use. --remember authorizes the exact locked graph.
         Use a full run ID or a unique prefix of at least eight characters.
         Local state persists in .elsa. Run a worker to resume timers after shutdown.
         Only restore trusted .NET packages. They run with your permissions.
@@ -36,7 +40,7 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
             if (word is "--help" or "-h" or "--version") { words.Add(word); continue; }
             if (!word.StartsWith('-')) { words.Add(word); continue; }
             var value = "";
-            if (word is "--project" or "--entry" or "--input" or "--task" or "--source")
+            if (word is "--project" or "--entry" or "--input" or "--task" or "--source" or "--file" or "--output")
             {
                 if (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i]))
                     throw new ArgumentException($"Missing value for {word}.");
@@ -47,25 +51,29 @@ internal sealed record Command(string Name, string? Target, Dictionary<string,st
         if (words.Count == 0) words.Add("help");
         if (words[0].EndsWith(".elsa", StringComparison.Ordinal)) words.Insert(0, "run");
         var name = words[0];
-        var target = name is "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
-        if (words.Count != (target ? 2 : 1)) throw new ArgumentException("Expected a single command and its required argument. See --help.");
+        var target = name is "init" or "requirements" or "run" or "check" or "approve" or "reject" or "cancel" or "status" or "logs" or "wait" or "inspect";
+        var optionalFile = name is "restore" or "forget" or "studio";
+        if (words.Count != (target ? 2 : 1) && !(optionalFile && words.Count == 2)) throw new ArgumentException("Expected a single command and its required argument. See --help.");
         string[] allowed = name switch
         {
-            "run" => ["--entry", "--input", "--interactive", "--detach"],
-            "check" => ["--entry"],
+            "run" => ["--source", "--entry", "--input", "--interactive", "--detach"],
+            "check" => ["--entry", "--source"],
+            "init" => ["--output"],
+            "requirements" or "forget" => [],
             "approve" or "reject" => ["--task", "--detach"],
-            "restore" => ["--source", "--trust"],
-            "studio" => ["--open", "--write"],
+            "restore" => ["--source", "--trust", "--remember", "--lock"],
+            "studio" => ["--open", "--write", "--source"],
             "worker" => ["--background"],
             "help" or "-h" or "--help" or "--version" or "list" or "catalog" or "cancel" or "status" or "logs" or "wait" or "inspect" => [],
             _ => throw new ArgumentException($"Unknown command '{name}'. See --help.")
         };
         foreach (var key in options.Keys)
-            if (key is not ("--project" or "--json") && !allowed.Contains(key))
+            if (key is not ("--project" or "--json") && !allowed.Contains(key) &&
+                !(key == "--file" && name is "list" or "catalog" or "status" or "inspect" or "logs" or "wait" or "cancel" or "approve" or "reject" or "worker"))
                 throw new ArgumentException($"Unexpected option for {name}: {key}.");
         if (options.ContainsKey("--interactive") && (options.ContainsKey("--json") || options.ContainsKey("--detach")))
             throw new ArgumentException("Use --interactive without --json or --detach.");
-        if (name == "restore" && !(options.ContainsKey("--source") && options.ContainsKey("--trust")))
+        if (name == "restore" && !options.ContainsKey("--trust"))
             throw new ArgumentException("Restore requires --source DIR and --trust. Review the project and packages first.");
         return new(name, words.ElementAtOrDefault(1), options);
     }

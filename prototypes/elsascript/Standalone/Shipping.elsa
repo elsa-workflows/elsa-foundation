@@ -1,0 +1,8 @@
+@package("Example.Shipping.Features", "1.0.0-innovation")
+@feature("Shipping.Rates")
+
+import { calculateShippingCost } from "Shipping"
+
+workflow Shipping() {
+    return calculateShippingCost({ weight: 25, country: "NL" })
+}

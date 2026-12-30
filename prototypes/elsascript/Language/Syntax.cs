@@ -129,7 +129,7 @@ public sealed record Syntax(Kind Kind, Location At, string Name = "", params Syn
 public sealed record Definition(string Name, Location At, Dictionary<string, Shape> Parameters, Shape? Result, Syntax Body,
     string? Id = null, string? Version = null);
 
-internal sealed class Parser(string source)
+internal sealed partial class Parser(string source)
 {
     private readonly List<Token> tokens = Lexer.Scan(source);
     private int index, depth;
@@ -210,8 +210,9 @@ internal sealed class Parser(string source)
         return shape;
     });
     public List<Import> Imports { get; } = [];
-    public void ReadImports()
+    public int ReadImports()
     {
+        var offset = ReadHeader().BodyOffset;
         while (Eat("import"))
         {
             Need("{");
@@ -233,6 +234,7 @@ internal sealed class Parser(string source)
                 Imports.Add(new(parts[0], item.name, item.alias, parts.ElementAtOrDefault(1), item.at));
             Eat(";");
         }
+        return offset;
     }
 
     public Dictionary<string, Definition> Parse()

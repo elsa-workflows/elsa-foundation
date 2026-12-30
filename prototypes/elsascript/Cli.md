@@ -1,12 +1,12 @@
 # Run an ElsaScript file
 
-Use the extracted 0.11 innovation kit with the .NET 10 SDK. On macOS, **Try CLI.command** installs a private copy under `~/Library/Application Support/ElsaScript Innovation/0.11`, copies the examples once, runs the greeting and opens a shell in **Samples**. Reopening it keeps your edits and runs. The tool is on PATH in that shell only. Skip the installation block if you used the launcher.
+Use the extracted 0.12 innovation kit with the .NET 10 SDK. On macOS, **Try CLI.command** installs a private copy under `~/Library/Application Support/ElsaScript Innovation/0.12`, copies the examples once, lists the manufacturer's requirements and opens a shell in **Samples/Standalone**. Reopening it keeps your edits and runs. The tool is on PATH in that shell only. If you used the launcher, run `cd ..` for the older examples below and skip the installation block.
 
 For a manual install, open a shell at the root of the extracted kit. The commands below use a POSIX shell and a private tool directory. The supplied configuration clears other feeds.
 
 ```sh
 export ELSA_FEED="$PWD/packages"
-dotnet tool install ElsaScript.Cli --version 0.11.0-innovation \
+dotnet tool install ElsaScript.Cli --version 0.12.0-innovation \
   --tool-path "$PWD/bin" --configfile "$PWD/offline.config" --add-source "$ELSA_FEED"
 export PATH="$PWD/bin:$PATH"
 cd CliSamples
@@ -37,7 +37,7 @@ The first command prints **Hello, Sipke**. A run ID goes to standard error. Use 
 
 ## Approve a production order after the terminal exits
 
-The [plant manifest](CliSamples/Plant/elsascript.json) names two managed packages. Review them and the lock before restoring. **Only use trusted local projects and feeds.** Restore and subsequent commands can execute .NET code with your account's permissions. A lock records identity and integrity. It cannot establish that the code is safe.
+The [plant manifest](CliSamples/Plant/elsascript.json) names three managed packages. Review them and the lock before restoring. **Only use trusted local projects and feeds.** Restore and subsequent commands can execute .NET code with your account's permissions. A lock records identity and integrity. It cannot establish that the code is safe.
 
 ```sh
 cd Plant
@@ -71,9 +71,9 @@ Alternatively start **elsascript studio --open** while the approval is open. Cho
 
 ## Project dependencies
 
-On the first explicit restore the CLI resolves exact versions from one directory into an isolated cache. It writes `elsascript.lock.json` with the NuGet graph and assembly digests. Share that lock with the manifest. Each location requires its own consent under `~/.elsascript/trusted`. An existing lock requires a locked restore. A modified manifest or lock requires fresh consent. A missing or changed assembly blocks loading. For a dependency upgrade, review a fresh lock in a separate workspace and test it before adopting it. Keep the original packages available for existing runs.
+On the first explicit restore the CLI resolves exact versions from one directory into an isolated cache. It writes `elsascript.lock.json` with the NuGet graph and assembly digests. Share that lock with the manifest. See [single-file workflows](SingleFile.md) for automatic installation and optional portable locks. Each location requires its own consent under `~/.elsascript/trusted`. An existing lock requires a locked restore. A modified manifest or lock requires fresh consent. A missing or changed assembly blocks loading. For a dependency upgrade, review a fresh lock in a separate workspace and test it before adopting it. Keep the original packages available for existing runs.
 
-A trusted assembly can export a public parameterless `IScriptModule` for services, registered activities and published workflow definitions, or `IScriptExtension` for language exports. The manifest selects activity types for automatic binding. Restore publishes the module's workflows locally. The CLI shares its own host package versions and supports portable managed extensions only. Keep the package graph stable while work is pending. Workflow pins do not freeze arbitrary external services or service implementations.
+A trusted assembly can export a public parameterless `IScriptModule` for services, registered activities and published workflow definitions, or `IScriptExtension` for language exports. The manifest activates native features. An explicit activity list can narrow automatic binding. Restore publishes the module's workflows locally. The CLI shares its own host package versions and supports portable managed extensions only. Keep the package graph stable while work is pending. Workflow pins do not freeze arbitrary external services or service implementations.
 
 ## Reproduce the proof
 

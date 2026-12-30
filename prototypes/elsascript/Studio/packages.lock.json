@@ -692,8 +692,8 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
-          "ElsaScript.Activities": "[0.10.0-innovation, )",
-          "ElsaScript.Native": "[0.10.0-innovation, )",
+          "ElsaScript.Activities": "[0.12.0-innovation, )",
+          "ElsaScript.Native": "[0.12.0-innovation, )",
           "Example.Resilience": "[1.0.1-innovation, )",
           "Example.Shipping": "[1.2.0-innovation, )"
         }
@@ -702,7 +702,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
-          "ElsaScript": "[0.10.0-innovation, )"
+          "ElsaScript": "[0.12.0-innovation, )"
         }
       },
       "elsascript.hosting": {
@@ -710,8 +710,8 @@
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
-          "ElsaScript.Activities": "[0.10.0-innovation, )",
-          "ElsaScript.Native": "[0.10.0-innovation, )"
+          "ElsaScript.Activities": "[0.12.0-innovation, )",
+          "ElsaScript.Native": "[0.12.0-innovation, )"
         }
       },
       "elsascript.hosting.sqlite": {
@@ -729,13 +729,13 @@
           "Elsa.Workflows.Publishing": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore": "[4.0.0-dev, )",
-          "ElsaScript.Hosting": "[0.11.0-innovation, )"
+          "ElsaScript.Hosting": "[0.12.0-innovation, )"
         }
       },
       "elsascript.invoicehost": {
         "type": "Project",
         "dependencies": {
-          "ElsaScript.Hosting.Sqlite": "[0.11.0-innovation, )",
+          "ElsaScript.Hosting.Sqlite": "[0.12.0-innovation, )",
           "Example.Fulfillment": "[1.0.0-innovation, )",
           "Example.Resilience": "[1.0.1-innovation, )",
           "Example.Shipping": "[1.2.0-innovation, )"
@@ -745,7 +745,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "ElsaScript": "[0.10.0-innovation, )"
+          "ElsaScript": "[0.12.0-innovation, )"
         }
       },
       "example.fulfillment": {
@@ -757,7 +757,7 @@
       "example.resilience": {
         "type": "Project",
         "dependencies": {
-          "ElsaScript": "[0.10.0-innovation, )"
+          "ElsaScript": "[0.12.0-innovation, )"
         }
       },
       "example.shipping": {

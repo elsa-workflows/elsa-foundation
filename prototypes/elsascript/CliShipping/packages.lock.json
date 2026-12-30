@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "CShells.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "U8d78DO0ObxzoOfhzBQUCNQrxTTyO/dCc511ifX6RoiKzWETj7D2PNHqMnfZrpStsfjMdXSHXUIz1Kp2B8SgSQ==",
+        "dependencies": {
+          "JetBrains.Annotations": "2025.2.4"
+        }
+      },
+      "Example.Shipping": {
+        "type": "Direct",
+        "requested": "[1.2.0-innovation, )",
+        "resolved": "1.2.0-innovation",
+        "contentHash": "swkzYz1p0bydw9A2h5XBtnOK3OnGxyOO69oaPNKX8u+84bnrC8zATmkldoqCJGODP/KCjcokqThYmF1xgIhkeg==",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "4.0.0-dev"
+        }
+      },
+      "Elsa.Activities.Contracts": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "MaGFaE3ryqp2vVvn/KVNeazbBPAztu594ju5pwQEeawVqW6D84yEoBhkKFsJB/IVa8UG4EVKSg+UYwCD2S7zhg==",
+        "dependencies": {
+          "Elsa.Primitives": "4.0.0-dev"
+        }
+      },
+      "Elsa.Primitives": {
+        "type": "Transitive",
+        "resolved": "4.0.0-dev",
+        "contentHash": "B69gDkjh+m7uJRWFcMPJnXuvK1cU9g+edr6/cjal81L4zBaIRJHDfai4rCcko/9cH5mdprknnEI8WxpRv7Z5LA=="
+      },
+      "JetBrains.Annotations": {
+        "type": "Transitive",
+        "resolved": "2025.2.4",
+        "contentHash": "TwbgxAkXxY+vNEhNVx/QXjJ4vqxmepOjsgRvvImQPbHkHMMb4W+ahL3laMsxXKtNT7iMy+E1B3xkqao2hf1n3A=="
+      }
+    }
+  }
+}

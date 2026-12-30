@@ -33,15 +33,38 @@ internal sealed class Execution(Project project, Plugins plugins, Command comman
         foreach (var module in plugins.Modules) module.Configure(services, directory);
         foreach (var extension in plugins.Extensions) services.AddSingleton(typeof(IScriptExtension), extension);
         services.UseElsaScript(options => options.AddDirectory(project.Folder).AddExtension<TextLibrary>()
-            .ExposeActivities(d => d.Type == CreateUserTask.ActivityType || project.Settings.Activities.Contains(d.Type))
+            .ExposeActivities(d => d.Type == CreateUserTask.ActivityType || project.Settings.Activities.Contains(d.Type) ||
+                project.Settings.Activities.Length == 0 && plugins.Features.Length > 0 && plugins.ActivityTypes.Contains(d.Type))
             .ExposeWorkflows("default", _ => true));
     }
 
     public Task OpenAsync(Func<IServiceScopeFactory, Task> action, CancellationToken token) =>
-        LocalElsa.RunAsync(runtime, services => Configure(services, runtime), action, token);
+        LocalElsa.RunAsync(runtime, services => Configure(services, runtime), action, token, plugins.Features);
 
     public async Task ExecuteAsync(IServiceScopeFactory factory, CancellationToken token)
     {
+        if (project.Restored)
+        {
+            await LocalElsa.InScope(factory, async services =>
+            {
+                var scripts = services.GetRequiredService<ScriptDirectory>();
+                var definitions = plugins.Modules.SelectMany(m => m.Publications).ToArray();
+                if (definitions.Select(d => d.Id).Distinct().Count() != definitions.Length)
+                    throw new InvalidDataException("Multiple project modules publish the same definition.");
+                foreach (var publication in definitions) await scripts.PublishAsync(publication, token);
+                project.Confirm(command);
+                if (command.Name == "restore")
+                {
+                    var published = definitions.Select(d => d.Id).ToArray();
+                    output.Print(new { restored = project.Settings.Packages, features = project.Settings.Features.Keys,
+                        published, automatic = command.Has("--remember") },
+                        $"Restored {project.Settings.Packages.Count} packages. Enabled {plugins.Features.Length} features. Published {published.Length} project workflows."
+                        + (command.Has("--remember") ? " Automatic installation approved for this locked configuration." : ""));
+                }
+                return true;
+            });
+            if (command.Name == "restore") return;
+        }
         if (command.Name == "studio")
         {
             if (!Directory.Exists(project.Folder)) throw new DirectoryNotFoundException(project.Folder);
@@ -49,7 +72,8 @@ internal sealed class Execution(Project project, Plugins plugins, Command comman
             await LocalElsa.RunAsync(drafts, services => Configure(services, drafts), isolated =>
                 ScriptStudio.RunAsync(factory, isolated, id => project.Settings.Inputs.GetValueOrDefault(id) ?? new(),
                     writable: command.Has("--write"), openBrowser: command.Has("--open"), jsonFiles: project.Settings.JsonFiles,
-                    token: token, localId: project.LocalId, listening: url => output.Print(new { url }, $"ElsaScript Studio {url}")), token);
+                    token: token, localId: project.LocalId, listening: url => output.Print(new { url }, $"ElsaScript Studio {url}"),
+                    singleFile: project.SingleFile, validateHost: project.ValidateSource), token, plugins.Features);
             return;
         }
         ExitCode = await LocalElsa.InScope(factory, services => RunAsync(services, token));
@@ -58,17 +82,6 @@ internal sealed class Execution(Project project, Plugins plugins, Command comman
     private async Task<int> RunAsync(IServiceProvider services, CancellationToken token)
     {
         var scripts = services.GetRequiredService<ScriptDirectory>();
-        if (command.Name == "restore")
-        {
-            var definitions = plugins.Modules.SelectMany(m => m.Publications).ToArray();
-            if (definitions.Select(d => d.Id).Distinct().Count() != definitions.Length)
-                throw new InvalidDataException("Multiple project modules publish the same definition.");
-            foreach (var publication in definitions) await scripts.PublishAsync(publication, token);
-            var published = definitions.Select(d => d.Id).ToArray();
-            output.Print(new { restored = project.Settings.Packages, published },
-                $"Restored {project.Settings.Packages.Count} packages. Published {published.Length} project workflows.");
-            return 0;
-        }
         if (command.Name == "list")
         {
             var rows = new List<JsonElement>();
@@ -92,12 +105,13 @@ internal sealed class Execution(Project project, Plugins plugins, Command comman
             if (command.Name == "catalog")
             {
                 var exports = scripts.Language.Exports.OrderBy(e => e.Identity).Select(e => new { e.Module, e.Name, e.Version, e.Signature }).ToArray();
-                output.Print(new { exports, builtins = new[] { "delay" } }, "delay\n" +
+                output.Print(new { exports, features = project.Settings.Features.Keys, builtins = new[] { "delay" } }, "delay\n" +
                     string.Join('\n', exports.Select(e => $"{e.Module}/{e.Name}@{e.Version}")));
                 return 0;
             }
             var path = project.Source(command.Target!);
             var source = await File.ReadAllTextAsync(path, token);
+            project.ValidateSource(source);
             var entries = Script.Declarations(source).Values.ToArray();
             var publicEntries = entries.Where(d => d.Id != null).ToArray();
             var candidates = publicEntries.Length > 0 ? publicEntries : entries;

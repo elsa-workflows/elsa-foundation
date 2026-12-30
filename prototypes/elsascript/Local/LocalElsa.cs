@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CShells;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
 using Elsa.Events;
@@ -40,10 +41,13 @@ public sealed class LocalScriptsFeature : CShells.Features.IShellFeature
     public void ConfigureServices(IServiceCollection services) => Configure(services);
 }
 
+public sealed record LocalFeature(Type Type, IReadOnlyDictionary<string,object> Settings);
+
 /// <summary>Single local operator. The caller owns the service registrations and the lifetime of the callback.</summary>
 public static class LocalElsa
 {
-    public static async Task RunAsync(string directory, Action<IServiceCollection> configure, Func<IServiceScopeFactory, Task> execute, CancellationToken token = default)
+    public static async Task RunAsync(string directory, Action<IServiceCollection> configure, Func<IServiceScopeFactory, Task> execute, CancellationToken token = default,
+        IReadOnlyList<LocalFeature>? features = null)
     {
         directory = Directory.CreateDirectory(directory).FullName;
         var file = Path.Join(directory, "actor.db");
@@ -70,6 +74,7 @@ public static class LocalElsa
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning).AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Warning);
         builder.Services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate);
+        features ??= [];
         builder.Services.AddCShells(shells => shells
             .WithAssemblies(
                 typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
@@ -81,25 +86,35 @@ public static class LocalElsa
                 typeof(FileSystemLockingFeature).Assembly, typeof(SerializationFeature).Assembly,
                 typeof(ExpressionsFeature).Assembly, typeof(JintFeature).Assembly,
                 typeof(UserTasksRuntimeFeature).Assembly, typeof(LocalScriptsFeature).Assembly)
-            .AddShell("default", shell => shell
-                .WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature => feature.SqlitePath = Path.Join(directory, "actor.db"))
-                .WithFeature<RuntimeArtifactsEntityFrameworkCoreFeature>(feature =>
-                {
-                    feature.ConnectionString = connection;
-                    feature.RecoveryContinuationSigningKey = File.ReadAllText(key);
-                })
-                .WithFeature<RuntimePublicationEntityFrameworkCoreFeature>()
-                .WithFeature<FileSystemLockingFeature>(feature => feature.LocksFolderPath = Path.Join(directory, "locks"))
-                .WithFeature<SerializationFeature>()
-                .WithFeature<ExpressionsFeature>()
-                .WithFeature<LocalScriptsFeature>(feature =>
-                {
-                    feature.Configure = services =>
+            .WithAssemblies(features.Select(f => f.Type.Assembly).Distinct().ToArray())
+            .AddShell("default", shell =>
+            {
+                shell
+                    .WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature => feature.SqlitePath = Path.Join(directory, "actor.db"))
+                    .WithFeature<RuntimeArtifactsEntityFrameworkCoreFeature>(feature =>
                     {
-                        services.AddSingleton(cancellation);
-                        configure(services);
-                    };
-                })));
+                        feature.ConnectionString = connection;
+                        feature.RecoveryContinuationSigningKey = File.ReadAllText(key);
+                    })
+                    .WithFeature<RuntimePublicationEntityFrameworkCoreFeature>()
+                    .WithFeature<FileSystemLockingFeature>(feature => feature.LocksFolderPath = Path.Join(directory, "locks"))
+                    .WithFeature<SerializationFeature>()
+                    .WithFeature<ExpressionsFeature>()
+                    .WithFeature<LocalScriptsFeature>(feature =>
+                    {
+                        feature.Configure = services =>
+                        {
+                            services.TryAddSingleton<Microsoft.Extensions.Hosting.IHostEnvironment>(builder.Environment);
+                            services.AddSingleton(cancellation);
+                            configure(services);
+                        };
+                    });
+                foreach (var feature in features)
+                    shell.WithFeature(feature.Type, settings =>
+                    {
+                        foreach (var (key, value) in feature.Settings) settings.WithSetting(key, value);
+                    });
+            }));
 
         await using var app = builder.Build();
         var registry = app.Services.GetRequiredService<IShellRegistry>();

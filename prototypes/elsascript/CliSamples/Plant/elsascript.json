@@ -1,9 +1,10 @@
 {
   "packages": {
-    "Manufacturer.Activities": "1.0.0-innovation",
+    "Manufacturer.Activities": "1.1.0-innovation",
+    "Manufacturer.Sourcing": "1.0.0-innovation",
     "Example.Resilience": "1.0.1-innovation"
   },
-  "activities": ["Plant.StockOnHand", "Plant.PlaceOrder"],
+  "features": { "Plant.Inventory": { "motors": 12 }, "Plant.Purchasing": {} },
   "workflows": "Workflows",
   "storage": ".elsa",
   "jsonFiles": ["Dispatch.json"],

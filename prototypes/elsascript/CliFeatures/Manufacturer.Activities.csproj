@@ -1,14 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Version>1.0.0-innovation</Version>
+    <Version>1.1.0-innovation</Version>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <Description>Manufacturer activity and C# sourcing policy module for the local CLI example.</Description>
+    <Description>Native Elsa manufacturer features for CShells hosts.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="../Manufacturer/Plant.cs;../Manufacturer/SourcingPolicy.cs" />
-    <PackageReference Include="ElsaScript.Hosting" Version="0.11.0-innovation" />
+    <PackageReference Include="CShells.Abstractions" Version="0.0.36" />
+    <Compile Include="../Manufacturer/Plant.cs" />
+    <PackageReference Include="Elsa.Activities.Contracts" Version="4.0.0-dev" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.10" />
   </ItemGroup>
 </Project>

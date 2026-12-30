@@ -350,6 +350,26 @@ Check(At(withQuote.Replace(quoteCall, quoteCall + ".|")).Items.Select(i => i.Lab
 Check(At(withQuote.Replace("country:", "|country:")).Items.Any(s => s.Label == "weight" && s.Detail == "Int"), "Named field suggestions");
 Check(At(withQuote.Replace("quote(", "quo|te(")).Hover!.Contains("1.2.0"), "Resolved activity version");
 Check(At(withQuote.Replace("quote(", "quo|te(")).Items.All(x => x.Label != "calculateShippingCost"), "Already aliased");
+const string header = """
+    // Configure the local host.
+    @package("Rates", "1.0.0")
+    @feature("Warehouse", { stock: 8, fast: true, key: secret("KEY"), region: env("REGION") })
+
+    """;
+var declared = ScriptRequirements.Read(header + withQuote);
+Check(declared.Packages["Rates"] == "1.0.0" && declared.Features["Warehouse"]["stock"]!.GetValue<long>() == 8,
+    "Read package and typed feature declarations before binding");
+Check(declared.Features["Warehouse"]["key"]!["$secret"]!.GetValue<string>() == "KEY" &&
+    declared.Features["Warehouse"]["region"]!["$env"]!.GetValue<string>() == "REGION", "Configuration references stay symbolic");
+Check(declared.BodyOffset == header.Length && Script.Declarations(header + withQuote).Values.First().At.Line > 3, "Preserve locations");
+Check(At(header + "workflow X() { return calc| }").Items.Single(s => s.Label == "calculateShippingCost").ImportAt == header.Length,
+    "Automatic imports follow host declarations");
+Check(ScriptRequirements.Read(new LanguageService(Contracts.Create()).Format(header + withQuote)).Features.Count == 1, "Format with header");
+Reject(header + header + withQuote, "Duplicate package");
+Reject(header + """@feature("warehouse") """ + withQuote, "Duplicate feature");
+Reject("""@feature("A", { foo: 2, Foo: 4 }) workflow A() {}""", "Duplicate feature setting");
+Reject("""@feature("A", { foo: read() }) workflow A() {}""", "feature setting");
+Reject("""@package("P", "1.0.0") @trust("yes") workflow X() {}""", "Unknown annotation");
 var suggested = At("workflow X() { return calc| }").Items.Single(s => s.Label == "calculateShippingCost");
 Check(suggested.ImportText == "import { calculateShippingCost } from \"Shipping\"\n", "Automatic package import");
 Check(At("workflow X() { const calculateShippingCost = 2; return calc| }").Items

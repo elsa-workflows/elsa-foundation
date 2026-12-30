@@ -4,56 +4,43 @@
     "net10.0": {
       "ElsaScript.Hosting": {
         "type": "Direct",
-        "requested": "[0.11.0-innovation, )",
-        "resolved": "0.11.0-innovation",
-        "contentHash": "QjcjTKiUJ14KYMzKD/g77dy83BNIXnzUvDWMDOc3mLUNG6wkL92mH+4LzY5MwY1V0KSFA1RqciCG2MtKyLpgIA==",
+        "requested": "[0.12.0-innovation, )",
+        "resolved": "0.12.0-innovation",
+        "contentHash": "sH4zHn5Ie+lhy/Ocy5JLdVCjImTbV4/ugirwUMaEMvpbfJTfHud/JufFa9gzP00/8xNOe3wZaoVT8ral/qtHSg==",
         "dependencies": {
           "Elsa.Activities.Contracts": "4.0.0-dev",
           "Elsa.Workflows.Runtime.Core": "4.0.0-dev",
-          "ElsaScript.Activities": "0.10.0-innovation",
-          "ElsaScript.Native": "0.10.0-innovation",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.12"
-        }
-      },
-      "Microsoft.Data.Sqlite.Core": {
-        "type": "Direct",
-        "requested": "[10.0.10, )",
-        "resolved": "10.0.10",
-        "contentHash": "TPCs0ldm7AWqcKmp6f/Xr+14sat7hx4rHfRlS4RgCURBH2thEWbAKEyX7cCWr63zVJVOJIJZTg2cBiUXa8ys6g==",
-        "dependencies": {
-          "SQLitePCLRaw.core": "2.1.11"
+          "ElsaScript.Activities": "0.12.0-innovation",
+          "ElsaScript.Native": "0.12.0-innovation"
         }
       },
       "Elsa.Activities.Contracts": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "uULg5IdEdmxMDLefDaqwr2kPL1ehzZ14SDJ8+kmw/iWk2Dh/l4LCVOucj/fIfBSNREJvxMRE8gGNbp0d9mS2Dw==",
+        "contentHash": "MaGFaE3ryqp2vVvn/KVNeazbBPAztu594ju5pwQEeawVqW6D84yEoBhkKFsJB/IVa8UG4EVKSg+UYwCD2S7zhg==",
         "dependencies": {
-          "Elsa.Primitives": "4.0.0-dev",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+          "Elsa.Primitives": "4.0.0-dev"
         }
       },
       "Elsa.Activities.Runtime.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "B/CQoo/c5iTPoe7rtw4ip40Iur21RRAgLCHhvr/sUXLc3C83OJ+3GJv4mV2aVbORg0RlFwM30QMAQDdytpS8+A==",
+        "contentHash": "Ps0Vnj108qbgA37K4WBjxuzHzlXy76w8Q6Ih1O/mAzTW/nJKSjlFsESW9OdWYkZSpOFqrv9r4UTwdqUkBwZMgw==",
         "dependencies": {
           "Elsa.Events.Core": "4.0.0-dev",
           "Elsa.Expressions.Core": "4.0.0-dev",
-          "Elsa.Primitives": "4.0.0-dev",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+          "Elsa.Primitives": "4.0.0-dev"
         }
       },
       "Elsa.ActorFoundation.Contracts": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "1ipze0P08OZgsXaY2ojR86no0Dg6pZ+ZV+pKCHPUBA8KG840U84X3JBdlQXPUILC59ew6rdYcd5zR7l+dyFPCw=="
+        "contentHash": "lllWCPpjBO9IJx/lKuSpsZwwn9BmNfFMhBJLtPW1WItCS54BGaQve/viil7IqEqR1HPMVvn/kX7oQvJJPFbCLw=="
       },
       "Elsa.ActorFoundation.Model.Contracts": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "YetaSNX3FgFY0nJJZ8J59o3pGjx4xNImKNp4o0eHlDe0fFEAZ6MR9t8QAvq8rh4mmHFz6mTY09pRTuWJCl/4+g==",
+        "contentHash": "MDb9FnKgCskw3U3OHXsqZ/69cqzEa18G5BemMEygHZMDt8LC3G88ujs4CiaA+ONgs/2eZzwa1eO5WinX/HY5cw==",
         "dependencies": {
           "Elsa.ActorFoundation.Contracts": "4.0.0-dev"
         }
@@ -61,76 +48,65 @@
       "Elsa.Events.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "6la2btie0yTy1RP2f/7eZubSTP8PIJw2h72v3aUOdluuxmbZ1sDqJMK2nNcZsEIalwj4d7dDZyUMtHJuxyCkWg==",
+        "contentHash": "pHz5vgtu8KfnJ9mfxY+GgqBn2QviGc7O3uSffxDRLMwPVeoDoIiRVVg+aeXqurHuiI4io8eat+YVErowX+w7ug==",
         "dependencies": {
-          "Elsa.Pipelines.Core": "4.0.0-dev",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+          "Elsa.Pipelines.Core": "4.0.0-dev"
         }
       },
       "Elsa.Expressions.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "sV6262Tp/fOj3rBdwu14tJptazQIW1pQ/m85GKSGcA7tm8H8YasX5x5HeGHBUYRI5P41nMqom1HaiZzPabSV+A==",
+        "contentHash": "ckmFCjWFMe7sPtASTscPp4AuSFYwlvOt06ZbxF40PVGBRBQiJk12wGDh/AFxLxX7iEjCS5E84Izp9pt3Fu90tg==",
         "dependencies": {
           "Elsa.Primitives": "4.0.0-dev",
-          "Elsa.Serialization.Core": "4.0.0-dev",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+          "Elsa.Serialization.Core": "4.0.0-dev"
         }
       },
       "Elsa.Persistence.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "FbpqZ8VCa9XYL6TNlpxLhjo/h9vjcLckrebxZkfLiBL4C4F92VXte3MRiqcNgPCC5D6is1MpSG1QS9hIYnr7Hw==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
-        }
+        "contentHash": "sEokPH21lHHOIbaagsEfiONGFv2GlXlRyqkcwLc2U9zLwLJdAVJy7VvIJP0P/DRI5aoNh0RftayGi/5Nv7PWzg=="
       },
       "Elsa.Pipelines.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "oRXhFChtWQrHM8b/IuuwpLSXHk7/QfENGPXoJ44dqt0Z9kY/HspS140WEm8gjXZFwJfEkLuseitRCr89kft/tQ==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
-        }
+        "contentHash": "zJXrYNlmM/OibcJNo4mQ3xpLg6kaI5iMaYbF2mSf3F7Zes5UkzQnDBytMQn1M/bhcJL8WQQHFW9ZP4ygQYUFUg=="
       },
       "Elsa.Primitives": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "OR5hChuPWShkDqPWFQYcxyjtJM5uEPW07JM3kaTjTUASMgwDEQ+jqDkxrJTrvT/zvc2Tj35K2sKizUmjd1OLyw=="
+        "contentHash": "B69gDkjh+m7uJRWFcMPJnXuvK1cU9g+edr6/cjal81L4zBaIRJHDfai4rCcko/9cH5mdprknnEI8WxpRv7Z5LA=="
       },
       "Elsa.Serialization.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "MqgMB3yifRrc4VrWbSkrnX/OUEtUii2D5qgOT+mvCegVZu0ulkaUo2LyzNM8AbJaYwBVZHHVu67LrzSlo2rYzg==",
+        "contentHash": "JYISt14GYkQKAzQW8GRzvIWEpx03gMv825qw5Z9jMDs0Gk4zkoFjE8YH4W861qTJjxzdVM9e8WyZaP3OWwR7qA==",
         "dependencies": {
           "Elsa.Events.Core": "4.0.0-dev",
-          "Elsa.Primitives": "4.0.0-dev",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+          "Elsa.Primitives": "4.0.0-dev"
         }
       },
       "Elsa.Workflows.Runtime.Core": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "RSfZuJhAoYpTfJmagT70juFlvwBRKgzQqXYYK0cYnjwKLMw7muktZTt3gNwtUVHKUiXGcoox3sTpKH0/ZasBTg==",
+        "contentHash": "zluvtfs71M2mY8pbXGQxVY0i3jf7FxBbHYVuP+Hc9vZbqfFJNSODDfcmptHNH9G7dfTS+UwKHkoai9O/YUj6iA==",
         "dependencies": {
           "Elsa.Activities.Runtime.Core": "4.0.0-dev",
           "Elsa.Expressions.Core": "4.0.0-dev",
           "Elsa.Persistence.Core": "4.0.0-dev",
           "Elsa.Primitives": "4.0.0-dev",
-          "Elsa.Serialization.Core": "4.0.0-dev",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.12"
+          "Elsa.Serialization.Core": "4.0.0-dev"
         }
       },
       "Elsa.Workflows.Runtime.Graph": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "kiJVR6HlYEFVR4AP3wpLdqdM+ULZZq/jvGqxzHylz9DMNbv3EtPk1fPQ4Oel1rYSWtl/4kSwmiizdqU97mSasw=="
+        "contentHash": "SMOfjKRl0t0YUaFjUEmpRfvbKXmS/ntChrzEXdCBRG9tnRvZcLcBff0djUKgr+YgA6Y4gZbH7n8k7s6s9z+nmg=="
       },
       "Elsa.Workflows.Runtime.Native.Activities": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "NlZq3M6MnojMdGhqAojOYaJgwNuG+/Nu46DxLqilPDjTZ3GFSi5loGjuLO2EHr9rD+jtURvEnx3GLgS1YMW2tQ==",
+        "contentHash": "QcbV1fG5KOocCUcSOn5YVAV9km7EQMskDF6mp4gjiV42y6Na66S3O0ZdBXszHXf71vvrxTKYfp2CtZ6L9eWzig==",
         "dependencies": {
           "Elsa.ActorFoundation.Contracts": "4.0.0-dev"
         }
@@ -138,7 +114,7 @@
       "Elsa.Workflows.Runtime.Native.Model": {
         "type": "Transitive",
         "resolved": "4.0.0-dev",
-        "contentHash": "XjYs1uVFgUTQvZ5SHbruwuqPDLNodw0H9BTqz2KE3/0zeJHZACF4Cm4oZGA4uevJshwr/UTALiynRIZuQ/wPCg==",
+        "contentHash": "5FKmO+6NFpWZIMrYY6rG5O65F9J5jLzD+GFNbJOw+YLSujYIfdIY2eHVwzwvcEP7E6BpZFnFr00evESztO9Afg==",
         "dependencies": {
           "Elsa.ActorFoundation.Contracts": "4.0.0-dev",
           "Elsa.ActorFoundation.Model.Contracts": "4.0.0-dev",
@@ -148,35 +124,29 @@
       },
       "ElsaScript": {
         "type": "Transitive",
-        "resolved": "0.10.0-innovation",
-        "contentHash": "zy0S9VBHo+3K2gO3BHDnF8guxz12Wq7cmRyN3DX4Y/p2bHegeZWTo3cwUNlOl+BCND90lpvDlOHAkfRNtja6ug==",
+        "resolved": "0.12.0-innovation",
+        "contentHash": "elmhspA6NTDtfIrjGasi8TiMKPlklC0GK5QMxlS0RPrJJfW55v4BAkxcs+2kakC/SlJEeTl9eSuokQCwH8Q9yg==",
         "dependencies": {
           "Elsa.Primitives": "4.0.0-dev"
         }
       },
       "ElsaScript.Activities": {
         "type": "Transitive",
-        "resolved": "0.10.0-innovation",
-        "contentHash": "Loo7Fm3tWEx8oyIPyWtq6XJ12xbxY1mi57W1ZjzbXCX80ycKqoO545DiEeymKcbxDYyCqWS+Cvg3kIi9hn5rYw==",
+        "resolved": "0.12.0-innovation",
+        "contentHash": "gilPQy14pHudUReR6PTL3OTT7W/ZCOumdl/Ecn+JYGnfrc1T5Yo9gq4WqxPibs4mP9LVAyI7dvAZNF6uyY/g3g==",
         "dependencies": {
           "Elsa.Activities.Contracts": "4.0.0-dev",
-          "ElsaScript": "0.10.0-innovation",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+          "ElsaScript": "0.12.0-innovation"
         }
       },
       "ElsaScript.Native": {
         "type": "Transitive",
-        "resolved": "0.10.0-innovation",
-        "contentHash": "9nTX041gepWSA+dBVmPxJTZEj188+ola/kqiWgFq4hNSMQSwS/2Xm2A/ueFsde58LlMTMaRRmgWcc2k7oJX9RQ==",
+        "resolved": "0.12.0-innovation",
+        "contentHash": "h49+DJdjHVxxS8MJSe6y67keuMONxG9d1iIcqCqftlWCAMUJiSWb37hSDQBhVWX8Ea1xd2yY91xeZu+bQNU7qQ==",
         "dependencies": {
           "Elsa.Workflows.Runtime.Native.Model": "4.0.0-dev",
-          "ElsaScript": "0.10.0-innovation"
+          "ElsaScript": "0.12.0-innovation"
         }
-      },
-      "SQLitePCLRaw.core": {
-        "type": "Transitive",
-        "resolved": "3.0.3",
-        "contentHash": "bjm6FY4lZyP+t7GmiuvSM0QXpFihAvyE0Y9O2yibm3g95AAWJPNnHOKVNJGyPTGIKuK7Pr4Wh8Rd8/aOtAclQw=="
       }
     }
   }

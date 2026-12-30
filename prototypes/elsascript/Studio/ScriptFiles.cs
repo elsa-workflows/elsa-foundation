@@ -8,7 +8,7 @@ internal sealed record SaveRequest(string Name, string Source, string? Revision)
 internal sealed record RunRequest(string Name, string Revision, string Entry, JsonObject? Inputs, string? Artifact = null, string? Published = null);
 internal sealed class RevisionConflict() : IOException("The file changed on disk. Your edits are still here. Copy them or reload the file before saving.");
 
-internal class ScriptFiles(string path, bool writable, bool hosted = true, IReadOnlyCollection<string>? jsonFiles = null)
+internal class ScriptFiles(string path, bool writable, bool hosted = true, IReadOnlyCollection<string>? jsonFiles = null, string? singleFile = null)
 {
     protected bool Hosted => hosted;
     protected string Location => Path.GetFileName(path);
@@ -19,11 +19,11 @@ internal class ScriptFiles(string path, bool writable, bool hosted = true, IRead
     private static string Digest(byte[] bytes) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
 
     protected IEnumerable<string> Names() => Directory.EnumerateFiles(path)
-        .Select(f => Path.GetFileName(f)).Where(Allowed).Order(StringComparer.Ordinal);
+        .Select(f => Path.GetFileName(f)).Where(name => Allowed(name) && (singleFile == null || name == singleFile)).Order(StringComparer.Ordinal);
 
     internal bool IsJson(string name) => name.EndsWith(".json", StringComparison.Ordinal) && Allowed(name) && allowedJson.Contains(name);
 
-    public object ListScripts() => new { files = Names().Where(name => IsScript(name) || IsJson(name)).ToArray(), hosted, writable, location = Path.GetFileName(path) };
+    public object ListScripts() => new { files = Names().Where(name => IsScript(name) || IsJson(name)).ToArray(), hosted, writable, singleFile, location = Path.GetFileName(path) };
 
     protected static bool IsScript(string name) => name.EndsWith(".elsa", StringComparison.Ordinal);
 
@@ -33,7 +33,7 @@ internal class ScriptFiles(string path, bool writable, bool hosted = true, IRead
 
     private string Local(string name)
     {
-        if (!Allowed(name) || hosted && !IsScript(name) && !IsJson(name)) throw new InvalidDataException("Choose a workflow filename in the mounted directory.");
+        if (!Allowed(name) || singleFile != null && name != singleFile || hosted && !IsScript(name) && !IsJson(name)) throw new InvalidDataException("Choose a workflow filename in the mounted directory.");
         var file = Path.Combine(path, name);
         if (new FileInfo(file).LinkTarget != null) throw new InvalidDataException("Symbolic links cannot be opened.");
         return file;

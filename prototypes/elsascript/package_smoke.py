@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as work:
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Example.Shipping" Version="1.2.0-innovation" />
     <PackageReference Include="Example.Resilience" Version="1.0.1-innovation" />
-    <PackageReference Include="ElsaScript.Activities" Version="0.10.0-innovation" />
+    <PackageReference Include="ElsaScript.Activities" Version="0.12.0-innovation" />
     <PackageReference Include="Example.Fulfillment" Version="1.0.0-innovation" />
   </ItemGroup>
 </Project>""")

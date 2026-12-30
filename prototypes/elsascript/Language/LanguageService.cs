@@ -1,7 +1,7 @@
 namespace ElsaScript;
 
 public sealed record SpanInfo(int From, int To, string Kind);
-public sealed record Suggestion(string Label, string Kind, string Detail, string Documentation = "", string? ImportText = null, string? Insert = null);
+public sealed record Suggestion(string Label, string Kind, string Detail, string Documentation = "", string? ImportText = null, string? Insert = null, int ImportAt = 0);
 public sealed record CallHint(string Label, string? Parameter, string Documentation);
 public sealed record LanguageInfo(int From, int To, Suggestion[] Items, string? Hover, int? Definition, CallHint? Signature);
 internal sealed class CursorProbe(Location at, Location? enclosingCall)
@@ -85,10 +85,11 @@ public sealed partial class LanguageService(Catalog catalog)
         if (inComment) return new(start, end, [], null, null, null);
 
         var bound = catalog;
+        var importAt = 0;
         try
         {
             var parser = new Parser(source);
-            parser.ReadImports();
+            importAt = parser.ReadImports();
             bound = catalog.Bind(parser.Imports);
         }
         catch (ScriptError) { /* Keep base completions while editing an import. */ }
@@ -173,7 +174,7 @@ public sealed partial class LanguageService(Catalog catalog)
                     var symbol = alias == item.Name ? item.Name : $"{item.Name} as {alias}";
                     var detail = alias == item.Name ? $"Import from {module}" : $"Import as {alias} from {module}";
                     items.Add(new(item.Name, "function", detail, item.Help.Documentation,
-                        $"import {{ {symbol} }} from \"{module}\"\n", alias));
+                        $"import {{ {symbol} }} from \"{module}\"\n", alias, importAt));
                 }
             }
             if (prev == "}")

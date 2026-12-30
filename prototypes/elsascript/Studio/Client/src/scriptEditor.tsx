@@ -12,7 +12,7 @@ export type Active = { line: number; column: number; name: string };
 type Info = {
   from: number; to: number; definition: number | null; hover?: string;
   signature?: {label: string; parameter?: string; documentation: string};
-  items: {label: string; detail: string; kind: string; documentation: string; importText?: string; insert?: string}[];
+  items: {label: string; detail: string; kind: string; documentation: string; importText?: string; insert?: string; importAt?: number}[];
 };
 export type Navigation = { jump(offset: number): void; define(): void; suggest(): void };
 type Link = {
@@ -117,7 +117,7 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
                 const insert = item.insert ?? item.label;
                 const header = item.importText!;
                 editor.dispatch({
-                  changes: [{from: 0, insert: header}, {from, to, insert}],
+                  changes: [{from: Math.min(item.importAt ?? 0, from), insert: header}, {from, to, insert}],
                   selection: {anchor: header.length + from + insert.length},
                   annotations: [pickedCompletion.of(completion), isolateHistory.of("full")],
                   userEvent: "input.complete"

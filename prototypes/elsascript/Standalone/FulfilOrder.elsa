@@ -1,0 +1,43 @@
+@package("Manufacturer.Activities", "1.1.0-innovation")
+@package("Manufacturer.Sourcing", "1.0.0-innovation")
+@package("Example.Resilience", "1.0.1-innovation")
+
+@feature("Plant.Inventory", { motors: 8 })
+@feature("Plant.Purchasing")
+
+import { stockOnHand, placeOrder } from "Plant"
+import { requestApproval } from "HumanTasks"
+import { SourcingPolicy } from "workflow:plant.sourcing@1.0.0"
+import { retry, upperCase } from "Resilience"
+
+@id("plant.fulfil")
+workflow FulfilOrder(order: String, units: Int): String {
+    if (units < 1) return "Invalid quantity"
+    const { frames, motors } = parallel {
+        frames: stockOnHand("frame"),
+        motors: stockOnHand("motor")
+    }
+    if (frames < units) return "Backordered"
+    if (motors < units) return "Backordered"
+
+    const decision = requestApproval({
+        title: "Approve production order",
+        assignee: "manager"
+    })
+    if (decision.action != "Approve") return "Rejected"
+
+    const policy = SourcingPolicy()
+    retry({ attempts: 2, delay: 3s }) {
+        const accepted = placeOrder({ order, units, supplier: policy.supplier })
+        if (!accepted) {
+            throw {
+                code: "Busy",
+                message: "Supplier busy",
+                causes: [{ path: policy.supplier, code: "Capacity", message: "No slot available" }]
+            }
+        }
+    } exhausted {
+        return "Purchasing review"
+    }
+    return upperCase(order) + " confirmed by " + policy.supplier
+}

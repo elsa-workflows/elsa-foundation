@@ -17,7 +17,7 @@ def proof(feed, destination, work):
                DOTNET_CLI_TELEMETRY_OPTOUT="1", NUGET_PACKAGES=str(work / "cache"))
     config = work / "NuGet.Config"
     config.write_text("<configuration><packageSources><clear /></packageSources></configuration>")
-    subprocess.run(["dotnet", "tool", "install", "ElsaScript.Cli", "--version", "0.11.0-innovation",
+    subprocess.run(["dotnet", "tool", "install", "ElsaScript.Cli", "--version", "0.12.0-innovation",
                     "--tool-path", work / "tools", "--configfile", config, "--add-source", feed],
                    env=env, cwd=work, check=True, timeout=160)
     cli = work / "tools" / ("elsascript.exe" if os.name == "nt" else "elsascript")
@@ -65,7 +65,7 @@ def proof(feed, destination, work):
             time.sleep(.3)
         raise TimeoutError(log.read_text() if log.exists() else "worker did not start")
 
-    assert invoke("--version")["version"] == "0.11.0-innovation"
+    assert invoke("--version")["version"] == "0.12.0-innovation"
     assert invoke("hello.elsa", "--input", '{"name":"Sipke"}', plain=True) == "Hello, Sipke"
     inputs = standalone / "inputs.json"
     inputs.write_text('{"name":"CLI"}')
