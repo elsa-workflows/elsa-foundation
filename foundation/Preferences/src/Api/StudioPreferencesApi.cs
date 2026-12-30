@@ -123,8 +123,9 @@ internal static class StudioPreferencesApi
                 ? await scopes.ResolveDefaultAsync(httpContext.User, hostId, @namespace, cancellationToken)
                 : await scopes.ResolveAsync(httpContext.User, hostId, @namespace, cancellationToken);
             var document = await preferences.FindAsync(key, cancellationToken);
+            // Nothing stored yet is normal, so it isn't a 404: browsers log every one of those as an error.
             if (document is null)
-                return Results.NotFound();
+                return Results.Text("null", "application/json");
 
             httpContext.Response.Headers.ETag = $"\"{document.Revision}\"";
             return Results.Json(document, StudioPreferencesJsonContext.WireContext.StudioPreferenceDocument, contentType: "application/json");

@@ -8,12 +8,11 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Publishing.Handlers;
-using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
 
-namespace Elsa.Workflows.Publishing.Api.Handlers;
+namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Retracts a publication through the runtime-owned activation lifecycle.</summary>
 public interface IPublicationSlotUnpublisher
@@ -82,7 +81,7 @@ internal sealed class PublicationSlotUnpublisher(
 
         // Publishing can retract only a slot it owns. An activation inserted by another runtime source may have no
         // PublicationRecord at all; that is an ownership refusal, not missing publishing data.
-        var publication = IsOwnedByPublishing(slot)
+        var publication = slot.IsOwnedByPublishing()
             ? await publicationStore.FindAsync(publicationId, cancellationToken)
             : null;
         if (publication is null)
@@ -139,9 +138,6 @@ internal sealed class PublicationSlotUnpublisher(
             $"Publication slot '{slotName}' changed after it was reviewed. Review the current slot before unpublishing it."));
     }
 
-    private static bool IsOwnedByPublishing(WorkflowActivationSlot slot) =>
-        slot.Source is { } source && source.IsSameOwnerAs(PublicationActivator.Source);
-
     private static PublicationFailure ForeignActivationFailure(WorkflowActivationSlot slot, string activationId) => new(
         PublicationFailureCodes.SlotOwnerConflict,
         $"Activation '{activationId}' of definition '{slot.WorkflowDefinitionId}' slot '{slot.SlotName}' was not published by " +
@@ -190,6 +186,7 @@ internal sealed class PublicationSlotRestorer(
             throw new PublicationSlotNotFoundException("The retired publication does not belong to the selected logical slot.");
         if (await versionStore.FindByIdAsync(prior.WorkflowDefinitionVersionId, cancellationToken) is null)
             throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionVersion), prior.WorkflowDefinitionVersionId);
+        await DeletedWorkflowRefusal.ThrowIfDeletedAsync(versionStore, prior.WorkflowDefinitionVersionId, cancellationToken);
         var material = await PublicationSlotMaterialReader.FindAsync(executableStore, prior.ArtifactId, cancellationToken);
         var executable = material is not null ? material.NativeWorkflow
             : await executableStore.FindAsync(prior.ArtifactId, cancellationToken);

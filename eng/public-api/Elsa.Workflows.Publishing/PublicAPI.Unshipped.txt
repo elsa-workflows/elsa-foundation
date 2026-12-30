@@ -138,6 +138,11 @@ Elsa.Workflows.Publishing.Services.ExecutableNodeCompiler.PinPlacedBoundaryReads
 Elsa.Workflows.Publishing.Services.ExecutableNodeCompiler.ValidateIntrinsicVariableTargets(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>! nodes, int maxDepth = 100) -> void
 Elsa.Workflows.Publishing.Services.IActivityPlacementHasher
 Elsa.Workflows.Publishing.Services.IActivityPlacementHasher.ComputeHash(byte[]! canonicalOrigin) -> string!
+Elsa.Workflows.Publishing.Services.IPublicationSlotRestorer
+Elsa.Workflows.Publishing.Services.IPublicationSlotRestorer.RestoreAsync(string! workflowDefinitionId, string! slotName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot!>!
+Elsa.Workflows.Publishing.Services.IPublicationSlotUnpublisher
+Elsa.Workflows.Publishing.Services.IPublicationSlotUnpublisher.UnpublishAsync(string! workflowDefinitionId, string! slotName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot!>!
+Elsa.Workflows.Publishing.Services.IPublicationSlotUnpublisher.UnpublishAtRevisionAsync(string! workflowDefinitionId, string! slotName, long expectedRevision, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot!>!
 Elsa.Workflows.Publishing.Services.IValueConversionProfileRegistry
 Elsa.Workflows.Publishing.Services.IValueConversionProfileRegistry.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Services.ValueConversionProfileDefinition!>!
 Elsa.Workflows.Publishing.Services.IValueConversionProfileRegistry.TryGet(Elsa.Workflows.Runtime.Core.Models.ValueConversionProfileReference! profile, out Elsa.Workflows.Publishing.Services.ValueConversionProfileDefinition! definition) -> bool

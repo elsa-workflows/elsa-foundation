@@ -57,51 +57,23 @@ specs/[###-feature]/
 ```
 
 ### Source Code (repository root)
+
 <!--
-  ACTION REQUIRED: Replace the placeholder tree below with the concrete layout
-  for this feature. Delete unused options and expand the chosen structure with
-  real paths (e.g., hosts/src/admin, packages/something). The delivered plan must
-  not include Option labels.
+  Replace the example with real paths for this feature. Omit unused folders.
+  Preserve the structure of the owning area for engine, host, Studio and tooling work.
 -->
 
 ```text
-# [REMOVE IF UNUSED] Option 1: Single project (DEFAULT)
-src/
-├── models/
-├── services/
-├── cli/
-└── lib/
-
-tests/
-├── contract/
-├── integration/
-└── unit/
-
-# [REMOVE IF UNUSED] Option 2: Web application (when "frontend" + "backend" detected)
-backend/
-├── src/
-│   ├── models/
-│   ├── services/
-│   └── api/
-└── tests/
-
-frontend/
-├── src/
-│   ├── components/
-│   ├── pages/
-│   └── services/
-└── tests/
-
-# [REMOVE IF UNUSED] Option 3: Mobile + API (when "iOS/Android" detected)
-api/
-└── [same as backend above]
-
-ios/ or android/
-└── [platform-specific structure: feature modules, UI flows, platform tests]
+modules/<Module>/
+├── src/Core/<Capability>/         # Behavior, defaults and supported contracts
+├── src/Api/<Capability>/          # Optional HTTP adapter and wire types
+├── src/Elsa.<Module>/             # Optional feature composition
+└── tests/Tests/<Capability>/       # Distinct behavior and failure cases
 ```
 
-**Structure Decision**: [Document the selected structure and reference the real
-directories captured above]
+**Structure Decision**: [Explain ownership and any new dependency or project. Identify affected
+callers, public or persisted contracts and shared paths. For embedded operations describe plain DI,
+optional HTTP, protection where required and the evidence that each boundary holds.]
 
 ## Complexity Tracking
 
@@ -109,5 +81,4 @@ directories captured above]
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| [e.g., 4th project] | [current need] | [why 3 projects insufficient] |
-| [e.g., Repository pattern] | [specific problem] | [why direct DB access insufficient] |
+| [specific gate and proposed exception] | [evidence of need] | [why the compliant design fails here] |

@@ -105,6 +105,7 @@ internal sealed class PublishWorkflowRequestHandler(
         CancellationToken cancellationToken)
     {
         var version = await GetVersionAsync(versions, request.VersionId, cancellationToken);
+        await DeletedWorkflowRefusal.ThrowIfDeletedAsync(versions, request.VersionId, cancellationToken);
         var expressionValidation = await ExpressionDraftSemanticValidation.ValidateSafelyAsync(
             validator,
             version.State,

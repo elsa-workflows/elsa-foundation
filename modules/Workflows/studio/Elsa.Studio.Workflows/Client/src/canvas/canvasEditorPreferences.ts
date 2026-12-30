@@ -46,8 +46,10 @@ export function createCanvasEditorPreferences(api: Pick<ElsaStudioModuleApi, "ba
       return enqueue(key, async () => {
         if (scope.subjectId === "anonymous") return localLoad();
         try {
-          const document = readDocument(await api.backend.http.getJson<unknown>(path, { headers }), true);
+          const stored = await api.backend.http.getJson<unknown>(path, { headers });
+          const document = readDocument(stored, true);
           revision = document?.revision;
+          if (stored === null) return localLoad();
           if (document) localSave(document.editorId);
           return document?.editorId ?? null;
         } catch (error) {

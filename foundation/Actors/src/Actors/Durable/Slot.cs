@@ -2,7 +2,7 @@ namespace Elsa.Actors.Durable;
 
 internal sealed class Slot
 {
-    public HashSet<string>? Aliases; // resolved database spellings, retained only while this slot is cached
+    public HashSet<string>? Aliases; // resolved database spellings, retained only while this slot is cached; InstanceCache alone writes it
     public long PoisonAt = long.MaxValue; // owner-published due boundary; callbacks never scan the mutable inbox
     public int PendingJobRestrictions; // synchronized with physical driver entry by locking this slot
     public long RunnableCreation = -1; // checked at physical entry, including after waiting on a scheduler

@@ -5,7 +5,7 @@ import { expectSaved, reviewPublication } from "../workflowEditor";
 
 /**
  * A newcomer starts from the built-in examples, as a flowchart and as a sequence, and sees each of them run. An
- * administrator who doesn't need the examples hides them for everyone.
+ * administrator who doesn't need the examples hides them for everyone. Deleting a published example ends its route.
  */
 export async function builtInTemplatesJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
@@ -50,12 +50,13 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
   await dialog.getByRole("radio", { name: "Sequence", exact: true }).press("Space");
   await page.setViewportSize(viewport);
   await capture(page, info, "starting-point-http-sequence");
+  // A route starts one workflow, and the other projects of this run publish the same example.
+  const route = `hello-${info.project.name}-${Date.now()}`;
+  await dialog.getByRole("textbox", { name: "Display name", exact: true }).fill(route);
   await create();
   await expect(page.locator(".wf-sequence-step")).toHaveCount(2);
   await capture(page, info, "http-sequence");
   await page.setViewportSize(desktop);
-  // A route starts one workflow, and the other projects of this run publish the same example.
-  const route = `hello-${info.project.name}-${Date.now()}`;
   await page.locator(".wf-sequence-step").first().click();
   const path = page.getByRole("textbox", { name: "Path", exact: true });
   await path.fill(`/${route}`);
@@ -70,6 +71,15 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
   expect(reply.status(), await reply.text()).toBe(200);
   expect(await reply.json()).toEqual({ message: "Hello from Elsa" });
   await page.setViewportSize(viewport);
+
+  await page.goto(studioBackendLink(page, `/workflows/definitions?search=${route}`));
+  await page.getByRole("button", { name: `Actions for ${route}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("This workflow is published.")).toBeVisible();
+  await capture(page, info, "delete-published-workflow");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Actions for ${route}`, exact: true })).toHaveCount(0);
+  expect((await page.request.post(`${base}/workflows/http/${route}`)).status()).toBe(404);
 
   const openTemplates = async () => {
     await page.goto(studioBackendLink(page, "/workflows/templates"));

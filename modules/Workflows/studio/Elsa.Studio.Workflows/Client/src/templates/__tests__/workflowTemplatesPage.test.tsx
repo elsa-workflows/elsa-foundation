@@ -91,7 +91,7 @@ describe("built-in templates", () => {
   const route = "/_elsa/studio/preferences/workflow-starters/default";
   let stored: { revision: string; value: { hidden: string[] } } | null;
   const http = {
-    getJson: vi.fn(async (_path: string) => { if (!stored) throw new StudioHttpError(404, "Not found"); return stored; }),
+    getJson: vi.fn(async (_path: string) => stored),
     putJson: vi.fn(async (_path: string, body: { value: { hidden: string[] } }, _options: unknown) => stored = { revision: "next", value: body.value })
   };
   const signIn = () => setStudioRuntime({ hostId: "studio", identity: { subject: "ada" } } as unknown as ElsaStudioModuleApi["runtime"]);
@@ -105,7 +105,7 @@ describe("built-in templates", () => {
   };
   const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === label);
 
-  beforeEach(() => { stored = null; http.getJson.mockClear(); http.putJson.mockClear(); });
+  beforeEach(() => { stored = null; http.getJson.mockReset().mockImplementation(async () => stored); http.putJson.mockClear(); });
 
   it("hides one for everyone and keeps what another administrator has hidden meanwhile", async () => {
     signIn();
@@ -127,6 +127,12 @@ describe("built-in templates", () => {
     flushSync(() => menuItem("Hide for everyone")!.click());
     await vi.waitFor(() => expect(host.textContent).toContain("The change could not be saved. The server is offline."));
     expect(host.textContent).not.toContain("Hidden");
+  });
+
+  it("offers every template when the server keeps no preferences", async () => {
+    signIn();
+    http.getJson.mockRejectedValue(new StudioHttpError(404, "Not found"));
+    await openBuiltIn();
   });
 
   it("reports that the hidden ones could not be read instead of showing them as offered, and recovers on refresh", async () => {

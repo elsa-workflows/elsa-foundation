@@ -78,8 +78,6 @@ public class WorkflowsPublishingApiFeature : IWebShellFeature, IPostConfigureShe
         // DependsOn; publish is the one operation still dispatched through the mediator. Every other
         // operation's handling lives on its endpoint, backed by these module services.
         services.TryAdd(WorkflowRuns);
-        services.TryAddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
-        services.TryAddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
         services.TryAddScoped<IRuntimeRequirementPreflight>(provider => provider.GetRequiredService<RuntimeRequirementPreflight>());
         // Export targets are fan-in: a future folder or blob target contributes alongside the safe built-in
         // download target rather than replacing it.

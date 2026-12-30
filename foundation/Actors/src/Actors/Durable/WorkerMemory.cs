@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Inbox;
+using Elsa.Actors.Instances;
 using Elsa.Actors.Jobs;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Partitions;
@@ -9,8 +10,8 @@ using Elsa.Actors.Starts;
 namespace Elsa.Actors.Durable;
 
 /// <summary>
-/// What a <see cref="Worker"/> holds for one period of ownership: its partitions, the messages it read, the workflows
-/// it loaded, the turns that wait for a commit, and how far its pass is. Losing ownership replaces the whole object
+/// What a <see cref="Worker"/> holds for one period of ownership: its partitions, the messages it read, the instances
+/// it has in memory, the turns that wait for a commit, and how far its pass is. Losing ownership replaces the whole object
 /// with an empty one (<c>Worker.Reset</c>), so a reset cannot forget a field, and a field that must outlive ownership
 /// does not belong here. Handing over some partitions is not a reset: <c>Worker.Drop</c> removes what belonged to
 /// them by hand.
@@ -34,9 +35,8 @@ internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights,
     public readonly PollProgress Poll = new(flaws);
     public bool Meeting;
 
-    // ---- the workflows loaded ----
-    public readonly Dictionary<string, Slot> Slots = new(StringComparer.Ordinal);
-    public readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal);
+    // ---- the instances in memory ----
+    public readonly InstanceCache Instances = new(flaws);
     public bool Loading, AliasesChangedDuringLoad, RetryAliases;
 
     // ---- turns and their commit ----

@@ -64,7 +64,7 @@ the host management bridge. Browser configuration contains neither server addres
 Personal profile metadata uses the governed backend-profiles preference namespace through feature-owned
 `GET/PUT <studio-shell-prefix>/_elsa/studio/backends/profiles`. The server derives user, tenant and Studio HostId; caller-supplied scope is
 ignored. Read/write require studio/preferences:read and studio/preferences:write respectively. Writes require
-If-None-Match: * or an exact If-Match revision. Limits are 32 profiles, 32 KiB namespace value and a bounded request body.
+If-None-Match: * or an exact If-Match revision. A read answers null while nothing is stored. Limits are 32 profiles, 32 KiB namespace value and a bounded request body.
 Unknown fields and secrets are rejected. Authenticated sessions without a verified subject and tenant cannot persist
 profiles. Anonymous development uses origin/host/session-scoped browser metadata, never a shared anonymous server record.
 

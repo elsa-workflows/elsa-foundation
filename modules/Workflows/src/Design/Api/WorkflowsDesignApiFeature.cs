@@ -59,6 +59,7 @@ public class WorkflowsDesignApiFeature : IWebShellFeature
         // Null-object so MinimalEndpoints GetRequiredService does not fail on a design-only host.
         // Publishing replaces this with the slot/journal lookup.
         services.TryAddScoped<IWorkflowDefinitionPublicationStateLookup, NullWorkflowDefinitionPublicationStateLookup>();
+        services.TryAddScoped<WorkflowDefinitionDeletion>();
         services.TryAddScoped<Endpoints.Definitions.IWorkflowDefinitionDetailsReader, Endpoints.Definitions.WorkflowDefinitionDetailsReader>();
         services.TryAddScoped<IWorkflowDefinitionAuthorizer, HttpWorkflowDefinitionAuthorizer>();
         services.TryAddScoped<Endpoints.Versions.IWorkflowVersionDetailsReader, Endpoints.Versions.WorkflowVersionDetailsReader>();

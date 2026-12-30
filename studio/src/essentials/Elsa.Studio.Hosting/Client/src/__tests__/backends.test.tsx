@@ -18,7 +18,7 @@ function manager(token="token-a"):AuthProviderManager {
   return {getSession:()=>user,subscribe:()=>()=>undefined,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
 }
 function controller(commit=vi.fn(),identity=user,confirm=vi.fn(async () => false)) {
-  const host = {...createEndpointContext("https://studio.example/"),http:{...createEndpointContext("https://studio.example/").http,getJson:vi.fn().mockRejectedValue(new StudioHttpError(404,"Not found"))}};
+  const host = {...createEndpointContext("https://studio.example/"),http:{...createEndpointContext("https://studio.example/").http,getJson:vi.fn().mockResolvedValue(null)}};
   return {commit,connections:new BackendConnections({profileApiPath:"/_elsa/studio/backends/profiles",backendBaseUrl:a.baseUrl,hostId:"studio-one",backends:{profiles:[a,b]}},host,manager(),identity,{confirm},commit)};
 }
 afterEach(() => {vi.unstubAllGlobals();localStorage.clear();sessionStorage.clear();window.history.replaceState({},"","/");});

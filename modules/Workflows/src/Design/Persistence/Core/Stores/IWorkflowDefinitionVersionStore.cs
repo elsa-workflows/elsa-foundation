@@ -42,6 +42,14 @@ public interface IWorkflowDefinitionVersionStore
     /// <summary>Gets the version with the given id including its owning definition, throwing if it does not exist.</summary>
     Task<WorkflowDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default);
 
+    /// <summary>Whether the definition of the given version is in the recycle bin.</summary>
+    /// <remarks>
+    /// Reads what is stored now, also when the definition was read before in the same scope. The default does that only for a
+    /// provider that keeps no copies of what it read; another one overrides it.
+    /// </remarks>
+    async Task<bool> IsDefinitionDeletedAsync(string versionId, CancellationToken cancellationToken = default) =>
+        (await GetWithDefinitionAsync(versionId, cancellationToken)).Definition?.DeletedAt is not null;
+
     /// <summary>Finds the most recent version (by SemVer precedence) of the given definition, or <c>null</c>.</summary>
     Task<WorkflowDefinitionVersion?> FindLatestVersionAsync(string definitionId, CancellationToken cancellationToken = default);
 
