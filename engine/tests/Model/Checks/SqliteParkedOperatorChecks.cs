@@ -119,7 +119,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the protected SQLite compound settles the Park and the journal exposes the exact retained terminal mark");
             var outstandingReply = await outstanding;
             var parkedJob = await store.ReadFirstRootAsync(scope.Tenant, withJob.Id, token);
-            Require(outstandingReply is { Error: "park outstanding" } && parkedJob is
+            Require(outstandingReply is { Error: "work outstanding" } && parkedJob is
                 { Status: InstanceStatus.Faulted, Jobs: not null, ParkAt: > 0, Revision: 3 },
                 $"a Park with an outstanding job refuses Terminate and preserves the job (reply {outstandingReply.Error ?? outstandingReply.Item}, revision {parkedJob?.Revision})");
             Require(await largeReply is { Channel: PendingRequest.Response, Item: "started" } &&

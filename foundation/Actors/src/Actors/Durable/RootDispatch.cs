@@ -111,7 +111,7 @@ internal sealed partial class ActorAdapter
         };
         refused.ReplyTo(command, new CreationResult(row.Id, reason switch
         {
-            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "ParkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
+            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "WorkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
             OperatorRefusal.Protected => "Protected", OperatorRefusal.Unavailable => "ProtectionUnavailable", _ => "Parked"
         }, command.Message.TargetCreation, row.Creation), creationRefusal: true);
         return refused;
@@ -343,15 +343,13 @@ internal sealed partial class ActorAdapter
         var row = input.Row;
         // One commit can't end children and jobs and delete the workflow too, and a parent still waits for its running child.
         // Such a workflow records the refusal and goes on.
-        if (row is { Status: InstanceStatus.Running, FoundationDispatchHeader: { } running })
-            return command.RootThenDelete && command.DeleteTarget == running.Reference && row is { Children: null, Jobs: null, Parent: null }
-                ? null : RefuseCommand(row, input.Taken[0], OperatorRefusal.Selection);
+        if (row is { Status: InstanceStatus.Running })
+            return command.RootThenDelete && row is { Children: null, Jobs: null, Parent: null }
+                ? null : RefuseCommand(row, input.Taken[0], OperatorRefusal.Outstanding);
         if (row is not { Creation: 1, Retired: false, Children: null, Jobs: null, FoundationDispatchHeader: { } header } ||
             row.Parent is not null && roots?.SupportsChildren != true ||
-            RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation ||
-            (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal is null || header.Terminal != command.QualifiedTerminal))
-            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        if (header.Terminal is null)
+            RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation || header.Terminal is null ||
+            (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal != command.QualifiedTerminal))
             return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
 
         var current = RootHeader(row);

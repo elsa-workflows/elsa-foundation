@@ -408,9 +408,12 @@ internal static class ServerChildWorkflowChecks
                 ActorCore.AdmissionOutcome.Accepted, $"ending and deleting {what} is admitted");
             while (!await db.Messages.AnyAsync(row => row.Target == before.Actor.Id && row.Kind == ActorCore.Kinds.Terminate && row.Done, token))
                 await Task.Delay(15, token);
+            var partition = StoreBatchRules.AddressPartition(before.Actor.Id)!.Value;
+            var journal = await store.ReadJournalOfAsync(partition, before.Actor.Id, after: 0, token);
             Check(await store.ReadFirstRootAsync(scope.Tenant, target.Id, token) is { Status: InstanceStatus.Running } after &&
-                after.Revision == before.Revision + 1 && after.Children == before.Children && after.State == before.State,
-                $"{what} refuses it once and goes on as before");
+                after.Revision == before.Revision + 1 && after.Children == before.Children && after.State == before.State &&
+                journal[^1].Entries.Contains("\"Reason\":\"outstanding\"", StringComparison.Ordinal),
+                $"{what} refuses it once, records why and goes on as before");
         }
 
         Task<string> ReferenceAsync(CreationAddress life) => db.Database.SqlQuery<string>($"""

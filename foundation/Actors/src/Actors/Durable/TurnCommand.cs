@@ -78,8 +78,8 @@ internal abstract class SettlementCommand : TurnCommand
 }
 
 /// <summary>
-/// Settles messages that no longer matter to the actor. Mostly they arrived after it ended. A message that no longer applies to
-/// a running actor is settled the same way, for example the deadline of a job that has finished.
+/// Settles messages that no longer matter to the actor, because they arrived after it ended. The in-memory store also settles
+/// messages that no longer apply to a running actor this way.
 /// </summary>
 /// <param name="operator">The operator's message whose caller waits for an answer, if it is that one that is settled.</param>
 internal sealed class SettleWithoutTurn(Message? @operator) : SettlementCommand
@@ -103,8 +103,8 @@ internal sealed class SaveParkedJobResult(ParkedRootJobCompletion result) : Sett
 {
     public ParkedRootJobCompletion Result { get; } = result;
 
-    // The job's ticket and its deadline.
-    private protected override bool Settles(IReadOnlyList<InboxKey> messages) => messages.Count == 2;
+    private protected override bool Settles(IReadOnlyList<InboxKey> messages) =>
+        messages.Count == 2 && messages.Contains(Result.Completion.Original.InboxKey);
 }
 
 /// <summary>
@@ -117,10 +117,9 @@ internal sealed class DeleteActor(Message @operator, long revision) : OperatorDe
     /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
     public bool CommandsOnly { get; init; }
 
-    // Ending and deleting an actor may keep the note that its caller got no response. A child, and a response, are not kept.
-    public override bool Covers(TurnCommit turn) => base.Covers(turn) && turn.Subscribed.Count == 0 && turn.Row is { Retired: true } row &&
-        (turn.FoundationRetainedResponse is null ||
-            Operator.Operator?.RootThenDelete == true && row.Parent is null && !turn.FoundationRetainedResponse.Present);
+    // Ending and deleting an actor may keep the note that its caller got no response. A response is not kept.
+    public override bool Covers(TurnCommit turn) => base.Covers(turn) && turn.Subscribed.Count == 0 && turn.Row is { Retired: true } &&
+        (turn.FoundationRetainedResponse is null || Operator.Operator?.RootThenDelete == true && !turn.FoundationRetainedResponse.Present);
 
     private protected override TurnCommit Written(TurnCommit turn) => base.Written(turn) with
     {
@@ -224,7 +223,7 @@ internal sealed class EndParkedActor(Message @operator, long revision) : Operato
     };
 }
 
-/// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
+/// <summary>Refuses an operator's command and records why. The actor goes on as it was.</summary>
 internal sealed class RefuseOperatorCommand(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
     /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>

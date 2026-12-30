@@ -40,7 +40,7 @@ internal sealed partial class EfStore
         internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
     }
 
-    /// <summary>Refuses a command on a parked workflow, or one that names a park which a recovery has ended since.</summary>
+    /// <summary>Refuses an operator's command and records why. The workflow goes on as it was.</summary>
     internal sealed record OperatorCommandRefusal(WorkerRoot Root, RefuseOperatorCommand Decision, FoundationSelfIssuer? SelfIssuer)
         : QualifiedRootCheckpoint(checked(Decision.Revision + 1))
     {

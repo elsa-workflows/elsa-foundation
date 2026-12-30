@@ -213,7 +213,7 @@ public sealed class ParkedActorDecisionTests
     }
 
     [Fact]
-    public void Only_ending_and_deleting_an_actor_without_a_parent_keeps_the_note_that_its_caller_got_no_response()
+    public void Only_ending_and_deleting_an_actor_keeps_the_note_that_its_caller_got_no_response()
     {
         var noResponse = new RetainedRootResponse("caller", CapturedAt: 100, Present: false, Payload: null);
         var plain = new DeleteActor(LastPage(failures: 0).Message, 9);
@@ -224,7 +224,6 @@ public sealed class ParkedActorDecisionTests
         Assert.False(plain.Covers(Deletion(plain) with { FoundationRetainedResponse = noResponse }));
         Assert.True(both.Covers(Deletion(both) with { FoundationRetainedResponse = noResponse }));
         Assert.False(both.Covers(Deletion(both) with { FoundationRetainedResponse = noResponse with { Present = true } }));
-        Assert.False(both.Covers(Deletion(both) with { Row = Parked with { Retired = true, Parent = "0/parent-1" }, FoundationRetainedResponse = noResponse }));
     }
 
     private static TurnCommit Deletion(DeleteActor command) =>
