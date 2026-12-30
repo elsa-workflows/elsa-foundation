@@ -22,9 +22,12 @@ public sealed class AspNetCoreIdentityOptions
     public string? TenantId { get; set; }
 
     /// <summary>
-    /// Whether the provider is exposed.
+    /// Whether people can sign in with a password. When off, the provider isn't listed and a correct password is refused.
     /// </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>The length a new password must have at least, from 6 to 128. Existing passwords keep working.</summary>
+    public int MinimumPasswordLength { get; set; } = 6;
 
     /// <summary>
     /// Whether this provider is the default first-party provider.

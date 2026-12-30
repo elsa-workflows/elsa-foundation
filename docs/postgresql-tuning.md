@@ -46,7 +46,7 @@ In Foundation Host and Workbench, a persistence resource can select another data
 
 Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a provider and a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
 
-While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../foundation/Persistence/src/EntityFrameworkCore/README.md#shared-persistence-resources) names the features that take part. The engine still needs its own `Provider`, as above.
+While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and restart the host instead. The [persistence README](../foundation/Persistence/src/EntityFrameworkCore/README.md#shared-persistence-resources) names the features that take part. The engine still needs its own `Provider`, as above.
 
 ## A separate engine database
 

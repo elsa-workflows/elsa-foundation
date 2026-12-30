@@ -142,10 +142,11 @@ If your jobs or requests take longer than 10 seconds, raise `ShutdownTimeoutSeco
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the
 old version, and a feature that needs the new one answers `409` with code `schema-version-not-finalized`, saying it
 becomes available once every host can read the version (spec 182); the gate's status names each host that cannot yet
-(spec 181, FR-022; `dotnet elsa persistence status` prints it, below). Upgrade the other hosts to the new release, in place or by restarting each on it. In place, drop the
-new package into each host's feed: the host reconciles, reloads its shells onto it, and stops counting the previous
-release once nothing on it can run that release any more, although the release stays loaded in the load context
-Nuplane gave it, which is never unloaded (spec 183, FR-021, amended 2026-09-29; see [Cluster membership and EF module packages](pinning-and-closures.md#cluster-membership-and-ef-module-packages)). A host reports only the
+(spec 181, FR-022; `dotnet elsa persistence status` prints it, below). Upgrade the other hosts to the new release by
+restarting each on it. Hosts whose shells don't run the workflow engine can also be upgraded in place, because a shell
+with the engine [needs a restart](updating-packages.md#what-needs-a-restart). In place, drop the new package into each
+host's feed: the host reconciles, reloads its shells onto it, and stops counting the previous release once
+nothing on it can run that release any more, although the release stays loaded in the load context Nuplane gave it, which is never unloaded (spec 183, FR-021, amended 2026-09-29; see [Cluster membership and EF module packages](pinning-and-closures.md#cluster-membership-and-ef-module-packages)). A host reports only the
 versions every declaration it has not retired reads, so until then it goes on counting as unable to read the new
 version. Once the last host is on the new release, the version finalizes on its own and the feature serves on every
 host, with no restart of the hosts that already had it. A host that is stopped leaves the fleet; one that crashes is still counted until its

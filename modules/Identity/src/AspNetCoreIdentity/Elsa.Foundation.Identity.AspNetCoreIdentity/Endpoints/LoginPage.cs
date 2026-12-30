@@ -224,7 +224,8 @@ internal static class LoginPage
                 buttons.Add($"<a href=\"{WebUtility.HtmlEncode(QueryHelpers.AddQueryString(url, "returnUrl", returnUrl))}\" data-preferred=\"{preferred}\">Continue with {label}</a>");
         }
         var external = buttons.Count == 0 ? "" : "<div class=\"login-methods\" aria-label=\"Sign-in methods\">" + string.Join("", buttons) + "</div>";
-        var unavailable = methods?.Unavailable == true ? "<p role=\"status\">Some sign-in methods are currently unavailable.</p>" : "";
+        var unavailable = methods?.Unavailable == true ? "<p role=\"status\">Some sign-in methods are currently unavailable.</p>"
+            : local.Length + external.Length == 0 ? "<p role=\"status\">No sign-in method is available. Ask the administrator of this server.</p>" : "";
         return error + unavailable + (methods?.Providers.Any(provider => provider.IsDefault) == true ? external + local : local + external);
     }
 

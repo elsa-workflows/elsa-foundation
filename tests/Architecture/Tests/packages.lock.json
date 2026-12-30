@@ -1622,6 +1622,14 @@
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
         }
       },
+      "elsa.connections.azureidentity": {
+        "type": "Project",
+        "dependencies": {
+          "Azure.Identity": "[1.21.0, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Connections.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.connections.core": {
         "type": "Project",
         "dependencies": {
@@ -1722,7 +1730,6 @@
           "Elsa.Decisions.Core": "[4.0.0-dev, )",
           "Elsa.Decisions.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Publishing.Core": "[4.0.0-dev, )"
         }
@@ -1926,7 +1933,13 @@
           "Nuplane": "[0.0.15, )",
           "Nuplane.Admin": "[0.0.15, )",
           "Nuplane.Loading": "[0.0.15, )",
-          "Nuplane.Sources.Directory": "[0.0.15, )",
+          "Nuplane.Sources.Directory": "[0.0.15, )"
+        }
+      },
+      "elsa.foundation.hosting.metrics": {
+        "type": "Project",
+        "dependencies": {
+          "CShells": "[0.0.36, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.20.1, )",
           "OpenTelemetry.Extensions.Hosting": "[1.20.1, )"
         }

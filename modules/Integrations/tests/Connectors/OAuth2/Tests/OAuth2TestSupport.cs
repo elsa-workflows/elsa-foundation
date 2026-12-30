@@ -59,7 +59,8 @@ internal static class OAuth2TestSupport
                 ["Elsa:Secrets:EncryptionKey"] = EncryptionKey,
                 ["Elsa:Connections:PublicBaseUrl"] = "https://app.example",
                 [$"{NamedCredentialOptionKeys.SectionName}:{NamedCredentialName}:{NamedCredentialOptionKeys.Kind}"] = "configuration",
-                [$"{NamedCredentialOptionKeys.SectionName}:{NamedCredentialName}:{NamedCredentialOptionKeys.Token}"] = server.ExpectedClientSecret
+                [$"{NamedCredentialOptionKeys.SectionName}:{NamedCredentialName}:{NamedCredentialOptionKeys.Token}"] = server.ExpectedClientSecret,
+                [$"{NamedCredentialOptionKeys.SectionName}:{NamedCredentialName}:{NamedCredentialOptionKeys.AllowedHosts}:0"] = server.TokenEndpoint.Host
             })
             .Build();
 

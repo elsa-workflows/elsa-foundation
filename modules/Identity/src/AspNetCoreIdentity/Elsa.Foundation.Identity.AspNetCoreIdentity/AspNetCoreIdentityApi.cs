@@ -84,7 +84,7 @@ public static class AspNetCoreIdentityApi
         }
         catch (Exception exception) when (!(exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested))
         {
-            // The local recovery form remains available if an optional managed catalog is unavailable.
+            // While passwords are on, the local form still lets an administrator in when the managed catalog is unavailable.
             methods = new([], options.Enabled, true);
         }
 

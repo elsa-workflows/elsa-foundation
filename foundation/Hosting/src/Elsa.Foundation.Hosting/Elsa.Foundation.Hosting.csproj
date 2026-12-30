@@ -14,8 +14,6 @@
     <PackageReference Include="Nuplane.Admin" />
     <PackageReference Include="Nuplane.Loading" />
     <PackageReference Include="Nuplane.Sources.Directory" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <!-- Typed endpoint ownership/security metadata for the opt-in health and module-management endpoints. -->
     <ProjectReference Include="../../../Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="../../../Modularity/src/Core/Elsa.Modularity.Core.csproj" />

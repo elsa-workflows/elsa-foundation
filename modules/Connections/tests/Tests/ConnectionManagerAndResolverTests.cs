@@ -21,7 +21,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Elsa.Connections.Tests;
@@ -1678,7 +1677,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         ["Elsa:Credentials:payments:Kind"] = "configuration",
         ["Elsa:Credentials:payments:Token"] = "cfg-token",
-        ["Elsa:Credentials:payments:TokenType"] = "Bearer"
+        ["Elsa:Credentials:payments:TokenType"] = "Bearer",
+        ["Elsa:Credentials:payments:AllowedHosts:0"] = "pay.example",
+        ["Elsa:Credentials:shared:AllowedHosts:0"] = "api.example"
     }).Build();
 
     private static CreateConnectionRequest BearerConnection(string name, IDictionary<string, ConnectionSecretFieldInput> secretFields) => new()
@@ -1804,17 +1805,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             if (OnDelete?.Invoke(name) is { } fault)
                 throw fault;
             return Inner.DeleteAsync(tenantId, name, cancellationToken);
-        }
-    }
-
-    /// <summary>Sends what the Connections operations log to one logger and drops the rest.</summary>
-    private sealed class ConnectionsLoggerProvider(ILogger logger) : ILoggerProvider
-    {
-        public ILogger CreateLogger(string categoryName) =>
-            categoryName.StartsWith("Elsa.Connections.", StringComparison.Ordinal) ? logger : NullLogger.Instance;
-
-        public void Dispose()
-        {
         }
     }
 

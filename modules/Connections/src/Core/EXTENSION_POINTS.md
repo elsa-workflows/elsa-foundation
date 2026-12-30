@@ -33,8 +33,14 @@ database connection string, or `RuntimeConnectionToken`.
   is obtained. Built-ins are `secret` (`ISecretValueResolver`) and `named-credential`
   (`IAccessTokenSource`). Hosts add kinds without changing core.
 - `IAccessTokenSource` + `IAccessTokenSourceRegistry`: named credentials declared under
-  `Elsa:Credentials:<name>` with a pluggable `Kind`. Azure (or any other cloud) kinds live in
-  extension packages, never in this assembly.
+  `Elsa:Credentials:<name>` with a pluggable `Kind`. Kinds of a cloud live in
+  extension packages, never in this assembly: [`azure`](../AzureIdentity/README.md) is one.
+  The settings of the host limit every kind: `AllowedHosts` (required) lists where the credential may be sent,
+  `AllowInsecureHttp` allows plain HTTP, and `Tenants` lists who may use it (all tenants when it is absent).
+  A connection that reaches any other host, or belongs to another tenant, is refused when it is saved and when it is used.
+  These limits don't cover an access token that an `oauth2` connection has already stored: it stays in use after the
+  settings change, and someone who manages connections can still send it to another host. Don't use a named credential
+  as an OAuth2 client secret in a host whose tenants you don't trust.
 - `IConnectionGrantWriter`: compare-and-swap write of OAuth grant material on the expected secret
   version. The distributed lock is an optimization only.
 
@@ -49,7 +55,8 @@ database connection string, or `RuntimeConnectionToken`.
   `AgentModelConnectionTypeProvider`. The Connections type registry is a singleton immutable
   lookup; contributors must not capture scoped runtime factories/resolvers.
 - `IAuthenticationSchemeProvider`: an open auth-scheme plugin (`api-key`, `basic`, `bearer`,
-  `oauth2`, …). Core never hard-codes a scheme list.
+  `oauth2`, …). Core never hard-codes a scheme list. A scheme that sends a credential, or a token it buys, to other hosts
+  than those of the connection must report them in `DestinationsOf`, or the limits of named credentials miss them.
 - `IHttpRequestAuthenticator`: applies a scheme to an outbound `HttpRequestMessage`. Refuses to
   attach material when the request host is not allowed.
 - `IOAuthCallbackHandler`: claims the reserved `/_elsa/connections/oauth/callback` route.

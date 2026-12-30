@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\AzureIdentity\Elsa.Connections.AzureIdentity.csproj" />
     <ProjectReference Include="..\..\src\Core\Elsa.Connections.Core.csproj" />
     <ProjectReference Include="..\..\src\Elsa.Connections\Elsa.Connections.csproj" />
     <ProjectReference Include="..\..\src\Design\Elsa.Connections.Design.csproj" />

@@ -102,6 +102,7 @@
     <ProjectReference Include="..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Identity\src\Api\Elsa.Foundation.Identity.Api.csproj" />
     <ProjectReference Include="..\..\..\foundation\Hosting\src\Elsa.Foundation.Hosting\Elsa.Foundation.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Hosting\src\Metrics\Elsa.Foundation.Hosting.Metrics.csproj" />
     <ProjectReference Include="..\..\..\modules\Identity\src\AspNetCoreIdentity\Elsa.Foundation.Identity.AspNetCoreIdentity\Elsa.Foundation.Identity.AspNetCoreIdentity.csproj" />
     <ProjectReference Include="..\..\..\modules\Diagnostics.OpenTelemetry\src\Elsa.Diagnostics.OpenTelemetry\Elsa.Diagnostics.OpenTelemetry.csproj" />
     <ProjectReference Include="..\..\..\foundation\Modularity\src\Api\Elsa.Modularity.Api.csproj" />
@@ -198,6 +199,7 @@
     <ProjectReference Include="..\..\..\modules\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Persistence\EntityFrameworkCore\Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Workflows\Elsa.Secrets.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\AzureIdentity\Elsa.Connections.AzureIdentity.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Elsa.Connections\Elsa.Connections.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Persistence\EntityFrameworkCore\Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Design\Elsa.Connections.Design.csproj" />

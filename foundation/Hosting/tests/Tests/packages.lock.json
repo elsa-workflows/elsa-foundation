@@ -619,6 +619,7 @@
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Foundation.DataProtection.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Hosting": "[4.0.0-dev, )",
+          "Elsa.Foundation.Hosting.Metrics": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
           "Elsa.Mediator.Core": "[4.0.0-dev, )",
@@ -649,7 +650,13 @@
           "Nuplane": "[0.0.15, )",
           "Nuplane.Admin": "[0.0.15, )",
           "Nuplane.Loading": "[0.0.15, )",
-          "Nuplane.Sources.Directory": "[0.0.15, )",
+          "Nuplane.Sources.Directory": "[0.0.15, )"
+        }
+      },
+      "elsa.foundation.hosting.metrics": {
+        "type": "Project",
+        "dependencies": {
+          "CShells": "[0.0.36, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.20.1, )",
           "OpenTelemetry.Extensions.Hosting": "[1.20.1, )"
         }

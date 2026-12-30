@@ -14,7 +14,7 @@ Most feed problems fail loudly and name what is wrong. A few do not. Start with 
 | `FileNotFoundException` / `FeatureNotFoundException` at shell load, cycle healthy | A declared dependency was skipped | [Why a declared dependency can go missing](pinning-and-closures.md#why-a-declared-dependency-can-go-missing) |
 | `/health/ready` 503 with `activation-failed` or `activation-refused` | A shell failed to activate at boot | [A shell that fails to activate at boot](#a-shell-that-fails-to-activate-at-boot) |
 | Shell fails with an `OptionsValidationException` during activation | A startup check refused the shell | [A shell whose startup checks refuse it](#a-shell-whose-startup-checks-refuse-it) |
-| `POST /_module-management/reload` answers 409 or 500 | A shell's reload was refused or failed | [Hot reload](updating-packages.md#hot-reload-after-a-package-change) |
+| `POST /_module-management/reload` answers 409 or 500 | A shell's reload was refused or failed | [What needs a restart](updating-packages.md#what-needs-a-restart), [Hot reload](updating-packages.md#hot-reload-after-a-package-change) |
 
 ## What fails loudly
 

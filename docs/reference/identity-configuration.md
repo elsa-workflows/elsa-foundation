@@ -68,6 +68,25 @@ matches no registered permission, naming the role and the grant; such a grant au
 Set these on the relevant feature in `shells.json` (or via any configuration provider — environment variables,
 etc.). Secrets should come from a secret store, not source control.
 
+### `FoundationIdentityAspNetCoreIdentity`
+
+| Setting | Default | Notes |
+|---|---|---|
+| `PasswordSignIn` | `true` | `false` turns off sign-in with a user name and password, so everyone signs in through an external provider with an account of their own. Users who are signed in stay signed in. |
+| `MinimumPasswordLength` | `6` | From 6 to 128. Counts for new and changed passwords, existing ones keep working, also that of the seeded administrator. |
+| `SessionLifetime` | `08:00:00` | How long a session lasts at most, from one minute to thirty days. |
+
+Test the external sign-in with an administrator before you turn passwords off. The host logs a warning at its start when
+passwords are off and no other sign-in method is configured completely. It doesn't contact the provider, so no warning
+doesn't prove that sign-in works. If nobody can sign in any more, set `PasswordSignIn` to `true` and restart: the accounts
+and their passwords are still there.
+
+Without passwords, a local account no longer counts as a way back in. So Studio refuses to turn off, replace or remove the
+last connection through which an administrator signed in recently, see [recovery](#optional-managed-external-connections).
+
+A value the host can't read stops its start. An app that calls `AddFoundationAspNetCoreIdentity` sets the same in code, with
+`Enabled` and `MinimumPasswordLength` of `AspNetCoreIdentityOptions`. A setting wins over code.
+
 ### `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore`
 
 | Setting | Meaning | Production requirement |
