@@ -38,6 +38,10 @@ public sealed record ActivityInputDescriptor(
     public string? OptionsProvider { get; init; }
     public IReadOnlyList<string> OptionsProviderDependencies { get; init; } = [];
 
+    /// <summary>The keys of a map input that carry a credential. See <see cref="ActivityInputAttribute.CredentialKeys"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? CredentialKeys { get; init; }
+
     /// <summary>Whether this is a credential input that can't hold the text of a secret, so no workflow could ever set it.</summary>
     internal bool RefusesItsSecret => IsCredential &&
         (Type != "String" || CollectionKind is not (null or nameof(Primitives.Models.CollectionKind.Single)) || DefaultValue is not null || SecretBindingRefusal is not null);

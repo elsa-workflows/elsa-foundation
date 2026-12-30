@@ -32,6 +32,7 @@ public sealed class PresentationRefreshTests
         { "editor", WithInput(input => input with { UIHint = ActivityInputUIHints.ComboBox }) },
         { "options", WithInput(input => input with { Options = [new("PDF", Json("pdf"))] }) },
         { "options provider", WithInput(input => input with { OptionsProvider = "formats", OptionsProviderDependencies = ["invoiceId"] }) },
+        { "credential names", WithInput(input => input with { CredentialKeys = ["Authorization"] }) },
         { "output label", Invoice with { Outputs = [Invoice.Outputs[0] with { DisplayName = "Number", Description = "The number." }] } },
         { "slot label", Invoice with { Slots = [Invoice.Slots[0] with { DisplayName = "Lines" }] } },
         { "icon and palette", Invoice with { Presentation = Invoice.Presentation with { Icon = "Mail", Palette = new(["bpmn"], [], [], []) } } },

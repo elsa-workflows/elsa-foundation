@@ -510,6 +510,23 @@ public sealed class ShellReadinessTests
     }
 
     [Fact]
+    public async Task AFailedWarmupIsTriedAgainUntilTheShellIsReady()
+    {
+        await using var harness = WarmupHarness.Create(timeProvider: new TimersWithoutDelay());
+        harness.Gate.Failure = new InvalidOperationException("no database");
+        harness.Gate.Release();
+        await harness.Warmup.StartAsync(CancellationToken.None);
+        harness.Lifetime.SignalStarted();
+        await WaitForAsync(() => harness.Gate.Attempts >= 2);
+        Assert.NotEqual(ShellReadinessStatus.Ready, harness.State.Snapshot.Status);
+
+        harness.Gate.Failure = null;
+        await WaitForStatusAsync(harness.State, ShellReadinessStatus.Ready);
+
+        Assert.Equal(harness.Gate.Attempts, harness.State.Snapshot.Attempt);
+    }
+
+    [Fact]
     public void TelemetryRecorderSelectsOwnedTraceWhenForeignAttemptIsPartial()
     {
         var foreign = CreateTelemetryAttempt(includeFeatureDiscovery: false);
@@ -678,7 +695,8 @@ public sealed class ShellReadinessTests
             IShellRegistry? registry = null,
             bool gateFeatureDiscovery = false,
             bool includeBackgroundTaskProbe = false,
-            Func<IShellActivationRunner, IShellActivationRunner>? decorateRunner = null)
+            Func<IShellActivationRunner, IShellActivationRunner>? decorateRunner = null,
+            TimeProvider? timeProvider = null)
         {
             var lifetime = new ControlledHostApplicationLifetime();
             var state = new ShellReadinessState(TimeProvider.System);
@@ -733,7 +751,7 @@ public sealed class ShellReadinessTests
             var runner = provider.GetRequiredService<IShellActivationRunner>();
             var warmup = new DefaultShellWarmup(lifetime, featureCatalogGate ?? provider.GetRequiredService<IRuntimeFeatureCatalog>(),
                 decorateRunner?.Invoke(runner) ?? runner, state, provider.GetRequiredService<IOptions<ShellReadinessOptions>>(),
-                NullLogger<DefaultShellWarmup>.Instance);
+                timeProvider ?? TimeProvider.System, NullLogger<DefaultShellWarmup>.Instance);
             return new WarmupHarness(
                 provider,
                 warmup,
@@ -1128,6 +1146,12 @@ public sealed class ShellReadinessTests
 
         public Task WaitUntilEnteredAsync() => _entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         public void Release() => _release.TrySetResult();
+    }
+
+    private sealed class TimersWithoutDelay : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, TimeSpan.Zero, period);
     }
 
     private sealed class ManualTimeProvider : TimeProvider

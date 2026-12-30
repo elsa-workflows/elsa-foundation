@@ -1192,6 +1192,37 @@ public sealed class ReusableActivityDraftCommandTests
         Assert.Equal("activity.test.invalid", Assert.Single(repeated.Diagnostics).Code);
     }
 
+    [Theory]
+    [InlineData("create definition")]
+    [InlineData("create draft")]
+    [InlineData("replace")]
+    [InlineData("conflict copy")]
+    [InlineData("migrate")]
+    [InlineData("fork")]
+    public async Task A_credential_in_an_activity_of_an_unfinished_draft_is_refused_and_nothing_is_stored(string operation)
+    {
+        var harness = new Harness(candidateProjector: new RejectedCandidateProjector(hiddenVersion: true));
+        var created = await harness.Service.CreateDefinitionAsync(harness.CreateDefinitionCommand(), default);
+        var (definitionId, draftId) = (created.Definition.DefinitionId, created.Draft.DraftId);
+        harness.Credentials.Refuses = true;
+
+        Func<Task> write = operation switch
+        {
+            "create definition" => () => harness.Service.CreateDefinitionAsync(harness.CreateDefinitionCommand() with { DisplayName = "Other" }, default),
+            "create draft" => () => harness.Service.CreateDraftAsync(new(definitionId, null, Harness.Manifest("{}"), Harness.Contract("other").ToView(), []), default),
+            "replace" => () => harness.Service.ReplaceDraftAsync(new(draftId, 1, Harness.Contract("other").ToView(), Harness.Manifest("{}"), []), default),
+            "conflict copy" => () => harness.Service.CreateConflictCopyAsync(new(draftId, 1, Harness.Contract("other").ToView(), Harness.Manifest("{}"), []), default),
+            "migrate" => () => harness.Service.MigrateDraftAsync(new(draftId, 1, "target.provider", "1"), default),
+            _ => () => harness.PreviewForkAsync()
+        };
+        var refusal = await Assert.ThrowsAsync<ActivityAuthoringException>(write);
+
+        Assert.Equal("activity.draft.refused", refusal.ErrorCode);
+        Assert.Contains("input 'ApiKey' on activity 'node'", refusal.Message, StringComparison.Ordinal);
+        Assert.Single(harness.Stores.Definitions, definition => definition.Id == definitionId);
+        Assert.Equal(1, Assert.Single(await ((IActivityDefinitionDraftStore)harness.Stores).ListByDefinitionAsync(definitionId)).Revision);
+    }
+
     [Fact]
     public async Task Discard_requires_the_exact_active_revision()
     {
@@ -1241,6 +1272,7 @@ public sealed class ReusableActivityDraftCommandTests
                 targetProvider ?? new MigratingProvider("target.provider", [new("elsa.activity-graph", "1")])
             ]);
             var contractCapabilities = capabilityCatalog ?? new EmptyCapabilityCatalog();
+            var credentials = new Elsa.Activities.Design.Api.Drafts.ActivityDraftCredentialAdmission([candidateProjector ?? new CandidateProjector()], Credentials);
             Service = new(
                 Stores,
                 Stores,
@@ -1259,6 +1291,7 @@ public sealed class ReusableActivityDraftCommandTests
                 registry,
                 new StubValidator(_time, invalidValidation, candidateValidation),
                 new ActivityContractAuthoringValidator(contractCapabilities),
+                credentials,
                 typeKeyPolicy ?? new DefaultActivityTypeKeyPolicy(),
                 _ids,
                 _time,
@@ -1278,6 +1311,7 @@ public sealed class ReusableActivityDraftCommandTests
                 decorateApplyCommand?.Invoke(Stores) ?? Stores,
                 registry,
                 new ActivityContractAuthoringValidator(contractCapabilities),
+                credentials,
                 typeKeyPolicy ?? new DefaultActivityTypeKeyPolicy(),
                 _ids,
                 new HmacActivityForkCandidateIdCodec(Options.Create(new ActivityTokenSigningOptions
@@ -1290,6 +1324,7 @@ public sealed class ReusableActivityDraftCommandTests
         }
 
         public InMemoryReusableActivityStores Stores { get; }
+        public CredentialRule Credentials { get; } = new();
         public ReusableActivityAuthoringService Service { get; }
         public ActivityContractProposalService Proposals { get; }
         public ActivityForkService Forks { get; }
@@ -1591,6 +1626,14 @@ public sealed class ReusableActivityDraftCommandTests
     {
         public ValueTask<ActivityDataSelectionDocument?> TryProjectAsync(ActivityProviderManifest manifest, ActivityContract contract, string resourceId, string contractRevision, CancellationToken ct = default) =>
             ValueTask.FromResult<ActivityDataSelectionDocument?>(new("ActivityDefinition", resourceId, contractRevision, null, [], [], []));
+    }
+
+    private sealed class CredentialRule : ICredentialLiteralValidator
+    {
+        public bool Refuses { get; set; }
+
+        public ValueTask<IReadOnlyList<ValidationError>> Validate(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState state, CancellationToken cancellationToken) =>
+            new(Refuses ? [CredentialLiteralFinding.For(state.RootActivity!.NodeId, "ApiKey", "ApiKey")] : []);
     }
 
     private sealed class RejectedCandidateProjector(bool hiddenVersion) : IActivityDataSelectionDocumentProjector

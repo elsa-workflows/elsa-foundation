@@ -612,9 +612,10 @@ board row is agreed and merged and every spec on it is implemented:
 - One approver records in a PR comment that it is the agreed set. That **attestation** stands in for the per-PR
   agreement rule, because every decision in it was already agreed on its own PR. It is not a fresh review of each
   decision and not a review approval, so having authored a proposal in it does not bar an approver from giving it.
-- The coordinator tags the branch tip `archive/initiative/<n>-<slug>` and records the exact-head review request. Registered independent Code Review approves;
-  the existing merge actor merges it through the normal [merge path](merging.md), with a merge commit so that `main` keeps the decision
-  log. Every required check runs.
+- The coordinator tags the branch tip `archive/initiative/<n>-<slug>` to preserve the decision log and records the
+  exact-head review request. Registered independent Code Review approves. The existing merge actor follows the
+  normal [merge path](merging.md#landing-through-the-queue). The queue squashes the initiative into one commit on
+  `main`. Every required check runs.
 - The coordinator closes the board, and a repository admin deletes the branch, since the ruleset blocks everyone
   else.
 

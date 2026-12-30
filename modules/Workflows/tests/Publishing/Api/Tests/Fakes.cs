@@ -100,6 +100,16 @@ internal sealed class DeclaredInputsActivity : Activity<ActivityUnit>
         ValueTask.FromResult(Complete(ActivityUnit.Value));
 }
 
+[Activity("Test.HeaderMap"), Version("1.0.0")]
+internal sealed class HeaderMapActivity : Activity<ActivityUnit>
+{
+    [ActivityInput(CredentialKeys = ["Authorization"])]
+    public IDictionary<string, string>? Headers { get; set; }
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(ActivityUnit.Value));
+}
+
 [Activity("Test.WriteLines"), Version("1.0.0")]
 internal sealed class TestWriteLinesActivity : Activity<ActivityUnit>
 {

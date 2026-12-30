@@ -24,6 +24,7 @@ elsa_design_operations.ResultJson (template)
   $.content.layout[].y: number
   $.content.state.inputs[].category: string
   $.content.state.inputs[].connectionType: string
+  $.content.state.inputs[].credentialKeys[]: string
   $.content.state.inputs[].defaultSyntax: string
   $.content.state.inputs[].defaultValue: any
   $.content.state.inputs[].description: string
@@ -211,6 +212,7 @@ elsa_workflow_definition_version_layouts.RecordsJson
 elsa_workflow_definition_versions.StateSource
   $.inputs[].category: string
   $.inputs[].connectionType: string
+  $.inputs[].credentialKeys[]: string
   $.inputs[].defaultSyntax: string
   $.inputs[].defaultValue: any
   $.inputs[].description: string
@@ -331,6 +333,7 @@ elsa_workflow_library_views.ContentJson
 elsa_workflow_sources_copies.Content
   $.inputs[].category: string
   $.inputs[].connectionType: string
+  $.inputs[].credentialKeys[]: string
   $.inputs[].defaultSyntax: string
   $.inputs[].defaultValue: any
   $.inputs[].description: string
@@ -431,6 +434,7 @@ elsa_workflow_sources_copies.Content
 elsa_workflow_sources_snapshots.Content
   $.inputs[].category: string
   $.inputs[].connectionType: string
+  $.inputs[].credentialKeys[]: string
   $.inputs[].defaultSyntax: string
   $.inputs[].defaultValue: any
   $.inputs[].description: string
@@ -545,6 +549,7 @@ elsa_workflow_templates.ContentJson
   $.layout[].y: number
   $.state.inputs[].category: string
   $.state.inputs[].connectionType: string
+  $.state.inputs[].credentialKeys[]: string
   $.state.inputs[].defaultSyntax: string
   $.state.inputs[].defaultValue: any
   $.state.inputs[].description: string

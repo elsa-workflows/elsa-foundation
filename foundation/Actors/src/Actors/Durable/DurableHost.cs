@@ -1,4 +1,5 @@
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Partitions;
 
@@ -35,6 +36,7 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
     private long _passes, _lastAt, _calls;
     private TimeSpan? _last;
     private Dictionary<int, TimeSpan> _lastAges = [];
+    private long _workWaitsSince = long.MaxValue;     // the oldest message that the last pass left behind although it could be handled; none at the highest value
 
     public DurableHost(IEnumerable<Worker> workers)
     {
@@ -79,6 +81,7 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
         host._counted = (store, partitions, placesPart);
         host._name = node;
         host._lease = options.Lease;
+        EngineMetrics.Owners.Include(host);
         return host;
     }
 
@@ -102,6 +105,16 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
 
     /// <summary>Calls to a scope's pass, and the worker passes they ran; the rest were answered by the one-pass rule.</summary>
     public (long Calls, long Passes) PassCounts => (Interlocked.Read(ref _calls), Interlocked.Read(ref _passes));
+
+    /// <summary>How many partitions this node owns. Any thread may ask.</summary>
+    internal int OwnedPartitions => Workers.Sum(worker => worker.OwnedPartitions);
+
+    /// <summary>
+    /// How long ago the node read the oldest message that its last pass left behind although it could be handled. Any thread may ask.
+    /// </summary>
+    internal TimeSpan OldestReadyWork => _node is { OwnedPartitions: > 0 } node && Volatile.Read(ref _workWaitsSince) is not long.MaxValue and var since
+        ? TimeSpan.FromMilliseconds(Math.Max(0, node.Monotonic - since))
+        : TimeSpan.Zero;
 
     /// <summary>The node's one worker, or null for a host of a worker per scope.</summary>
     public Worker? NodeWorker => _node;
@@ -257,6 +270,7 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
             _last = await node.RunAsync(cancellationToken);
             _lastAt = node.Monotonic;
             _lastAges = _last == TimeSpan.Zero && !cancellationToken.IsCancellationRequested ? node.AgeOfReadyWork() : [];
+            Volatile.Write(ref _workWaitsSince, _lastAges.Count == 0 ? long.MaxValue : _lastAt - (long)_lastAges.Values.Max().TotalMilliseconds);
             return node.Holds(scope.Scope)
                 ? new(_last, _lastAges.TryGetValue(scope.Scope, out var age) ? age : null)
                 : default;

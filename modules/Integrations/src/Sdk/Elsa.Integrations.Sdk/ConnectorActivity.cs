@@ -15,7 +15,7 @@ namespace Elsa.Integrations.Sdk;
 /// foundation <c>ISecretValueResolver</c> (via <c>IRuntimeSecretResolver</c>). This type has
 /// no resolver or cache of its own. HTTP connectors take
 /// <see cref="IHttpConnectionApplicator"/> and apply a bound <see cref="ConnectionReference"/>
-/// at send time, the same seam <c>SendHttpRequest</c> uses. Service connections,
+/// at send time. Service connections,
 /// <c>[ActivityConnection]</c>, <c>SensitiveValue</c>, <c>ConnectionUnavailable</c>, and the
 /// <c>http</c> type (api-key / basic / bearer) are owned by Connections.
 /// </remarks>
@@ -60,7 +60,7 @@ public abstract class ConnectorActivity<TResult> : Activity<TResult>
     /// <summary>
     /// Applies a bound <see cref="ConnectionReference"/> to <paramref name="request"/> through
     /// the composed <see cref="IHttpConnectionApplicator"/>. Call this after authored headers
-    /// so the connection wins, matching <c>SendHttpRequest</c>.
+    /// so the connection wins.
     /// </summary>
     protected ValueTask ApplyConnectionAsync(
         HttpRequestMessage request,

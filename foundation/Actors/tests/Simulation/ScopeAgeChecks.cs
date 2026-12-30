@@ -66,6 +66,10 @@ internal static class ScopeAgeChecks
         var first = await left.RunWithAgeAsync();
         var second = await right.RunWithAgeAsync();
         var final = host.PassCounts;
+        check(host.OwnedPartitions == 2 && host.OldestReadyWork == TimeSpan.FromMilliseconds(120), "the node's metrics show its partitions and its oldest ready work");
+        now += 30;
+        check(host.OldestReadyWork == TimeSpan.FromMilliseconds(150), "the oldest ready work grows older while no pass runs");
+        now -= 30;
         check(final.Calls - prior.Calls == 2 && final.Passes - prior.Passes == 1 &&
               first.OldestWaitingAge == TimeSpan.FromMilliseconds(120) &&
               second.OldestWaitingAge == TimeSpan.FromMilliseconds(60),

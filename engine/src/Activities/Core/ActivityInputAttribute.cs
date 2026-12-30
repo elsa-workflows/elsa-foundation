@@ -67,6 +67,13 @@ public sealed class ActivityInputAttribute : Attribute
     public bool IsCredential { get; init; }
 
     /// <summary>
+    /// For an input that holds a map: the keys, in any case, that carry a credential, such as the Authorization header of an
+    /// HTTP request. A workflow that sets one is refused before it is stored or published, because the value would be
+    /// readable in its definition. Take the credential from an <see cref="ActivityConnectionAttribute"/> input instead.
+    /// </summary>
+    public string[]? CredentialKeys { get; init; }
+
+    /// <summary>
     /// Optional designer disclosure tier. Presentation only: it is copied onto <c>InputDefinition.Tier</c> and the
     /// authoring catalog <c>tier</c> field. Leave unset for the client default.
     /// </summary>

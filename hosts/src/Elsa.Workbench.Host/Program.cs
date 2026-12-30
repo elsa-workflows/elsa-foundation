@@ -123,13 +123,6 @@ builder.Configuration
 var configuration = builder.Configuration;
 WorkbenchRuntimeProfile.Configure(configuration, builder.Environment, args);
 
-// OpenIddict's protocol behavior is composed by the shell feature, but its vendor EF token store is host-owned: one store on the
-// root container, which CShells copies into every shell. It binds the default shell's OpenIddict settings, selects the engine
-// (SQLite unless those settings name SQL Server or PostgreSQL; a multi-node deployment needs a shared one, since a token issued on
-// one node is valid on another only when both read one store), migrates it under Elsa's policy (a SQLite migration lock a killed
-// process left behind fails the start instead of hanging it, #2196) and prunes expired and redeemed tokens on every node.
-builder.Services.AddOpenIddictEntityFrameworkCoreStore(configuration);
-
 // Opt-in cold-start phase instrument. Null unless Elsa:Boot:PhaseTiming:Enabled is set, so the host
 // registers no boot services and pays nothing when the switch is off. When on, the timeline is a root singleton
 // consumed by the first-request middleware, the shell-activation observer, and the ApplicationStarted hook.
@@ -189,6 +182,7 @@ builder.Services
     .Bind(configuration.GetSection(ShellReadinessOptions.SectionName))
     .Validate(options => !string.IsNullOrWhiteSpace(options.DefaultShellName), "A non-empty default shell name is required.")
     .ValidateOnStart();
+builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new ShellReadinessState(TimeProvider.System));
 builder.Services.AddSingleton<DefaultShellWarmup>();
 builder.Services.AddHostedService(services => services.GetRequiredService<DefaultShellWarmup>());
@@ -218,12 +212,6 @@ builder.Services.AddEfPendingMigrationActivationGuard();
 // composed here, on the host container. It brings the in-process default, so an unclustered Workbench is a cluster of
 // one that reports the schema families it has loaded without any further configuration.
 builder.Services.AddEfSchemaReadability();
-// The durable EF provider replaces that default only when the Elsa:Cluster:Membership section enables it, and then
-// requires an explicit Elsa:Cluster:Membership:HostId. It publishes the same report.
-builder.Services.AddConfiguredClusterMembership(configuration);
-// The Data Protection key ring every shell protects its cookies and antiforgery tokens with, composed once per host as
-// membership is; the Elsa:DataProtection section names it and enables its shared key store (#2191).
-builder.Services.AddConfiguredDataProtection(configuration);
 builder.Services.AddDynamicEndpointApiExplorerRefresh();
 // A shell runs the ValidateOnStart checks of its own container as it activates, and a failing one refuses the
 // activation: the generic host runs them for the host container alone, and CShells runs none (#2331).
@@ -417,6 +405,26 @@ builder.AddFoundationShellHosting(shells =>
 // AddAuthentication and AddAuthorization use TryAdd semantics for those services.
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
+
+// What the host itself keeps in the database. Its services start with the first shell activation, so a database that is away
+// or behind leaves this host not ready instead of ending it. After AddAuthentication, which registers a loader of the key ring of
+// its own: that one has to wait for the database too.
+builder.Services.AddHostPreparation(services =>
+{
+    // OpenIddict's protocol behavior is composed by the shell feature, but its vendor EF token store is host-owned: one store on the
+    // root container, which CShells copies into every shell. It binds the default shell's OpenIddict settings, selects the engine
+    // (SQLite unless those settings name SQL Server or PostgreSQL; a multi-node deployment needs a shared one, since a token issued on
+    // one node is valid on another only when both read one store), migrates it under Elsa's policy (a SQLite migration lock a killed
+    // process left behind fails the start instead of hanging it, #2196) and prunes expired and redeemed tokens on every node.
+    services.AddOpenIddictEntityFrameworkCoreStore(configuration);
+
+    // The durable EF provider replaces that default only when the Elsa:Cluster:Membership section enables it, and then
+    // requires an explicit Elsa:Cluster:Membership:HostId. It publishes the same report.
+    services.AddConfiguredClusterMembership(configuration);
+    // The Data Protection key ring every shell protects its cookies and antiforgery tokens with, composed once per host as
+    // membership is; the Elsa:DataProtection section names it and enables its shared key store (#2191).
+    services.AddConfiguredDataProtection(configuration);
+});
 
 var app = builder.Build();
 

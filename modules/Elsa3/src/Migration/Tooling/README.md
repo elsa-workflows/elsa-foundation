@@ -47,7 +47,8 @@ In a clone, `dotnet run --project hosts/src/Elsa3.Migration.Cli --` runs the sam
 
 Exit codes: `0` the report has no Must fix or Reconsider finding, `1` it has, `2` the run was refused, `3` it stopped on
 an unexpected error, `130` it was cancelled. On `0` and `1`
-the last line printed is the output path; on `2` standard error carries one line,
+the last line printed is the output path, after a line with the number of [suspected secrets](#suspected-secrets); on `2`
+standard error carries one line,
 `elsa3-migration: refused: <reason>: <sentence>`. The reasons and the report format are the contracts in
 [contracts/cli.md](../../../../../specs/1237-elsa3-migration-cli/contracts/cli.md) and
 [report.schema.json](report.schema.json).
@@ -60,6 +61,40 @@ the last line printed is the output path; on `2` standard error carries one line
 
 Neither command takes the command line's arguments into the host's configuration, nor reads `appsettings.json` from
 the current directory.
+
+## Suspected secrets
+
+Every run also searches the export for secrets and lists the fields that appear to hold one under `suspectedSecrets` in
+the report. Each entry names the workflow, its version, the activity, the field, its path and the kind of finding. It
+never holds the value, a part of it or a hash of it.
+
+**No findings does not prove that the export holds no secret.** Secrets are recognised by name and by format only.
+A password in a variable called `x`, one put together from pieces, one that is encoded, one in a sentence, or one
+that follows a quote inside a regular expression is not found. Review scripts, URLs and request bodies by hand too.
+A finding can also be a false alarm.
+
+**The report still prints names**: of workflows, activities, activity types, variables and expression languages, workflow
+definition ids, and the names of functions and variables that scripts use. A secret that is used as a name, or typed
+into a script without quotes, can be printed with them, so read the report before you share it.
+
+- It searches every version in the export, also those the run does not convert, and a definition that cannot be
+  converted. A file that is not valid JSON or holds no workflow definition is not searched; `inputFindings` lists it.
+- It searches activity inputs (URLs, headers and request bodies included), scripts and expressions, variables, default
+  values, descriptions and metadata.
+
+| `kind` | What was found |
+|---|---|
+| `named-value` | A fixed value named after a credential, such as `password`, `client_secret`, `Authorization` or `AccountKey`: an input, a variable, a header, or a name in a body, query string, connection string or script. |
+| `url-login` | A URL with a user name and password in it. |
+| `authorization-value` | A fixed `Bearer` or `Basic` value. |
+| `private-key` | A private key in PEM form. |
+| `known-format` | A value in the format of a well-known token, such as a JSON Web Token, an AWS access key or a GitHub token. |
+
+A suspected secret does not change the exit code or a definition's bucket: the definition can still convert. Replace the
+secret at its source first. It stays readable in older versions, exports, databases and backups, so taking it out
+of the workflow is not enough. In Elsa 4, keep it in a secret, and for HTTP requests in a connection.
+
+Share `report.json` or `report.html` only. The `migrated/` folder beside them holds the converted workflows with their values.
 
 ## Your own features (`assess`)
 
@@ -102,6 +137,9 @@ finding (below):
   (`VF-ACT-014: …`) is the finding's code; without one the code is `ELS3-MIGRATION-COMPILE-REFUSED`.
   Where a data reference refusal names a reusable activity by its Elsa 4 definition id, the finding names the Elsa 3
   reusable workflow it was imported from instead (`reusable workflow 'AcmeBuilder' (definition 'acme-builder')`);
+- on a definition with a [suspected secret](#suspected-secrets) that message is left out too, because it can quote a part of
+  a script. So is the converter's message about an undeclared name in a script that sits in a field for a credential, where
+  that name can be the credential itself;
 - skips and run-level refusals are reported by their codes, never by their cause or exception message;
 - `run.settingKeys` lists the keys under the host's shell section and `ConnectionStrings`, never their values.
 
@@ -113,9 +151,11 @@ finding (below):
 | `MigrationComposition.cs` | The host's composition in process, with the run-override layer. |
 | `Elsa3MigrationImportRunFeature.cs` | The shell feature the addition list enables: the shared import run, the catalog writers, and the recording decoration of the compiler registry. |
 | `GraphPublishDiagnostics.cs` | Keeps the graph provider's own diagnostics of a refused reusable body, so the report locates the step, and their guidance. |
+| `LenientJson.cs` | Reads an export's JSON where the text in it can be malformed. |
 | `Elsa3NodePaths.cs` | The Elsa 3 JSON path of each node, for a finding that names a node and no path. |
 | `ExportInputReader.cs`, `VersionSelection.cs`, `MissingTargetDetector.cs` | Input, version selection and missing dispatch targets. |
 | `MigratedExporter.cs` | Writes `migrated/` from the published versions. |
 | `Elsa3MigrationCodeTable.cs` | Remedy, component kind, routine flag and fixed text of every code. |
+| `SuspectedSecrets/` | Finds the fields that appear to hold a secret (`SuspectedSecretScanner.cs`), by the rules in `CredentialText.cs`. |
 | `Report/` | The report model, builder, JSON and the offline HTML page. |
 | `OutputSwap.cs` | Writes `--out` as a whole. |

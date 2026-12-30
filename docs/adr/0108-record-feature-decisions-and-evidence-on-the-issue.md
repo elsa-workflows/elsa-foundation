@@ -8,14 +8,14 @@ amends: Framework governance, Elsa governance and Studio delivery and governance
 
 ## Ratification
 
-[Sipke Schoorstra ratified this decision](https://github.com/elsa-workflows/elsa-foundation/issues/7797#issuecomment-8218525984) on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
+Sipke Schoorstra ratified this decision on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
 
 ## Context
 
 Foundation and Studio have two ways to start a feature. Contributors agree on scope in a
 GitHub issue, while the repository also supplies a generator, templates, agent commands
 and a checkout-local selection of the active feature. An issue can already link the design,
-approvals and evidence for the work. [The owner requested one process for both trees](https://github.com/elsa-workflows/elsa-foundation/issues/7797).
+approvals and evidence for the work.
 
 ## Decision
 
@@ -38,6 +38,12 @@ planning evidence for substantial UI work. Keep the module contract, user storie
 notes, design and migration decisions, testing strategy, visual verification and explicit
 justification for temporary exceptions. [Studio UX acceptance](../contributing/studio-ux-acceptance.md)
 still requires inspection of the composed experience.
+
+## Alternatives considered
+
+Keeping the templates as optional starting points would give contributors a familiar outline.
+It would also require maintaining a second copy of the planning and review rules in each tree,
+so a template could omit a new gate or keep asking for a retired one.
 
 ## Consequences
 

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Partitions;
@@ -198,6 +199,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     if (row.Trial == p.Epoch && !row.Done && row.Message.Target.Partition == partition && !row.Message.HasFencedEventStep)
                         row.Attempts++;
             CountAbandonedParkCatchUpTrials(partition, p.Epoch);
+            if (died) EngineMetrics.LeaseTakeovers.Add();
             (p.Owner, p.Epoch) = (node, p.Epoch + 1);
             taken.Add((partition, new Lease(p.Epoch, p.Position, now)));
         }

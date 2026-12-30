@@ -176,6 +176,7 @@ internal static class ActivityClassDescriptor
             IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
             OmitNullLiteral = input.OmitNullLiteral,
             SecretBindingRefusal = refusal?.Reason,
+            CredentialKeys = input.CredentialKeys,
             DisplayName = input.DisplayName ?? property.Name.Humanize(),
             Description = input.Description,
             Category = input.Category,

@@ -405,6 +405,19 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
+    public async Task A_credential_entry_of_a_map_input_is_refused_at_publish_for_a_definition_that_was_stored_with_it()
+    {
+        var headers = ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { Authorization = "typed-in" }), "Object");
+
+        var exception = await SecretBindingCompilerFixture.AssertRefusedAsync(
+            SecretBindingCompilerFixture.Node(typeof(HeaderMapActivity), new WorkflowArgumentState(nameof(HeaderMapActivity.Headers), headers, null, null, null, null)),
+            [typeof(HeaderMapActivity)]);
+
+        Assert.StartsWith("Inputs/CredentialLiteral: input 'Headers'", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("typed-in", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_secret_reference_on_a_credential_input_is_compiled()
     {
         var executable = await SecretBindingCompilerFixture.CompileAsync(

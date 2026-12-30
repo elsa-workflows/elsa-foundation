@@ -36,6 +36,17 @@ public sealed class CredentialLiteralValidatorTests
         Assert.DoesNotContain(Literal, finding.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_credential_entry_of_a_map_input_is_reported_with_its_key_and_what_to_do_instead()
+    {
+        var finding = Assert.Single(await _validator.Validate(State(ActivityVersionId, Bind(MapKey, "CredentialEntry")), CancellationToken.None));
+
+        Assert.Equal(($"{NodeId}/inputs/{MapKey}", "Inputs/CredentialLiteral"), (finding.Path, finding.Type));
+        Assert.StartsWith($"Inputs/CredentialLiteral: input '{MapName}' on activity '{NodeId}' sets a credential (Authorization).", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("connection", finding.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Literal, finding.ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Object")]
     [InlineData("Variable")]

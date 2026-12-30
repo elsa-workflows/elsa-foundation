@@ -61,6 +61,16 @@
   card("Must fix findings that need an edit", s.byCategory.mustFixNotBlocked, "mustFix");
   card("convert as is", s.byBucket.convertAsIs); card("convert with adjustments", s.byBucket.convertWithAdjustments); card("incompatible", s.byBucket.incompatible);
 
+  add(app, el("h2", "Suspected secrets (" + report.suspectedSecrets.findings.length + ")"));
+  add(app, el("p", report.suspectedSecrets.note));
+  var secretKinds = {
+    "named-value": "Fixed value named after a credential", "url-login": "User name and password in a URL", "authorization-value": "Fixed Bearer or Basic value",
+    "private-key": "Private key", "known-format": "Value in the format of a well-known token"
+  };
+  table(app, ["Definition", "Version", "Source version", "Activity", "Node", "Field", "Suspected", "Path"], report.suspectedSecrets.findings.map(function (f) {
+    return [f.definitionId + (f.name ? " · " + f.name : ""), f.version, code(f.sourceVersionId), f.activityType || "", f.nodeId || "", f.field, secretKinds[f.kind], code(f.path)];
+  }));
+
   add(app, el("h2", "Custom components"));
   table(app, ["Kind", "Elsa 3 name", "Definitions", "Usages"], report.components.map(function (c) { return [c.kind, code(c.name), c.definitions.join(", "), c.usages]; }));
 

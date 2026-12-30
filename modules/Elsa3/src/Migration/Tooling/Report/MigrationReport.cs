@@ -19,7 +19,8 @@ internal sealed record MigrationReport(
     IReadOnlyList<ReportMissingTarget> MissingTargets,
     IReadOnlyList<ReportFinding> RunFindings,
     IReadOnlyList<ReportInputFinding> InputFindings,
-    ReportRun Run)
+    ReportRun Run,
+    ReportSuspectedSecrets SuspectedSecrets)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -87,6 +88,31 @@ internal sealed record ReportComputedTarget(string DefinitionId, string NodeId)
 {
     public string Note => "starts a workflow chosen at run time; the export cannot show which";
 }
+
+/// <summary>
+/// Where the export appears to hold secrets, in every version it has, converted or not. It never holds a value, a part of
+/// one or a hash. It is no finding of the migration, so it does not change a definition's bucket or the exit code.
+/// </summary>
+internal sealed record ReportSuspectedSecrets(IReadOnlyList<ReportSuspectedSecret> Findings)
+{
+    public string Note =>
+        "Fields that appear to hold a secret, found by name and by format. A finding can be a false alarm, and no findings does not prove that the export holds no secret: review scripts, URLs and request bodies by hand too. A file under inputFindings that is not valid JSON or holds no workflow definition was not searched. The migrated folder is not redacted.";
+}
+
+/// <param name="ActivityType">Left out, with <paramref name="NodeId"/>, for a field of the definition itself.</param>
+/// <param name="Field">The activity input, the variable or the definition member that holds it.</param>
+/// <param name="Path">The place of <paramref name="Field"/>; it stops there, because names inside the field are authored content.</param>
+/// <param name="Kind">One of <see cref="SuspectedSecrets.SuspectedSecretKinds"/>.</param>
+internal sealed record ReportSuspectedSecret(
+    string DefinitionId,
+    string? Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Version,
+    string SourceVersionId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActivityType,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NodeId,
+    string Field,
+    string Path,
+    string Kind);
 
 internal sealed record ReportInputFinding(string File, ReportFinding Finding);
 

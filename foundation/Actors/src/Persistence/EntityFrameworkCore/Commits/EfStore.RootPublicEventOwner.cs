@@ -1,3 +1,4 @@
+using Elsa.Actors.Metrics;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;

@@ -575,14 +575,15 @@ public sealed class WorkflowsVersionReconcilerTests
         ], log.Warnings.Select(warning => warning.Message));
     }
 
-    [Fact]
-    public async Task A_refused_item_names_the_activity_version_the_host_lacks()
+    [Theory]
+    [InlineData(ValidationCategories.UnknownActivityVersion, "Activity 'greet' uses 'Acme.Greet@1.2.0', which this host does not have.")]
+    [InlineData(CredentialInputBinding.RuleId, "Input 'Headers' sets a credential (Authorization).")]
+    public async Task A_refusal_that_never_quotes_a_value_is_logged_with_its_message(string rule, string message)
     {
-        const string message = "Activity 'greet' uses 'Acme.Greet@1.2.0', which this host does not have.";
         var sender = new CapturingSender
         {
             ToContribute = [BuildIncomingVersion("wf-new", "1.0.0")],
-            Validation = new() { ["wf-new"] = () => [new("greet", ValidationCategories.UnknownActivityVersion, message)] }
+            Validation = new() { ["wf-new"] = () => [new("greet", rule, message)] }
         };
         var log = new RecordingLogger<WorkflowsVersionReconciler>();
         var reconciler = NewReconciler(
@@ -591,7 +592,7 @@ public sealed class WorkflowsVersionReconcilerTests
 
         await reconciler.Reconcile(CancellationToken.None);
 
-        Assert.Equal($"Skipping workflow definition 'wf-new' v1.0.0: Graph/UnknownActivityVersion at 'greet': {message}", Assert.Single(log.Warnings).Message);
+        Assert.Equal($"Skipping workflow definition 'wf-new' v1.0.0: {rule} at 'greet': {message}", Assert.Single(log.Warnings).Message);
     }
 
     [Fact]

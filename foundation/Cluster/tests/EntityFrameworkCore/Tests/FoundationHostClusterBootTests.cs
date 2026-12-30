@@ -78,6 +78,20 @@ public sealed class FoundationHostClusterBootTests(FoundationHostFeed feed) : Fo
         Assert.Contains(Key(missing), failure.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The one failure of the host's preparation that no retry solves: two hosts would act under one identity.</summary>
+    [Fact]
+    public async Task A_host_with_the_id_of_a_live_host_ends()
+    {
+        await Database.SeedAsync();
+        var first = await StartAsync(Feed.Directory, Clustered(Newer), EntityFrameworkCoreFeature);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Feed.Directory, Clustered(Newer), EntityFrameworkCoreFeature));
+
+        Assert.Contains("exited with code", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Refusing to join as a live duplicate", failure.Message, StringComparison.Ordinal);
+        Assert.True(first.IsRunning);
+    }
+
     protected override async Task<Dictionary<string, string[]>> ReadableByMemberAsync()
     {
         await using var context = new ClusterMembershipSqliteDbContext(
