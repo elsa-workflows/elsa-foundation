@@ -701,6 +701,7 @@
     <Project Path="modules/Identity/src/ExternalAuthentication/Core/Elsa.Foundation.Identity.ExternalAuthentication.Core.csproj" />
     <Project Path="modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <Project Path="modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+    <Project Path="modules/Identity/src/ExternalAuthentication/OidcTokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
   </Folder>
   <Folder Name="/modules/Identity/src/ExternalAuthentication/Persistence/">
     <Project Path="modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />

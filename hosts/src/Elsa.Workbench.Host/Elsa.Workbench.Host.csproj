@@ -140,6 +140,7 @@
 		<ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
 		<ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj" />
 		<ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+		<ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/OidcTokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
 		<ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../modules/Identity/src/AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity.csproj" />
 		<ProjectReference Include="../../../modules/Identity/src/Oidc/Elsa.Foundation.Identity.Oidc.csproj" />
