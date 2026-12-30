@@ -49,7 +49,7 @@ internal sealed partial class EfStore
 
     // The polled envelope carries the Park facts read with it; the stored row does not.
     [return: NotNullIfNotNull(nameof(message))]
-    private static Message? WithoutParkFacts(Message? message) => message?.Operator is { RootParkFacts: not null } command
+    internal static Message? WithoutParkFacts(Message? message) => message?.Operator is { RootParkFacts: not null } command
         ? message with { Operator = command with { RootParkFacts = null } } : message;
 
     // A Terminate that names the park, and whose kept messages fit one page, ends the workflow in one commit. A larger park is cleared page

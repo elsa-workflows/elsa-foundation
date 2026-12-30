@@ -577,7 +577,7 @@ internal sealed partial class EfStore
                 return turn.Expected is null
                     ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
                     : await PrepareRootParkOpeningAsync(root, turn, park, cancellationToken);
-            case RecoverParkedActor recover: return await PrepareRootParkRecoverAsync(root, turn, recover, cancellationToken);
+            case RecoverParkedActor recover: return PrepareRootParkRecover(root, turn, recover);
             case RefuseOperatorCommand refuse: return await PrepareCommandRefusalAsync(root, turn, refuse, cancellationToken);
             case EndParkedActor end: return await PrepareParkEndAsync(root, turn, end, cancellationToken);
             case StartActor when turn.Expected is null:
