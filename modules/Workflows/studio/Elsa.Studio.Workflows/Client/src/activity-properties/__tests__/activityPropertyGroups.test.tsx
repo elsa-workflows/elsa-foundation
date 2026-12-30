@@ -240,6 +240,14 @@ it("keeps malformed stored Object JSON editable and does not replace a contribut
   expect(customPanel.textContent).toContain("Custom JSON editor");
 });
 
+it("takes the text of a multi-line JSON input as it is typed", () => {
+  const descriptor = input("Body", { referenceKey: "body", typeName: "System.Text.Json.JsonElement?", collectionKind: "Single", uiHint: "multiline", isWrapped: true });
+  const onChange = vi.fn();
+  const container = renderPanel([descriptor], { activity: activity(), editors: builtInPropertyEditors, onChange });
+  changeTextArea(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Body']")!, '{"id":\n1}');
+  expect(onChange.mock.lastCall?.[0].body.expression).toEqual({ type: "Literal", value: '{"id":\n1}' });
+});
+
 it("retains a restored invalid JSON draft when another property changes", () => {
   const descriptor = input("Arguments", { referenceKey: "arguments", typeName: "System.Text.Json.JsonElement", isWrapped: true });
   const node = activity({ arguments: { typeName: descriptor.typeName, expression: { type: "Object", value: "{}" } } });
