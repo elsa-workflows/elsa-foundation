@@ -10,7 +10,6 @@
     <ProjectReference Include="../Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <ProjectReference Include="../../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../../../../foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj" />
-    <ProjectReference Include="../../../Workflows/src/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj" />
     <ProjectReference Include="../../../Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
     <ProjectReference Include="../../../Workflows/src/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj" />
   </ItemGroup>

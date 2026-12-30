@@ -29,7 +29,7 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 | `IWorkflowLibraryStore` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `EfWorkflowLibraryStore` (`Elsa.Workflows.Design.Persistence.EntityFrameworkCore`) | A host replaces the durable, tenant-scoped organization and bounded workflow-library read/write backend. |
 | `IWorkflowLibraryCommands` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowLibraryCommands` (internal, this package); duplicates fail configuration and shell startup | A host replaces the library organization commands other domains (such as the assistant) call through Workflows Design Core. A replacement decides the assistant's library writes; the HTTP endpoints keep the built-in decisions. |
 | `IWorkflowVersionReader` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowVersionReader` (internal, this package); duplicates fail configuration and shell startup | A host replaces the exact version reads other domains (such as the assistant) make through Workflows Design Core. |
-| `IWorkflowLibraryVisibilityPolicy` | Contract — `Elsa.Workflows.Design.Persistence.Core` | Host-supplied optional replacement; at most one implementation, duplicates fail shell startup | A host registers any permission resource handlers and must provide their complete workflow query visibility before counts and paging. |
+| `IWorkflowLibraryVisibilityPolicy` | Contract — `Elsa.Workflows.Design.Persistence.Core` | Host-supplied optional replacement; at most one implementation, duplicates fail shell startup | A handler can hide individual definitions. The host supplies the complete query restriction before counts and paging. |
 
 ### `IWorkflowDefinitionAuthorizer` *(Contract — `Elsa.Workflows.Design.Core`)*
 
@@ -198,11 +198,13 @@ generation. The provider binds the policy revision and identity membership into 
 Clients and saved views cannot supply or replace the scope.
 
 The host policy must cover all current resource visibility rules for the normalized principal and
-change revision when its meaning or result changes. If any `IPermissionResourceHandler` is registered
-and no query visibility policy is composed, the API refuses the page before invoking the store and
-returns neither rows, counts nor cursors. Hosts with only tenant/action authorization and no resource
-handlers use an unrestricted tenant query scope. Per-item authorization remains a second defense;
-filtering an already completed page is not a supported substitute for query visibility.
+change revision when its meaning or result changes. By default every `IPermissionResourceHandler` can restrict
+individual definitions. A handler can return false from `MayRestrictIndividualResources` for
+`workflows/design:read` when its decisions never depend on the definition. If any handler can
+restrict definitions and the policy is missing, startup logs the handler and the required policy.
+The API refuses the page before invoking the store and returns no rows, counts or cursors.
+When no handler can restrict definitions, the tenant scope is sufficient. An explicit host policy
+still applies. Each returned item must also pass its ordinary permission check.
 
 Paged rows retain the library query's membership/count and enrich only that bounded page through
 `IWorkflowDefinitionPublicationStateLookup`. `GetVersionsAsync` resolves at most 100 explicitly
