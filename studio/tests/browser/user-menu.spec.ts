@@ -115,7 +115,7 @@ async function readShellGeometry(page: Page) {
         assistant: describe(".topbar-actions .assistant-launcher"),
         github: describe('.topbar-actions a[aria-label="GitHub"]'),
         documentation: describe('.topbar-actions a[aria-label="Documentation"]'),
-        appearance: describe(".topbar-actions .appearance-menu-button"),
+        appearance: describe('.topbar-actions [aria-label="Appearance"]'),
         account: describe(".topbar-actions .user-menu-button")
       }
     };

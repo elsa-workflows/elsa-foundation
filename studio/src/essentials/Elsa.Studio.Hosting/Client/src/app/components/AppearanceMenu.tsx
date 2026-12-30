@@ -14,7 +14,7 @@ export function AppearanceMenu() {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button type="button" className="appearance-menu-button" aria-label="Appearance" title="Appearance"><SunMoon size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label="Appearance" title="Appearance"><SunMoon size={18} aria-hidden="true" /></button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="shell-menu-content" align="end" sideOffset={8} collisionPadding={8}>
