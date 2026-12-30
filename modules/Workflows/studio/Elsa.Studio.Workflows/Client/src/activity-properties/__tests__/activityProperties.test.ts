@@ -538,6 +538,7 @@ describe("dictionary literal authoring", () => {
     expect(getLiteralDefaultValue({ name: "SupportedMethods", typeName: "System.String", collectionKind: "List" })).toEqual([]);
     expect(getLiteralDefaultValue({ name: "Headers", typeName: "System.String", collectionKind: "Dictionary" })).toEqual({});
     expect(getLiteralDefaultValue({ name: "Path", typeName: "System.String", collectionKind: "Single" })).toBe("");
+    expect(getLiteralDefaultValue({ name: "Payload", typeName: "System.Text.Json.JsonElement?", collectionKind: "single" })).toBeNull();
   });
 });
 
