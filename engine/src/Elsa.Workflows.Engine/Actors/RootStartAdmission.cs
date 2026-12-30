@@ -27,7 +27,7 @@ internal sealed record RootStart(string Tenant, string Operation, StartSpec Spec
 }
 
 /// <summary>The rules that admit a start.</summary>
-internal sealed class RootStartAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+internal sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>A repeat sends its whole input before the write finds the earlier start. With a longer input it is cheaper to look first.</summary>
     private const int LongInput = 8 * 1024;

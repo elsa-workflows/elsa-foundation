@@ -11,7 +11,17 @@ namespace Elsa.Workflows.Engine.Actors;
 /// <see cref="RootRetention"/> and <see cref="RecordedValues"/> hold the rules. A store only supplies transactions and rows, so the rules are
 /// the same for every store.
 /// </summary>
-internal interface IDeliveryStore
+internal interface IDeliveryStore : IDeliveryStore<IDeliveryTransaction>
+{
+    /// <summary>Whether the store could not answer for a reason that passes, such as a database that is busy or restarts.</summary>
+    bool IsTemporary(Exception error);
+}
+
+/// <summary>
+/// Runs an admission against the part of the transaction it needs. A store with a wider transaction
+/// can serve the same admission without opening another transaction.
+/// </summary>
+internal interface IDeliveryStore<out TTransaction>
 {
     /// <summary>
     /// Runs <paramref name="work"/> in one transaction and commits it. An exception rolls the transaction back. A store may run the work again
@@ -24,11 +34,8 @@ internal interface IDeliveryStore
     /// <param name="caller">
     /// Bounds the commit, when that is not up to <paramref name="token"/>. So a commit that landed is not reported as refused.
     /// </param>
-    Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
+    Task<T> RunAsync<T>(Func<TTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
         CancellationToken? caller = null);
-
-    /// <summary>Whether the store could not answer for a reason that passes, such as a database that is busy or restarts.</summary>
-    bool IsTemporary(Exception error);
 }
 
 /// <summary>
