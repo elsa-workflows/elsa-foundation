@@ -48,9 +48,10 @@ export function useReadOnlyFlowNodes<T extends Node>(nodes: T[]) {
  * with. So the first auto-fit still runs, and with `readable` it starts at the requested node.
  *
  * With `readable`, the auto-fit shows the whole graph only while its activities stay recognisable. A
- * larger graph, or a phone-width pane, gets a full-size part instead, starting at the graph's reading
- * start (leftmost, then topmost activity), clamped to the graph's edges and kept clear of the MiniMap
- * (#4064). The Fit View control keeps fitting the whole graph, so the full overview stays one click away.
+ * graph that would get smaller than that, as most do on a phone, gets a full-size part instead, starting
+ * at the graph's reading start (leftmost, then topmost activity), clamped to the graph's edges and kept
+ * clear of the MiniMap (#4064). The Fit View control keeps fitting the whole graph, so the full overview
+ * stays one click away.
  */
 export function FitReadOnlyFlowView({ nodeCount, miniMap = shouldShowReadOnlyMiniMap(nodeCount), focusRequestId = 0, focusNodeId = null, readable = false }: { nodeCount: number; miniMap?: boolean; focusRequestId?: number; focusNodeId?: string | null; readable?: boolean }) {
   const initialized = useNodesInitialized();
