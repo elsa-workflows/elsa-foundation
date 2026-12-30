@@ -13,7 +13,7 @@ internal sealed class LoggingAuditEventSink(ILoggerFactory loggers) : IAuditEven
 
     private readonly ILogger _logger = loggers.CreateLogger(Category);
 
-    public ValueTask EmitAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default)
+    public ValueTask EmitAsync(AuditEvent auditEvent)
     {
         Entry entry =
         [

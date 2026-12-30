@@ -324,7 +324,7 @@ public abstract class ExternalAuthenticationHttpTestBase
     {
         public ConcurrentQueue<AuditEvent> Items { get; } = new();
         public bool Throw;
-        public ValueTask EmitAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default)
+        public ValueTask EmitAsync(AuditEvent auditEvent)
         { if (Throw) throw new InvalidOperationException("notification-secret-canary"); Items.Enqueue(auditEvent); return ValueTask.CompletedTask; }
     }
 

@@ -11,26 +11,25 @@ namespace Elsa.Workflows.Runtime.Api.ValueAccess;
 /// </summary>
 internal sealed class WorkflowValueAccessAudit(AuditEventPublisher audit, IActivityInspectionContextAsync caller)
 {
-    internal Task RunOpenedAsync(WorkflowExecutionState run, CancellationToken cancellationToken) =>
-        PublishAsync("workflow-values.run", AuditEventOutcome.Success, run.WorkflowExecutionId, run.TenantId, [], cancellationToken);
+    internal Task RunOpenedAsync(WorkflowExecutionState run) =>
+        PublishAsync("workflow-values.run", AuditEventOutcome.Success, run.WorkflowExecutionId, run.TenantId, []);
 
-    internal Task StepOpenedAsync(WorkflowExecutionState run, string activityExecutionId, CancellationToken cancellationToken) =>
+    internal Task StepOpenedAsync(WorkflowExecutionState run, string activityExecutionId) =>
         PublishAsync("workflow-values.step", AuditEventOutcome.Success, run.WorkflowExecutionId, run.TenantId,
-            [new("ActivityExecutionId", activityExecutionId)], cancellationToken);
+            [new("ActivityExecutionId", activityExecutionId)]);
 
-    internal Task RecordedValueReadAsync(WorkflowExecutionState run, string activityExecutionId, string evidenceId, bool allowed,
-        CancellationToken cancellationToken) =>
+    internal Task RecordedValueReadAsync(WorkflowExecutionState run, string activityExecutionId, string evidenceId, bool allowed) =>
         PublishAsync("workflow-values.payload", allowed ? AuditEventOutcome.Success : AuditEventOutcome.Denied, run.WorkflowExecutionId, run.TenantId,
-            [new("ActivityExecutionId", activityExecutionId), new("EvidenceId", evidenceId)], cancellationToken);
+            [new("ActivityExecutionId", activityExecutionId), new("EvidenceId", evidenceId)]);
 
     /// <summary>One event for a page of runs, because every opened or refreshed list would otherwise write one per row.</summary>
-    internal Task RunsListedAsync(IReadOnlyCollection<string> runIds, string? tenantId, CancellationToken cancellationToken) =>
+    internal Task RunsListedAsync(IReadOnlyCollection<string> runIds, string? tenantId) =>
         PublishAsync("workflow-values.list", AuditEventOutcome.Success, "workflow-runs", tenantId,
-            [new("WorkflowExecutionIds", string.Join(',', runIds))], cancellationToken);
+            [new("WorkflowExecutionIds", string.Join(',', runIds))]);
 
     private Task PublishAsync(string action, AuditEventOutcome outcome, string target, string? tenantId,
-        IEnumerable<KeyValuePair<string, string>> detail, CancellationToken cancellationToken) =>
+        IEnumerable<KeyValuePair<string, string>> detail) =>
         audit.PublishAsync(AuditEventCategory.DataAccess, action, outcome,
             actor: string.IsNullOrWhiteSpace(caller.AuditSubject) ? "unidentified" : caller.AuditSubject,
-            target, tenantId, new Dictionary<string, string>(detail) { ["RequestId"] = caller.RequestCorrelationId }, cancellationToken);
+            target, tenantId, new Dictionary<string, string>(detail) { ["RequestId"] = caller.RequestCorrelationId });
 }

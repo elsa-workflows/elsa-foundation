@@ -945,7 +945,7 @@ Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Denied = 1 -> Elsa.Foun
 Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Failure = 2 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
 Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Success = 0 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
 Elsa.Foundation.Identity.Core.Security.IAuditEventSink
-Elsa.Foundation.Identity.Core.Security.IAuditEventSink.EmitAsync(Elsa.Foundation.Identity.Core.Security.AuditEvent! auditEvent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Core.Security.IAuditEventSink.EmitAsync(Elsa.Foundation.Identity.Core.Security.AuditEvent! auditEvent) -> System.Threading.Tasks.ValueTask
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.set -> void

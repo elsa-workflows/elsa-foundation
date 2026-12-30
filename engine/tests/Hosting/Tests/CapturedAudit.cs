@@ -1,14 +1,17 @@
+using System.Collections.Concurrent;
 using Elsa.Foundation.Identity.Core.Security;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 internal sealed class CapturedAudit : IAuditEventSink
 {
-    public List<AuditEvent> Items { get; } = [];
+    public IReadOnlyList<AuditEvent> Items => [.. _items];
 
-    public ValueTask EmitAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default)
+    private readonly ConcurrentQueue<AuditEvent> _items = new();
+
+    public ValueTask EmitAsync(AuditEvent auditEvent)
     {
-        Items.Add(auditEvent);
+        _items.Enqueue(auditEvent);
         return ValueTask.CompletedTask;
     }
 }

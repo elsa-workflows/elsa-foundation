@@ -1,9 +1,12 @@
 namespace Elsa.Foundation.Identity.Core.Security;
 
-/// <summary>Receives every audit event. A sink that throws loses the event; it does not undo what the event reports.</summary>
+/// <summary>
+/// Receives every audit event. The request waits for it, also when the caller has gone, so a slow destination needs a queue.
+/// A sink that throws loses the event; it does not undo what the event reports.
+/// </summary>
 public interface IAuditEventSink
 {
-    ValueTask EmitAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default);
+    ValueTask EmitAsync(AuditEvent auditEvent);
 }
 
 /// <summary>Records who did what to which target. It never carries a credential, a token or a workflow value.</summary>

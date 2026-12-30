@@ -18,9 +18,9 @@ Logging__LogLevel__Elsa.Audit=Information
 
 Without the last line, a default level above `Information` turns the audit events off.
 
-To send them somewhere else as well, register an `IAuditEventSink`. When a sink fails, the host logs a warning and the
-sign-in or the read goes on. Reading a recorded value also writes an audit record in the engine's database, and that read
-is refused when the record can't be written.
+To send them somewhere else as well, register an `IAuditEventSink`. The request waits for it, so a slow destination needs
+a queue. When a sink fails, the host logs a warning and the sign-in or the read goes on. Reading a recorded value also
+writes an audit record in the engine's database, and that read is refused when the record can't be written.
 
 ## Attributes
 
@@ -31,7 +31,7 @@ is refused when the record can't be written.
 | `AuditCategory` | `Authentication`, `IdentityChange`, `CredentialLifecycle` or `DataAccess`. |
 | `Action` | What was done, see below. |
 | `Outcome` | `Success`, `Denied` or `Failure`. |
-| `Actor` | Id of the user who did it. `anonymous` before a sign-in succeeds, `external` for a caller with a token of another identity provider, `unidentified` when a request for values has no subject. |
+| `Actor` | Id of the user who did it. `anonymous` before a sign-in succeeds, `unidentified` when a request for values has no subject. For a caller with a token of another identity provider, data access events hold the subject of that token and identity events hold `external`. |
 | `Target` | Id of the user, run or connection. `unknown` when a password sign-in names no existing user. |
 | `TenantId` | The tenant. |
 | `Result`, `Provider`, `SessionId` | On identity events, where they apply: the reason, the sign-in provider and the session. |
@@ -44,7 +44,7 @@ store. A name that no user has is left out for the same reason.
 
 | Action | When |
 |---|---|
-| `signin.complete` | Any sign-in ended, with a password or an external provider. `Result` gives the reason, such as `signed-in`, `wrong-password`, `unknown-user`, `locked-out` or `user-disabled`. The caller only learns that the sign-in failed. |
+| `signin.complete` | Any sign-in ended, with a password or an external provider. `Result` gives the reason, such as `signed-in`, `wrong-password`, `unknown-user`, `locked-out` or `user-disabled`. When the host could not finish the sign-in, the outcome is `Failure`. The caller only learns that the sign-in failed. |
 | `signin.start`, `signin.admit` | An external sign-in was refused before it began, or its user was admitted. |
 | `workflow-values.run` | The values of a run were shown: variables, inputs, outputs, correlation id, instance name or failure messages. |
 | `workflow-values.step` | The details of a step were shown to someone who may see values. |
@@ -63,7 +63,8 @@ the structure of a run, with every value redacted, causes no data access event.
 | Operator | Investigator, `workflows/runtime:manage` |
 
 - An investigator sees structure, status, incidents and history. Values, correlation ids, instance names and failure
-  messages are redacted. An operator sees the same and can also cancel, recover and delete runs.
+  messages are redacted. An operator sees the same and can also cancel, recover and delete runs, and erase
+  recorded values without seeing them. Those actions write no audit event.
 - Studio needs `api-capabilities:read` to find out what the server offers. Without it, Studio shows no screens.
 - None of these roles can author or publish workflows.
 - Without `workflows/design:read`, Studio shows a workflow's id instead of its name. That permission shows the names, and

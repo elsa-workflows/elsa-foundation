@@ -44,8 +44,7 @@ internal sealed class EngineWorkflowInstanceDetailsService(
             incidents = await ProjectIncidentsAsync(run, snapshot.Incidents, canInspectSensitive, cancellationToken);
         }
 
-        if (canInspectSensitive) await audit.RunOpenedAsync(state, cancellationToken);
-        return new WorkflowInstanceDetailsView(
+        var view = new WorkflowInstanceDetailsView(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
             incidents,
@@ -62,6 +61,8 @@ internal sealed class EngineWorkflowInstanceDetailsService(
                 Variables = ProjectVariables(run, committed.Variables, canInspectSensitive),
                 Inputs = ProjectInputs(run, committed.Inputs, canInspectSensitive)
             };
+        if (canInspectSensitive) await audit.RunOpenedAsync(state);
+        return view;
     }
 
     // Each incident on the step that raised it, as that step's own read shows it (#6963).

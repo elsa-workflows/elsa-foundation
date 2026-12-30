@@ -49,7 +49,7 @@ internal static class EngineParkInspection
                 if (view.Header.Fault is { Length: > 0 } description && await authorization.CanInspectSensitiveValuesAsync(run.State, token))
                 {
                     fault = description;
-                    await audit.RunOpenedAsync(run.State, token);
+                    await audit.RunOpenedAsync(run.State);
                 }
                 var deliveries = page.Items.Select(item => new Delivery(item.Handle, item.Kind, item.State.ToString(),
                     item.Due is { } due ? DateTimeOffset.FromUnixTimeMilliseconds(due) : null, item.Attempts)).ToArray();

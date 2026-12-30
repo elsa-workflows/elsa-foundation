@@ -7,16 +7,16 @@ namespace Elsa.Foundation.Identity.Security;
 public sealed class AuditEventPublisher(IEnumerable<IAuditEventSink> sinks, TimeProvider clock, ILogger<AuditEventPublisher> logger)
 {
     public async Task PublishAsync(AuditEventCategory category, string action, AuditEventOutcome outcome, string actor, string target,
-        string? tenantId, IReadOnlyDictionary<string, string> detail, CancellationToken cancellationToken = default)
+        string? tenantId, IReadOnlyDictionary<string, string> detail)
     {
         var auditEvent = new AuditEvent(Guid.NewGuid().ToString("n"), clock.GetUtcNow(), category, action, actor, target, outcome, tenantId, detail);
         foreach (var sink in sinks)
         {
             try
             {
-                await sink.EmitAsync(auditEvent, cancellationToken);
+                await sink.EmitAsync(auditEvent);
             }
-            catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch (Exception exception)
             {
                 // The action already happened, so it can't be undone here. The text of the exception may hold what the event must not.
                 logger.LogWarning("Audit event {AuditEventId} ({Action}) was not delivered to {Sink} ({FailureType}).",

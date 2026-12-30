@@ -137,7 +137,7 @@ internal sealed class EngineWorkflowInstanceListService(
             });
         }
         var disclosed = items.Where(item => item.CorrelationId is not null || item.InstanceName is not null).Select(item => item.WorkflowExecutionId).ToArray();
-        if (disclosed.Length > 0) await audit.RunsListedAsync(disclosed, runs.Tenant.Tenant, cancellationToken);
+        if (disclosed.Length > 0) await audit.RunsListedAsync(disclosed, runs.Tenant.Tenant);
         return items;
     }
 

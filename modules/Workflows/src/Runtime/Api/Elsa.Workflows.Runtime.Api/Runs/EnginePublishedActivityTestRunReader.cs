@@ -30,12 +30,12 @@ internal sealed class EnginePublishedActivityTestRunReader(EngineRunReader runs,
             await runs.ReadTerminalOutputAsync(run, includeValues: true, cancellationToken) is not { Values: { } bytes })
             return new(run.State, outerId, null, null);
 
-        await audit.RunOpenedAsync(run.State, cancellationToken);
         var record = JsonNode.Parse(bytes)!;
         if (run.Executable is { } tested && record["outputs"] is JsonObject recorded)
             foreach (var (name, value) in await inspection.ReadStoredActivityOutputsAsync(run, tested.RootActivity.ExecutableNodeId, cancellationToken))
                 recorded[name] = JsonSerializer.SerializeToNode(value);
         var result = JsonSerializer.SerializeToElement(record);
+        await audit.RunOpenedAsync(run.State);
         return result.ValueKind == JsonValueKind.Object &&
             result.TryGetProperty("outputs", out var outputs) && outputs.ValueKind == JsonValueKind.Object &&
             result.TryGetProperty("outcome", out var outcome) && outcome.ValueKind == JsonValueKind.String

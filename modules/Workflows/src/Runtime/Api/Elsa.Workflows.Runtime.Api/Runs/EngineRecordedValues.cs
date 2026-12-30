@@ -36,14 +36,14 @@ internal sealed class EngineRecordedValues(EngineRunReader reader, EngineRuns ru
         if (string.IsNullOrWhiteSpace(authorization.AuditSubject) || string.IsNullOrWhiteSpace(authorization.RequestCorrelationId) ||
             !await authorization.CanResolveSensitiveValuePayloadsAsync(run.State, cancellationToken))
         {
-            await audit.RecordedValueReadAsync(run.State, activityExecutionId, evidenceId, allowed: false, cancellationToken);
+            await audit.RecordedValueReadAsync(run.State, activityExecutionId, evidenceId, allowed: false);
             return ActivityExecutionValuePayloadReadResult.Denied();
         }
 
         var read = await (run.IsolatedReads ?? runs).ReadRecordedValueAsync(new ActorRef(workflowExecutionId), activityExecutionId,
             revision, ordinal, authorization.AuditSubject, authorization.RequestCorrelationId, cancellationToken);
         if (read is { Payload: not null })
-            await audit.RecordedValueReadAsync(run.State, activityExecutionId, evidenceId, allowed: true, cancellationToken);
+            await audit.RecordedValueReadAsync(run.State, activityExecutionId, evidenceId, allowed: true);
         return read switch
         {
             null => ActivityExecutionValuePayloadReadResult.NotFound(),

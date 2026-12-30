@@ -184,7 +184,7 @@ internal sealed class WorkflowRunInspection(
         if (sensitive is null || executableNodeId is not null && sensitive.Contains(executableNodeId)) return true;
         if (lookups.TryGetValue(activityExecutionId, out var known)) return known;
         if (lookups.Count >= SensitivityLookupLimit) return lookups[activityExecutionId] = true;
-        var execution = await activities.GetAsync(new GetActivityExecution(workflowExecutionId, activityExecutionId), cancellationToken);
+        var execution = await activities.ConsultAsync(new GetActivityExecution(workflowExecutionId, activityExecutionId), cancellationToken);
         return lookups[activityExecutionId] = execution is null || execution.WorkflowExecutionId != workflowExecutionId
             || execution.ActivityExecutionId != activityExecutionId || IsSensitiveNode(execution.ExecutableNodeId, sensitive) || HasSensitiveInput(execution);
     }

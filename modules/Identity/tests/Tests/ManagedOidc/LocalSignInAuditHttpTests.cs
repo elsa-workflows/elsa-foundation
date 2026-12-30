@@ -1,5 +1,7 @@
+using System.Net;
 using System.Text.Json;
 using Elsa.Foundation.Identity.AspNetCoreIdentity;
+using Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 using Elsa.Foundation.Identity.Core.Security;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -52,5 +54,29 @@ public sealed class LocalSignInAuditHttpTests : ExternalAuthenticationHttpTestBa
         using var browser = host.Browser();
 
         await host.LoginAdministrator(browser);
+    }
+
+    [Fact]
+    public async Task A_sign_in_the_host_could_not_finish_is_recorded_as_a_failure()
+    {
+        var events = new CapturedSecurityEvents();
+        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuditEventSink>(events)
+            .AddScoped<IIdentitySignInService, UnavailableSignIn>());
+        using var browser = host.Browser();
+
+        using var response = await browser.PostAsync("_elsa/identity/login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            [AspNetCoreIdentityDefaults.AntiforgeryFieldName] = await host.Csrf(browser), ["username"] = "someone", ["password"] = "something"
+        }));
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var failed = Assert.Single(events.Items);
+        Assert.Equal((AuditEventOutcome.Failure, "anonymous", "sign-in-unavailable"), (failed.Outcome, failed.Actor, failed.Detail["Result"]));
+    }
+
+    private sealed class UnavailableSignIn : IIdentitySignInService
+    {
+        public ValueTask<SignInOutcome> PasswordSignInAsync(string username, string password, string? tenantId, CancellationToken cancellationToken = default) =>
+            throw new TimeoutException("The database is not available.");
     }
 }

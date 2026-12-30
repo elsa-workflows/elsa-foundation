@@ -1402,7 +1402,8 @@ public sealed class EngineRunListTests
     {
         var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
             { Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal() } };
-        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore());
+        var audit = new CapturedAudit();
+        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore(), audit: audit);
         await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(Compiled.ExecutableOf("orders@1", "orders",
             Compiled.Sequence("root", Compiled.WriteLine("greet", Compiled.VariableRead("text", "v-token",
                 policy: new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: sensitive))))));
@@ -1417,6 +1418,9 @@ public sealed class EngineRunListTests
             Assert.Equal(sensitive, incident.SensitiveInputs);
             Assert.Equal(sensitive, !(incident.Message ?? "").Contains("hunter2", StringComparison.Ordinal));
         });
+        // The other step was only read to decide what to withhold.
+        Assert.Equal(["workflow-values.run", "workflow-values.step"], audit.Items.Select(item => item.Action));
+        Assert.Equal("f1", audit.Items[1].Detail["ActivityExecutionId"]);
         // The container's incident is on the container, in the run's list and on the selected step.
         Assert.Equal(["greet", "root"], run.Incidents.Select(incident => incident.ExecutableNodeId));
         Assert.Equal("root", Assert.Single(run.Selection.Execution.Incidents).ExecutableNodeId);
