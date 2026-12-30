@@ -370,6 +370,7 @@ Elsa.Actors.Core.IJob.AttemptNumber.get -> int
 Elsa.Actors.Core.IJob.Deadline.get -> long?
 Elsa.Actors.Core.IJob.FailedAttempts.get -> int
 Elsa.Actors.Core.IJob.Key.get -> string!
+Elsa.Actors.Core.IJob.LostAttempts.get -> int
 Elsa.Actors.Core.IJob.Tenant.get -> string?
 Elsa.Actors.Core.IRetainedRootResponseTurn
 Elsa.Actors.Core.IRetainedRootResponseTurn.RetainFirstResponse(string! key, string? payload) -> void

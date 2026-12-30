@@ -697,7 +697,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         try
         {
             readResult = await registration.RunAsync(scope.ServiceProvider, arguments,
-                new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber), cancellationToken);
+                new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber) { LostAttempts = job.LostAttempts }, cancellationToken);
             return waitId is null ? null : readResult();
         }
         // The cancellation may have caused the failure. A job that its host gives back has not failed.

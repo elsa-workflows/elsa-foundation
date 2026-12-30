@@ -32,6 +32,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using Elsa.Integrations.Connectors.Microsoft365;
+using Elsa.Integrations.Connectors.Slack;
 using ConnectionReference = Elsa.Activities.ConnectionReference;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -152,6 +154,73 @@ public sealed class EngineShellInstalledConnectionTests
         finally { directory.Delete(recursive: true); }
     }
 
+    public static TheoryData<string, string, Dictionary<string, string>> Sends => new()
+    {
+        { "Microsoft365.SendMail", "graph.microsoft.com", new() { ["To"] = "ada@example.com", ["Subject"] = "Hello", ["Body"] = "World" } },
+        { "Microsoft365.PostTeamsChannelMessage", "graph.microsoft.com", new() { ["TeamId"] = "team", ["ChannelId"] = "channel", ["Content"] = "Hello" } },
+        { "Slack.SendMessage", "slack.com", new() { ["Channel"] = "C1", ["Text"] = "Hello" } },
+        { "Slack.ReplyInThread", "slack.com", new() { ["Channel"] = "C1", ["ThreadTs"] = "1.2", ["Text"] = "Hello" } }
+    };
+
+    [Theory]
+    [MemberData(nameof(Sends))]
+    public async Task A_connector_sends_a_message_as_a_background_job_with_its_tenants_connection(string activity, string service, Dictionary<string, string> inputs)
+    {
+        const string workflowPath = "send-message";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        var directory = Directory.CreateTempSubdirectory("engine-connector-send");
+        try
+        {
+            var tenant = new PersistenceScope(PersistenceScope.DefaultValue);
+            var partner = new MessageService(Path.Combine(directory.FullName, "foundation.db"));
+            await using var host = BuildHost(directory, services =>
+            {
+                services.AddMicrosoft365Connector();
+                services.AddSlackConnector();
+                services.AddHttpClient(Elsa.Activities.Http.Sending.HttpActivityConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => partner);
+            });
+            await using (var setup = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant))
+            {
+                await setup.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+                await setup.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(tenant.Value, new()
+                {
+                    Name = "partner",
+                    AuthScheme = HttpAuthSchemes.Bearer,
+                    Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = service },
+                    SecretFields = new Dictionary<string, ConnectionSecretFieldInput> { [HttpConnectionSecretFields.Token] = new() { Value = Token } }
+                }, token);
+            }
+
+            var shell = host.GetRequiredService<EngineShellRuntime>();
+            await shell.StartAsync(token);
+            try
+            {
+                await using var publishing = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant);
+                await ShellHttp.PublishAsync(publishing.ServiceProvider, Compiled.ExecutableOf("send-message@1", "send-message", Compiled.Flowchart("steps",
+                    [
+                        Compiled.Node("start", Compiled.Types.HttpEndpoint, [Compiled.Literal("Path", workflowPath), Compiled.Literal("SupportedMethods", new[] { "POST" }),
+                            Compiled.Literal("CanStartWorkflow", true, "Boolean")]),
+                        Compiled.Node("send", activity, [Compiled.Literal("Connection", new { connection = "partner", type = "http" }),
+                            .. inputs.Select(input => Compiled.Literal(input.Key, input.Value, "String"))], descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer),
+                        Compiled.Node("answer", Compiled.Types.WriteHttpResponse, [Compiled.Literal("Body", "sent", "String")])
+                    ],
+                    ("start", "Done", "send"), ("send", "Done", "answer"))), token);
+
+                var response = await ShellHttp.PostAsync(host, workflowPath, token);
+
+                Assert.Equal(200, response.StatusCode);
+                Assert.Equal((service, "Bearer " + Token, 1L), Assert.Single(partner.Calls));
+            }
+            finally
+            {
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await shell.StopAsync(stop.Token);
+            }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task Connection_admission_is_isolated_across_overlapping_invocations_and_lives_through_disposal()
     {
@@ -260,6 +329,22 @@ public sealed class EngineShellInstalledConnectionTests
         hosting.PostConfigureServices(services);
         configure?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    /// <summary>Accepts every message, and counts the background jobs that run at that moment.</summary>
+    private sealed class MessageService(string engineDatabase) : HttpClientHandler
+    {
+        public ConcurrentQueue<(string Host, string Authorization, long RunningJobs)> Calls { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection($"Data Source={engineDatabase};Pooling=False;Mode=ReadOnly");
+            await connection.OpenAsync(cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM elsa_engine_worker_assignment WHERE EnteredAt IS NOT NULL AND ReceiptUntil IS NULL";
+            Calls.Enqueue((request.RequestUri!.Host, request.Headers.Authorization!.ToString(), (long)(await command.ExecuteScalarAsync(cancellationToken))!));
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true,"channel":"C1","ts":"1.2","id":"message"}""", System.Text.Encoding.UTF8, "application/json") };
+        }
     }
 
     public sealed class InvocationProbe(

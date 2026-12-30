@@ -6,6 +6,7 @@ namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.SendMail", Icon = "send")]
 [Version("1.0.0")]
+[Background]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class SendMail(

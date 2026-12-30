@@ -285,9 +285,35 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         await cluster.ReportAsync("failed for good");
         Assert.Equal(["one", "two", "two"], cluster.Receiver.Calls.Select(call => call.Node));
         Assert.Single(cluster.Receiver.Calls.Select(call => call.EffectKey).Distinct());
+        Assert.All(cluster.Receiver.Calls, call => Assert.Equal("0", call.LostAttempts));
     }
 
-    internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At, string? EffectKey);
+    /// <summary>Only the attempt after a lost host is told that an earlier one may have reached the service. Reported failures don't count.</summary>
+    [Trait("Database", "Server")]
+    [SkippableTheory]
+    [InlineData(CallService.Type)]
+    [InlineData(RequestServiceCall.Type)]
+    public async Task A_job_learns_that_an_earlier_attempt_was_lost_with_its_host(string activity)
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 1,
+            (id, receiver) => EngineWorkerClusterNode.ServiceCall(id, receiver, PersistenceMode.Balanced, activity));
+        cluster.Receiver.Answer = (call, earlier) => call.Branch == "service" && earlier == 0 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
+        var one = await cluster.StartNodeAsync("one");
+        await cluster.ExecuteAsync(one, 0);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 1);
+        cluster.Receiver.Release(_ => true);
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 2);
+        await cluster.StartNodeAsync("two");
+        one.Kill();
+        cluster.Mark("host one killed during its second attempt");
+        await cluster.Receiver.WaitForAsync(calls => calls.Length == 3);
+        cluster.Receiver.ReleaseAll();
+        await cluster.WaitForFinishedAsync(1);
+        Assert.Equal(["one:0", "one:0", "two:1"],
+            cluster.Receiver.Calls.Where(call => call.Branch == "service").Select(call => $"{call.Node}:{call.LostAttempts}"));
+    }
+
+    internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At, string? EffectKey, string? LostAttempts);
 
     /// <summary>The service the jobs call. It holds every request until the test releases it.</summary>
     internal sealed class HeldReceiver : IAsyncDisposable
@@ -315,7 +341,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             {
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var call = new Call(workflow, branch, context.Request.Headers[EngineWorkerClusterNode.NodeHeader].ToString(), clock(),
-                    context.Request.Headers[CallService.EffectKeyHeader]);
+                    context.Request.Headers[CallService.EffectKeyHeader], context.Request.Headers[CallService.LostAttemptsHeader]);
                 var earlier = receiver.Calls.Count(other => other.Workflow == workflow && other.Branch == branch);
                 receiver._calls.Enqueue((call, release));
                 if (receiver._open || branch == "downstream") release.TrySetResult();

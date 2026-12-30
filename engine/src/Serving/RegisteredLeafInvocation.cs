@@ -255,7 +255,7 @@ internal sealed class RegisteredLeafInvocation
     }
 
     private static Activities.ActivityExecutionContext RegisteredContext(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
-        new(call.Instance, call.Node, call.IterationPath, call.Attempt, call.EffectKey, cancellationToken);
+        new(call.Instance, call.Node, call.IterationPath, call.Attempt, call.EffectKey, cancellationToken) { LostAttempts = call.LostAttempts };
 
     private static Native.Transition Translate(Activities.ActivityTransition transition, Native.NativeHostedCall call,
         Activities.ActivityKeyRegistry? keys, int? stateVersion = null)

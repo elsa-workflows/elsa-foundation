@@ -6,6 +6,7 @@ namespace Elsa.Integrations.Connectors.Slack.Activities;
 
 [Activity("Slack.SendMessage", Icon = "message-square")]
 [Version("1.0.0")]
+[Background]
 [RefusesSecretBinding(nameof(Text), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Blocks), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class SendMessage(

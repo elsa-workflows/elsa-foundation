@@ -9,6 +9,12 @@ public sealed class EffectFreeAttribute : Attribute;
 public sealed class WaitsOnTimerOnlyAttribute : Attribute;
 
 /// <summary>Declares that a leaf runs as background work after the turn that requested it commits.</summary>
+/// <remarks>
+/// The author promises two things that no code can check (ADR 0093, C7 and C8). The activity stops when its cancellation token is
+/// cancelled. And it tolerates running again after its host is lost: its outside effect is idempotent, or carries
+/// <see cref="ActivityExecutionContext.EffectKey"/>, or its documentation says that the effect can happen twice.
+/// <see cref="ActivityExecutionContext.LostAttempts"/> tells it when that may have happened.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
 {
