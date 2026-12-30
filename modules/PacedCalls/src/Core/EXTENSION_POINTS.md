@@ -18,8 +18,8 @@ Register your own implementation before `AddPacedCallRules`.
 | `IPacedCallStore` | [EF Core](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) | Where calls and gates are kept |
 
 The rules only calculate. A store calls them while it holds the endpoint's lock, so they do no I/O and read no clock.
-Another store keeps its promises by running each method as one atomic step per endpoint and by using `PacedCall.Start`,
-`PacedCall.CanSettle` and `PacedCall.Settle` for every change to a call.
+Another store keeps its promises by running each method as one atomic step per endpoint and by using `Start`, `CanSettle`,
+`Settle` and `StopWaiting` of `PacedCall` for every change to a call.
 
 ## What a result means
 

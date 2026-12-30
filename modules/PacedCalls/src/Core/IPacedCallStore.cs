@@ -11,7 +11,7 @@ public interface IPacedCallStore
 
     /// <summary>
     /// Starts the call that is due first, or returns <c>null</c> when none is due or the gate lets none through. The caller
-    /// sends it at once: its time runs from this step.
+    /// sends it at once: its time runs from this step. Skips the calls that <see cref="CleanUpAsync"/> ends.
     /// </summary>
     Task<PacedCall?> StartNextAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default);
 

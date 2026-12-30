@@ -40,11 +40,15 @@ static Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEfModule.Histor
 static Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreServiceCollectionExtensions.AddPacedCallsEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! provider, string? connectionString = null, string? connectionName = null, string? schema = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 virtual Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 virtual Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
