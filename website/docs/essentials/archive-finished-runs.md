@@ -28,7 +28,7 @@ One read goes like this:
 
 Runs that finish while you read do not move the pages that follow. The next read finds them.
 
-The account needs the permissions `workflows/runtime:read` and `workflows/activity-executions:inspect`, and `workflows/activity-executions:inspect-values` to see values such as the correlation id. It must be able to inspect every run: Elsa leaves out the others without an error, so you would not notice that they are missing. A list covers one tenant.
+The account needs the permissions `workflows/runtime:read` and `workflows/activity-executions:inspect`, and `workflows/activity-executions:inspect-values` to see values such as the correlation id, inputs and outputs. It must be able to inspect every run: Elsa leaves out the others without an error, so you would not notice that they are missing. A list covers one tenant.
 
 ## Read one run
 
@@ -36,12 +36,13 @@ The list holds a summary only. Deleting a run deletes everything below too, so r
 
 | Read | Holds |
 |---|---|
-| `GET /runtime/workflows/instances/{workflowExecutionId}` | The run with its incidents |
-| The same with `/history` | What happened in the run, in order |
-| The same with `/activity-executions` | The steps, and references to their recorded values |
+| `GET /runtime/workflows/instances/{workflowExecutionId}` | The run with its incidents, inputs, variables and outputs |
+| The same with `/history` | When each step started and how it ended, in order |
+| The same with `/activity-executions` | The steps |
+| The same with `/activity-executions/{activityExecutionId}` | One step, with its incidents and the references to its recorded values (`valueSnapshots`) |
 | The same with `/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload` | One recorded value. Needs `workflows/activity-executions:resolve-value-payloads` for its content |
 
-The first three are paged too, so follow their cursors to the end.
+The history and the list of steps are paged. Pass `nextContinuationToken` of the history, or `nextCursor` of the steps, as `cursor` until it is null. Ignore the `catchUpToken` of the history, because it never ends. The history is only whole if `coverage.state` is `complete`.
 
 ## Why the overlap is needed
 
@@ -65,11 +66,11 @@ Only the first one is finished. The others get a `completedAt` when they finish,
 
 ## Delete archived runs
 
-Leave `FinishedRetentionSeconds`, `CancelledRetentionSeconds` and `FaultedRetentionSeconds` of the `WorkflowsEngine` feature empty, which is the default, on every host. The hosts of a tenant share one policy, so a single host with a value can turn deletion on again. `GET /runtime/workflows/retention` shows the policy in force.
+Leave `FinishedRetentionSeconds`, `CancelledRetentionSeconds` and `FaultedRetentionSeconds` of the `WorkflowsEngine` feature empty, which is the default, on every host. The hosts of a tenant share one policy, so a single host with a value can turn deletion on again. `GET /runtime/workflows/retention` shows the policy in force, to an account with the permission `workflows/runtime:manage`.
 
 To keep a week of runs in Elsa, for example, list the runs with `to` set to a week ago and handle each one that has a `completedAt`:
 
-- If your archive has it with the same status and `completedAt`, delete it with `DELETE /runtime/workflows/instances/{workflowExecutionId}`. This needs the permission `workflows/runtime:manage`.
+- If your archive has it with the same status and `completedAt`, delete it with `DELETE /runtime/workflows/instances/{workflowExecutionId}`. This needs `workflows/runtime:manage` too.
 - Otherwise store it first.
 
 **Never delete a run without a `completedAt`.** Deleting a run that has not finished stops it.
