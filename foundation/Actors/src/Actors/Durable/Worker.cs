@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Commit;
+using Elsa.Actors.Jobs;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Partitions;
 using Elsa.Actors.Turns;
@@ -21,10 +22,8 @@ namespace Elsa.Actors.Durable;
 /// </summary>
 internal sealed partial class Worker : IScopeActivation, ITurnServices
 {
-    private readonly object _jobEntry = new();
-    private readonly HashSet<CancellationTokenSource> _enteredJobs = [];
-    private TaskCompletionSource? _jobsDrained;
-    private long _jobEntryEpoch; // A scheduler callback submitted before shutdown cannot enter after a host restart.
+    // Outlives Reset: a job that entered its body in an earlier period of ownership may still be inside it.
+    private readonly JobEntryGate _jobEntryGate = new();
     private TaskCompletionSource? _drainBeat; // set while the node's job drain keeps ownership: a heartbeat answer wakes it
     private const long MaxPendingInlineRootBytes = 64 * 1024 * 1024;
     private const int InlineRootCaptureOverheadBytes = 8 * 1024;
@@ -2285,35 +2284,13 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     // ---- background jobs -------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Close job entry and cancel the entered jobs. The task ends when they have exited; it never faults. The host keeps
-    /// this Worker live meanwhile (<see cref="KeepDrainLiveAsync"/>) until every Worker of the node has drained.
+    /// For the host that prepares to stop (<see cref="JobEntryGate.Close"/>). It keeps this Worker live meanwhile
+    /// (<see cref="KeepDrainLiveAsync"/>) until every Worker of the node has drained.
     /// </summary>
-    internal Task CloseJobEntry()
-    {
-        CancellationTokenSource[] entered;
-        Task exited;
-        lock (_jobEntry)
-        {
-            if (_jobsDrained is null)
-            {
-                Interlocked.Increment(ref _jobEntryEpoch);
-                _jobsDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            }
-            if (_enteredJobs.Count == 0) _jobsDrained.TrySetResult();
-            entered = [.. _enteredJobs];
-            exited = _jobsDrained.Task;
-        }
-        // Use asynchronous cancellation so cleanup callbacks cannot hold up admission closure or a kill deadline.
-        return Task.WhenAll(entered.Select(CancelAsync).Append(exited));
+    internal Task CloseJobEntry() => _jobEntryGate.Close();
 
-        static async Task CancelAsync(CancellationTokenSource source)
-        {
-            try { await source.CancelAsync().ConfigureAwait(false); }
-            // The owner may have committed a posted result and disposed this attempt before the publisher exited.
-            catch (ObjectDisposedException) { }
-            catch (AggregateException) { } // Activity cleanup cannot interrupt ownership or checkpoint bookkeeping.
-        }
-    }
+    /// <summary>For the host that has stopped (<see cref="JobEntryGate.Reopen"/>).</summary>
+    internal void ReopenJobEntry() => _jobEntryGate.Reopen();
 
     /// <summary>The ownership generation a drain starts from: a reset during the drain moves it.</summary>
     internal long DrainGeneration => Volatile.Read(ref _generation);
@@ -2382,30 +2359,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// <summary>Store errors a drain round retried, and the last of them.</summary>
     internal (long Count, StoreException? Last) DrainStoreErrors =>
         (Interlocked.Read(ref _drainStoreErrors), Volatile.Read(ref _lastDrainStoreError));
-
-    internal void ReopenJobEntry()
-    {
-        lock (_jobEntry) _jobsDrained = null;
-    }
-
-    private bool EnterJob(CancellationTokenSource source, long entryEpoch)
-    {
-        lock (_jobEntry)
-        {
-            if (_jobsDrained is not null || entryEpoch != _jobEntryEpoch) return false;
-            _enteredJobs.Add(source);
-            return true;
-        }
-    }
-
-    private void ExitJob(CancellationTokenSource source)
-    {
-        lock (_jobEntry)
-        {
-            _enteredJobs.Remove(source);
-            if (_enteredJobs.Count == 0) _jobsDrained?.TrySetResult();
-        }
-    }
 
     private void PublishJobEligibility(Slot slot)
     {
@@ -2522,7 +2475,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private async Task DriveJob(Delivery ticket, JobTicket job, Slot slot)
     {
         var generation = _generation;
-        var entryEpoch = Volatile.Read(ref _jobEntryEpoch);
+        var entryEpoch = _jobEntryGate.Epoch;
         var publications = _memory.JobPublications;
         var original = ticket.Message;
         var creation = original.TargetCreation ?? 0;
@@ -2542,8 +2495,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     ticket.AwaitingJobMark || ticket.DeferredJobTrial || ticket.WithdrawingJob ||
                     job.Deadline is { } deadline && Now >= deadline || !_gate.Allows(this, ticket))
                     return ValueTask.FromResult<object?>(null);
-                // This is the last check. The drain can close admission while a callback is paused in any earlier guard.
-                if (!EnterJob(source, entryEpoch)) return ValueTask.FromResult<object?>(null);
+                // This is the last check. The drain can close job entry while a callback is paused in any earlier guard.
+                if (!_jobEntryGate.TryEnter(source, entryEpoch)) return ValueTask.FromResult<object?>(null);
                 entered = true;
                 Volatile.Write(ref ticket.JobEntered, true);
                 if (ticket.JobEntries < int.MaxValue) ticket.JobEntries++;
@@ -2596,7 +2549,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     _options.AfterJobPublication?.Invoke();
                 }
             }
-            finally { if (entered) ExitJob(source); }
+            finally { if (entered) _jobEntryGate.Exit(source); }
         }
         // Publish a synchronous body's outcome before this scheduled callback returns. An asynchronous
         // body completes its publication on its continuation, independently of the owner's next pass.
