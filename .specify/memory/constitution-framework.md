@@ -1,13 +1,13 @@
 <!--
-SYNC IMPACT REPORT — 6.1.1 -> 7.0.0 (2026-12-24)
-MAJOR: §2.1, §2.2, §2.9 and §2.20 redefined by ADR 0103. A layer is a dependency rule, not a project: a `.Core` project exists only when something outside the module uses it, and a module groups its code by capability and operation. Endpoints live in their module. Folders are not named after kinds of types. `.Persistence.Core` is retired. Each rule applies to a module from the pull request that moves it.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v7.0.0); docs/contributing/review-checklist.md (§2.1, §2.2, §2.20). Speckit templates pin no layout.
-Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103), on his authority alone; open to revision if Joey Barten or Frans van Ek dissent, as with 6.0.0. Reports before 7.0.0 are removed; git keeps them.
+SYNC IMPACT REPORT — 7.0.0 -> 8.0.0 (2026-12-30)
+MAJOR: ADR 0108 removes the mandatory template workflow. Propagate amendments to derived constitutions, guidance and checks.
+The architecture gates and approval rules are unchanged. Git retains prior reports.
+Approval pending for ADR 0108.
 -->
 
 # Modular Software Design Framework Constitution
 
-**Version:** 7.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-24
+**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. A section marked draft (§2.24) is **not** covered by it.
 
@@ -228,8 +228,8 @@ Not governed until an amendment settles them. Planned work routes through `docs/
 
 ## Governance
 
-**Amendment process.** A change is proposed as a numbered decision (in this repository an ADR under `docs/adr/`), ratified by consensus of the architects, folded in with a version bump, and propagated in the same change to derived constitutions and the Speckit templates.
+**Amendment process.** A change is proposed as a numbered decision (in this repository an ADR under `docs/adr/`), ratified by consensus of the architects, folded in with a version bump, and propagated in the same change to derived constitutions and affected contributor guidance and checks.
 
 **Versioning** follows §4.2: PATCH for wording, MINOR for a new or materially expanded section, MAJOR for a removed or redefined rule. Each amendment adds a Sync Impact Report at the top; reports before the current MAJOR are dropped (git keeps them). Derived constitutions re-pin on every bump: review the clarification on PATCH, every specialization on MINOR, everything on MAJOR (usually bumping MAJOR too).
 
-**Compliance and review.** A plan or spec passes a Constitution Check that loads this file and the derived constitution and applies both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking. A rule that cannot be applied cleanly is escalated to the architects. Written with `<App>` placeholders, this document can be distributed as-is, versioned independently, or forked.
+**Compliance and review.** Before research and again after design, check the plan or specification, including one recorded in an issue. Load this file and the derived constitution and apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking. A rule that cannot be applied cleanly is escalated to the architects. Written with `<App>` placeholders, this document can be distributed as-is, versioned independently, or forked.

@@ -58,3 +58,4 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0104 | [The constitution states the activity catalog and draft rules the code follows](0104-the-constitution-states-the-activity-catalog-and-draft-rules-the-code-follows.md) | Accepted |
 | 0105 | [Actor Foundation is independent of the Workflow Engine](0105-actor-foundation-is-independent-of-the-workflow-engine.md) | Accepted |
 | 0107 | [An activity version fixes its contract, not its wording](0107-an-activity-version-fixes-its-contract-not-its-wording.md) | Accepted |
+| 0108 | [Record feature decisions and evidence on the issue](0108-record-feature-decisions-and-evidence-on-the-issue.md) | Proposed |

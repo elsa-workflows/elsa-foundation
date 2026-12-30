@@ -494,8 +494,7 @@ studio/src/apps/Elsa.Studio.Workbench.Host/nuplane.lock.json
 studio/src/apps/Elsa.Studio.Foundation.Host/nuplane.lock.json
 **/.nuplane/
 
-# Speckit active-feature pointer: per-checkout working state written by speckit-specify, never shared.
-# Committing it made every pair of concurrent spec PRs conflict on one line.
+# Keep legacy checkout-local feature pointers out of version control.
 .specify/feature.json
 studio/.specify/feature.json
 

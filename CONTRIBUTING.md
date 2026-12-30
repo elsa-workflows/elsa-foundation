@@ -28,14 +28,14 @@ Maintainers, including Sipke, always publish feature/work-unit branches in the o
 
 ## Plan feature work
 
-For substantial feature work, align the scope in an issue before implementation. Feature work follows the repository's existing Spec Kit sequence: **specification → plan → tasks → implementation**. This is a human-readable artifact path; no AI tool is required. Review each artifact before moving to the next step:
+Before implementing a substantial feature, agree on the scope in a GitHub issue. Keep the following in the issue or in documents it links.
 
-1. Create `specs/NNN-feature-name/spec.md` from the [spec template](.specify/templates/spec-template.md). Describe user scenarios, acceptance criteria, and how each scenario will be verified. Follow the [spec lifecycle](docs/reference/spec-lifecycle.md) when choosing a number and status.
-2. Create `plan.md` from the [plan template](.specify/templates/plan-template.md). Its Constitution Check is a gate before research and must be rechecked after design; resolve gate findings before implementation proceeds.
-3. Create `tasks.md` from the [tasks template](.specify/templates/tasks-template.md), with concrete file paths, implementation work, and the tests required by the feature and repository gates. The template is a scaffold: its generic example text does not waive applicable tests or constitution requirements.
-4. Review the spec, plan, and task list together, then implement the agreed tasks. Record validation in the spec's quickstart or other task-specific evidence and in the pull request.
+1. Describe the user scenarios, acceptance criteria and how to verify each one. Read any existing specification. If you need a separate spec, follow the [spec lifecycle](docs/reference/spec-lifecycle.md).
+2. Check the [framework](.specify/memory/constitution-framework.md) and [Elsa](.specify/memory/constitution.md) gate indexes and the [review checklist](docs/contributing/review-checklist.md) before research and again after design. Record decisions, required approvals and any exceptions. Resolve findings before implementation.
+3. Break the work into independently testable changes. Identify affected paths, tests and verification steps. Review the requirements and plan together before starting.
+4. Link the issue from the pull request. Record results for each acceptance criterion, including failures and checks that did not run. Follow [Studio UX acceptance](docs/contributing/studio-ux-acceptance.md) for user-facing work.
 
-The [Specs guide](specs/README.md) explains the artifact roles. Applicable quality rules remain in the [framework constitution](.specify/memory/constitution-framework.md) and [Elsa constitution](.specify/memory/constitution.md). Small fixes still follow the applicable specification, review, and testing requirements.
+Small fixes still follow the applicable requirements, tests and review gates. [Initiatives](docs/contributing/initiatives.md) retain their proposal and approval process.
 
 ## Validate and record the change
 
