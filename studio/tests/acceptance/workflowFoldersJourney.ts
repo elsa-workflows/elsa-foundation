@@ -135,4 +135,13 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await expect(row).toHaveCount(0);
   await views.getByRole("tab", { name: "All", exact: true }).click();
   await expect(row).toBeVisible();
+
+  await showFolders();
+  await folders.getByRole("button", { name: `Actions for folder ${childName}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const deletion = page.getByRole("dialog", { name: `Delete folder “${childName}”?`, exact: true });
+  await deletion.getByRole("checkbox").check();
+  await expect(deletion).toContainText("Published workflows will also be unpublished");
+  await capture(page, info, "folder-delete-with-workflows");
+  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
 }

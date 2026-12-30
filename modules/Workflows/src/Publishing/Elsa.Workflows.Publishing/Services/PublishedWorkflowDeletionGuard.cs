@@ -23,6 +23,6 @@ internal sealed class PublishedWorkflowDeletionGuard(IWorkflowActivationAuthorit
             .Select(slot => slot.SlotName)
             .ToArray();
         if (activeSlotNames.Length > 0)
-            throw new WorkflowDefinitionStillPublishedException(definitionId, activeSlotNames);
+            throw new WorkflowDefinitionStillPublishedException(definitionId, activeSlotNames, "Unpublish it first, then delete it permanently.");
     }
 }

@@ -4,6 +4,7 @@ using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Api.Projections;
+using Elsa.Workflows.Design.Api.Services;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -21,6 +22,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.SoftDelete;
 internal sealed class Endpoint(
     IWorkflowDefinitionStore definitionStore,
     ISaveWorkflowDefinitionCommand saveCommand,
+    WorkflowDefinitionDeletion deletion,
     TimeProvider timeProvider) : ApiEndpoint<SoftDeleteDefinition>
 {
     public override void Configure(ApiEndpointOptions options)
@@ -32,14 +34,16 @@ internal sealed class Endpoint(
     public override async Task HandleAsync(SoftDeleteDefinition command, CancellationToken cancellationToken)
     {
         var definition = await definitionStore.GetAsync(command.DefinitionId, cancellationToken);
-        if (definition.DeletedAt is null)
+        await deletion.DeleteAsync(HttpContext, [definition.Id], async () =>
         {
+            if (definition.DeletedAt is not null)
+                return;
             definition.DeletedAt = timeProvider.GetUtcNow();
             definition.DeletedReason = command.Reason;
             await saveCommand.Execute(
                 DesignOperationKey.CreateOrGenerate(command.OperationKey),
                 definition,
                 cancellationToken);
-        }
+        }, cancellationToken);
     }
 }

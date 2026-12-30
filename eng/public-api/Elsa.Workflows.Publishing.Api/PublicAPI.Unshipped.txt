@@ -15,11 +15,6 @@ Elsa.Workflows.Publishing.Api.Contracts.IActivityDraftTestRunCancellationPolicy.
 Elsa.Workflows.Publishing.Api.Contracts.IActivityPublishingAuthorizationContext
 Elsa.Workflows.Publishing.Api.Contracts.IActivityPublishingAuthorizationContext.CanAccessTenant(string? tenantId) -> bool
 Elsa.Workflows.Publishing.Api.Contracts.IActivityPublishingAuthorizationContext.TenantId.get -> string?
-Elsa.Workflows.Publishing.Api.Handlers.IPublicationSlotRestorer
-Elsa.Workflows.Publishing.Api.Handlers.IPublicationSlotRestorer.RestoreAsync(string! workflowDefinitionId, string! slotName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot!>!
-Elsa.Workflows.Publishing.Api.Handlers.IPublicationSlotUnpublisher
-Elsa.Workflows.Publishing.Api.Handlers.IPublicationSlotUnpublisher.UnpublishAsync(string! workflowDefinitionId, string! slotName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot!>!
-Elsa.Workflows.Publishing.Api.Handlers.IPublicationSlotUnpublisher.UnpublishAtRevisionAsync(string! workflowDefinitionId, string! slotName, long expectedRevision, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot!>!
 Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter
 Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.GetAsync(string! testRunId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.WorkflowTestRunView?>!
 Elsa.Workflows.Publishing.Api.Handlers.IWorkflowTestRunStarter.GetDraftOptionsAsync(Elsa.Workflows.Publishing.Api.Requests.DraftTestRunOptionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView!>!

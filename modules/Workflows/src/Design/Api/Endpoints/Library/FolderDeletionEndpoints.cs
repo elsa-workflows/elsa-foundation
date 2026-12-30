@@ -25,7 +25,7 @@ internal sealed class FolderDeletionPreviewEndpoint(IWorkflowLibraryStore? libra
 
 [Post("folders/{folderId}/delete")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-internal sealed class FolderDeletionEndpoint(IWorkflowLibraryStore? library = null,
+internal sealed class FolderDeletionEndpoint(WorkflowDefinitionDeletion deletion, IWorkflowLibraryStore? library = null,
     IWorkflowFolderDeletionStore? store = null) : ApiEndpoint<DeleteWorkflowFolder>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowFolderDeletion";
@@ -36,7 +36,8 @@ internal sealed class FolderDeletionEndpoint(IWorkflowLibraryStore? library = nu
         var preview = await FolderDeletionAccess.PreviewAsync(HttpContext, store, request.FolderId, cancellationToken);
         if (string.IsNullOrWhiteSpace(request.PreviewRevision) || request.PreviewRevision != preview.Revision)
             throw new WorkflowLibraryConflictException("Folder contents changed. Reload the deletion preview and confirm again.");
-        await store!.DeleteFolderAsync(preview.Folder.Id, request.PreviewRevision, request.DeleteWorkflows, actor!,
-            request.OperationKey, cancellationToken);
+        var deleted = request.DeleteWorkflows ? preview.Workflows.Where(workflow => !workflow.Deleted).Select(workflow => workflow.DefinitionId).ToArray() : [];
+        await deletion.DeleteAsync(HttpContext, deleted, () => store!.DeleteFolderAsync(preview.Folder.Id, request.PreviewRevision,
+            request.DeleteWorkflows, actor!, request.OperationKey, cancellationToken), cancellationToken);
     }
 }
