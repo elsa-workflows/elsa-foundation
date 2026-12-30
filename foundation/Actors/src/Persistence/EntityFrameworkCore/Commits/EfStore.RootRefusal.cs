@@ -7,29 +7,6 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
 {
-    private static PreparedRoot PrepareRootRefusal(WorkerRoot root, TurnCommit turn, RefuseInput command)
-    {
-        var refusal = command.Refused;
-        var key = refusal.InboxKey;
-        var disposition = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
-            turn.Unsubscribed, null, Held: turn.Held)
-            { Command = command };
-        var consumes = turn.Consumed is [var consumed] && consumed == key && turn.Done.Count == 0;
-        var marksDone = turn.Done is [var done] && done == key && turn.Consumed.Count == 0;
-        var matches = key.Scope switch
-        {
-            0 => consumes && refusal.FoundationRootBinding == (root.Actor, root.Tenant, root.Reference),
-            InboxKey.OccurrenceScope => (consumes || marksDone) && refusal is { Operator: null, Start: null },
-            _ => false
-        };
-        // A no-turn disposition may only settle the one witnessed physical envelope.
-        if (turn != disposition || !matches || key.Match is not null || !root.Owns(key) ||
-            refusal.Target.Id != root.Actor || refusal.Target.Partition != root.Partition || refusal.TargetCreation != 1 ||
-            turn.Sent.Count != 0 || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 })
-            throw RootShape();
-        return new(null, new RefusedRootInput(root, refusal));
-    }
-
     /// <summary>Refuses one message without a turn, for example the start of a workflow that no host can run.</summary>
     private sealed record RefusedRootInput(WorkerRoot Root, Message Refused) : QualifiedRootCheckpoint(0)
     {

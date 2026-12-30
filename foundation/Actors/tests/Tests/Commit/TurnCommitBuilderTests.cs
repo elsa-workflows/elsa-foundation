@@ -519,23 +519,6 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_command_that_ends_with_the_deletion_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
-    {
-        var command = Row("terminate", message => message with { Kind = Kinds.Terminate, Operator = new(Selection: null) { RootThenDelete = true } });
-
-        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).Command!.Operator);
-        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [command] }).Command!.Operator);
-    }
-
-    [Fact]
-    public void A_command_that_names_the_park_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
-    {
-        var command = Row("delete", message => message with { Kind = Kinds.Delete, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
-
-        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).Command!.Operator);
-    }
-
-    [Fact]
     public void The_first_turn_of_an_actor_is_committed_as_the_command_to_start_it()
     {
         var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Row("start")] };
@@ -573,47 +556,6 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_message_refused_without_a_turn_is_committed_as_the_command_to_refuse_it()
-    {
-        var start = Row("start");
-        var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [start], FoundationRootRefusedInput = start.Message };
-
-        var command = Assert.IsType<RefuseInput>(Build(turn).Command);
-
-        Assert.Same(start.Message, command.Refused);
-    }
-
-    [Fact]
-    public void The_result_of_a_job_that_ended_while_its_actor_is_parked_is_committed_as_the_command_to_save_it()
-    {
-        var result = new ParkedRootJobCompletion(Revision: 3, new(Send("ticket"), Send("result")));
-        var turn = new TurnOutcome(Workflow) { Status = InstanceStatus.Faulted, Revision = 3, FoundationParkedJob = result };
-
-        var command = Assert.IsType<SaveParkedJobResult>(Build(turn).Command);
-
-        Assert.Same(result, command.Result);
-    }
-
-    [Fact]
-    public void A_deletion_is_committed_as_the_command_to_delete_the_actor_with_the_operators_message_that_asked_for_it()
-    {
-        var asked = Row("delete", message => message with { Kind = Kinds.Delete, Operator = new(Selection: null) { QualifiedTerminal = new(Revision: 7, At: 100) } });
-        var turn = new TurnOutcome(Workflow) { Row = CreationProtocol.Retire(Stored()), Expected = 7, Consumed = [asked], Delete = true, Unsubscribe = true };
-
-        var command = Assert.IsType<DeleteActor>(Build(turn).Command);
-
-        Assert.Same(asked.Message, command.Operator);
-    }
-
-    [Fact]
-    public void A_deletion_that_no_operator_message_asked_for_names_none()
-    {
-        var turn = new TurnOutcome(Workflow) { Row = CreationProtocol.Retire(Stored()), Expected = 7, Consumed = [Row("delete")], Delete = true };
-
-        Assert.Null(Assert.IsType<DeleteActor>(Build(turn).Command).Operator);
-    }
-
-    [Fact]
     public void Messages_for_an_actor_that_has_ended_are_committed_as_the_command_to_settle_them()
     {
         var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [Row("late")] };
@@ -628,6 +570,40 @@ public sealed class TurnCommitBuilderTests
         var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [asked] };
 
         Assert.Same(asked.Message, Assert.IsType<SettleWithoutTurn>(Build(turn).Command).Operator);
+    }
+
+    [Fact]
+    public void Settling_messages_covers_a_commit_that_does_nothing_else()
+    {
+        var late = Build(new TurnOutcome(Workflow) { Status = null, Consumed = [Row("late"), Row("later")] });
+        var command = Assert.IsType<SettleWithoutTurn>(late.Command);
+
+        Assert.True(command.Covers(late));
+        Assert.False(command.Covers(late with { Done = [], Consumed = [] }));
+        Assert.False(command.Covers(late with { Sent = [Send("reminder")] }));
+        Assert.False(command.Covers(late with { Row = Stored() }));
+        Assert.False(command.Covers(late with { Journal = "[]" }));
+    }
+
+    [Fact]
+    public void Only_the_operators_message_is_settled_with_the_caller_that_waits_for_its_answer()
+    {
+        var asked = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) { RootHeldReply = true } });
+        var turn = Build(new TurnOutcome(Workflow) { Status = null, Consumed = [asked] });
+        var command = Assert.IsType<SettleWithoutTurn>(turn.Command);
+
+        Assert.True(command.Covers(turn));
+        Assert.False(command.Covers(turn with { Done = [Row("late").Message.InboxKey] }));
+    }
+
+    [Fact]
+    public void A_refusal_settles_exactly_the_message_it_refuses()
+    {
+        var start = Row("start");
+        var refusal = new RefuseInput(start.Message);
+
+        Assert.True(refusal.Covers(Build(new TurnOutcome(Workflow) { Status = null, Consumed = [start], Command = refusal })));
+        Assert.False(refusal.Covers(Build(new TurnOutcome(Workflow) { Status = null, Consumed = [Row("another")], Command = refusal })));
     }
 
     [Fact]

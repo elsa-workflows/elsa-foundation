@@ -632,7 +632,7 @@ internal static class ServerRootParkedOperatorChecks
             TimedInboxRow[] priorRows = [];
             set.Write = async (writer, batch, token) =>
             {
-                if (batch.Turns.Any(turn => turn.Row is null && turn.OperatorId() == operation))
+                if (batch.Turns.Any(turn => turn.OperatorId() == operation))
                 {
                     before = await set.ImageAsync(root);
                     priorRows = await ReadJobRowsAsync(before.Actor.Id);
@@ -650,23 +650,23 @@ internal static class ServerRootParkedOperatorChecks
             await set.Probe.JobEntered.Task.WaitAsync(stop);
             var running = await set.ImageAsync(root);
             var jobRows = await ReadJobRowsAsync(image.Actor.Id);
-            Check(running is { Revision: 2, Status: InstanceStatus.Running, TerminalRevision: null, Jobs: not null, NextJobGeneration: 1 } &&
+            Check(running is { Revision: 3, Status: InstanceStatus.Running, TerminalRevision: null, Jobs: not null, NextJobGeneration: 1 } &&
                 jobRows.Length == 2 && jobRows.Any(row => row.Kind == ParkedOperatorRows.JobDeadline) && jobRows.Any(row => row.Kind == Kinds.Job) &&
                 before is { Revision: 2, Jobs: not null } && running.Jobs == before.Jobs && jobRows.SequenceEqual(priorRows) &&
                 ParkedOperatorRows.Jobs(running.Jobs) is [{ Key: "work", Generation: var generation }] &&
                 jobRows.All(row => row.Generation == generation) && ReferenceEquals(owner, set.Owner) &&
                 !set.StoodDown && (await set.InputsAsync(root)).All(row => row.Done),
-                "the held compound refusal settles at the exact running revision and preserves the timed job and deadline");
+                "the running workflow refuses to end and be deleted once, and keeps the timed job and its deadline");
             set.Answered(operation, "StaleSelection");
 
             Check(await set.SendAsync(root, "ordinary-after-refusal", "ordinary"), "a new ordinary input is admitted after the refusal");
-            var continued = await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 3, Status: InstanceStatus.Running });
+            var continued = await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 4, Status: InstanceStatus.Running });
             Check(set.Probe.Saw(root, "ordinary") && continued.Jobs == running.Jobs &&
                 (await ReadJobRowsAsync(image.Actor.Id)).SequenceEqual(jobRows) && ReferenceEquals(owner, set.Owner) && !set.StoodDown,
                 "the same owner processes the next input with the exact timed pair still pending");
             Check(await set.OperateAsync(root, "terminate-live-job", ActorCore.Kinds.Terminate, set.Selections[root]),
                 "a plain Terminate is admitted after the compound refusal");
-            await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 4, Status: InstanceStatus.Cancelled, Jobs: null });
+            await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 5, Status: InstanceStatus.Cancelled, Jobs: null });
             Check((await ReadJobRowsAsync(image.Actor.Id)).Length == 0, "the plain Terminate settles the retained job and deadline");
             set.Answered(operation, "StaleSelection");
 

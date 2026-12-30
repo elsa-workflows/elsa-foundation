@@ -261,7 +261,6 @@ internal sealed class TurnOutcome(string instance)
     internal bool ClearsPrivateTimersOnEnd;
     internal ParkKeepReason? FoundationKeep;
     internal ParkPageClear? FoundationParkClear;
-    internal ParkedRootJobCompletion? FoundationParkedJob;
     internal ParkRecoveryPage? FoundationRecoveryPage;
     internal ParkRetryOpen? FoundationRetry;
     internal ParkTimerOpen? FoundationRecoveryTimers;
@@ -285,7 +284,6 @@ internal sealed class TurnOutcome(string instance)
     public long Revision;
     public List<(string Channel, object? Item)> Emitted = [];
     internal bool CreationRefused;
-    internal Message? FoundationRootRefusedInput;
     public List<RequestReply> Replied = [];
 
     internal static TurnOutcome Refuse(string actor, InstanceRow? row, IReadOnlyList<Delivery> taken, string reason, string? owningOperation = null)

@@ -19,7 +19,7 @@ public static class ParkedOperatorCommands
         message.Operator?.RootParkFacts is { } facts ? (facts.Page.Rows, facts.Page.Fits) : null;
 
     public static TurnCommit AsContinuation(this TurnCommit turn) => turn with { Command = new ContinueActor() };
-    public static TurnCommit AsDeletion(this TurnCommit turn, Message command) => turn with { Command = new DeleteActor(command) };
+    public static TurnCommit AsDeletion(this TurnCommit turn, Message command) => turn with { Command = new DeleteActor(command, turn.Expected!.Value) };
     public static bool IsShapeRefusal(NotSupportedException error) => error is StoreShapeRefusal;
 
     // Apply the upgraded state and header to the same checkpoint the owner loaded. The provider must check the complete write.

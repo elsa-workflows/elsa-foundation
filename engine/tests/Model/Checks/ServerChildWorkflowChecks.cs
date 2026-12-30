@@ -210,6 +210,9 @@ internal static class ServerChildWorkflowChecks
             Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(parkedCascadeChild), "park-for-cascade", ChildFixtureActor.Fault,
                 cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the cascade fixture admits a fault on an attached child");
             await WaitForAsync(parkedCascadeChild, image => image.ParkAt is not null, successor);
+            await WaitForAsync(cascadeReference, image => image.Revision == cascadeParent.Revision + 1, successor);
+            await CheckEndAndDeleteIsRefusedAsync(cascadeReference, "a parent with running children");
+            await CheckEndAndDeleteIsRefusedAsync(new(children[1]), "a running child");
             var selected = (await nextFoundation.GetAsync(scope, cascadeReference, token))!.Selection;
             Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(cascadeReference), "terminate-parent", ActorCore.Kinds.Terminate,
                 Json.Write(new ActorCore.OperatorCommand(selected)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
@@ -394,6 +397,20 @@ internal static class ServerChildWorkflowChecks
                 Check(!await db.Messages.AnyAsync(row => row.Target == parkedChild.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                     "terminating the parked attached child releases its pinned timed job and cancels its entered callback");
             }
+        }
+
+        async Task CheckEndAndDeleteIsRefusedAsync(ActorCore.ActorRef target, string what)
+        {
+            var before = (await store.ReadFirstRootAsync(scope.Tenant, target.Id, token))!;
+            var view = (await nextFoundation.GetAsync(scope, target, token))!;
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(target), "end-and-delete-" + target.Id, ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(view.Selection, ThenDelete: true, ExpectedTarget: target)), cancellationToken: token)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, $"ending and deleting {what} is admitted");
+            while (!await db.Messages.AnyAsync(row => row.Target == before.Actor.Id && row.Kind == ActorCore.Kinds.Terminate && row.Done, token))
+                await Task.Delay(15, token);
+            Check(await store.ReadFirstRootAsync(scope.Tenant, target.Id, token) is { Status: InstanceStatus.Running } after &&
+                after.Revision == before.Revision + 1 && after.Children == before.Children && after.State == before.State,
+                $"{what} refuses it once and goes on as before");
         }
 
         Task<string> ReferenceAsync(CreationAddress life) => db.Database.SqlQuery<string>($"""

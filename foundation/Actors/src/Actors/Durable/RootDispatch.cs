@@ -106,7 +106,7 @@ internal sealed partial class ActorAdapter
             Journal = reason.Entry(command.Message.Id),
             Command = new RefuseOperatorCommand(command.Message, row.Revision)
             {
-                CommandsOnly = row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true)
+                CommandsOnly = TakesOnlyCommands(row)
             }
         };
         refused.ReplyTo(command, new CreationResult(row.Id, reason switch
@@ -116,6 +116,9 @@ internal sealed partial class ActorAdapter
         }, command.Message.TargetCreation, row.Creation), creationRefusal: true);
         return refused;
     }
+
+    private bool TakesOnlyCommands(InstanceRow row) =>
+        row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true);
 
     private TurnOutcome? CommandOnParkedRoot(TurnInput input) =>
         roots is not null && input.Row is { Status: InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader.Terminal: null } row &&
@@ -172,7 +175,7 @@ internal sealed partial class ActorAdapter
                 var deleted = new TurnOutcome(row.Id)
                 {
                     Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [command],
-                    Journal = """["delete"]""", Delete = true, Unsubscribe = true
+                    Journal = """["delete"]""", Delete = true, Unsubscribe = true, Command = new DeleteActor(control, facts.Revision)
                 };
                 deleted.ReplyTo(command, "deleted");
                 return deleted;
@@ -213,7 +216,8 @@ internal sealed partial class ActorAdapter
             var deleted = new TurnOutcome(row.Id)
             {
                 Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [command],
-                Journal = """["delete"]""", Delete = true, Unsubscribe = true
+                Journal = """["delete"]""", Delete = true, Unsubscribe = true,
+                Command = new DeleteActor(command.Message, command.Message.Operator!.RootParkFacts!.Revision)
             };
             deleted.ReplyTo(command, "deleted");
             return deleted;
@@ -337,13 +341,16 @@ internal sealed partial class ActorAdapter
         if (input.Taken is not [{ Durable: true, Message: { Operator: { } command } message }] ||
             message.Kind != Elsa.Actors.Durable.Kinds.Delete && !command.RootThenDelete) return null;
         var row = input.Row;
+        // One commit can't end children and jobs and delete the workflow too, and a parent still waits for its running child.
+        // Such a workflow records the refusal and goes on.
+        if (row is { Status: InstanceStatus.Running, FoundationDispatchHeader: { } running })
+            return command.RootThenDelete && command.DeleteTarget == running.Reference && row is { Children: null, Jobs: null, Parent: null }
+                ? null : RefuseCommand(row, input.Taken[0], OperatorRefusal.Selection);
         if (row is not { Creation: 1, Retired: false, Children: null, Jobs: null, FoundationDispatchHeader: { } header } ||
-            row.Parent is not null && (roots?.SupportsChildren != true || row.Status == Elsa.Actors.Durable.InstanceStatus.Running) ||
+            row.Parent is not null && roots?.SupportsChildren != true ||
             RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation ||
             (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal is null || header.Terminal != command.QualifiedTerminal))
             return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        if (row.Status == Elsa.Actors.Durable.InstanceStatus.Running)
-            return command.RootThenDelete ? null : Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         if (header.Terminal is null)
             return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
 
@@ -356,7 +363,7 @@ internal sealed partial class ActorAdapter
         var outcome = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
         {
             Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status,
-            Consumed = [.. input.Taken], Journal = """["delete"]""", Delete = true, Unsubscribe = true
+            Consumed = [.. input.Taken], Journal = """["delete"]""", Delete = true, Unsubscribe = true, Command = new DeleteActor(message, row.Revision)
         };
         if (externalGuard is { HasExternalDeletionGuard: true })
             outcome.PrepareCommand = async cancellationToken =>
@@ -391,7 +398,7 @@ internal sealed partial class ActorAdapter
         if (auxiliaryActor is not null && input.Taken is [{ Durable: true, Message: var message }] &&
             (input.Row is null && message is { InboxScope: 0, Start: not null, FoundationRootBinding: not null } ||
                 RefusesAuxiliaryInput(input.Row, input.Taken[0])))
-            refused.FoundationRootRefusedInput = message;
+            refused.Command = new RefuseInput(message);
         return refused;
     }
 
@@ -601,8 +608,8 @@ internal sealed partial class ActorAdapter
         return new(input.Actor)
         {
             Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Actors.Storage.InboxKey.Issued(ticket.Timer!)],
-            FoundationParkedJob = new(row.Revision,
-                new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt))
+            Command = new SaveParkedJobResult(new(row.Revision,
+                new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt)))
         };
     }
 

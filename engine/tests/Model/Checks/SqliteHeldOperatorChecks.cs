@@ -165,7 +165,7 @@ internal static partial class SqliteHostLifetimeChecks
             var refusal = await refusedCompound;
             var jobState = await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token);
             Require(refusal is { Error: "stale selection" } &&
-                jobState is { Status: InstanceStatus.Running, Revision: 2, Jobs: not null } &&
+                jobState is { Status: InstanceStatus.Running, Revision: 3, Jobs: not null } &&
                 await db.Messages.CountAsync(row => row.Target == jobState.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token) == 2 &&
                 await db.Messages.AnyAsync(row => row.Target == jobState.Actor.Id && row.Kind == Kinds.Terminate &&
                     row.Done && row.ReplyTo == null && row.Start == null, token),
