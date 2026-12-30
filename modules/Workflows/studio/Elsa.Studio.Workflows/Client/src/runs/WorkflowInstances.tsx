@@ -100,7 +100,6 @@ import { getReadOnlyFitViewOptions } from "../canvas/readOnlyMinimap";
 import { ReadOnlyFlowControls } from "../canvas/ReadOnlyFlowControls";
 import { focusRunCanvasNode, readStoredRunCanvasFocusMode, writeStoredRunCanvasFocusMode, type RunCanvasFocusMode } from "./runCanvasFocus";
 import { FitReadOnlyFlowView, useReadOnlyFlowNodes } from "../canvas/useReadOnlyFlowCanvas";
-import { READ_ONLY_READABLE_ZOOM } from "../canvas/readableFitViewport";
 import { WorkflowReadOnlyMiniMap } from "../canvas/WorkflowReadOnlyMiniMap";
 import { AnchoredPopover, StudioRefreshControl, StudioResultState, StudioDialog, CopyableIdentifier, OverflowMenu, StudioShellBreadcrumbs, StudioButton, StudioTimestamp, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../shared/StudioLink";
@@ -2230,7 +2229,7 @@ function ReadOnlyWorkflowFlow({
       onPaneClick={() => onSelectEvidence(null)}
     >
       <Background />
-      <FitReadOnlyFlowView nodeCount={flowNodes.length} focusRequestId={focusRequestId} focusNodeId={focusMode === "off" ? null : focusNodeId} minReadableZoom={READ_ONLY_READABLE_ZOOM} />
+      <FitReadOnlyFlowView nodeCount={flowNodes.length} focusRequestId={focusRequestId} focusNodeId={focusMode === "off" ? null : focusNodeId} readable />
       <WorkflowReadOnlyMiniMap nodeCount={flowNodes.length} />
       <ReadOnlyFlowControls nodeCount={flowNodes.length} focusMode={focusMode} onFocusModeChange={onFocusModeChange} />
       <RetainFlowViewport />
