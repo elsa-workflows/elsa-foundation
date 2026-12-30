@@ -18,7 +18,7 @@ internal sealed partial class InMemoryStore
     {
         if (!_subscriptions.Add(subscription) || subscription.Tenant is not { } tenant) return;
         if (!_foundationWaits.TryGetValue(tenant, out var keys))
-            _foundationWaits.Add(tenant, keys = new(_foundationEventEquality));
+            _foundationWaits.Add(tenant, keys = new(StringComparer.Ordinal));
         if (!keys.TryGetValue(subscription.Key, out var waits))
             keys.Add(subscription.Key, waits = new());
         waits.Add(new(subscription.Instance, subscription.Wait), subscription);

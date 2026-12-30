@@ -6,8 +6,7 @@ internal sealed partial class InMemoryStore
 {
     private sealed record CallerReceipt(string Digest, string Reference);
 
-    // The in-memory profile folds case. The relational profiles apply their pinned collation at the binding row.
-    private readonly Dictionary<string, Binding> _foundationCallerBindings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Binding> _foundationCallerBindings = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Actor, string Operation), CallerReceipt> _foundationCallerReceipts = [];
 
     internal Receipt AdmitFoundationKey(string tenant, string key, string id, string kind, string? payload,

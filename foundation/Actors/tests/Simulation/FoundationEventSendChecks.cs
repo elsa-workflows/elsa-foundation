@@ -313,7 +313,7 @@ internal static class FoundationEventSendChecks
         const long initial = 1_701_510_000_000;
         var now = initial;
         const string key = "keeping";
-        var store = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase)
+        var store = new InMemoryStore(1, () => now)
         {
             IngressDeduplicationWindow = TimeSpan.FromMilliseconds(10)
         };
@@ -343,7 +343,7 @@ internal static class FoundationEventSendChecks
         await Turn("duplicate", "wait-keep");
         check(store.Subscriptions.Single() == registration &&
             store.Messages.Values.Single(row => row.Message.ParkCatchUp is not null) == ticket,
-            "same-turn and later equivalent registrations keep one incarnation, its stamp and its meet ticket");
+            "repeated registrations in the same and in a later turn keep one incarnation, its stamp and its meet ticket");
 
         now = initial + 111;
         await store.SweepAsync();
@@ -407,7 +407,7 @@ internal static class FoundationEventSendChecks
     internal static async Task KeepingSubscriptionBatch(Action<bool, string> check)
     {
         const long now = 1_701_510_100_000;
-        var store = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase);
+        var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("keeping-batch");
         var probe = new Probe();
         var edge = new InMemoryIngress(store, new Requests("keeping-batch"), "keeping-batch");
@@ -462,12 +462,12 @@ internal static class FoundationEventSendChecks
         await RefusesWithoutWrites([addTyped with { Subscribed = [typed, raw] }],
             "a single checkpoint refuses typed then raw registration at one exact slot");
 
-        var alias = typed with { Key = scope.Tenant + "_MIXED" };
-        var combined = await store.CommitAsync(new(0, fence.Epoch, partition.Position, Defaults.Lease, false, [addRaw, Add(alias)], [], []));
-        check(combined.Landed && store.Subscriptions.Contains(raw) && store.Subscriptions.Contains(alias),
-            "different physical spellings keep the raw and scoped registrations separate");
-        var removeAlias = rowless with { Unsubscribed = [alias] };
-        await RefusesWithoutWrites([removeAlias, Add(typed)], "an earlier alias removal cannot expose a raw slot to a scoped insert");
+        var otherKey = typed with { Key = scope.Tenant + "_MIXED" };
+        var combined = await store.CommitAsync(new(0, fence.Epoch, partition.Position, Defaults.Lease, false, [addRaw, Add(otherKey)], [], []));
+        check(combined.Landed && store.Subscriptions.Contains(raw) && store.Subscriptions.Contains(otherKey),
+            "a raw and a scoped registration whose keys differ in case only stay separate");
+        await RefusesWithoutWrites([rowless with { Unsubscribed = [otherKey] }, Add(typed)],
+            "removing another scoped wait first does not free the raw slot for a scoped insert");
 
         var transferRaw = raw with { Key = scope.Tenant + "_transfer" };
         var transferTyped = typed with { Key = transferRaw.Key };
@@ -563,32 +563,37 @@ internal static class FoundationEventSendChecks
     private static async Task CheckConcurrentAdmission(Action<bool, string> check)
     {
         const long now = 1_702_200_010_000;
-        var store = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase);
+        var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("publication-race");
         var edge = new EventIngress(store, new Requests("race"), "race");
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<ActorCore.Admission> Publish(string key, string id) => Task.Run(async () =>
+        Task<ActorCore.Admission> Publish(string payload) => Task.Run(async () =>
         {
             await ready.Task;
-            return await edge.SendAsync(scope, new(key), id, key, null);
+            return await edge.SendAsync(scope, new("Topic"), "E", payload, null);
         });
-        var first = Publish("Topic", "E");
-        var second = Publish("topic", "e");
+        var first = Publish("first");
+        var second = Publish("second");
         ready.SetResult();
         var receipts = await Task.WhenAll(first, second);
         var original = store.FoundationEvents.Values.Single();
         check(receipts.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Accepted) == 1 &&
             receipts.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Duplicate) == 1 &&
             receipts[0].Publication == receipts[1].Publication && receipts[0].Publication?.EventId == original.Id &&
-            original.Payload == receipts[0].Publication?.CorrelationKey && store.Messages.Count == 1,
-            "concurrent folded first submissions leave one ticket and answer with the winner's spelling and incarnation");
+            original.Payload == (receipts[0].Outcome == ActorCore.AdmissionOutcome.Accepted ? "first" : "second") && store.Messages.Count == 1,
+            "concurrent first submissions leave one ticket and answer with the winner's incarnation");
+        var otherKey = await edge.SendAsync(scope, new("topic"), "E", "other key", null);
+        var otherId = await edge.SendAsync(scope, new("Topic"), "e", "other id", null);
+        check(otherKey.Outcome == ActorCore.AdmissionOutcome.Accepted && otherId.Outcome == ActorCore.AdmissionOutcome.Accepted &&
+            store.FoundationEvents.Count == 3 && store.Messages.Count == 3,
+            "a correlation key or an event id that differs in case only is another event");
     }
 
     private static async Task CheckPage(Action<bool, string> check, bool byteCut, bool? loseAfter, bool largeStart = false)
     {
         const long start = 1_702_200_000_000;
         var now = start;
-        var store = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase);
+        var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("broadcast");
         var edge = new EventIngress(store, new Requests("publisher"), "publisher");
         var count = byteCut ? 2 : ParkLimits.PageRows + 1;
@@ -598,13 +603,13 @@ internal static class FoundationEventSendChecks
             await edge.SetStartAsync(scope, "Signal", $"wait-{i:D3}", new("event-send", typeData));
         await DrainEmptyRegistrations(store, count);
         var payload = byteCut ? new string('x', ParkRecoveryCredit.LimitBytes) : largeStart ? new string('x', 16 * 1_024) : "intact";
-        var accepted = await edge.SendAsync(scope, new("signal"), "Event", payload, new(KeepFor: TimeSpan.Zero));
-        var duplicate = await edge.SendAsync(scope, new("SIGNAL"), "event", "replacement", null);
+        var accepted = await edge.SendAsync(scope, new("Signal"), "Event", payload, new(KeepFor: TimeSpan.Zero));
+        var duplicate = await edge.SendAsync(scope, new("Signal"), "Event", "replacement", null);
         var evt = store.FoundationEvents.Values.Single();
         var ticket = store.Messages.Values.Single();
         var key = ticket.Message.InboxKey;
         check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending } &&
-              duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication: { CorrelationKey: "signal", EventId: "Event" } } &&
+              duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication: { CorrelationKey: "Signal", EventId: "Event" } } &&
               accepted.Publication == duplicate.Publication && evt.FoundationAcceptedAt == now && evt.KeepUntil == now &&
               ticket.Message.Payload is null && evt.FoundationPublishTicket == key &&
               key.Id == FoundationEventIdentity.PublishId(evt, evt.FoundationIncarnation!.Value),
@@ -678,7 +683,7 @@ internal static class FoundationEventSendChecks
             await Finish(worker);
             check(lateRefused, "a late first page is refused after the same ticket's next attempt is reserved");
         }
-        var done = await edge.SendAsync(scope, new("SIGNAL"), "event", null, null);
+        var done = await edge.SendAsync(scope, new("Signal"), "Event", null, null);
         check(Deliveries() == count && store.Messages.Values.Count(row => row.Message.InboxScope == InboxKey.EventCreatorScope) == count &&
               store.Messages[key].Done && done.Publication is { Status: ActorCore.PublicationStatus.Matched } &&
               done.Publication.Incarnation == accepted.Publication!.Incarnation,
@@ -829,7 +834,7 @@ internal static class FoundationEventSendChecks
                         break;
                     case { Kind: "wait-keep" }:
                         turn.Subscribe(turn.Header.TypeData, "single", keep: true);
-                        turn.Subscribe(turn.Header.TypeData.ToUpperInvariant(), "SINGLE", keep: true);
+                        turn.Subscribe(turn.Header.TypeData, "single", keep: true);
                         break;
                     case { Kind: "keep-and-send-at-cap" }:
                         turn.Subscribe(turn.Header.TypeData, message.Payload ?? "single", keep: true);
