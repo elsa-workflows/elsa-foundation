@@ -5,7 +5,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>The host services and store bindings for a server owner.</summary>
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
-public sealed record ServerOwnerOptions
+public sealed class ServerOwnerOptions
 {
     public required LoopOptions Loops { get; init; }
     public required int Partitions { get; init; }
@@ -26,7 +26,4 @@ public sealed record ServerOwnerOptions
     public required Func<Action<Exception>, CancellationToken, Task> Maintain { get; init; }
     public required IReadOnlyList<ContributionMapping> Mappings { get; init; }
     public required JournalProjection Projection { get; init; }
-
-    // The wake connection can contain credentials. Keep it out of the generated record display.
-    public override string ToString() => nameof(ServerOwnerOptions);
 }

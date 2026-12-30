@@ -304,12 +304,10 @@
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults.QualifiedWorkerResults() -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions
-[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.<Clone>$() -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.AuxiliaryActor.get -> Elsa.Actors.Core.IActorType?
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.AuxiliaryActor.init -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.EndProcess.get -> System.Action<string!>!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.EndProcess.init -> void
-[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Equals(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions? other) -> bool
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Held.get -> Elsa.Actors.Durable.HeldRootRequests?
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Held.init -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.InlineStarts.get -> Elsa.Actors.Admissions.InlineRootRequests?
@@ -396,9 +394,6 @@
 [ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.Equals(object? obj) -> bool
 [ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.GetHashCode() -> int
 [ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.ToString() -> string!
-[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.Equals(object? obj) -> bool
-[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.GetHashCode() -> int
-[ELSAEXP001]override Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ToString() -> string!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBindings(Microsoft.EntityFrameworkCore.DbContext! engine) -> System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.ExecutableBinding!>!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.IsBornAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root! root, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.IsRetiredAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Persistence.EntityFrameworkCore.ActorBirths.Root! root, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<bool>!
@@ -428,8 +423,6 @@
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo? right) -> bool
-[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.operator !=(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions? right) -> bool
-[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.operator ==(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions? left, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.AdvanceAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Admissions.WaitBehind! wait, long seen, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.CaptureAsync(Microsoft.EntityFrameworkCore.DbContext! engine, string! tenant, System.Collections.Generic.IEnumerable<Elsa.Actors.Durable.SubscriptionRow!>! added, System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Publication!>! publications, long retainFrom, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.ForgetAsync(Microsoft.EntityFrameworkCore.DbContext! engine, Elsa.Actors.Admissions.WaitBehind! wait, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!

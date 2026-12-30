@@ -3,7 +3,6 @@
 [ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.AddNodeSignals(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! numberType) -> void
 [ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.Apply(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 [ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.ByteCount(string! text) -> int
-[ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.CheckTenants(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! sql) -> void
 [ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.IndexOperatorCommands(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? includeAnnotation = null) -> void
 [ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MapByteCount(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> Microsoft.EntityFrameworkCore.Metadata.Builders.DbFunctionBuilder!
 [ELSAEXP001]static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MapDocuments(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! columnType) -> void

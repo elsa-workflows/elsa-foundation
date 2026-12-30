@@ -55,7 +55,7 @@ public static class ActorMappings
     });
 
 
-    public static void CheckTenants(ModelBuilder modelBuilder, string sql)
+    private static void CheckTenants(ModelBuilder modelBuilder, string sql)
     {
         modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_root_Tenant", sql));
         modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_retention_policy_Tenant", sql));
