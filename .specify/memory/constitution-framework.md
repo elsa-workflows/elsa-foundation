@@ -1,18 +1,11 @@
 <!--
 SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
 MAJOR: ADR 0108 removes the mandatory template workflow. Propagate amendments to derived constitutions, guidance and checks.
-The architecture gates and approval rules are unchanged. Earlier amendment reports follow.
+The architecture gates and approval rules are unchanged.
 Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
-
-SYNC IMPACT REPORT — 7.0.0 -> 8.0.0 (2026-12-29)
-MAJOR. ADR 0106 changes which code belongs in Core and how modules expose behavior.
-§§2.1–2.2, 2.5–2.6 and 2.20 move from type shape to dependency and activation boundaries.
-§2.6.7 adds protected calls. §§2.8–2.9 and 2.16–2.18 replace mechanical size and reuse tests
-with ownership and provider rules. §§2.21 and 2.23 add evidence for embedded use and distinct risks.
-No section removed. No change to the status of §2.24, governance or package versioning.
-Synchronized with this amendment: derived constitution, glossary, review checklist, plan, spec and task templates.
-Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
-Retain existing automated guards until their replacements and regression fixtures are verified.
+ADR 0106 introduced the backend capability and protection rules.
+The complete amendment history through 8.0.0 is preserved in #7800.
+https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution-framework.md#L1-L11
 -->
 
 # Modular Software Design Framework Constitution

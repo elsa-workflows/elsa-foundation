@@ -1,33 +1,11 @@
 <!--
 SYNC IMPACT REPORT — 10.0.0 -> 11.0.0 (2026-12-30)
 MAJOR: ADR 0108 removes the mandatory template workflow. Re-pin framework v9.0.0. Apply both gate indexes to issue-linked plans.
-The architecture gates and approval rules are unchanged. Earlier amendment reports follow.
+The architecture gates and approval rules are unchanged.
 Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
-
-SYNC IMPACT REPORT — 9.0.0 -> 10.0.0 (2026-12-30)
-MAJOR. Apply ADR 0106 after ADR 0107 and re-pin to framework v8.0.0.
-Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
-Use PascalCase for static readonly fields under Sipke Schoorstra's 30 December decision on #7679.
-The editor configuration and AGENTS.md pin follow the amendment. No template restates the field rule.
-No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
-Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
-Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
-Retain existing automated guards until their replacements and regression fixtures are verified.
-
-SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
-MAJOR: §E2.8 compares the contract of an activity version, and stores the presentation of the newest build in place (ADR 0107). No Speckit template restates this rule.
-Approval: Sipke Schoorstra, 2026-12-30 (ADR 0107).
-
-SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
-MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
-Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
-
-SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
-PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
-
-SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
-MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
-Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
+Version 10 applied ADR 0106 after ADR 0107 and recorded the static readonly field rule. §E2.8 remains provisional.
+The complete amendment history through 10.0.0 is preserved in #7800.
+https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution.md#L1-L26
 -->
 # Elsa Workflow Engine Constitution
 
