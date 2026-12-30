@@ -25,7 +25,7 @@ public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttp
     public async Task Session_and_link_inspection_project_safe_bounded_current_metadata_and_selected_revocation_preserves_siblings()
     {
         var events = new CapturedSecurityEvents();
-        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuthEventSink>(events));
+        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuditEventSink>(events));
         using var administrator = host.Browser(); using var first = host.Browser(); using var sibling = host.Browser();
         await host.LoginAdministrator(administrator);
         foreach (var browser in new[] { first, sibling })
@@ -66,7 +66,7 @@ public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttp
         var after = await AccessDocument(administrator, path);
         var retired = after.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
         Assert.Equal("revoked", retired.GetProperty("state").GetString()); Assert.False(retired.GetProperty("canRevoke").GetBoolean());
-        Assert.Contains(events.Items, notice => notice.Category == AuthEventCategory.CredentialLifecycle && notice.Outcome == AuthEventOutcome.Success && notice.Detail["action"] == "session.revoke");
+        Assert.Contains(events.Items, notice => notice.Category == AuditEventCategory.CredentialLifecycle && notice.Outcome == AuditEventOutcome.Success && notice.Action == "session.revoke");
         Assert.DoesNotContain("opaque-Subject", JsonSerializer.Serialize(events.Items), StringComparison.Ordinal);
         Assert.DoesNotContain("securityVersion", JsonSerializer.Serialize(events.Items), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("refreshToken", JsonSerializer.Serialize(events.Items), StringComparison.OrdinalIgnoreCase);
@@ -143,7 +143,7 @@ public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttp
         var fault = new SessionFault(); var events = new CapturedSecurityEvents();
         await using var host = await HttpHost.Start(services =>
         {
-            services.AddSingleton<IAuthEventSink>(events);
+            services.AddSingleton<IAuditEventSink>(events);
             var original = services.Single(descriptor => descriptor.ServiceType == typeof(IAuthenticationSessionStore));
             services.Replace(ServiceDescriptor.Scoped<IAuthenticationSessionStore>(provider => new FaultedSessions(
                 (IAuthenticationSessionStore)ActivatorUtilities.CreateInstance(provider, original.ImplementationType!), fault)));
@@ -162,7 +162,7 @@ public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttp
             Assert.False(JsonDocument.Parse(text).RootElement.GetProperty("revoked").GetBoolean());
         }
         using (var live = await Bearer(target, pair.AccessToken)) Assert.Equal(HttpStatusCode.OK, live.StatusCode);
-        Assert.Contains(events.Items, notice => notice.Outcome == AuthEventOutcome.Failure && notice.Detail["result"] == "storage-unavailable");
+        Assert.Contains(events.Items, notice => notice.Outcome == AuditEventOutcome.Failure && notice.Detail["Result"] == "storage-unavailable");
         fault.Revoke = false; events.Throw = true;
         using (var retried = await ManagementPost(host, administrator, $"/users/{user}/sessions/{item.GetProperty("id").GetString()}/revoke", new { expectedRevision = item.GetProperty("revision").GetString() }))
             Assert.Equal(HttpStatusCode.OK, retried.StatusCode);

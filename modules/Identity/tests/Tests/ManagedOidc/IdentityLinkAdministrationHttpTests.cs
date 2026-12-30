@@ -34,7 +34,7 @@ public sealed class IdentityLinkAdministrationHttpTests : ExternalAuthentication
     public async Task Manual_linking_uses_an_existing_user_and_server_validated_issuer_refuses_rebinding_and_preserves_saved_roles()
     {
         var events = new CapturedSecurityEvents();
-        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuthEventSink>(events));
+        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuditEventSink>(events));
         using var administrator = host.Browser(); using var browser = host.Browser();
         await host.LoginAdministrator(administrator);
         await AddLinkTarget(host, "first-user"); await AddLinkTarget(host, "second-user");
@@ -57,8 +57,8 @@ public sealed class IdentityLinkAdministrationHttpTests : ExternalAuthentication
         using (var completed = await browser.GetAsync(callback)) Assert.Equal(HttpStatusCode.Found, completed.StatusCode);
         Assert.Equal("first-user", (await Session(browser)).Subject); Assert.Equal(["reader"], (await Session(browser)).Roles);
         Assert.Equal(before.Users, (await host.Counts()).Users);
-        Assert.Contains(events.Items, item => item.Category == AuthEventCategory.IdentityChange && item.Outcome == AuthEventOutcome.Success && item.Target == "first-user");
-        Assert.Contains(events.Items, item => item.Outcome == AuthEventOutcome.Denied && item.Target == "second-user");
+        Assert.Contains(events.Items, item => item.Category == AuditEventCategory.IdentityChange && item.Outcome == AuditEventOutcome.Success && item.Target == "first-user");
+        Assert.Contains(events.Items, item => item.Outcome == AuditEventOutcome.Denied && item.Target == "second-user");
         Assert.DoesNotContain("opaque-Subject", JsonSerializer.Serialize(events.Items), StringComparison.Ordinal);
         Assert.DoesNotContain("CredentialBinding", JsonSerializer.Serialize(events.Items), StringComparison.OrdinalIgnoreCase);
     }

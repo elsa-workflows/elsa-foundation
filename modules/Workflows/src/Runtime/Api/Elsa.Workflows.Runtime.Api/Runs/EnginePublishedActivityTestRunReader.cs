@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
@@ -7,7 +8,7 @@ using Elsa.Workflows.Runtime.Inspection.Core;
 namespace Elsa.Workflows.Runtime.Api;
 
 internal sealed class EnginePublishedActivityTestRunReader(EngineRunReader runs, EngineActivityTimeline timeline,
-    IActivityInspectionContextAsync authorization, EngineRunInspection inspection) : IPublishedActivityTestRunReader
+    IActivityInspectionContextAsync authorization, EngineRunInspection inspection, WorkflowValueAccessAudit audit) : IPublishedActivityTestRunReader
 {
     public async ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope,
         ActivityTestRunSource source, CancellationToken cancellationToken)
@@ -29,6 +30,7 @@ internal sealed class EnginePublishedActivityTestRunReader(EngineRunReader runs,
             await runs.ReadTerminalOutputAsync(run, includeValues: true, cancellationToken) is not { Values: { } bytes })
             return new(run.State, outerId, null, null);
 
+        await audit.RunOpenedAsync(run.State, cancellationToken);
         var record = JsonNode.Parse(bytes)!;
         if (run.Executable is { } tested && record["outputs"] is JsonObject recorded)
             foreach (var (name, value) in await inspection.ReadStoredActivityOutputsAsync(run, tested.RootActivity.ExecutableNodeId, cancellationToken))

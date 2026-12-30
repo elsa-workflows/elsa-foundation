@@ -4,6 +4,7 @@ using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
@@ -25,7 +26,8 @@ internal sealed class EngineWorkflowInstanceListService(
     IWorkflowExecutableStore executables,
     IPersistenceAccessContextAccessor access,
     IActivityInspectionContextAsync authorization,
-    EngineRunManagementAccess management) : IWorkflowInstanceListService
+    EngineRunManagementAccess management,
+    WorkflowValueAccessAudit audit) : IWorkflowInstanceListService
 {
     /// <summary>
     /// The foundation pages one request reads at most. A request that reaches it returns the runs it found, perhaps none,
@@ -134,6 +136,8 @@ internal sealed class EngineWorkflowInstanceListService(
                 CanManage = await management.CanManageAsync(caller, state, cancellationToken)
             });
         }
+        var disclosed = items.Where(item => item.CorrelationId is not null || item.InstanceName is not null).Select(item => item.WorkflowExecutionId).ToArray();
+        if (disclosed.Length > 0) await audit.RunsListedAsync(disclosed, runs.Tenant.Tenant, cancellationToken);
         return items;
     }
 

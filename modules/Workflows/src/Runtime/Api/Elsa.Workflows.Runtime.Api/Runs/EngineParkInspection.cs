@@ -3,6 +3,7 @@ using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Actors.Core;
@@ -29,7 +30,8 @@ internal static class EngineParkInspection
             .Produces(StatusCodes.Status409Conflict);
 
     private static Task<IResult> ReadAsync(string workflowExecutionId, string? cursor, HttpContext context,
-        EngineRunReader reader, EngineRuns runs, IActivityInspectionContextAsync authorization, TimeProvider clock) =>
+        EngineRunReader reader, EngineRuns runs, IActivityInspectionContextAsync authorization,
+        WorkflowValueAccessAudit audit, TimeProvider clock) =>
         EngineRequestBudget.RunAsync(context, clock, async token =>
         {
             try
@@ -45,7 +47,10 @@ internal static class EngineParkInspection
 
                 var fault = "The workflow stopped before its turn committed.";
                 if (view.Header.Fault is { Length: > 0 } description && await authorization.CanInspectSensitiveValuesAsync(run.State, token))
+                {
                     fault = description;
+                    await audit.RunOpenedAsync(run.State, token);
+                }
                 var deliveries = page.Items.Select(item => new Delivery(item.Handle, item.Kind, item.State.ToString(),
                     item.Due is { } due ? DateTimeOffset.FromUnixTimeMilliseconds(due) : null, item.Attempts)).ToArray();
                 return Results.Ok(new ParkEvidence(DateTimeOffset.FromUnixTimeMilliseconds(park.At), fault, deliveries, page.Next?.Value));

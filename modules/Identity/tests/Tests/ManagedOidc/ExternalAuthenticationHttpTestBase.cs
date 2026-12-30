@@ -320,12 +320,12 @@ public abstract class ExternalAuthenticationHttpTestBase
             await roles.SaveAsync((await roles.FindAsync("default", role))! with { Permissions = permissions.ToHashSet(StringComparer.Ordinal) });
     }
 
-    private protected sealed class CapturedSecurityEvents : IAuthEventSink
+    private protected sealed class CapturedSecurityEvents : IAuditEventSink
     {
-        public ConcurrentQueue<AuthEvent> Items { get; } = new();
+        public ConcurrentQueue<AuditEvent> Items { get; } = new();
         public bool Throw;
-        public ValueTask EmitAsync(AuthEvent authEvent, CancellationToken cancellationToken = default)
-        { if (Throw) throw new InvalidOperationException("notification-secret-canary"); Items.Enqueue(authEvent); return ValueTask.CompletedTask; }
+        public ValueTask EmitAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default)
+        { if (Throw) throw new InvalidOperationException("notification-secret-canary"); Items.Enqueue(auditEvent); return ValueTask.CompletedTask; }
     }
 
     private protected static object AttachRequest(JsonElement state) => new

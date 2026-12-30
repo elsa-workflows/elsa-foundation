@@ -220,12 +220,12 @@ public static partial class ExternalAuthenticationApi
         }
         catch (Exception exception) when (!(exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested))
         {
-            await SecurityNotification(context, "link.attach", AuthEventOutcome.Failure, userId, "storage-outcome-unavailable", category: AuthEventCategory.IdentityChange);
+            await SecurityNotification(context, "link.attach", AuditEventOutcome.Failure, userId, "storage-outcome-unavailable", category: AuditEventCategory.IdentityChange);
             await ManagementFailure(context, "link-attachment-unavailable", 503); return;
         }
         var attached = result.Admitted && result.UserId == authorization.User.Id;
-        await SecurityNotification(context, "link.attach", attached ? AuthEventOutcome.Success : AuthEventOutcome.Denied, userId,
-            attached ? "attached" : result.Failure ?? "link-conflict", category: AuthEventCategory.IdentityChange);
+        await SecurityNotification(context, "link.attach", attached ? AuditEventOutcome.Success : AuditEventOutcome.Denied, userId,
+            attached ? "attached" : result.Failure ?? "link-conflict", category: AuditEventCategory.IdentityChange);
         await ManagementJson(context, new ManagedLinkAttachResponse(attached, attached ? null : result.Failure ?? "link-conflict"),
             ExternalAuthenticationApiJsonContext.WireContext.ManagedLinkAttachResponse, attached ? 200 : 409);
     }
@@ -282,12 +282,12 @@ public static partial class ExternalAuthenticationApi
         try { result = await administration.RemoveAsync(key, authorization.Owner, request.ExpectedLinkRevision, guards, providerWrite, context.RequestAborted); }
         catch (Exception exception) when (!(exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested))
         {
-            await SecurityNotification(context, "link.remove", AuthEventOutcome.Failure, authorization.User.Id, "storage-outcome-unavailable", category: AuthEventCategory.IdentityChange);
+            await SecurityNotification(context, "link.remove", AuditEventOutcome.Failure, authorization.User.Id, "storage-outcome-unavailable", category: AuditEventCategory.IdentityChange);
             await ManagementFailure(context, "link-removal-unavailable", 503); return;
         }
         var removed = result.Status == ExternalIdentityRemovalStatus.Removed;
-        await SecurityNotification(context, "link.remove", removed ? AuthEventOutcome.Success : AuthEventOutcome.Denied, authorization.User.Id,
-            removed ? "removed" : result.Status.ToString(), category: AuthEventCategory.IdentityChange);
+        await SecurityNotification(context, "link.remove", removed ? AuditEventOutcome.Success : AuditEventOutcome.Denied, authorization.User.Id,
+            removed ? "removed" : result.Status.ToString(), category: AuditEventCategory.IdentityChange);
         await ManagementJson(context, new ManagedLinkRemoveResponse(removed, removed ? null : result.Status == ExternalIdentityRemovalStatus.Missing ? "link-not-found" : "revision-conflict"),
             ExternalAuthenticationApiJsonContext.WireContext.ManagedLinkRemoveResponse, removed ? 200 : result.Status == ExternalIdentityRemovalStatus.Missing ? 404 : 409);
     }
@@ -322,7 +322,7 @@ public static partial class ExternalAuthenticationApi
             if (found is null || found.TenantId != Tenant(context) || found.UserId != userId) { await ManagementFailure(context, "session-not-found", 404); return; }
             var result = await store.RevokeAsync(Tenant(context), id, request.ExpectedRevision, services.GetRequiredService<TimeProvider>().GetUtcNow(), context.RequestAborted);
             var success = result is AuthenticationSessionRevocationStatus.Revoked or AuthenticationSessionRevocationStatus.AlreadyRevoked;
-            await SecurityNotification(context, "session.revoke", success ? AuthEventOutcome.Success : AuthEventOutcome.Denied,
+            await SecurityNotification(context, "session.revoke", success ? AuditEventOutcome.Success : AuditEventOutcome.Denied,
                 userId, result.ToString(), id);
             await ManagementJson(context, new ManagedSessionRevokeResponse(success, result == AuthenticationSessionRevocationStatus.AlreadyRevoked,
                 success ? null : result == AuthenticationSessionRevocationStatus.Conflict ? "revision-conflict" : "session-not-found"),
@@ -331,7 +331,7 @@ public static partial class ExternalAuthenticationApi
         }
         catch (Exception exception) when (!(exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested))
         {
-            await SecurityNotification(context, "session.revoke", AuthEventOutcome.Failure, userId, "storage-unavailable", id);
+            await SecurityNotification(context, "session.revoke", AuditEventOutcome.Failure, userId, "storage-unavailable", id);
             await ManagementJson(context, new ManagedSessionRevokeResponse(false, Failure: "session-revocation-failed"),
                 ExternalAuthenticationApiJsonContext.WireContext.ManagedSessionRevokeResponse, 503);
         }
