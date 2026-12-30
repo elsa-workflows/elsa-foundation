@@ -51,8 +51,6 @@ public static class PreparedStartRules
     }
 
     internal static string InlineOperation(string operation) => InlineOperationPrefix + FoundationRootCreator.OperationDigest(operation);
-    internal static bool IsInlineOperation(string operation) => operation.StartsWith(InlineOperationPrefix, StringComparison.Ordinal) &&
-        FoundationRootCreator.IsGeneratedReference(operation[InlineOperationPrefix.Length..]);
 
     public static async Task<bool> ProtectAsync(ProtectRootStartAsync protect, PendingRootStart offer, CancellationToken token)
     {

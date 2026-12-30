@@ -48,9 +48,7 @@ internal abstract class OperatorDecision : TurnCommand
             { Command = this };
 }
 
-/// <summary>
-/// Writes an actor for the first time, with what its turns so far made of it. An actor that ran in memory can have had many turns by then.
-/// </summary>
+/// <summary>The first turn of an actor whose start is stored.</summary>
 /// <param name="start">The message that started the actor, as it was delivered.</param>
 internal sealed class StartActor(Message start) : TurnCommand
 {
@@ -58,21 +56,70 @@ internal sealed class StartActor(Message start) : TurnCommand
 
     /// <summary>
     /// Whether <paramref name="turn"/> takes only the start and does nothing that a first turn can't do. A store refuses any other turn.
-    /// The commit of an actor that ran in memory takes no message, so this is not asked of it.
     /// </summary>
-    public bool Covers(TurnCommit turn) => FirstTurn.Covers(turn, Start) && turn.Consumed.SequenceEqual([Start.InboxKey]) && turn.Done.Count == 0 &&
-        turn.FoundationSelfRecalls is null && turn.FoundationCascade is null &&
-        (turn.Row!.Status == InstanceStatus.Running || turn.Sent.Count == 0 && turn.Row.Jobs is null) && OrdinaryTurn.Covers(turn, this);
+    public bool Covers(TurnCommit turn) => turn.Row?.Revision == 1 && NewActor.Covers(turn, Start) &&
+        turn.Consumed.SequenceEqual([Start.InboxKey]) && turn.Done.Count == 0 && NewActor.LeavesNothingAtItsEnd(turn) && OrdinaryTurn.Covers(turn, this);
 }
 
-/// <summary>What holds for the first turn of an actor, also when it failed: it writes the actor that the start asks for.</summary>
-file static class FirstTurn
+/// <summary>
+/// Writes an actor that was started in memory. Nothing about it is stored yet, not even its start, and it can have had many turns by now.
+/// </summary>
+/// <param name="origin">The start, as the owner took it.</param>
+internal sealed class StoreInMemoryActor(InMemoryStart origin) : TurnCommand
+{
+    public InMemoryStart Origin { get; } = origin;
+
+    /// <summary>What the actor keeps for a recovery, when it failed and stops with this commit.</summary>
+    public InMemoryPark? Park { get; init; }
+
+    /// <summary>
+    /// Whether <paramref name="turn"/> writes this actor and does nothing that a store leaves out. A store refuses any other turn. The turn settles
+    /// no message, because none is stored.
+    /// </summary>
+    public bool Covers(TurnCommit turn) => NewActor.Covers(turn, Origin.Creator) && turn.Row!.FoundationDispatchHeader is { } header &&
+        // No stored start tells the store whose actor this is.
+        Origin.Creator.FoundationRootBinding == (turn.Instance, header.Tenant, header.Reference) &&
+        turn.Consumed.Count + turn.Done.Count + turn.Unsubscribed.Count == 0 && turn.FoundationRetainedResponse is null &&
+        (Park is { } park ? Covers(turn, park) : NewActor.LeavesNothingAtItsEnd(turn) &&
+            OrdinaryTurn.Covers(turn with { Row = turn.Row.WithoutInlineBirth() }, this));
+
+    private bool Covers(TurnCommit turn, InMemoryPark park) =>
+        turn.Row is { Status: InstanceStatus.Faulted, Fault: { } fault, Jobs: null, Children: null } row &&
+        (park.Before is { } before
+            // The last state it had, so that a recovery goes on from there.
+            ? before is { Status: InstanceStatus.Running, Suspended: false } &&
+                row == before with { Status = InstanceStatus.Faulted, Revision = before.Revision + 1, Fault = fault }
+            : row is { Revision: 1, FoundationNullState: true } && park.Inputs is [{ Envelope: var failed }] && ReferenceEquals(failed, Origin.Creator)) &&
+        turn.Sent.Count + turn.Subscribed.Count + (turn.Held?.Count ?? 0) + (turn.FoundationKept?.Count ?? 0) == 0 &&
+        turn == new TurnCommit(turn.Instance, row, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal,
+            Unsubscribe: true, Held: turn.Held) { Command = this, OpensPark = true, FoundationKept = turn.FoundationKept, Header = turn.Header };
+
+    /// <summary>Whether the start has to be stored with its first turn, in one transaction with the host's protection of its executable.</summary>
+    public bool MustShareCommit => Origin.Creator.Start is { RequiresInlineCommit: true };
+
+    /// <summary>
+    /// Whether the start can share its transaction with other starts and with the host's protection of their executables. That takes a first turn that finished with
+    /// nothing left to do, or one that waits for a single timer.
+    /// </summary>
+    public bool CanShareCommit(TurnCommit turn) => Park is null && turn is
+        {
+            Row: { Revision: 1 } row, FoundationRootPublications: null, Contributions: null, FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0
+        } && (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
+            : row is { Status: InstanceStatus.Running, Jobs: null } && turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
+}
+
+/// <summary>What holds for a commit that writes a new actor, also when the actor failed: it is the actor that the start asks for.</summary>
+file static class NewActor
 {
     // The owner puts one and the same header in the turn and in the row, so the labels need no comparison by content.
     public static bool Covers(TurnCommit turn, Message start) => turn.Expected is null && turn.Journal is not null && turn.Instance == start.Target.Id &&
-        turn.Row is { Revision: 1, Suspended: false, NextJobGeneration: not null, FoundationDispatchHeader: { } dispatch } row &&
+        turn.Row is { Suspended: false, NextJobGeneration: not null, FoundationDispatchHeader: { } dispatch } row &&
         dispatch.Header == turn.Header && start.Start is { } spec &&
         (row.Id, row.Model, row.Definition, row.History, row.Parent) == (turn.Instance, spec.Model, spec.Definition, spec.History, spec.Parent);
+
+    /// <summary>Whether the actor still runs, or ended with no message, job or child that has to be cleared. A store writes no wait of an actor that ended.</summary>
+    public static bool LeavesNothingAtItsEnd(TurnCommit turn) => turn.FoundationSelfRecalls is null && turn.FoundationCascade is null &&
+        (turn.Row!.Status == InstanceStatus.Running || turn.Sent.Count == 0 && turn.Row.Jobs is null);
 }
 
 /// <summary>A later turn of an actor: the messages it took, the state it has now, and what it sent, started and waits for.</summary>
@@ -110,7 +157,7 @@ internal sealed class ApplyOperatorCommand(Message @operator, long revision) : O
 file static class OrdinaryTurn
 {
     public static bool Covers(TurnCommit turn, TurnCommand command) => turn.Row?.Id == turn.Instance &&
-        turn.Row.Revision == (turn.Expected ?? 0) + 1 && (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
+        (turn.Expected is not { } before || turn.Row.Revision == before + 1) && (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
 
     private static TurnCommit Written(TurnCommit turn, TurnCommand command) => new(turn.Instance, turn.Row is { } row ? Written(row) : null, turn.Expected,
         turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: turn.Row?.Status != InstanceStatus.Running,
@@ -232,9 +279,6 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
     /// <summary>Set when the actor parks because an event that it published could not be delivered. A recovery does not deliver it as a message.</summary>
     public UnpublishedEvent? Unpublished { get; init; }
 
-    /// <summary>Set when the actor was started in memory and no row of it is written yet: what this commit writes in its place.</summary>
-    public InlineParkWitness? InMemoryStart { get; init; }
-
     /// <summary>
     /// Whether <paramref name="turn"/> takes the messages of this park and does nothing that the park leaves out. A store refuses
     /// any other turn, because it writes the park alone.
@@ -248,7 +292,7 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
 
     // The actor never ran, so all it can keep is its start. An actor with a parent tells the parent that it failed.
     private bool CoversFirstTurn(TurnCommit turn) => Opens && Returned.Count == 0 && Unpublished is null &&
-        Inputs is [var start] && FirstTurn.Covers(turn, start) && turn.Row is { Jobs: null, Children: null } row &&
+        Inputs is [var start] && NewActor.Covers(turn, start) && turn.Row is { Revision: 1, Jobs: null, Children: null } row &&
         row.Parent is null == turn.FoundationRootChildSends is null;
 
     private bool KeepsWhatAParkCan => (Opens ? Reason == ParkKeepReason.Consumed : Returned.Count == 0 && Unpublished is null) &&

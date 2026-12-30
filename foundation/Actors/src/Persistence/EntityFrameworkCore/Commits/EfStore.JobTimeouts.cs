@@ -7,7 +7,7 @@ internal sealed partial class EfStore
     private PreparedRoot PrepareJobTimeout(WorkerRoot root, TurnCommit turn, TimeOutJob command)
     {
         if (!command.Covers(turn) || !turn.Consumed.All(root.Owns)) throw RootShape();
-        return new(new TurnCommit(root.Actor, null, null, [], [], EncodeRootSends(root, turn.Row!, turn.Sent), [], [], null),
+        return new(new TurnCommit(root.Actor, null, null, [], [], EncodeRootSends(root, turn.Sent), [], [], null),
             new JobTimeoutCheckpoint(root, command));
     }
 

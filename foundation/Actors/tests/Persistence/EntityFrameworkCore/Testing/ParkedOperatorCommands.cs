@@ -57,17 +57,14 @@ public static class ParkedOperatorCommands
         foreach (var turn in batch.Turns)
         {
             // Every turn goes without its command first, and as a kind the store does not know. Then as the kind next to
-            // its own: a park as the park of a start in memory, which is written with that start and not here, a start
-            // as a later turn and the reverse, and an operator's command as a turn that no operator asked for.
+            // its own: a park as the first commit of an actor that ran in memory, a start as a later turn and the reverse, and an
+            // operator's command as a turn that no operator asked for.
             List<(TurnCommand? Command, string Described)> wrong =
                 [(null, "without its command"), (new UnknownCommand(), "as a kind the store does not know")];
             switch (turn.Command)
             {
                 case ParkActor park:
-                    wrong.Add((new ParkActor(park.Inputs)
-                    {
-                        Opens = park.Opens, Reason = park.Reason, Returned = park.Returned, Unpublished = park.Unpublished, InMemoryStart = new(null, [])
-                    }, "as the park of a start in memory"));
+                    wrong.Add((new StoreInMemoryActor(new(new("start", new(turn.Instance), Kinds.Start), () => TimeSpan.MaxValue)), "as an actor that ran in memory"));
                     break;
                 case StartActor: wrong.Add((new ContinueActor([.. turn.Consumed.Select(key => new Message(key.Id, new(turn.Instance), Kinds.Start))]), "as a later turn")); break;
                 case ContinueActor next: wrong.Add((new StartActor(next.Inputs[0]), "as a first turn")); break;
