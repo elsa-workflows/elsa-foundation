@@ -8,7 +8,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore.DependencyInjection;
 
 public static class SecretsEntityFrameworkCoreRegistration
 {
-    private const string RepositoryBackendName = "entity-framework";
+    private const string RecordStoreBackendName = "entity-framework";
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(SecretsDbContext));
 
     public static IServiceCollection AddSecretsEntityFrameworkCore(
@@ -25,11 +25,11 @@ public static class SecretsEntityFrameworkCoreRegistration
             AddContext<SecretsMySqlDbContext>);
 
         services.AddSingleton(options);
-        SelectSecretRepositoryBackend(services, RepositoryBackendName);
-        services.RemoveAll<ISecretRepository>();
+        SelectSecretRecordStoreBackend(services, RecordStoreBackendName);
+        services.RemoveAll<ISecretRecordStore>();
         addContext(services, options);
 
-        services.AddScoped<ISecretRepository>(sp => new EfSecretRepository(sp.GetRequiredService<SecretsDbContext>()));
+        services.AddScoped<ISecretRecordStore>(sp => new EfSecretRecordStore(sp.GetRequiredService<SecretsDbContext>()));
         // The migrator every EF module uses. Its policy is the host-wide
         // Elsa:Persistence:EntityFramework:Migrate:Policy, not a Secrets-only setting.
         services.AddEfModuleMigrations<SecretsDbContext>(options.Provider);
@@ -44,15 +44,15 @@ public static class SecretsEntityFrameworkCoreRegistration
         services.AddScoped<SecretsDbContext>(provider => provider.GetRequiredService<TContext>());
     }
 
-    internal static void SelectSecretRepositoryBackend(IServiceCollection services, string backend)
+    internal static void SelectSecretRecordStoreBackend(IServiceCollection services, string backend)
     {
         var existing = services
             .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<SecretRepositoryBackend>()
+            .OfType<SecretRecordStoreBackend>()
             .FirstOrDefault();
-        SecretRepositoryBackend.EnsureCompatible(existing?.Name, backend);
+        SecretRecordStoreBackend.EnsureCompatible(existing?.Name, backend);
         if (existing is null)
-            services.AddSingleton(new SecretRepositoryBackend(backend));
+            services.AddSingleton(new SecretRecordStoreBackend(backend));
     }
 }
 

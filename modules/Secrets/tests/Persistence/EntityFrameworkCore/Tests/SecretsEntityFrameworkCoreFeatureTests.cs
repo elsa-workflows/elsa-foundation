@@ -28,9 +28,9 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
             argument => argument.MemberName == "Secret" && argument.TypedValue.Value is true);
     }
 
-    // Kept beside the composition test: forwarding and scope, one migrator serves as hosted service and initializer, the repository is scoped.
+    // Kept beside the composition test: forwarding and scope, one migrator serves as hosted service and initializer, the record store is scoped.
     [Fact]
-    public void Feature_registers_the_repository_and_sqlite_context()
+    public void The_feature_registers_the_record_store_and_SQLite_context()
     {
         var feature = new SecretsEntityFrameworkCoreFeature
         {
@@ -42,14 +42,14 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
-        var repository = first.ServiceProvider.GetRequiredService<ISecretRepository>();
-        Assert.IsType<EfSecretRepository>(repository);
+        var recordStore = first.ServiceProvider.GetRequiredService<ISecretRecordStore>();
+        Assert.IsType<EfSecretRecordStore>(recordStore);
         Assert.Equal("entity-framework", Assert.Single(services
             .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<SecretRepositoryBackend>()).Name);
+            .OfType<SecretRecordStoreBackend>()).Name);
         Assert.IsType<SecretsSqliteDbContext>(first.ServiceProvider.GetRequiredService<SecretsDbContext>());
-        Assert.NotSame(repository, second.ServiceProvider.GetRequiredService<ISecretRepository>());
-        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ISecretRepository)).Lifetime);
+        Assert.NotSame(recordStore, second.ServiceProvider.GetRequiredService<ISecretRecordStore>());
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ISecretRecordStore)).Lifetime);
         var hosted = Assert.Single(provider.GetServices<IHostedService>().OfType<EfModuleMigrator<SecretsDbContext>>());
         Assert.Same(provider.GetRequiredService<EfModuleMigrator<SecretsDbContext>>(), hosted);
         Assert.Single(provider.GetServices<ShellInitializerRegistration>(),
@@ -72,7 +72,7 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
         Assert.Contains(services, descriptor => descriptor.ServiceType == contextType);
         Assert.Equal("entity-framework", services
             .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<SecretRepositoryBackend>()
+            .OfType<SecretRecordStoreBackend>()
             .Single().Name);
     }
 
@@ -81,7 +81,7 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
     public void Registration_refuses_a_prior_foreign_backend()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new SecretRepositoryBackend("custom"));
+        services.AddSingleton(new SecretRecordStoreBackend("custom"));
         var exception = Assert.Throws<InvalidOperationException>(() =>
             services.AddSecretsEntityFrameworkCore(new SecretsEntityFrameworkCoreOptions
             {
@@ -93,21 +93,21 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
     }
 
     [Fact]
-    public void Extension_replaces_a_prior_repository_registration()
+    public void EF_registration_replaces_an_existing_record_store()
     {
         var services = new ServiceCollection()
-            .AddSingleton<ISecretRepository, StubSecretRepository>()
+            .AddSingleton<ISecretRecordStore, StubSecretRecordStore>()
             .AddSecretsEntityFrameworkCore(new SecretsEntityFrameworkCoreOptions
             {
                 Provider = "Sqlite",
                 ConnectionString = "Data Source=:memory:"
             });
 
-        Assert.DoesNotContain(services, descriptor => descriptor.ImplementationType == typeof(StubSecretRepository));
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(ISecretRepository));
+        Assert.DoesNotContain(services, descriptor => descriptor.ImplementationType == typeof(StubSecretRecordStore));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(ISecretRecordStore));
     }
 
-    private sealed class StubSecretRepository : ISecretRepository
+    private sealed class StubSecretRecordStore : ISecretRecordStore
     {
         public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<Secret?>(null);
@@ -119,7 +119,7 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
 
         public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<SecretRepositoryPage> ListPageAsync(string tenantId, SecretRepositoryListRequest request, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new SecretRepositoryPage([], 0));
+        public ValueTask<SecretRecordStorePage> ListPageAsync(string tenantId, SecretRecordStoreListRequest request, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new SecretRecordStorePage([], 0));
     }
 }

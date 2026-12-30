@@ -52,7 +52,7 @@ public sealed class SecretsPersistenceHostJourneyTests
             await RunJourneyAsync(
                 firstStart: EntityFrameworkShells(path, "AutoMigrate"),
                 restart: EntityFrameworkShells(path, "Validate"),
-                expectedRepository: typeof(EfSecretRepository),
+                expectedRecordStore: typeof(EfSecretRecordStore),
                 expectedBackend: EntityFrameworkBackend);
         }
         finally
@@ -64,7 +64,7 @@ public sealed class SecretsPersistenceHostJourneyTests
     private static async Task RunJourneyAsync(
         string firstStart,
         string restart,
-        Type expectedRepository,
+        Type expectedRecordStore,
         string expectedBackend)
     {
         await using (var host = await SecretsHostCatalog.StartAsync(firstStart))
@@ -72,7 +72,7 @@ public sealed class SecretsPersistenceHostJourneyTests
             var shell = await host.Services.GetRequiredService<IShellRegistry>().GetOrActivateAsync(SecretsHostCatalog.ShellName);
             await using (var scope = shell.ServiceProvider.CreateAsyncScope())
             {
-                AssertSelectedBackend(scope.ServiceProvider, expectedRepository, expectedBackend);
+                AssertSelectedBackend(scope.ServiceProvider, expectedRecordStore, expectedBackend);
 
                 var manager = scope.ServiceProvider.GetRequiredService<ISecretManager>();
                 var created = await manager.CreateAsync(
@@ -110,7 +110,7 @@ public sealed class SecretsPersistenceHostJourneyTests
         {
             var shell = await host.Services.GetRequiredService<IShellRegistry>().GetOrActivateAsync(SecretsHostCatalog.ShellName);
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
-            AssertSelectedBackend(scope.ServiceProvider, expectedRepository, expectedBackend);
+            AssertSelectedBackend(scope.ServiceProvider, expectedRecordStore, expectedBackend);
 
             var found = await scope.ServiceProvider
                 .GetRequiredService<ISecretManager>()
@@ -131,28 +131,28 @@ public sealed class SecretsPersistenceHostJourneyTests
 
     private static async Task AssertRevisionConflictAsync(IServiceProvider services)
     {
-        var repository = services.GetRequiredService<ISecretRepository>();
-        var current = await repository.FindWithRevisionAsync(SecretsHostCatalog.TenantId, SecretName);
+        var recordStore = services.GetRequiredService<ISecretRecordStore>();
+        var current = await recordStore.FindWithRevisionAsync(SecretsHostCatalog.TenantId, SecretName);
         Assert.NotNull(current);
 
         current.Secret.Description = "OCC winner";
-        var saved = await repository.SaveAsync(current.Secret, current.Revision);
+        var saved = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
 
         current.Secret.Description = "stale overwrite";
-        var stale = await repository.SaveAsync(current.Secret, current.Revision);
+        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
 
-        var persisted = await repository.FindAsync(SecretsHostCatalog.TenantId, SecretName.ToLowerInvariant());
+        var persisted = await recordStore.FindAsync(SecretsHostCatalog.TenantId, SecretName.ToLowerInvariant());
         Assert.NotNull(persisted);
         Assert.Equal("OCC winner", persisted.Description);
     }
 
     private static async Task SaveAndQueryLongNonAsciiIdentityAsync(IServiceProvider services)
     {
-        var repository = services.GetRequiredService<ISecretRepository>();
+        var recordStore = services.GetRequiredService<ISecretRecordStore>();
         var identity = LongNonAsciiIdentity();
-        await repository.TryAddAsync(new Secret
+        await recordStore.TryAddAsync(new Secret
         {
             TenantId = SecretsHostCatalog.TenantId,
             Name = IdentitySecretName,
@@ -171,9 +171,9 @@ public sealed class SecretsPersistenceHostJourneyTests
             ]
         });
 
-        var page = await repository.ListPageAsync(
+        var page = await recordStore.ListPageAsync(
             SecretsHostCatalog.TenantId,
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 typeName: identity.TypeName.ToLowerInvariant(),
                 storeName: identity.StoreName.ToLowerInvariant(),
                 scope: identity.Scope.ToLowerInvariant()));
@@ -183,9 +183,9 @@ public sealed class SecretsPersistenceHostJourneyTests
     private static async Task AssertLongNonAsciiIdentityPersistedAsync(IServiceProvider services)
     {
         var identity = LongNonAsciiIdentity();
-        var page = await services.GetRequiredService<ISecretRepository>().ListPageAsync(
+        var page = await services.GetRequiredService<ISecretRecordStore>().ListPageAsync(
             SecretsHostCatalog.TenantId,
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 typeName: identity.TypeName.ToLowerInvariant(),
                 storeName: identity.StoreName.ToLowerInvariant(),
                 scope: identity.Scope.ToLowerInvariant()));
@@ -199,10 +199,10 @@ public sealed class SecretsPersistenceHostJourneyTests
     private static (string TypeName, string StoreName, string Scope) LongNonAsciiIdentity() =>
         ($"Typé-{new string('Ä', 96)}", $"Storé-{new string('Ö', 96)}", $"Scopé-{new string('Ü', 96)}");
 
-    private static void AssertSelectedBackend(IServiceProvider services, Type repositoryType, string backend)
+    private static void AssertSelectedBackend(IServiceProvider services, Type recordStoreType, string backend)
     {
-        Assert.IsType(repositoryType, services.GetRequiredService<ISecretRepository>());
-        Assert.Equal(backend, services.GetRequiredService<SecretRepositoryBackend>().Name);
+        Assert.IsType(recordStoreType, services.GetRequiredService<ISecretRecordStore>());
+        Assert.Equal(backend, services.GetRequiredService<SecretRecordStoreBackend>().Name);
     }
 
     private static string EntityFrameworkShells(string path, string migratePolicy) =>

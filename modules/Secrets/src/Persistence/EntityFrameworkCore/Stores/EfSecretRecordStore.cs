@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
-internal sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepository
+internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRecordStore
 {
     private const int MaximumSubstringSearchCatalogRows = 10_000;
 
@@ -38,16 +38,16 @@ internal sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepo
         return new SecretRevisionedRecord(Map(record, tenantId), SecretRevisionMapper.Revision(record.ConcurrencyToken));
     }
 
-    public async ValueTask<SecretRepositoryPage> ListPageAsync(
+    public async ValueTask<SecretRecordStorePage> ListPageAsync(
         string tenantId,
-        SecretRepositoryListRequest request,
+        SecretRecordStoreListRequest request,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateTenantId(tenantId);
         ArgumentNullException.ThrowIfNull(request);
         if (IsContradictory(request))
-            return new SecretRepositoryPage([], 0);
+            return new SecretRecordStorePage([], 0);
 
         if (request.Search is not null)
             await EnsureSubstringSearchCatalogBound(tenantId, cancellationToken);
@@ -61,7 +61,7 @@ internal sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepo
             .Take(request.Take)
             .ToListAsync(cancellationToken);
         var items = records.Select(record => Map(record, tenantId)).ToArray();
-        return new SecretRepositoryPage(items, totalCount);
+        return new SecretRecordStorePage(items, totalCount);
     }
 
     public async ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default)
@@ -193,7 +193,7 @@ internal sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepo
         return record;
     }
 
-    private IQueryable<SecretRecord> ListQuery(string tenantId, SecretRepositoryListRequest request)
+    private IQueryable<SecretRecord> ListQuery(string tenantId, SecretRecordStoreListRequest request)
     {
         var query = context.Secrets.AsNoTracking().Where(row => row.TenantId == tenantId);
         if (request.Search is not null)
@@ -283,7 +283,7 @@ internal sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepo
         return secret;
     }
 
-    private static bool IsContradictory(SecretRepositoryListRequest request) =>
+    private static bool IsContradictory(SecretRecordStoreListRequest request) =>
         request.Status is not null && request.Status == request.ExcludedStatus ||
         request.ActiveOnly &&
         (request.Status is not null && request.Status != SecretStatus.Active ||

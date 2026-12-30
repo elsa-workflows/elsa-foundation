@@ -7,22 +7,22 @@ using Xunit;
 
 namespace Elsa.Secrets.Tests;
 
-/// <summary>What every <see cref="ISecretRepository"/> has to do; a test class per implementation runs it.</summary>
-public abstract class SecretRepositoryContractTests
+/// <summary>What every <see cref="ISecretRecordStore"/> has to do; a test class per implementation runs it.</summary>
+public abstract class SecretRecordStoreContractTests
 {
     protected const string TenantId = "tenant-a";
     private static readonly DateTimeOffset Now = new(2026, 7, 18, 12, 0, 0, TimeSpan.Zero);
 
-    protected abstract ISecretRepository Repository { get; }
+    protected abstract ISecretRecordStore RecordStore { get; }
 
     [Fact]
     public async Task Find_Returns_Deleted_Tombstone()
     {
         var secret = DeletedSecret();
 
-        await Repository.TryAddAsync(secret);
+        await RecordStore.TryAddAsync(secret);
 
-        Assert.Equal(SecretStatus.Deleted, (await Repository.FindAsync(TenantId, secret.Name))!.Status);
+        Assert.Equal(SecretStatus.Deleted, (await RecordStore.FindAsync(TenantId, secret.Name))!.Status);
     }
 
     [Fact]
@@ -30,24 +30,24 @@ public abstract class SecretRepositoryContractTests
     {
         var secret = DeletedSecret();
 
-        await Repository.TryAddAsync(secret);
+        await RecordStore.TryAddAsync(secret);
 
         Assert.Equal(
             SecretStatus.Deleted,
-            Assert.Single((await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest())).Items).Status);
+            Assert.Single((await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest())).Items).Status);
     }
 
     [Fact]
     public async Task TryAdd_Accepts_A_Name_Only_A_Deleted_Secret_Holds()
     {
         var deleted = DeletedSecret();
-        await Repository.TryAddAsync(deleted);
+        await RecordStore.TryAddAsync(deleted);
         var successor = ActiveSecret(deleted.Name);
 
-        Assert.True(await Repository.TryAddAsync(successor));
+        Assert.True(await RecordStore.TryAddAsync(successor));
 
-        Assert.Equal(successor.Id, (await Repository.FindAsync(TenantId, deleted.Name))!.Id);
-        var stored = (await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest())).Items;
+        Assert.Equal(successor.Id, (await RecordStore.FindAsync(TenantId, deleted.Name))!.Id);
+        var stored = (await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest())).Items;
         Assert.Equal(new[] { deleted.Id, successor.Id }.Order(), stored.Select(secret => secret.Id).Order());
     }
 
@@ -56,79 +56,79 @@ public abstract class SecretRepositoryContractTests
     {
         var revoked = ActiveSecret("payments.api");
         revoked.Status = SecretStatus.Revoked;
-        await Repository.TryAddAsync(revoked);
+        await RecordStore.TryAddAsync(revoked);
 
-        Assert.False(await Repository.TryAddAsync(ActiveSecret(revoked.Name)));
+        Assert.False(await RecordStore.TryAddAsync(ActiveSecret(revoked.Name)));
 
-        Assert.Equal(revoked.Id, (await Repository.FindAsync(TenantId, revoked.Name))!.Id);
+        Assert.Equal(revoked.Id, (await RecordStore.FindAsync(TenantId, revoked.Name))!.Id);
     }
 
     [Fact]
     public async Task Find_Returns_A_Deleted_Secret_Only_While_No_Secret_Holds_The_Name()
     {
         var first = DeletedSecret();
-        await Repository.TryAddAsync(first);
+        await RecordStore.TryAddAsync(first);
         var second = ActiveSecret(first.Name);
-        Assert.True(await Repository.TryAddAsync(second));
+        Assert.True(await RecordStore.TryAddAsync(second));
 
-        Assert.Equal(SecretStatus.Active, (await Repository.FindAsync(TenantId, first.Name))!.Status);
+        Assert.Equal(SecretStatus.Active, (await RecordStore.FindAsync(TenantId, first.Name))!.Status);
 
-        var holder = (await Repository.FindWithRevisionAsync(TenantId, first.Name))!;
+        var holder = (await RecordStore.FindWithRevisionAsync(TenantId, first.Name))!;
         holder.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await Repository.SaveAsync(holder.Secret, holder.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await RecordStore.SaveAsync(holder.Secret, holder.Revision)).Status);
 
-        Assert.Equal(SecretStatus.Deleted, (await Repository.FindAsync(TenantId, first.Name))!.Status);
-        var deleted = await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(status: SecretStatus.Deleted));
+        Assert.Equal(SecretStatus.Deleted, (await RecordStore.FindAsync(TenantId, first.Name))!.Status);
+        var deleted = await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest(status: SecretStatus.Deleted));
         Assert.Equal(new[] { first.Id, second.Id }.Order(), deleted.Items.Select(secret => secret.Id).Order());
     }
 
     [Fact]
     public async Task A_Writer_That_Loaded_A_Secret_Before_It_Was_Deleted_Cannot_Save_Over_What_Followed()
     {
-        Assert.True(await Repository.TryAddAsync(ActiveSecret("payments.api")));
-        var late = (await Repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
-        var deleted = (await Repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        Assert.True(await RecordStore.TryAddAsync(ActiveSecret("payments.api")));
+        var late = (await RecordStore.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        var deleted = (await RecordStore.FindWithRevisionAsync(TenantId, "payments.api"))!;
         deleted.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await Repository.SaveAsync(deleted.Secret, deleted.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await RecordStore.SaveAsync(deleted.Secret, deleted.Revision)).Status);
 
-        Assert.Equal(SecretRevisionSaveStatus.NotFound, (await Repository.SaveAsync(late.Secret, late.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.NotFound, (await RecordStore.SaveAsync(late.Secret, late.Revision)).Status);
         var successor = ActiveSecret("payments.api");
-        Assert.True(await Repository.TryAddAsync(successor));
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await Repository.SaveAsync(late.Secret, late.Revision)).Status);
+        Assert.True(await RecordStore.TryAddAsync(successor));
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await RecordStore.SaveAsync(late.Secret, late.Revision)).Status);
 
-        Assert.Equal(successor.Id, (await Repository.FindAsync(TenantId, "payments.api"))!.Id);
+        Assert.Equal(successor.Id, (await RecordStore.FindAsync(TenantId, "payments.api"))!.Id);
     }
 
     [Fact]
     public async Task A_Delete_That_Is_Refused_Keeps_The_Secret()
     {
         var restored = DeletedSecret();
-        Assert.True(await Repository.TryAddAsync(restored));
+        Assert.True(await RecordStore.TryAddAsync(restored));
         restored.Status = SecretStatus.Active;
-        Assert.True(await Repository.TryAddAsync(restored));
-        var loaded = (await Repository.FindWithRevisionAsync(TenantId, restored.Name))!;
+        Assert.True(await RecordStore.TryAddAsync(restored));
+        var loaded = (await RecordStore.FindWithRevisionAsync(TenantId, restored.Name))!;
         loaded.Secret.Status = SecretStatus.Deleted;
 
         // The first deleted copy already has this id.
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await RecordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
 
-        Assert.Equal(SecretStatus.Active, (await Repository.FindAsync(TenantId, restored.Name))!.Status);
+        Assert.Equal(SecretStatus.Active, (await RecordStore.FindAsync(TenantId, restored.Name))!.Status);
     }
 
     [Fact]
     public async Task Only_The_First_Of_Two_Writers_That_Loaded_The_Same_Revision_Saves()
     {
-        Assert.True(await Repository.TryAddAsync(ActiveSecret("payments.api")));
-        var first = (await Repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
-        var second = (await Repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        Assert.True(await RecordStore.TryAddAsync(ActiveSecret("payments.api")));
+        var first = (await RecordStore.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        var second = (await RecordStore.FindWithRevisionAsync(TenantId, "payments.api"))!;
         first.Secret.Description = "first";
         second.Secret.Description = "second";
 
-        var saved = await Repository.SaveAsync(first.Secret, first.Revision);
+        var saved = await RecordStore.SaveAsync(first.Secret, first.Revision);
 
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await Repository.SaveAsync(second.Secret, second.Revision)).Status);
-        var stored = (await Repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await RecordStore.SaveAsync(second.Secret, second.Revision)).Status);
+        var stored = (await RecordStore.FindWithRevisionAsync(TenantId, "payments.api"))!;
         Assert.Equal(("first", saved.Revision), (stored.Secret.Description, stored.Revision));
     }
 
@@ -137,13 +137,13 @@ public abstract class SecretRepositoryContractTests
     {
         var added = ActiveSecret("payments.api");
         added.Versions[0].Payload.Metadata["key"] = "stored";
-        Assert.True(await Repository.TryAddAsync(added));
+        Assert.True(await RecordStore.TryAddAsync(added));
 
         Change(added);
-        Change((await Repository.FindAsync(TenantId, "payments.api"))!);
-        Change(Assert.Single((await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest())).Items));
+        Change((await RecordStore.FindAsync(TenantId, "payments.api"))!);
+        Change(Assert.Single((await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest())).Items));
 
-        var stored = (await Repository.FindAsync(TenantId, "payments.api"))!;
+        var stored = (await RecordStore.FindAsync(TenantId, "payments.api"))!;
         Assert.Equal(SecretStatus.Active, stored.Status);
         Assert.Empty(stored.Tags);
         var version = Assert.Single(stored.Versions);
@@ -161,15 +161,15 @@ public abstract class SecretRepositoryContractTests
     [Fact]
     public async Task ListPage_CombinesSearchFacetsScopeStatusAndExclusion()
     {
-        await Repository.TryAddAsync(ActiveSecret("payments.alpha", "Payments Alpha", scope: "Finance"));
-        await Repository.TryAddAsync(ActiveSecret("payments.configuration", "Payments Config", SecretStoreNames.Configuration, "Finance"));
-        await Repository.TryAddAsync(ActiveSecret("payments.other-scope", "Payments Other", scope: "Operations"));
-        await Repository.TryAddAsync(ActiveSecret("orders.alpha", "Orders Alpha", scope: "Finance"));
+        await RecordStore.TryAddAsync(ActiveSecret("payments.alpha", "Payments Alpha", scope: "Finance"));
+        await RecordStore.TryAddAsync(ActiveSecret("payments.configuration", "Payments Config", SecretStoreNames.Configuration, "Finance"));
+        await RecordStore.TryAddAsync(ActiveSecret("payments.other-scope", "Payments Other", scope: "Operations"));
+        await RecordStore.TryAddAsync(ActiveSecret("orders.alpha", "Orders Alpha", scope: "Finance"));
         var deleted = ActiveSecret("payments.deleted", "Payments Deleted", scope: "Finance");
         deleted.Status = SecretStatus.Deleted;
-        await Repository.TryAddAsync(deleted);
+        await RecordStore.TryAddAsync(deleted);
 
-        var page = await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(
+        var page = await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest(
             search: "PAYMENTS",
             typeName: SecretTypeNames.Text,
             typeNames: [SecretTypeNames.Text, SecretTypeNames.RsaKey],
@@ -186,15 +186,15 @@ public abstract class SecretRepositoryContractTests
     [Fact]
     public async Task ListPage_ActiveOnlyUsesAnExplicitBoundaryAndEveryActiveVersion()
     {
-        await Repository.TryAddAsync(ActiveSecret("a.non-expiring"));
-        await Repository.TryAddAsync(ActiveSecret("b.future", expiresAt: Now.AddMinutes(1)));
-        await Repository.TryAddAsync(ActiveSecret("c.at-boundary", expiresAt: Now));
-        await Repository.TryAddAsync(ActiveSecret("d.expired", expiresAt: Now.AddMinutes(-1)));
-        await Repository.TryAddAsync(ActiveSecret("e.no-versions", versions: []));
-        await Repository.TryAddAsync(ActiveSecret(
+        await RecordStore.TryAddAsync(ActiveSecret("a.non-expiring"));
+        await RecordStore.TryAddAsync(ActiveSecret("b.future", expiresAt: Now.AddMinutes(1)));
+        await RecordStore.TryAddAsync(ActiveSecret("c.at-boundary", expiresAt: Now));
+        await RecordStore.TryAddAsync(ActiveSecret("d.expired", expiresAt: Now.AddMinutes(-1)));
+        await RecordStore.TryAddAsync(ActiveSecret("e.no-versions", versions: []));
+        await RecordStore.TryAddAsync(ActiveSecret(
             "f.retired-version",
             versions: [Version(SecretStatus.Retired)]));
-        await Repository.TryAddAsync(ActiveSecret(
+        await RecordStore.TryAddAsync(ActiveSecret(
             "g.mixed",
             versions:
             [
@@ -203,9 +203,9 @@ public abstract class SecretRepositoryContractTests
             ]));
         var inactiveRoot = ActiveSecret("h.inactive-root");
         inactiveRoot.Status = SecretStatus.Revoked;
-        await Repository.TryAddAsync(inactiveRoot);
+        await RecordStore.TryAddAsync(inactiveRoot);
 
-        var page = await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(
+        var page = await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest(
             activeOnly: true,
             now: Now,
             take: 20));
@@ -219,11 +219,11 @@ public abstract class SecretRepositoryContractTests
     [Fact]
     public async Task ListPage_AppliesCountAndWindowAfterDeterministicOrdering()
     {
-        await Repository.TryAddAsync(ActiveSecret("c"));
-        await Repository.TryAddAsync(ActiveSecret("a"));
-        await Repository.TryAddAsync(ActiveSecret("b"));
+        await RecordStore.TryAddAsync(ActiveSecret("c"));
+        await RecordStore.TryAddAsync(ActiveSecret("a"));
+        await RecordStore.TryAddAsync(ActiveSecret("b"));
 
-        var page = await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(skip: 1, take: 1));
+        var page = await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest(skip: 1, take: 1));
 
         Assert.Equal(3, page.TotalCount);
         Assert.Equal("b", Assert.Single(page.Items).Name);
@@ -233,21 +233,21 @@ public abstract class SecretRepositoryContractTests
     public async Task TryAdd_RejectsNamesOutsideThePortableNormalizedIdentityDomain()
     {
         await Assert.ThrowsAsync<InvalidSecretException>(async () =>
-            await Repository.TryAddAsync(ActiveSecret("Payments Api")));
+            await RecordStore.TryAddAsync(ActiveSecret("Payments Api")));
     }
 
     [Fact]
     public async Task Stored_Casing_Does_Not_Change_Uniqueness_Or_Ordering()
     {
-        Assert.True(await Repository.TryAddAsync(ActiveSecret("beta")));
-        Assert.True(await Repository.TryAddAsync(ActiveSecret("Alpha")));
-        Assert.False(await Repository.TryAddAsync(ActiveSecret("ALPHA")));
+        Assert.True(await RecordStore.TryAddAsync(ActiveSecret("beta")));
+        Assert.True(await RecordStore.TryAddAsync(ActiveSecret("Alpha")));
+        Assert.False(await RecordStore.TryAddAsync(ActiveSecret("ALPHA")));
         var otherTenant = ActiveSecret("ALPHA");
         otherTenant.TenantId = TenantId.ToUpperInvariant();
-        Assert.True(await Repository.TryAddAsync(otherTenant));
-        Assert.Equal("Alpha", (await Repository.FindAsync(TenantId, "alpha"))!.Name);
-        Assert.Equal("ALPHA", (await Repository.FindAsync(otherTenant.TenantId, "alpha"))!.Name);
-        Assert.Equal(new[] { "Alpha", "beta" }, (await Repository.ListPageAsync(TenantId, new SecretRepositoryListRequest())).Items.Select(secret => secret.Name));
+        Assert.True(await RecordStore.TryAddAsync(otherTenant));
+        Assert.Equal("Alpha", (await RecordStore.FindAsync(TenantId, "alpha"))!.Name);
+        Assert.Equal("ALPHA", (await RecordStore.FindAsync(otherTenant.TenantId, "alpha"))!.Name);
+        Assert.Equal(new[] { "Alpha", "beta" }, (await RecordStore.ListPageAsync(TenantId, new SecretRecordStoreListRequest())).Items.Select(secret => secret.Name));
     }
 
     private static Secret DeletedSecret()

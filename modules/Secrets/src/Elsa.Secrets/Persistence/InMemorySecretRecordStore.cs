@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Persistence;
 
-internal sealed class InMemorySecretRepository : ISecretRepository
+internal sealed class InMemorySecretRecordStore : ISecretRecordStore
 {
     private readonly Lock _gate = new();
 
@@ -31,9 +31,9 @@ internal sealed class InMemorySecretRepository : ISecretRepository
         }
     }
 
-    public ValueTask<SecretRepositoryPage> ListPageAsync(
+    public ValueTask<SecretRecordStorePage> ListPageAsync(
         string tenantId,
-        SecretRepositoryListRequest request,
+        SecretRecordStoreListRequest request,
         CancellationToken cancellationToken = default)
     {
         ValidateTenantId(tenantId);
@@ -81,7 +81,7 @@ internal sealed class InMemorySecretRepository : ISecretRepository
             .ThenBy(secret => secret.Id, StringComparer.Ordinal)
             .ToArray();
         var items = ordered.Skip(request.Skip).Take(request.Take).Select(secret => secret.Copy()).ToArray();
-        return ValueTask.FromResult(new SecretRepositoryPage(items, ordered.LongLength));
+        return ValueTask.FromResult(new SecretRecordStorePage(items, ordered.LongLength));
     }
 
     public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default)

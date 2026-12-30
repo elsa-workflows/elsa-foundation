@@ -14,15 +14,14 @@ using static Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode;
 namespace Elsa.Secrets.Tests;
 
 /// <summary>
-/// When reading the secret's metadata fails, the resolver reports a result rather than a throw, with none of the
-/// repository's exception text, classified by what failed: an outage of the repository
-/// is <see cref="SecretResolutionFailureCode.StoreUnavailable"/>, transient, and a row or identity the repository
-/// cannot serve is <see cref="SecretResolutionFailureCode.CorruptState"/>, permanent. A canceled resolution stays a
-/// cancellation, and a name the validator refuses never reaches the repository.
+/// The resolver reports record store failures without exposing exception text. Outages are transient
+/// (<see cref="SecretResolutionFailureCode.StoreUnavailable"/>). An unreadable row or identity is a permanent
+/// failure (<see cref="SecretResolutionFailureCode.CorruptState"/>). Cancellation propagates, and invalid names
+/// never reach the record store.
 /// </summary>
-public sealed class SecretValueResolverRepositoryFailureTests : IDisposable
+public sealed class SecretValueResolverRecordStoreFailureTests : IDisposable
 {
-    private const string StoreDetail = "repository-detail-sentinel read from secrets-db.internal failed";
+    private const string StoreDetail = "record-store-detail-sentinel read from secrets-db.internal failed";
     private const string RetryMessage = "An exception has been raised that is likely due to a transient failure.";
     private const int SqliteError = 1;
     private const int SqliteBusy = 5;
@@ -55,30 +54,30 @@ public sealed class SecretValueResolverRepositoryFailureTests : IDisposable
         new("unreadable schema version", () => new EfSchemaVersionSkewException("secrets", "99", "1", ["1"]), CorruptState)
     ];
 
-    private readonly FailingSecretRepository _repository = new();
+    private readonly FailingSecretRecordStore _recordStore = new();
     private readonly ServiceProvider _provider;
     private readonly ISecretValueResolver _resolver;
 
-    public SecretValueResolverRepositoryFailureTests()
+    public SecretValueResolverRecordStoreFailureTests()
     {
         var services = new ServiceCollection().AddSecrets();
-        services.Configure<SecretsOptions>(options => options.EncryptionKey = "repository-failure-test-encryption-key");
-        services.RemoveAll<ISecretRepository>();
-        services.AddSingleton<ISecretRepository>(_repository);
+        services.Configure<SecretsOptions>(options => options.EncryptionKey = "record-store-failure-test-encryption-key");
+        services.RemoveAll<ISecretRecordStore>();
+        services.AddSingleton<ISecretRecordStore>(_recordStore);
         _provider = services.BuildServiceProvider();
         _resolver = _provider.GetRequiredService<ISecretValueResolver>();
     }
 
     public void Dispose() => _provider.Dispose();
 
-    public static TheoryData<string> RepositoryFailures => new(Failures.Select(failure => failure.Scenario));
+    public static TheoryData<string> RecordStoreFailures => new(Failures.Select(failure => failure.Scenario));
 
     [Theory]
-    [MemberData(nameof(RepositoryFailures))]
-    public async Task A_repository_read_failure_is_classified_without_its_text(string scenario)
+    [MemberData(nameof(RecordStoreFailures))]
+    public async Task A_record_store_read_failure_is_classified_without_exposing_its_message(string scenario)
     {
         var failure = Failures.Single(candidate => candidate.Scenario == scenario);
-        _repository.Failure = failure.CreateException();
+        _recordStore.Failure = failure.CreateException();
 
         var resolved = await _resolver.ResolveAsync("tenant-1", new SecretReference("payments.api"));
 
@@ -86,7 +85,7 @@ public sealed class SecretValueResolverRepositoryFailureTests : IDisposable
         Assert.Null(resolved.Value);
         Assert.Equal(failure.Expected, resolved.FailureCode);
         Assert.Equal(failure.Expected == StoreUnavailable ? "Secret metadata could not be read." : "Secret metadata is unusable.", resolved.Error);
-        Assert.Equal(1, _repository.Reads);
+        Assert.Equal(1, _recordStore.Reads);
     }
 
     [Fact]
@@ -94,24 +93,24 @@ public sealed class SecretValueResolverRepositoryFailureTests : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        _repository.Failure = new OperationCanceledException(cancellation.Token);
+        _recordStore.Failure = new OperationCanceledException(cancellation.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             _resolver.ResolveAsync("tenant-1", new SecretReference("payments.api"), cancellation.Token).AsTask());
-        Assert.Equal(1, _repository.Reads);
+        Assert.Equal(1, _recordStore.Reads);
     }
 
     [Fact]
-    public async Task A_name_the_validator_refuses_is_not_found_without_reading_the_repository()
+    public async Task An_invalid_name_returns_not_found_without_reading_the_record_store()
     {
         var resolved = await _resolver.ResolveAsync("tenant-1", new SecretReference("payments api!"));
 
         Assert.Equal(SecretResolutionFailureCode.NotFound, resolved.FailureCode);
-        Assert.Equal(0, _repository.Reads);
+        Assert.Equal(0, _recordStore.Reads);
     }
 
-    /// <summary>A secret repository whose reads throw <see cref="Failure"/>; nothing else is called.</summary>
-    private sealed class FailingSecretRepository : ISecretRepository
+    /// <summary>Only reads are expected. Each read throws <see cref="Failure"/>.</summary>
+    private sealed class FailingSecretRecordStore : ISecretRecordStore
     {
         public Exception Failure { get; set; } = new InvalidOperationException(StoreDetail);
 
@@ -129,7 +128,7 @@ public sealed class SecretValueResolverRepositoryFailureTests : IDisposable
 
         public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<SecretRepositoryPage> ListPageAsync(string tenantId, SecretRepositoryListRequest request, CancellationToken cancellationToken = default) =>
+        public ValueTask<SecretRecordStorePage> ListPageAsync(string tenantId, SecretRecordStoreListRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 }
