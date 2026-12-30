@@ -29,18 +29,18 @@ internal static class ProductStore
     internal static StoreProbe.BoundOwner Adapter(ComposedStore store, StoreProbe.Binding owner, ActorCore.IActorType actor) =>
         store.Adapter(owner, actor);
 
-    internal static async Task PrepareAsync(EngineDb db, CancellationToken token, int partitions = 1)
+    internal static async Task PrepareAsync(EngineDb db, CancellationToken token, int partitions = 1, int groups = 0)
     {
         var connection = db.Database.GetConnectionString() ?? throw new InvalidOperationException("The store has no connection string.");
         if (!db.Database.IsSqlite()) await ServerDatabase.MigrateAsync(connection, Migrate, token);
         else await MigrateSqliteAsync(connection, token);
-        await db.PrepareMigratedStoreAsync(partitions, token);
+        await db.PrepareMigratedStoreAsync(partitions, token, groups);
     }
 
-    internal static async Task PrepareAsync(Func<EngineDb> open, CancellationToken token, int partitions = 1)
+    internal static async Task PrepareAsync(Func<EngineDb> open, CancellationToken token, int partitions = 1, int groups = 0)
     {
         await using var db = open();
-        await PrepareAsync(db, token, partitions);
+        await PrepareAsync(db, token, partitions, groups);
     }
 
     /// <summary>Public reads of an installed store.</summary>

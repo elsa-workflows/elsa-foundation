@@ -1412,15 +1412,16 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         return true;
     }
 
-    internal (Message Creator, Task<InlineRootResult> Receipt)? TryPlaceQualifiedInlineStart(string name, StartSpec start,
+    internal (Message Creator, Task<InlineRootResult> Receipt)? TryPlaceQualifiedInlineStart(int group, string name, StartSpec start,
         object material, object? issuer, RootAdmissionPressure? pressure, Func<InstanceRef, Message> bind,
         HeldRootRequest? held = null)
     {
         ArgumentNullException.ThrowIfNull(material);
         if (!_type.AcceptsQualifiedInlineStart(start, material, issuer)) return null;
+        var range = PartitionGroups.Range(group, Partitions);
         lock (_turnSync)
         {
-            var eligible = _memory.Held.Keys.Where(partition => partition < Partitions && !_handingOver.Contains(partition)).ToArray();
+            var eligible = _memory.Held.Keys.Where(partition => range.Contains(partition) && !_handingOver.Contains(partition)).ToArray();
             if (RootAdmissionPressure.PlaceInlineStart(name, eligible, pressure) is not { } partition) return null;
             var target = InstanceRef.In(partition, name);
             var creator = bind(target);

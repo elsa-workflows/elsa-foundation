@@ -10,7 +10,11 @@ public partial class EngineDb
     /// create the tables and version marker (ADR 0102 section 2). The host supplies the partition count, a
     /// random key, the actor type and the publisher. Validation requires no permission to create objects.
     /// </summary>
-    internal Task PrepareMigratedStoreAsync(int partitions, CancellationToken token) => PrepareStoreAsync<StoredVersion>(partitions, token);
+    /// <param name="partitions">How many ordinary partitions a new store gets.</param>
+    /// <param name="token">Stops the work.</param>
+    /// <param name="groups">How many partition groups the store has at least.</param>
+    internal Task PrepareMigratedStoreAsync(int partitions, CancellationToken token, int groups = 0) =>
+        PrepareStoreAsync<StoredVersion>(partitions, groups, token);
 
     protected override async Task InstallHostAsync(bool create, CancellationToken token)
     {

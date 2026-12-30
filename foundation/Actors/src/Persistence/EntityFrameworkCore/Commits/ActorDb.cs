@@ -33,7 +33,7 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
 
     protected virtual Task InstallHostAsync(bool create, CancellationToken token) => Task.CompletedTask;
 
-    protected async Task PrepareStoreAsync<TMarker>(int partitions, CancellationToken token) where TMarker : class
+    protected async Task PrepareStoreAsync<TMarker>(int partitions, int groups, CancellationToken token) where TMarker : class
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(partitions, FoundationRootCreator.MaxPartitions);
@@ -47,7 +47,9 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
         await EfStore.RequireWorkerIndexesAsync(this, token);
         var create = await StoreIssuer.InstallIfEmptyAsync(this, engine, partitions, token);
         await InstallHostAsync(create, token);
-        await StoreIssuer.RequirePartitionsAsync(dialect, engine, (await StoreIssuer.ReadAsync(this, token)).PartitionCount, token);
+        var ordinary = (await StoreIssuer.ReadAsync(this, token)).PartitionCount;
+        await StoreIssuer.RequirePartitionsAsync(dialect, engine, ordinary, token);
+        await StoreIssuer.AddGroupsAsync(this, dialect, ordinary, groups, token);
         await transaction.CommitAsync(token);
     }
 

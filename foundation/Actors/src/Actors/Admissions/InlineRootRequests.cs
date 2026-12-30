@@ -1,5 +1,6 @@
 using Elsa.Actors.Durable;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Partitions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Admissions;
@@ -13,7 +14,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
 
     /// <summary>When set, <see cref="StartCommittedAsync"/> commits a first turn together with its executable protection.</summary>
     public ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
-    /// <summary>How many local owners attach to this edge. Committed starts rotate over them.</summary>
+    /// <summary>How many local owners of the ordinary partitions attach to this edge. Committed starts rotate over them.</summary>
     public int CommitOwners { get; init; } = 1;
     /// <summary>
     /// Whether the attached owners share their committed first turns: under load, the first turns that several owners
@@ -44,6 +45,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     private readonly ActorCore.BoundScope? _additionalScope;
     private sealed record Owner(IInlineRootStore Store, InlineStartOwner Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
     private readonly List<Owner> _owners = [];
+    private readonly List<Owner>[] _ownersOfGroup = [.. Enumerable.Range(0, PartitionGroups.Most + 1).Select(_ => new List<Owner>())];
     private int _nextCommitOwner;
     private bool _closed;
     private int _pendingSettlements;
@@ -118,9 +120,11 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     {
         lock (_gate)
         {
-            if (_closed || _owners.Count >= CommitOwners || _owners.Exists(owner => owner.Worker.SameWorkerAs(worker)))
+            if (_closed || worker.Group == 0 && _ownersOfGroup[0].Count >= CommitOwners || _owners.Exists(owner => owner.Worker.SameWorkerAs(worker)))
                 throw new InvalidOperationException("The local start edge received an unexpected owner attachment.");
-            _owners.Add(new(store, worker, wake, replies));
+            var owner = new Owner(store, worker, wake, replies);
+            _owners.Add(owner);
+            _ownersOfGroup[worker.Group].Add(owner);
         }
     }
 
@@ -131,6 +135,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         {
             _closed = true;
             _owners.Clear();
+            foreach (var owners in _ownersOfGroup) owners.Clear();
         }
     }
 
@@ -152,6 +157,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     /// <summary>
     /// Runs the first turn of a durable start on a local owner and commits it with its executable protection.
     /// The start itself is not Ephemeral: the outcome is Committed, Refused, Unavailable (nothing ran) or Unknown.
+    /// Only a local owner that serves the partition group of the start takes it.
     /// </summary>
     public ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, ActorCore.StartSpec start, object material,
         CancellationToken token) => StartCommittedAsync(operationId, InlineStartRules.OneWayOperationDigest(operationId), start, material, token);
@@ -209,7 +215,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         string? commitReceipt = null)
     {
         HeldRootRequests? replies;
-        lock (_gate) replies = _owners.FirstOrDefault()?.Replies;
+        lock (_gate) replies = _ownersOfGroup[0].FirstOrDefault()?.Replies;
         var offer = new InlineOffer(new(InlineStartDisposition.Unavailable));
         if (selectedScope is not { } held || replies is null)
         {
@@ -313,24 +319,28 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         lock (_gate)
         {
             if (token.IsCancellationRequested || _owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
-            if (commitReceipt is not null && _owners.Count > 1)
+            // A run that is saved from its first turn on stays in the group that its start selects. One that may never be saved needs no partition.
+            var group = commitReceipt is not null ? _owners[0].Store.AdmissionPressure!.GroupOf(selectedScope.Tenant, trusted) : 0;
+            var owners = _ownersOfGroup[group];
+            if (owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
+            if (commitReceipt is not null && owners.Count > 1)
             {
-                var startAt = _nextCommitOwner;
-                _nextCommitOwner = (_nextCommitOwner + 1) % _owners.Count;
-                for (var offset = 0; offset < _owners.Count; offset++)
+                var startAt = _nextCommitOwner % owners.Count;
+                _nextCommitOwner = startAt + 1;
+                for (var offset = 0; offset < owners.Count; offset++)
                 {
-                    var outcome = OfferTo(_owners[(startAt + offset) % _owners.Count]);
-                    // The owners share the host's limits, so another owner would refuse for the same reason.
+                    var outcome = OfferTo(owners[(startAt + offset) % owners.Count]);
+                    // The owners of a group share its limits, so another owner would refuse for the same reason.
                     if (outcome.Receipt is not null || outcome.Unqueued.RefusalReason is not null) return outcome;
                 }
                 return new(new(InlineStartDisposition.Unavailable));
             }
-            return OfferTo(_owners[0]);
+            return OfferTo(owners[0]);
         }
 
         InlineOffer OfferTo(Owner owner)
         {
-            using var attempt = owner.Store.AdmissionPressure!.BeginInlineStart(selectedScope.Tenant);
+            using var attempt = owner.Store.AdmissionPressure!.BeginInlineStart(selectedScope.Tenant, owner.Worker.Group);
             try { attempt.RequireInlineStart(); }
             catch (RootAdmissionRefused refusal)
             {

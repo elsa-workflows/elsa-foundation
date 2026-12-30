@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Nodes;
 using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -16,7 +17,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class ServerPartitionGroupChecks
 {
     private const int Ordinary = 8, Group = 64;
-    private const string Parent = "parent";
+    private const string Parent = "parent", BatchParent = "batch-parent";
 
     internal static async Task<int> RunAsync()
     {
@@ -28,40 +29,44 @@ internal static class ServerPartitionGroupChecks
         await using var db = Open();
         Check(await ServerDatabase.IsEmptyAsync(db, token), "the check has an empty database");
         await ProductStore.PrepareAsync(Open, token, Ordinary);
-        var ingress = await ServerHosting.OpenFoundationAsync(Open, actor.Type, cancellationToken: token);
+        // This host starts workflows and runs none.
+        var pressure = RootAdmissionPressure.CreateDefault(selectGroup: (_, start, _) => start.Definition == BatchParent ? 1 : 0);
+        var ingress = await ServerHosting.OpenFoundationAsync(Open, actor.Type,
+            ServerHosting.CreateRequests(Open, "edge", actor.Type, deduplicationWindow: null, pressure), cancellationToken: token);
         var tenant = ContractScopes.Bind("partition-groups");
         var started = 0;
 
         await using var early = await StartOwnerAsync("early");
-        await StartAsync(20, Ordinary);
+        await StartAsync(20, Parent);
         await WaitAsync("the owner finishes the workflows of a database without groups", AllEndedAsync);
 
         db.Partitions.Add(new PartitionEntity { Id = Ordinary });
         await db.SaveChangesAsync(token);
         await RefusesAsync("a database with a part of a group is refused");
-        db.Partitions.AddRange(Enumerable.Range(Ordinary + 1, Group - 1).Select(id => new PartitionEntity { Id = id }));
-        await db.SaveChangesAsync(token);
+        await db.Partitions.Where(row => row.Id == Ordinary).ExecuteDeleteAsync(token);
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => ProductStore.PrepareAsync(Open, token, Ordinary, groups: 1)));
         await ProductStore.PrepareAsync(Open, token, Ordinary);
+        Check(await db.Partitions.CountAsync(token) == Ordinary + Group, "hosts that add the group at the same time add it once, and a host without it leaves it there");
 
         var batch = await StartOwnerAsync("batch-group-1");
         await WaitAsync("an owner of the group takes the whole group and nothing else", () => HoldsAsync(early.Node, batch.Node));
-        await StartAsync(40, Ordinary + Group);
+        await StartBothAsync();
         await WaitAsync("workflows with a child and background jobs finish in either kind of partition", AllEndedAsync);
         Check(await HoldsAsync(early.Node, batch.Node), "each owner kept its own partitions meanwhile");
 
         await batch.KillAsync();
-        await StartAsync(40, Ordinary + Group);
+        await StartBothAsync();
         await WaitAsync("the owner from before the group finishes the group's work after the last owner of the group died", AllEndedAsync);
         Check(await HoldsAsync(early.Node, early.Node), "it holds the group then");
 
         await using var later = await StartOwnerAsync("later-group-1");
-        await StartAsync(40, Ordinary + Group);
+        await StartBothAsync();
         await WaitAsync("it gives the group back to the next owner of the group", () => HoldsAsync(early.Node, later.Node));
         await WaitAsync("the workflows that started meanwhile finish", AllEndedAsync);
 
         await later.StopAsync(token);
         await using var restarted = await StartOwnerAsync("restarted");
-        await StartAsync(40, Ordinary + Group);
+        await StartBothAsync();
         await WaitAsync("hosts that no longer know the group finish what is left in it", AllEndedAsync);
         Check(early.Errors + later.Errors + restarted.Errors == 0, "no owner reported an error");
         return 0;
@@ -70,20 +75,21 @@ internal static class ServerPartitionGroupChecks
             cause => throw new InvalidOperationException(cause), options: null, token, onFault: null, ServerHosting.CreateRequests(Open, node, actor.Type),
             jobWorkers: RoutedJob.For(tenant.Tenant, actor));
 
-        // The product places no start in a group yet. While the issuer counts the group's partitions too, it does.
-        async Task StartAsync(int starts, int partitions)
+        async Task StartBothAsync()
         {
-            await CountAsync(partitions);
+            await StartAsync(20, Parent);
+            await StartAsync(20, BatchParent);
+        }
+
+        async Task StartAsync(int starts, string parent)
+        {
             for (var index = 0; index < starts; index++)
             {
-                var admission = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(actor.Type, TypeData: Parent)), "start-" + started++,
+                var admission = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(actor.Type, TypeData: parent)), "start-" + started++,
                     ActorCore.Kinds.Start, cancellationToken: token);
                 if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException($"Expected a start to be accepted, got {admission}.");
             }
-            await CountAsync(Ordinary);
         }
-
-        Task CountAsync(int partitions) => db.Database.ExecuteSqlAsync($"""UPDATE "elsa_engine_reference_issuer" SET "PartitionCount" = {partitions}""", token);
 
         Task<bool> AllEndedAsync() => Task.FromResult(actor.Ended.Count == started);
 
@@ -126,7 +132,7 @@ internal static class ServerPartitionGroupChecks
         public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == Parent)
+                if (input.Kind == ActorCore.Kinds.Start && turn.Header.TypeData is Parent or BatchParent)
                 {
                     turn.State = "waiting";
                     turn.Start(new(Type, TypeData: "child"));
@@ -139,7 +145,7 @@ internal static class ServerPartitionGroupChecks
                 else if (input.Kind == ActorCore.Kinds.JobFinished)
                 {
                     turn.End(ActorCore.ActorStatus.Finished);
-                    if (turn.Header.TypeData == Parent) Ended.TryAdd(turn.Header.Ref, true);
+                    if (turn.Header.TypeData is Parent or BatchParent) Ended.TryAdd(turn.Header.Ref, true);
                 }
             return ValueTask.CompletedTask;
         }

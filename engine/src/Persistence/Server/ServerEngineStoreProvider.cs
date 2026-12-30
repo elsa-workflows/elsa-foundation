@@ -1,4 +1,5 @@
 using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.Core.PostgreSql;
@@ -40,7 +41,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
 
         public Store(string provider, Func<string, CancellationToken, Task> migrate, Func<IPostgreSqlDataSources?>? dataSources, EngineStoreHost host) =>
             (_provider, _migrate, _dataSources, _host, _pressure) =
-                (provider, migrate, dataSources, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond));
+                (provider, migrate, dataSources, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond, selectGroup: host.SelectGroup));
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
@@ -66,7 +67,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The engine store has no connection string."), token);
             await using var db = OpenDatabase();
-            await db.PrepareMigratedStoreAsync(Elsa.Actors.Partitions.Defaults.ServerPartitions, token);
+            await db.PrepareMigratedStoreAsync(Defaults.ServerPartitions, token, _host.GroupOwners.Count);
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
@@ -135,12 +136,12 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
             var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };
-            for (var index = 1; index < settings.InlineStarts.CommitOwners; index++)
-            {
-                var node = $"{_host.Node}-local-{index}";
-                owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));
-            }
+            for (var index = 1; index < settings.InlineStarts.CommitOwners; index++) Add($"{_host.Node}-local-{index}");
+            for (var group = 1; group <= _host.GroupOwners.Count; group++)
+                for (var index = 1; index <= _host.GroupOwners[group - 1]; index++) Add(ActorOwners.NodeOfGroup(group, $"{_host.Node}-local-{index}"));
             return new LocalOwners(owners, workers, settings);
+
+            void Add(string node) => owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));
 
             ServerHostedService Create(string node, ServerDirectRequests requests) =>
                 new(OpenDatabase, node, settings.Actor, settings.EndProcess, logger: logger, requests: requests,

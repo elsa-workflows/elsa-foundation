@@ -42,7 +42,7 @@ public sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> sto
     {
         FoundationRootCreator.RequireCreator(start.Operation, start.Spec);
         var window = RootAdmissionWire.ReceiptWindow(deduplicationWindow, start.KeepFor);
-        using var begun = reserved is null ? pressure?.BeginStart(start.Tenant) : null;
+        using var begun = reserved is null ? pressure?.BeginStart(start.Tenant, start.Spec) : null;
         var attempt = reserved ?? begun;
         // A busy attempt can only find an earlier start, so it does not wait for the right to write.
         var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, start, window, attempt, ct), token,
@@ -79,8 +79,7 @@ public sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> sto
         RootAdmissionPressure.Attempt? attempt, Func<CancellationToken, Task<string?>> findStarted, CancellationToken token)
     {
         var name = start.Tenant + "_" + Guid.NewGuid().ToString("N");
-        var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
-        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
+        var actor = InstanceRef.In(attempt?.Place(name, issuer.PartitionCount) ?? InstanceRef.Spread(name, issuer.PartitionCount), name);
         try { attempt?.Require(actor.Partition); }
         catch (RootAdmissionRefused)
         {

@@ -187,7 +187,7 @@ public static partial class SqliteEmbeddedHosting
                 return await ForFile(file).ReadTimeAsync(token);
             }
 
-            public void RequireRoomForStart(string tenant) => owner.Pressure?.RequireRoomForStart(tenant);
+            public void RequireRoomForStart(string tenant, StartSpec start) => owner.Pressure?.RequireRoomForStart(tenant, start);
 
             public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
             {

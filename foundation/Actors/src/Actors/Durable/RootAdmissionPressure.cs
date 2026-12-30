@@ -1,4 +1,5 @@
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Partitions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Durable;
@@ -17,6 +18,13 @@ public enum RootAdmissionKind
     Input,
     ShedLoad
 }
+
+/// <summary>
+/// Says in which partition group (<see cref="PartitionGroups"/>) a start runs, with everything that it starts itself. 0 is the ordinary
+/// partitions. The database must have the group, and the answer for one start must not change while it is admitted.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public delegate int SelectStartGroup(string tenant, StartSpec start, RootAdmissionKind kind);
 
 /// <summary>
 /// What one host admits. The owners of a host share one instance, so a tenant gets the same rate however many owners run,
@@ -50,9 +58,11 @@ public sealed class RootAdmissionPressure
     public const int DefaultTenantRequestsPerSecond = 1_000;
 
     /// <param name="tenantRequestsPerSecond">Also the burst: after a quiet second a tenant may send this many at once.</param>
-    public static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond, TimeProvider? timeProvider = null) => new(
+    /// <param name="selectGroup">Without it every start goes to the ordinary partitions.</param>
+    public static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond, TimeProvider? timeProvider = null,
+        SelectStartGroup? selectGroup = null) => new(
         new(10_000, 8_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
-        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider);
+        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider) { SelectGroup = selectGroup };
 
     internal RootAdmissionPressure(BacklogOptions backlog, int ordinaryCapacity, int operatorCapacity,
         Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null)
@@ -78,6 +88,8 @@ public sealed class RootAdmissionPressure
     internal BacklogOptions Backlog { get; }
 
     internal StartBrake Brake { get; }
+
+    private SelectStartGroup? SelectGroup { get; init; }
 
     public void LogTo(Microsoft.Extensions.Logging.ILogger logger) => Brake.LogTo(logger);
 
@@ -105,36 +117,47 @@ public sealed class RootAdmissionPressure
         }
     }
 
-    public Attempt Begin(string tenant, RootAdmissionKind kind)
+    public Attempt Begin(string tenant, RootAdmissionKind kind) => Begin(tenant, kind, 0);
+
+    private Attempt Begin(string tenant, RootAdmissionKind kind, int group)
     {
         ScheduleColdRead();
         var lane = kind == RootAdmissionKind.ShedLoad ? _operators : _ordinary;
         // A busy attempt can still replay a receipt. The store presents the refusal only after checking the receipt.
-        return new(this, tenant, kind, lane.Wait(0) ? lane : null);
+        return new(this, tenant, kind, group, lane.Wait(0) ? lane : null);
     }
 
     /// <summary>Begins a start that a caller outside the engine asks for, once <see cref="RequireRoomForStart"/> lets it in.</summary>
-    public Attempt BeginStart(string tenant)
+    public Attempt BeginStart(string tenant, StartSpec start)
     {
-        RequireRoomForStart(tenant);
-        return Begin(tenant, RootAdmissionKind.Start);
+        var group = GroupOf(tenant, start);
+        RequireRoomForStart(tenant, group);
+        return Begin(tenant, RootAdmissionKind.Start, group);
     }
+
+    /// <summary>Begins a start that is due for something that was stored earlier.</summary>
+    public Attempt BeginTriggeredStart(string tenant, StartSpec start) =>
+        Begin(tenant, RootAdmissionKind.TriggeredStart, GroupOf(tenant, start, RootAdmissionKind.TriggeredStart));
+
+    internal int GroupOf(string tenant, StartSpec start, RootAdmissionKind kind = RootAdmissionKind.Start) => SelectGroup?.Invoke(tenant, start, kind) ?? 0;
 
     /// <summary>
     /// Refuses a start that a caller outside the engine asks for, before any work in the database, when its tenant has used up its rate or
-    /// when every owner is on a host that is behind. That also refuses a caller that repeats a start which was accepted: it gets its first
+    /// when every owner of its partition group is on a host that is behind. That also refuses a caller that repeats a start which was accepted: it gets its first
     /// answer once there is room again.
     /// </summary>
-    public void RequireRoomForStart(string tenant)
+    public void RequireRoomForStart(string tenant, StartSpec start) => RequireRoomForStart(tenant, GroupOf(tenant, start));
+
+    private void RequireRoomForStart(string tenant, int group)
     {
         // A host that only receives requests learns of the owners through this read, so a refusal must not keep it from asking again.
         ScheduleColdRead();
         lock (_sync)
             if (_buckets.TryGetValue((tenant, RootAdmissionKind.Start), out var bucket)) RequireTenantRate(bucket, _ordinaryRate);
-        Brake.RequireRoom();
+        Brake.RequireRoom(group);
     }
 
-    internal Attempt BeginInlineStart(string tenant) => new(this, tenant, RootAdmissionKind.Start, reserved: null);
+    internal Attempt BeginInlineStart(string tenant, int group) => new(this, tenant, RootAdmissionKind.Start, group, reserved: null);
 
     internal static int? PlaceInlineStart(string name, int[] eligible, RootAdmissionPressure? pressure)
     {
@@ -194,8 +217,9 @@ public sealed class RootAdmissionPressure
         private readonly RootAdmissionPressure owner;
         private readonly string tenant;
         private readonly RootAdmissionKind kind;
-        internal Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, SemaphoreSlim? reserved) =>
-            (this.owner, this.tenant, this.kind, _slot) = (owner, tenant, kind, reserved);
+        private readonly int group;
+        internal Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, int group, SemaphoreSlim? reserved) =>
+            (this.owner, this.tenant, this.kind, this.group, _slot) = (owner, tenant, kind, group, reserved);
         private SemaphoreSlim? _slot;
         private HashSet<int>? _placement;
         private int? _stored;       // the partition that a start goes to, for the brake
@@ -203,13 +227,16 @@ public sealed class RootAdmissionPressure
 
         public bool IsBusy => _slot is null;
 
-        internal int Place(int partition, int count)
+        /// <summary>The partition for the start <paramref name="name"/>: one of its group, and one with room if there is any.</summary>
+        internal int Place(string name, int ordinary)
         {
             var full = _placement = Volatile.Read(ref owner._full);
+            var range = PartitionGroups.Range(group, ordinary);
+            var partition = range.Lo + InstanceRef.Spread(name, range.Count);
             var candidate = partition;
             while (full.Contains(candidate))
             {
-                candidate = candidate == count - 1 ? 0 : candidate + 1;
+                candidate = candidate == range.Hi - 1 ? range.Lo : candidate + 1;
                 if (candidate == partition) break;
             }
             return candidate;
@@ -236,7 +263,7 @@ public sealed class RootAdmissionPressure
         /// <summary>Requires that this host, which would run the start in memory, keeps up, and takes the start's place in the tenant's rate.</summary>
         internal void RequireInlineStart()
         {
-            owner.Brake.RequireRoomHere();
+            owner.Brake.RequireRoomHere(group);
             lock (owner._sync) ReserveTenantRate();
         }
 

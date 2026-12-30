@@ -5,8 +5,8 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
 public sealed class BrakeProbe(RootAdmissionPressure pressure)
 {
-    public bool IsBehind => pressure.Brake.IsBehind;
-    public bool IsBehindEverywhere => pressure.Brake.IsBehindEverywhere;
+    public bool IsBehind => pressure.Brake.IsBehind();
+    public bool IsBehindEverywhere => pressure.Brake.IsBehindEverywhere();
     public bool IsBehindAt(int partition) => pressure.Brake.IsBehindAt(partition);
     public int? ToPublish(string node) => pressure.Brake.ToPublish(node);
     public void Counted(string node, IReadOnlySet<int> owned, int waiting) => pressure.Brake.Counted(node, owned, waiting);

@@ -44,9 +44,9 @@ internal sealed class CascadePageMeasurements : IDisposable
                 }
             };
             failing.Start();
-            EngineMetrics.Add(firstUse, 1, new("where", "instance"));
+            EngineMetrics.Add(firstUse, 1, [new("where", "instance")]);
         }
-        EngineMetrics.Add(firstUse, 1, new("where", "instance"));
+        EngineMetrics.Add(firstUse, 1, [new("where", "instance")]);
         check(observed && firstUse.IsValueCreated,
             "PC-1 a failing first publication returns normally and the counter can be initialized after the listener leaves");
     }

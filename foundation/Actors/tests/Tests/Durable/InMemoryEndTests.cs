@@ -49,7 +49,7 @@ public sealed class InMemoryEndTests : IAsyncDisposable
     {
         await _owner.GainSetAsync([0], default);
         var start = Start(_store);
-        var stored = _owner.TryPlaceQualifiedInlineStart("tenant_run", start.Start! with { Creation = null }, new object(), null, null, _ => start)!.Value.Receipt;
+        var stored = _owner.TryPlaceQualifiedInlineStart(0, "tenant_run", start.Start! with { Creation = null }, new object(), null, null, _ => start)!.Value.Receipt;
 
         while (!_owner.Unwritten.Contains(start.Target.Id)) await _owner.RunAsync();
         _now += 100;

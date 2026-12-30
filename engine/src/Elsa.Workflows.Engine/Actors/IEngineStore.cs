@@ -37,6 +37,15 @@ public interface IEngineStoreProvider
 public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope,
     int TenantRequestsPerSecond)
 {
+    /// <summary>
+    /// How many owners this host runs for each partition group, beside its ordinary owners. The first number is for group 1. A store of
+    /// several hosts gets the partitions of these groups when it is prepared.
+    /// </summary>
+    public IReadOnlyList<int> GroupOwners { get; init; } = [];
+
+    /// <summary>Says in which partition group a start runs. Without it every start goes to the ordinary partitions.</summary>
+    public SelectStartGroup? SelectGroup { get; init; }
+
     internal void RequireOwner(EngineOwnerSettings settings)
     {
         // JobWorkers routes by schedule key even on a host that does not start a schedule actor.

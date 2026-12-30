@@ -47,7 +47,7 @@ public interface IHeldRootAdmission
 {
     ValueTask<long> ReadClockAsync(CancellationToken token);
     /// <summary>Throws <see cref="RootAdmissionRefused"/> for a start that is refused on arrival, without any work in the database.</summary>
-    void RequireRoomForStart(string tenant);
+    void RequireRoomForStart(string tenant, StartSpec start);
     Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token);
     Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload, CancellationToken token);
     Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token);
@@ -160,7 +160,7 @@ public sealed class HeldRootRequests : IReplyTransport
                 if (!StartLabels.TryEncode(start.Spec.Labels, out var labels)) return new(null, null, Error: "missing");
                 spec = StartSpec.ForRoot(start.Spec, labels);
                 // Before the wait opens, which reads the database's clock.
-                try { admission.RequireRoomForStart(scope.Tenant); }
+                try { admission.RequireRoomForStart(scope.Tenant, spec); }
                 catch (RootAdmissionRefused refusal) { return refusal.Reply; }
                 break;
             default:

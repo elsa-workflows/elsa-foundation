@@ -7,6 +7,9 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class ActorOwners
 {
+    /// <summary>The name of an owner that serves only the partition group <paramref name="group"/>, counted from 1. Its name is what tells the other hosts.</summary>
+    public static string NodeOfGroup(int group, string node) => PartitionGroups.NodeOf(group, node);
+
     public static string MySqlOwnerPool(string connectionString) => MySqlDialect.OwnPool(connectionString);
 
     public static void RequireActors(ActorCore.IActorType actor, ActorCore.IActorType? auxiliary, IReadOnlyList<ContributionMapping> mappings) =>
@@ -36,6 +39,8 @@ public static class ActorOwners
         var partitions = settings.Partitions;
         var groups = PartitionGroups.RoomBehind(partitions);
         var scopes = PartitionGroups.Total(partitions, groups);
+        var group = PartitionGroups.ServedBy(node);
+        if (group > groups) throw new NotSupportedException($"This store has no room for the partition group of node '{node}'.");
         if (settings.ProtectsRootStarts) ArgumentNullException.ThrowIfNull(ownerWake);
         var jobWorkers = settings.Jobs?.Workers;
         if (jobWorkers is not null) workerResults ??= new();
@@ -76,7 +81,7 @@ public static class ActorOwners
         var runtime = new RuntimeNode(node, watched, partitions, settings.Loops, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: settings.OnFault, groups: groups)
         {
-            InitialLocalOwners = inlineStarts?.CommitOwners ?? 1,
+            InitialLocalOwners = group == 0 ? inlineStarts?.CommitOwners ?? 1 : 1,
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
         };
         Volatile.Write(ref reporter, runtime);

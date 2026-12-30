@@ -51,18 +51,18 @@ internal static class EngineMetrics
         }
     }
 
-    internal static void Add(Lazy<Counter<long>> counter, long value, KeyValuePair<string, object?> tag)
+    internal static void Add(Lazy<Counter<long>> counter, long value, params ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
-        try { counter.Value.Add(value, tag); }
+        try { counter.Value.Add(value, tags); }
         catch (Exception)
         {
             // MeterListener callbacks run on the committing thread. A telemetry failure must leave the landed answer intact.
         }
     }
 
-    internal static void Record(Lazy<Gauge<long>> gauge, long value)
+    internal static void Record(Lazy<Gauge<long>> gauge, long value, params ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
-        try { gauge.Value.Record(value); }
+        try { gauge.Value.Record(value, tags); }
         catch (Exception)
         {
             // As for Add: a listener must not fail the pass, the heartbeat or the admission that measured the value.
