@@ -634,11 +634,11 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private async Task LoopAsync()
     {
         var (exit, kill) = (_exit.Token, _kill.Token);
-        var scopes = _due.Length;
         long pollAt = Now + (long)_options.PollInterval.TotalMilliseconds;
         var ready = new List<(int Scope, IScopeActivation Activation)>();
         while (!exit.IsCancellationRequested)
         {
+            var scopes = _runtime.InUse;
             try
             {
                 await _runtime.NodePassAsync(kill);     // Give pending scopes and heartbeat answers a pass

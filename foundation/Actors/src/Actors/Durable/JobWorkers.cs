@@ -84,8 +84,10 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     /// the jobs, and another one takes over when it stops.
     /// </summary>
     internal async Task RunAsync(IWorkerJobStore store, ActorAdapter adapter, AcceptStagedResult acceptStaged, int partitions,
-        Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
+        Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, TimeSpan poll, CancellationToken stop,
+        Func<int>? partitionsInUse = null)
     {
+        var inUse = partitionsInUse ?? (() => partitions);
         Action<int> signalWaiting = SignalWaiting;
         Action<string> signalRunning = SignalRunning;
         if (Interlocked.CompareExchange(ref adapter.WakeQueued, signalWaiting, null) != null)
@@ -96,7 +98,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         try
         {
             await Task.WhenAll([RunJobsAsync(), .. tenants.Select((tenant, index) =>
-                RunAcceptanceAsync(store, acceptStaged, tenant, partitions, owns, stopping, reportError, results[index], stop))]);
+                RunAcceptanceAsync(store, acceptStaged, tenant, partitions, inUse, owns, stopping, reportError, results[index], stop))]);
         }
         finally
         {
@@ -117,8 +119,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             try
             {
                 await Task.WhenAll([_watch.RunAsync(store, reportError, poll, stop),
-                    .. _queues.Select((queue, index) => RunPickupAsync(host, queue, partitions, stopping, waiting[index])),
-                    .. tenants.Select(tenant => RunExpiryAsync(store, tenant, partitions, stopping, reportError, poll, stop))]);
+                    .. _queues.Select((queue, index) => RunPickupAsync(host, queue, partitions, inUse, stopping, waiting[index])),
+                    .. tenants.Select(tenant => RunExpiryAsync(store, tenant, partitions, inUse, stopping, reportError, poll, stop))]);
             }
             finally
             {
@@ -218,7 +220,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         foreach (var scopes in _results) scopes.Signal(scope);
     }
 
-    private async Task RunPickupAsync(Host host, JobQueue queue, int partitions, Func<bool> ownerStopping, PendingScopes ready)
+    private async Task RunPickupAsync(Host host, JobQueue queue, int partitions, Func<int> inUse, Func<bool> ownerStopping, PendingScopes ready)
     {
         var (store, _, reportError, stop) = host;
         var after = new WorkerJobIdentity?[partitions];
@@ -249,9 +251,10 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         async Task SweepAsync()
         {
             hints?.Reset();
-            for (var index = 0; index < partitions && !ownerStopping() && hints is not { IsDatabaseAway: true }; index++)
+            var count = inUse();
+            for (var index = 0; index < count && !ownerStopping() && hints is not { IsDatabaseAway: true }; index++)
             {
-                var scope = (first + index) % partitions;
+                var scope = (first + index) % count;
                 after[scope] = hints is null || await hints.MayHaveWorkAsync(scope, closing.Token)
                     ? await StartJobsAsync(scope, after[scope]) : null;
             }
@@ -371,7 +374,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         }
     }
 
-    private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, string tenant, int partitions,
+    private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, string tenant, int partitions, Func<int> inUse,
         Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, PendingScopes ready, CancellationToken stop)
     {
         var after = new WorkerJobIdentity?[partitions];
@@ -394,7 +397,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         async IAsyncEnumerable<int> SweepAsync()
         {
             hints?.Reset();
-            for (var scope = 0; scope < partitions && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
+            for (var scope = 0; scope < inUse() && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
                 if (owns(scope) && (hints is null || await hints.MayHaveWorkAsync(scope, stop))) yield return scope;
                 else after[scope] = null;
         }
@@ -431,7 +434,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         }
     }
 
-    private async Task RunExpiryAsync(IWorkerJobStore store, string tenant, int partitions, Func<bool> stopping,
+    private async Task RunExpiryAsync(IWorkerJobStore store, string tenant, int partitions, Func<int> inUse, Func<bool> stopping,
         Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
     {
         var after = new ActiveWorkerCursor?[partitions];
@@ -444,7 +447,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             do
             {
                 hints?.Reset();
-                for (var scope = 0; scope < partitions && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
+                for (var scope = 0; scope < inUse() && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
                 {
                     try
                     {

@@ -48,6 +48,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
     private int _working;              // passes and activations under way
     private TaskCompletionSource? _idle;
     private bool _balancing, _listening;
+    private volatile bool _hasGroups;
     private ClusterView? _cluster;      // What the node's last renewing heartbeat saw, for the balancing round
 
     // A group launching together should not make its first node take the entire store
@@ -58,6 +59,8 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
 
     public string Node => node;
     public int Partitions => partitions;
+    /// <summary>The partitions that this node has to look at: only the ordinary ones, until a balancing round finds a group in the database.</summary>
+    internal int InUse => _hasGroups ? _scopes : partitions;
     public IWakeSignal Wake { get; } = wake ?? IWakeSignal.InProcess();
 
     public int ScopeOf(InstanceRef actor) => actor.Partition;
@@ -451,6 +454,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
             var range = PartitionGroups.Range(group, partitions);
             var held = owned.Where(range.Contains).ToList();
             var free = cluster.Free.Where(range.Contains).ToList();
+            _hasGroups |= group > 0 && (free.Count > 0 || cluster.NodesOfGroup(group) > 0);
             if (group != _home)
             {
                 if (_home != 0) continue;
@@ -460,7 +464,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
                     release.AddRange(held.Where(Idle));
                     continue;
                 }
-                // The nodes of a group that is new, or whose host restarts, get the time to appear, unless other nodes already took it over.
+                // The nodes of a group whose host restarts get the time to come back, unless other nodes already took it over.
                 _unservedSince[group] ??= cluster.Now;
                 if (free.Count == range.Count && cluster.Now - _unservedSince[group] < (long)(NodeLease ?? window).TotalMilliseconds) continue;
             }
