@@ -155,6 +155,14 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   await openInspector(page);
   const eventPayload = page.getByRole("textbox", { name: "Payload JSON value", exact: true });
   await expect(eventPayload).toHaveValue("");
+  // An empty expression that is switched back to Literal leaves the input without a value.
+  const payloadSyntax = page.getByRole("button", { name: /^Payload expression syntax:/ });
+  await payloadSyntax.click();
+  await page.getByRole("option", { name: "JavaScript", exact: true }).click();
+  await expect.poll(async () => (await savedPayload())?.expressionType, { timeout: 30_000 }).toBe("JavaScript");
+  await payloadSyntax.click();
+  await page.getByRole("option", { name: "Literal", exact: true }).click();
+  await expect.poll(savedPayload, { timeout: 30_000 }).toBeUndefined();
   await eventPayload.fill('{"id":');
   await expect(page.getByText(/^Enter a valid JSON value\./)).toBeVisible();
   await eventPayload.fill(json);

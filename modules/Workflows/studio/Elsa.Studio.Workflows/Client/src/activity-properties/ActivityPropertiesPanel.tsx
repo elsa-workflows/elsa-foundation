@@ -37,6 +37,7 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDesignApi";
 import {
   acceptsOnlySecretReference,
+  clearInputValue,
   formatInputTypeName,
   getInputPropertyName,
   getLiteralEditorValue,
@@ -1252,7 +1253,9 @@ function PropertyRow({
     if (!wrapped) return;
     setPendingTransition(null);
     setFocusRequested(true);
-    onChange(writeInputValue(activity, input, withExpression(wrapped, descriptor.type, nextValue)), input);
+    onChange(nextValue === null && descriptor.editingMode === "literal"
+      ? clearInputValue(activity, input)
+      : writeInputValue(activity, input, withExpression(wrapped, descriptor.type, nextValue)), input);
   };
 
   const cancelTransition = () => {
