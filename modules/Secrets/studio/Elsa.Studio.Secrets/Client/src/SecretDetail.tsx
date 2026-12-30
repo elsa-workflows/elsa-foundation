@@ -18,7 +18,8 @@ interface SecretDetailProps extends Pick<StudioDetailPageProps, "breadcrumbs" | 
 
 export function SecretDetail({ secret, descriptors, notifications, copyScope, dialogs, onSave, ...page }: SecretDetailProps) {
   useStudioTimeZone();
-  const readOnly = !useMay()(secretPermissions.write);
+  const may = useMay();
+  const readOnly = !may(secretPermissions.write);
   const savedName = secret.displayName ?? "";
   const savedDescription = secret.description ?? "";
   const [edits, setEdits] = useState<{ displayName?: string; description?: string }>({});
@@ -66,7 +67,7 @@ export function SecretDetail({ secret, descriptors, notifications, copyScope, di
         <div><dt>Updated</dt><dd>{formatDate(secret.updatedAt)}</dd></div>
       </StudioFactList>
     </StudioPageSection>
-    <StudioPageSection title="Value" description="The existing value stays hidden. Rotate the secret to replace it.">
+    <StudioPageSection title="Value" description={`The existing value stays hidden.${may(secretPermissions.rotate) ? " Rotate the secret to replace it." : ""}`}>
       <StudioFactList>
         <div><dt>Type</dt><dd>{type?.displayName ?? secret.typeName}</dd></div>
         <div><dt>Current version</dt><dd>{secret.currentVersion ?? "None"}</dd></div>
