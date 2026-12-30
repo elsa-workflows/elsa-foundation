@@ -6,6 +6,7 @@ using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
+using Elsa.Foundation.Hosting.Metrics;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.EntityFrameworkCore.Extensions;
@@ -100,6 +101,8 @@ builder.Services.AddShellStartupValidation();
 builder.Services.AddEfPersistenceResources(configuration, typeof(FoundationEfToolingShellDefaults).Assembly);
 if (configuration.GetValue<bool>("Elsa:Persistence:EntityFramework:Migrate:GuardFeatureActivation"))
     builder.Services.AddEfPendingMigrationActivationGuard();
+
+builder.AddMetricsExport();
 
 // ---------------------------------------------------------------------------------------------------------
 // CShells — activate shells, map them, own per-shell middleware.

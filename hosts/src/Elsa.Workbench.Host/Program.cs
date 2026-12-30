@@ -40,6 +40,7 @@ using Elsa.Expressions;
 using Elsa.Expressions.Api;
 using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
+using Elsa.Foundation.Hosting.Metrics;
 using Elsa.Foundation.Identity;
 using Elsa.Foundation.Identity.Api;
 using Elsa.Foundation.Identity.AspNetCoreIdentity;
@@ -232,6 +233,8 @@ builder.Services.AddDynamicEndpointApiExplorerRefresh();
 // A shell runs the ValidateOnStart checks of its own container as it activates, and a failing one refuses the
 // activation: the generic host runs them for the host container alone, and CShells runs none (#2331).
 builder.Services.AddShellStartupValidation();
+
+builder.AddMetricsExport();
 
 // Elsa.Foundation.Hosting composes CShells with Nuplane feature discovery, this host's configuration as the blueprint source,
 // the shared activation runner and the optional eager activation (Elsa:Boot:EagerShellActivation:Enabled, off in this host's
