@@ -15,7 +15,7 @@ namespace Elsa.Foundation.Hosting;
 /// </summary>
 /// <remarks>
 /// Requests in progress get a third, after which their connections are closed. One that ignores that and still uses a shell
-/// holds it up for a tenth. The shell then has time for a third for its jobs, and to save and hand over the rest.
+/// holds it up for a tenth. The shell then gets half: a third of the total for its jobs, and the rest to save and hand over its work.
 /// It stops the server itself, because the host's own stop of it, which follows, waits for a request that ignores its
 /// cancellation until the whole timeout is over.
 /// </remarks>
@@ -38,8 +38,8 @@ internal sealed class HostStopTimes : IDrainPolicy, IStartupFilter, IHostedLifec
         _stopping = lifetime.ApplicationStopping.Register(() => _requestsEnd.CancelAfter(IsUnbounded ? _total : _total / 3));
     }
 
-    /// <summary>What each part of a shell gets to stop, whatever the wait for its requests took.</summary>
-    public DrainGracePeriod ShellGrace => IsUnbounded ? DrainGracePeriod.Default : new(_total * 0.4);
+    /// <summary>What a shell gets to stop, whatever the wait for its requests took.</summary>
+    public DrainGracePeriod ShellGrace => IsUnbounded ? DrainGracePeriod.Default : new(_total / 2);
 
     public bool IsUnbounded => _total == Timeout.InfiniteTimeSpan;
 
