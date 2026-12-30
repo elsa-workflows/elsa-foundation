@@ -16,7 +16,7 @@ using Xunit;
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests;
 
 [Collection(SqlServerContainerCollection.Name)]
-public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture fixture)
+public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture fixture)
 {
     [Fact]
     public void SqlServer_lookup_columns_use_deterministic_ordinal_collation()
@@ -56,28 +56,28 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
-        var repository = new EfSecretRepository(context);
+        var recordStore = new EfSecretRecordStore(context);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
 
-        Assert.True(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
-        Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        Assert.True(await repository.TryAddAsync(Secret("TENANT-A", "payments.api", "other-tenant")));
-        Assert.Equal("alpha", (await repository.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
-        Assert.Equal("other-tenant", (await repository.FindAsync("TENANT-A", "payments.api"))!.LatestActiveVersion!.Payload.Value);
+        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
+        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
+        Assert.True(await recordStore.TryAddAsync(Secret("TENANT-A", "payments.api", "other-tenant")));
+        Assert.Equal("alpha", (await recordStore.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
+        Assert.Equal("other-tenant", (await recordStore.FindAsync("TENANT-A", "payments.api"))!.LatestActiveVersion!.Payload.Value);
 
-        var current = await repository.FindWithRevisionAsync("tenant-a", "payments.api");
+        var current = await recordStore.FindWithRevisionAsync("tenant-a", "payments.api");
         current!.Secret.DisplayName = "updated";
-        var saved = await repository.SaveAsync(current.Secret, current.Revision);
+        var saved = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        var stale = await repository.SaveAsync(current.Secret, current.Revision);
+        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
 
         var longScope = new string('s', 100) + "München";
-        await repository.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
+        await recordStore.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
         Assert.Contains(
-            (await repository.ListPageAsync(
+            (await recordStore.ListPageAsync(
                 "tenant-a",
-                new SecretRepositoryListRequest(scope: longScope.ToUpperInvariant()))).Items,
+                new SecretRecordStoreListRequest(scope: longScope.ToUpperInvariant()))).Items,
             secret => secret.Name == "long.lookup");
     }
 
@@ -105,15 +105,15 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
-        var repository = new EfSecretRepository(context);
+        var recordStore = new EfSecretRecordStore(context);
         var tenantId = SecretKeyLimit.TenantId;
         var atLimit = Secret(tenantId, new string('a', SecretKeyLimit.NameLength), "value");
         SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
 
-        Assert.True(await repository.TryAddAsync(atLimit));
-        var loaded = (await repository.FindWithRevisionAsync(tenantId, atLimit.Name))!;
+        Assert.True(await recordStore.TryAddAsync(atLimit));
+        var loaded = (await recordStore.FindWithRevisionAsync(tenantId, atLimit.Name))!;
         loaded.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(loaded.Secret, loaded.Revision)).Status);
         Assert.Equal(atLimit.Id, (await context.Secrets.AsNoTracking().SingleAsync()).Tombstone);
 
         var pastLimit = Secret(tenantId, atLimit.Name + "a", "value");

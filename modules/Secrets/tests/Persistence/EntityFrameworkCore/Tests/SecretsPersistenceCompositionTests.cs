@@ -28,7 +28,7 @@ public sealed class SecretsPersistenceCompositionTests
     private const string EntityFrameworkBackend = "entity-framework";
 
     [Fact]
-    public void Entity_framework_feature_alone_selects_the_ef_repository()
+    public void The_EF_feature_alone_selects_the_EF_record_store()
     {
         var services = new ServiceCollection();
         new SecretsEntityFrameworkCoreFeature
@@ -40,7 +40,7 @@ public sealed class SecretsPersistenceCompositionTests
         Assert.Equal(EntityFrameworkBackend, BackendName(services));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        Assert.IsType<EfSecretRepository>(scope.ServiceProvider.GetRequiredService<ISecretRepository>());
+        Assert.IsType<EfSecretRecordStore>(scope.ServiceProvider.GetRequiredService<ISecretRecordStore>());
     }
 
     [Fact]
@@ -73,10 +73,10 @@ public sealed class SecretsPersistenceCompositionTests
 
             var shell = await app.Services.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ShellName);
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
-            Assert.IsType<EfSecretRepository>(scope.ServiceProvider.GetRequiredService<ISecretRepository>());
+            Assert.IsType<EfSecretRecordStore>(scope.ServiceProvider.GetRequiredService<ISecretRecordStore>());
             Assert.Equal(
                 EntityFrameworkBackend,
-                scope.ServiceProvider.GetRequiredService<SecretRepositoryBackend>().Name);
+                scope.ServiceProvider.GetRequiredService<SecretRecordStoreBackend>().Name);
         }
         finally
         {
@@ -89,6 +89,6 @@ public sealed class SecretsPersistenceCompositionTests
     private static string BackendName(IServiceCollection services) =>
         Assert.Single(services
             .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<SecretRepositoryBackend>()).Name;
+            .OfType<SecretRecordStoreBackend>()).Name;
 
 }

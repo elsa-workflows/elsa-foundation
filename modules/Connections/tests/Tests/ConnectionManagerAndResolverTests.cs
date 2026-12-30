@@ -1704,7 +1704,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
     private async Task RevokeSecretAsync(string name)
     {
-        var secrets = _provider.GetRequiredService<ISecretRepository>();
+        var secrets = _provider.GetRequiredService<ISecretRecordStore>();
         var (secret, revision) = (await secrets.FindWithRevisionAsync(Tenant, name))!;
         secret.Revoke();
         Assert.Equal(SecretRevisionSaveStatus.Saved, (await secrets.SaveAsync(secret, revision)).Status);

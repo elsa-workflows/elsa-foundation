@@ -16,7 +16,7 @@ using Xunit;
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests;
 
 [Collection(PostgresContainerCollection.Name)]
-public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture fixture)
+public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture fixture)
 {
     /// <summary>The provider selector the CLI takes, which is the module's own <c>[EfModule]</c> provider name.</summary>
     private const string Provider = "PostgreSql";
@@ -43,39 +43,39 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
-        var repository = new EfSecretRepository(context);
+        var recordStore = new EfSecretRecordStore(context);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
 
-        Assert.True(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha", "Payments API")));
-        Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
+        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha", "Payments API")));
+        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
 
-        var current = await repository.FindWithRevisionAsync("tenant-a", "payments.api");
+        var current = await recordStore.FindWithRevisionAsync("tenant-a", "payments.api");
         current!.Secret.DisplayName = "updated";
-        var saved = await repository.SaveAsync(current.Secret, current.Revision);
+        var saved = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        var stale = await repository.SaveAsync(current.Secret, current.Revision);
+        var stale = await recordStore.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
 
-        var page = await repository.ListPageAsync(
+        var page = await recordStore.ListPageAsync(
             "tenant-a",
-            new SecretRepositoryListRequest(search: "PAYMENTS", take: 10));
+            new SecretRecordStoreListRequest(search: "PAYMENTS", take: 10));
         Assert.Equal("payments.api", Assert.Single(page.Items).Name);
         Assert.Equal("updated", page.Items[0].DisplayName);
 
         var plusTwo = new DateTimeOffset(2026, 8, 16, 14, 0, 0, TimeSpan.FromHours(2));
-        Assert.True(await repository.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo)));
+        Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "offset.future", "v", expiresAt: plusTwo)));
         var now = new DateTimeOffset(2026, 8, 16, 10, 30, 0, TimeSpan.FromHours(-1));
-        var active = await repository.ListPageAsync(
+        var active = await recordStore.ListPageAsync(
             "tenant-a",
-            new SecretRepositoryListRequest(activeOnly: true, now: now, take: 10));
+            new SecretRecordStoreListRequest(activeOnly: true, now: now, take: 10));
         Assert.Contains(active.Items, secret => secret.Name == "offset.future");
 
         var longScope = new string('s', 100) + "München";
-        await repository.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
+        await recordStore.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
         Assert.Contains(
-            (await repository.ListPageAsync(
+            (await recordStore.ListPageAsync(
                 "tenant-a",
-                new SecretRepositoryListRequest(scope: longScope.ToUpperInvariant()))).Items,
+                new SecretRecordStoreListRequest(scope: longScope.ToUpperInvariant()))).Items,
             secret => secret.Name == "long.lookup");
     }
 
@@ -131,7 +131,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
             Assert.True(await TableExistsAsync(writer, SecretsEfModule.TableName));
             Assert.True(await TableExistsAsync(writer, SecretsEfModule.HistoryTableName));
 
-            Assert.True(await new EfSecretRepository(writer).TryAddAsync(Secret("tenant-a", "payments.api", "value")));
+            Assert.True(await new EfSecretRecordStore(writer).TryAddAsync(Secret("tenant-a", "payments.api", "value")));
         }
 
         var validated = PersistenceCliProcessRunner.Run(
@@ -145,7 +145,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         await using var context = CreateContext(connectionString);
         Assert.Equal(EfProviderNames.PostgreSql, context.Database.ProviderName);
         Assert.Same(typeof(SecretsPostgreSqlDbContext).Assembly, context.GetService<IMigrationsAssembly>().Assembly);
-        Assert.NotNull(await new EfSecretRepository(context).FindAsync("tenant-a", "payments.api"));
+        Assert.NotNull(await new EfSecretRecordStore(context).FindAsync("tenant-a", "payments.api"));
         await EfDatabaseMigrator.ApplyAsync(
             context,
             SecretsPostgreSqlDbContext.ExpectedProviderName,

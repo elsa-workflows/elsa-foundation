@@ -58,7 +58,7 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
 
     private static async Task AssertFirstStartAsync(IServiceProvider services)
     {
-        var repository = Assert.IsType<EfSecretRepository>(services.GetRequiredService<ISecretRepository>());
+        var recordStore = Assert.IsType<EfSecretRecordStore>(services.GetRequiredService<ISecretRecordStore>());
         var context = services.GetRequiredService<SecretsDbContext>();
         Assert.IsType<SecretsPostgreSqlDbContext>(context);
         Assert.Equal(EfProviderNames.PostgreSql, context.Database.ProviderName);
@@ -88,22 +88,22 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.True(resolved.Succeeded);
         Assert.Equal(SecretValue, resolved.Value);
 
-        var current = await repository.FindWithRevisionAsync(TenantId, SecretName);
+        var current = await recordStore.FindWithRevisionAsync(TenantId, SecretName);
         Assert.NotNull(current);
         current.Secret.Description = "OCC winner";
         Assert.Equal(
             SecretRevisionSaveStatus.Saved,
-            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
+            (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
         current.Secret.Description = "stale overwrite";
         Assert.Equal(
             SecretRevisionSaveStatus.Conflict,
-            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
+            (await recordStore.SaveAsync(current.Secret, current.Revision)).Status);
 
         var identity = LongNonAsciiIdentity();
-        await repository.TryAddAsync(Secret(identity));
-        var page = await repository.ListPageAsync(
+        await recordStore.TryAddAsync(Secret(identity));
+        var page = await recordStore.ListPageAsync(
             TenantId,
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 typeName: identity.TypeName.ToLowerInvariant(),
                 storeName: identity.StoreName.ToLowerInvariant(),
                 scope: identity.Scope.ToLowerInvariant()));
@@ -116,7 +116,7 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.Equal(EfProviderNames.PostgreSql, context.Database.ProviderName);
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
 
-        var persisted = await services.GetRequiredService<ISecretRepository>().FindAsync(TenantId, SecretName);
+        var persisted = await services.GetRequiredService<ISecretRecordStore>().FindAsync(TenantId, SecretName);
         Assert.NotNull(persisted);
         Assert.Equal("OCC winner", persisted.Description);
 
@@ -126,9 +126,9 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.Equal(SecretValue, resolved.Value);
 
         var identity = LongNonAsciiIdentity();
-        var page = await services.GetRequiredService<ISecretRepository>().ListPageAsync(
+        var page = await services.GetRequiredService<ISecretRecordStore>().ListPageAsync(
             TenantId,
-            new SecretRepositoryListRequest(
+            new SecretRecordStoreListRequest(
                 typeName: identity.TypeName.ToLowerInvariant(),
                 storeName: identity.StoreName.ToLowerInvariant(),
                 scope: identity.Scope.ToLowerInvariant()));

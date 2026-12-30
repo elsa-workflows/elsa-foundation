@@ -16,7 +16,7 @@ using Xunit;
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests;
 
 [Collection(MySqlContainerCollection.Name)]
-public sealed class MySqlEfSecretRepositoryTests(MySqlContainerFixture fixture)
+public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
 {
     [Fact]
     public void Production_context_exposes_the_MySQL_provider_model()
@@ -38,7 +38,7 @@ public sealed class MySqlEfSecretRepositoryTests(MySqlContainerFixture fixture)
     }
 
     [Fact]
-    public void Feature_DI_selects_the_production_MySQL_context_and_repository()
+    public void The_MySQL_feature_selects_the_MySQL_context_and_EF_record_store()
     {
         var services = new ServiceCollection();
         new SecretsEntityFrameworkCoreFeature
@@ -50,52 +50,52 @@ public sealed class MySqlEfSecretRepositoryTests(MySqlContainerFixture fixture)
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
         Assert.IsType<SecretsMySqlDbContext>(scope.ServiceProvider.GetRequiredService<SecretsDbContext>());
-        Assert.IsType<EfSecretRepository>(scope.ServiceProvider.GetRequiredService<ISecretRepository>());
+        Assert.IsType<EfSecretRecordStore>(scope.ServiceProvider.GetRequiredService<ISecretRecordStore>());
     }
 
     [SkippableFact]
-    public async Task EnsureCreated_and_repository_CRUD_normalized_query_transaction_and_concurrency_work()
+    public async Task The_MySQL_record_store_supports_normalized_queries_rollback_and_concurrency_checks()
     {
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
         Assert.True(await context.Database.EnsureCreatedAsync());
 
-        var repository = new EfSecretRepository(context);
+        var recordStore = new EfSecretRecordStore(context);
         var original = Secret("tenant-a", "payments.api", "alpha", "Finance");
-        Assert.True(await repository.TryAddAsync(original));
-        Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        Assert.Equal("alpha", (await repository.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
+        Assert.True(await recordStore.TryAddAsync(original));
+        Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
+        Assert.Equal("alpha", (await recordStore.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
 
-        var renamed = (await repository.FindWithRevisionAsync("tenant-a", "payments.api"))!;
+        var renamed = (await recordStore.FindWithRevisionAsync("tenant-a", "payments.api"))!;
         renamed.Secret.DisplayName = "Payments API";
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(renamed.Secret, renamed.Revision)).Status);
-        var page = await repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest(search: "payments", scope: "FINANCE"));
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await recordStore.SaveAsync(renamed.Secret, renamed.Revision)).Status);
+        var page = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(search: "payments", scope: "FINANCE"));
         Assert.Equal("payments.api", Assert.Single(page.Items).Name);
         Assert.Equal("Payments API", page.Items[0].DisplayName);
 
         await using (var transaction = await context.Database.BeginTransactionAsync())
         {
-            Assert.True(await repository.TryAddAsync(Secret("tenant-a", "rolled-back", "transient")));
+            Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "rolled-back", "transient")));
             await transaction.RollbackAsync();
         }
-        Assert.Null(await repository.FindAsync("tenant-a", "rolled-back"));
+        Assert.Null(await recordStore.FindAsync("tenant-a", "rolled-back"));
 
         await using var first = CreateContext(connectionString);
         await using var second = CreateContext(connectionString);
-        var firstRevision = await new EfSecretRepository(first)
+        var firstRevision = await new EfSecretRecordStore(first)
             .FindWithRevisionAsync("tenant-a", "payments.api");
-        var secondRevision = await new EfSecretRepository(second)
+        var secondRevision = await new EfSecretRecordStore(second)
             .FindWithRevisionAsync("tenant-a", "payments.api");
         firstRevision!.Secret.DisplayName = "First writer";
         secondRevision!.Secret.DisplayName = "Stale writer";
-        var firstResult = await new EfSecretRepository(first)
+        var firstResult = await new EfSecretRecordStore(first)
             .SaveAsync(firstRevision.Secret, firstRevision.Revision);
-        var staleResult = await new EfSecretRepository(second)
+        var staleResult = await new EfSecretRecordStore(second)
             .SaveAsync(secondRevision.Secret, secondRevision.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, firstResult.Status);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, staleResult.Status);
-        Assert.Equal("First writer", (await repository.FindAsync("tenant-a", "payments.api"))!.DisplayName);
+        Assert.Equal("First writer", (await recordStore.FindAsync("tenant-a", "payments.api"))!.DisplayName);
     }
 
     [SkippableFact]

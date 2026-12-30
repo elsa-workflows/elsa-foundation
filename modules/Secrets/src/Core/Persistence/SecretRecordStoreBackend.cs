@@ -1,11 +1,11 @@
 namespace Elsa.Secrets.Core.Persistence;
 
 /// <summary>
-/// Names the durable <see cref="ISecretRepository"/> implementation selected for a shell.
+/// Names the durable <see cref="ISecretRecordStore"/> implementation selected for a shell.
 /// Persistence registrations record this so selecting incompatible implementations fails
 /// with an order-independent diagnostic instead of silent last-registration-wins.
 /// </summary>
-public sealed record SecretRepositoryBackend(string Name)
+public sealed record SecretRecordStoreBackend(string Name)
 {
     public static void EnsureCompatible(string? existing, string incoming)
     {
@@ -13,7 +13,7 @@ public sealed record SecretRepositoryBackend(string Name)
         if (existing is not null && !string.Equals(existing, incoming, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"ISecretRepository is already bound to '{existing}' and cannot also bind '{incoming}'. " +
+                $"ISecretRecordStore is already bound to '{existing}' and cannot also bind '{incoming}'. " +
                 "Enable only one Secrets persistence feature.");
         }
     }
