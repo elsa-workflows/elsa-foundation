@@ -13,12 +13,12 @@ export const homeDocsLinks = [
 ] as const;
 
 export function GetStartedWidget({ snapshot }: StudioDashboardWidgetBodyProps<GetStartedSnapshot, unknown>) {
-  const steps = getStartedSteps(snapshot);
+  const steps = getStartedSteps(snapshot ?? {});
   const current = steps.find(step => !step.done);
 
   return (
     <div className="home-get-started">
-      <p>Create it, run it, and see what happened.</p>
+      {steps.length > 1 ? <p>Create it, run it, and see what happened.</p> : null}
       <ol>
         {steps.map((step, index) => (
           <li key={step.id} data-done={step.done ? "true" : undefined} aria-current={step === current ? "step" : undefined}>

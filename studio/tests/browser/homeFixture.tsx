@@ -209,7 +209,9 @@ function createSession(permissions: string[]): AuthSession {
 
 const workflowDefinitions = [
   { id: "orders", name: "Orders", publicationState: "Published", lastModifiedAt: "2026-10-18T12:00:00Z" },
-  { id: "invoices", name: "Invoices", publicationState: "Draft", lastModifiedAt: "2026-10-17T09:00:00Z" }
+  { id: "invoices", name: "Invoices", publicationState: "Draft", lastModifiedAt: "2026-10-17T09:00:00Z" },
+  // The API returns every workflow, more than Home shows.
+  ...Array.from({ length: 10 }, (_, index) => ({ id: `report-${index + 1}`, name: `Report ${index + 1}`, publicationState: "Published", lastModifiedAt: `2026-10-${16 - index}T09:00:00Z` }))
 ];
 const recentRuns = [
   { workflowExecutionId: "run-orders", definitionId: "orders", status: "Completed", startedAt: "2026-10-19T08:00:00Z", createdAt: "2026-10-19T08:00:00Z" },

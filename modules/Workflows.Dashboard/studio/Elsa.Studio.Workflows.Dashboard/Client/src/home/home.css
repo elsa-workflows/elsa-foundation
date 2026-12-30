@@ -6,7 +6,7 @@
 .home-rows :is(code, time, .home-row-state) { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
 .home-rows time { grid-column: -2 / -1; text-align: right; white-space: nowrap; }
 .home-rows code { overflow: hidden; font-family: var(--studio-font-mono); text-overflow: ellipsis; white-space: nowrap; }
-.home-rows .studio-status-chip { justify-self: start; text-transform: capitalize; }
+.home-rows .studio-status-chip { justify-self: start; }
 .home-row-state { display: inline-flex; align-items: center; gap: 4px; text-transform: capitalize; }
 .home-rows--workflows a { grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
 .home-rows--runs a { grid-template-columns: minmax(0, 300px) minmax(0, 180px) 110px minmax(130px, 1fr); }

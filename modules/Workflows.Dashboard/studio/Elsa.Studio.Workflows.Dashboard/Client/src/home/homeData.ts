@@ -1,6 +1,6 @@
 import { qualifyStudioBackendPath, requestStudioNavigation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 
-/** How many records a Home list loads and shows. */
+/** How many records a Home list shows. */
 export const homePageSize = 8;
 
 /** Opens the workflow list with the dialog that creates a workflow. */
@@ -85,19 +85,25 @@ function workflowTimestamp(item: HomeWorkflowSummary) {
   return Number.isFinite(createdAt) ? createdAt : undefined;
 }
 
+/** The latest workflows. The API returns every workflow, in no useful order. */
 export async function loadRecentWorkflows(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeWorkflowSummary[]> {
-  const payload = await api.backend.http.getJson<unknown>(`/design/workflows/definitions?take=${homePageSize}`, { signal });
-  return asArray(payload)
-    .filter(item => item && typeof item === "object")
-    .map(item => toWorkflowSummary(item as Record<string, unknown>))
-    .filter(item => item.id)
+  return (await loadWorkflows(api, signal))
     .sort((left, right) => {
       const leftTimestamp = workflowTimestamp(left);
       const rightTimestamp = workflowTimestamp(right);
       if (leftTimestamp === undefined) return rightTimestamp === undefined ? 0 : 1;
       if (rightTimestamp === undefined) return -1;
       return rightTimestamp - leftTimestamp;
-    });
+    })
+    .slice(0, homePageSize);
+}
+
+async function loadWorkflows(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeWorkflowSummary[]> {
+  const payload = await api.backend.http.getJson<unknown>("/design/workflows/definitions", { signal });
+  return asArray(payload)
+    .filter(item => item && typeof item === "object")
+    .map(item => toWorkflowSummary(item as Record<string, unknown>))
+    .filter(item => item.id);
 }
 
 export async function loadRecentRuns(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
@@ -120,7 +126,7 @@ async function loadRuns(
 
   let definitionNames: ReadonlyMap<string, string> = new Map();
   try {
-    definitionNames = new Map((await loadRecentWorkflows(api, signal)).map(item => [item.id, item.name]));
+    definitionNames = new Map((await loadWorkflows(api, signal)).map(item => [item.id, item.name]));
   } catch (error) {
     if (isAbortError(error, signal)) throw error;
   }
@@ -135,19 +141,11 @@ function isAbortError(error: unknown, signal: AbortSignal) {
 }
 
 export async function homeHasWorkflow(api: ElsaStudioModuleApi, signal: AbortSignal) {
-  try {
-    return (await loadRecentWorkflows(api, signal)).length > 0;
-  } catch {
-    return false;
-  }
+  return (await loadWorkflows(api, signal)).length > 0;
 }
 
 export async function homeHasRun(api: ElsaStudioModuleApi, signal: AbortSignal) {
-  try {
-    return (await loadRecentRuns(api, signal)).length > 0;
-  } catch {
-    return false;
-  }
+  return asArray(await api.backend.http.getJson<unknown>("/runtime/workflows/instances/page?take=1", { signal })).length > 0;
 }
 
 export function navigateStudioPath(href: string) {

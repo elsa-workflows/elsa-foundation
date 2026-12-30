@@ -67,6 +67,16 @@ export function HomePage({ api, navigate }: { api: ElsaStudioModuleApi; navigate
   const trackWidgetLoading = useCallback(() => { setLoadingWidgets(count => count + 1); return () => setLoadingWidgets(count => count - 1); }, []);
   const [completedWidgetIds, setCompletedWidgetIds] = useState<ReadonlySet<string>>(() => new Set());
   const markComplete = useCallback((id: string) => setCompletedWidgetIds(current => current.has(id) ? current : new Set([...current, id])), []);
+  const [failedWidgetIds, setFailedWidgetIds] = useState<ReadonlySet<string>>(() => new Set());
+  const markFailed = useCallback((id: string, failed: boolean) => setFailedWidgetIds(current => {
+    if (current.has(id) === failed) return current;
+    const next = new Set(current);
+    if (failed) next.add(id); else next.delete(id);
+    return next;
+  }), []);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  // The button that ends editing disappears with it, and would take the keyboard focus along.
+  useEffect(() => editing ? () => editButtonRef.current?.focus() : undefined, [editing]);
   const widgetSettings = useMemo(() => {
     const contributions = new Map(available.map(widget => [widget.id, widget]));
     return new Map((document?.value.widgets ?? []).flatMap(entry => {
@@ -133,8 +143,8 @@ export function HomePage({ api, navigate }: { api: ElsaStudioModuleApi; navigate
     void store.save(next).then(saved => setDocument(current => current === next ? saved : current)).catch(() => setPreferenceError("Home layout could not be saved."));
   };
   const visible = document.value.widgets.filter(entry => entry.visible && known.has(entry.id));
-  // An open checklist already says what to do next.
-  const checklistOpen = visible.some(entry => known.get(entry.id)?.isComplete && !completedWidgetIds.has(entry.id));
+  // An open checklist already says what to do next; one that failed to load does not.
+  const checklistOpen = visible.some(entry => known.get(entry.id)?.isComplete && !completedWidgetIds.has(entry.id) && !failedWidgetIds.has(entry.id));
   const homeActions = checklistOpen ? [] : api.homeActions.list()
     .filter(action => isHomeWidgetFeatureEnabled(action, enabledFeatures) && (!action.requiresPermission || may(action.requiresPermission)))
     .sort((left, right) => (left.order ?? 500) - (right.order ?? 500));
@@ -217,7 +227,7 @@ export function HomePage({ api, navigate }: { api: ElsaStudioModuleApi; navigate
             </>
           ) : (
             <>
-              {available.length ? <StudioButton type="button" onClick={() => setEditing(true)}>Edit home</StudioButton> : null}
+              {available.length ? <StudioButton ref={editButtonRef} type="button" onClick={() => setEditing(true)}>Edit home</StudioButton> : null}
               {homeActions.map(action => (
                 <NavigationLink key={action.id} className="studio-button" data-variant="primary" path={action.path} onNavigate={navigate}>
                   <Plus size={15} aria-hidden="true" /> {action.label}
@@ -250,8 +260,9 @@ export function HomePage({ api, navigate }: { api: ElsaStudioModuleApi; navigate
               onSize={size => patchEntry(entry.id, { size })}
               onSettings={settings => patchEntry(entry.id, { options: settings as Record<string, unknown> })}
               onSnapshot={widget.isComplete
-                ? snapshot => { if (widget.isComplete?.(snapshot)) markComplete(widget.id); }
+                ? snapshot => { markFailed(widget.id, false); if (widget.isComplete?.(snapshot)) markComplete(widget.id); }
                 : undefined}
+              onFailed={widget.isComplete ? () => markFailed(widget.id, true) : undefined}
             />
           );
         }) : available.length ? (

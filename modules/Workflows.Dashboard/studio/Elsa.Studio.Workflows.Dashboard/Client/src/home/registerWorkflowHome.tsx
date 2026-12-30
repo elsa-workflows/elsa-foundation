@@ -36,10 +36,10 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     defaultSize: "L",
     supportedSizes: ["L", "wide"],
     load: async ({ signal }) => ({
-      definitionExists: await homeHasWorkflow(api, signal),
-      runExists: await homeHasRun(api, signal)
+      definitionExists: await unlessForbidden(homeHasWorkflow(api, signal)),
+      runExists: await unlessForbidden(homeHasRun(api, signal))
     }),
-    isComplete: snapshot => getStartedSteps(snapshot).every(step => step.done),
+    isComplete: snapshot => snapshot !== undefined && getStartedSteps(snapshot).every(step => step.done),
     component: GetStartedWidget
   });
 
@@ -94,4 +94,13 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     emptyState: { description: "Workflows you create appear here." },
     component: RecentWorkflowsWidget
   });
+}
+
+async function unlessForbidden<T>(request: Promise<T>): Promise<T | undefined> {
+  try {
+    return await request;
+  } catch (error) {
+    if ((error as { status?: number }).status === 403) return undefined;
+    throw error;
+  }
 }

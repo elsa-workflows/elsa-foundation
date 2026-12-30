@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { homeHasRun, homeHasWorkflow, loadNeedsAttention, loadRecentRuns, loadRecentWorkflows } from "../homeData";
+import { loadNeedsAttention, loadRecentRuns, loadRecentWorkflows } from "../homeData";
 import { stubApi } from "./testSupport";
 
-const definitionsPath = "/design/workflows/definitions?take=8";
+const definitionsPath = "/design/workflows/definitions";
 const recentRunsPath = "/runtime/workflows/instances/page?take=8";
+const anyRunPath = "/runtime/workflows/instances/page?take=1";
 const attentionRunsPath = "/runtime/workflows/instances/page?needsAttention=true&take=8";
 
 afterEach(() => vi.restoreAllMocks());
@@ -155,7 +156,7 @@ describe("home dashboard data", () => {
 
   it.each([[true, [{ workflowExecutionId: "run-1" }]], [false, []]])("tells an all-clear from an installation without runs: %s", async (hasRuns, items) => {
     const api = stubApi();
-    mockGetJson(api, url => ({ items: url === recentRunsPath ? items : [] }));
+    mockGetJson(api, url => ({ items: url === anyRunPath ? items : [] }));
 
     await expect(loadNeedsAttention(api, new AbortController().signal)).resolves.toEqual({ runs: [], hasRuns });
   });
@@ -177,12 +178,13 @@ describe("home dashboard data", () => {
     expect(getJson).toHaveBeenLastCalledWith(definitionsPath, { signal: controller.signal });
   });
 
-  it("keeps onboarding existence checks tolerant of unavailable list endpoints", async () => {
+  it("shows the latest workflows of a list that holds all of them, and names runs from the whole list", async () => {
     const api = stubApi();
-    mockGetJson(api, () => { throw new Error("Unavailable"); });
     const signal = new AbortController().signal;
+    const definitions = Array.from({ length: 12 }, (_, index) => ({ id: `workflow-${index}`, name: `Workflow ${index}`, createdAt: new Date(Date.UTC(2026, 0, 1 + index)).toISOString() }));
+    mockGetJson(api, url => ({ items: url === recentRunsPath ? [{ workflowExecutionId: "run-1", definitionId: "workflow-0" }] : definitions }));
 
-    await expect(homeHasWorkflow(api, signal)).resolves.toBe(false);
-    await expect(homeHasRun(api, signal)).resolves.toBe(false);
+    expect((await loadRecentWorkflows(api, signal)).map(item => item.id)).toEqual([11, 10, 9, 8, 7, 6, 5, 4].map(index => `workflow-${index}`));
+    await expect(loadRecentRuns(api, signal)).resolves.toMatchObject([{ name: "Workflow 0" }]);
   });
 });

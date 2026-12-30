@@ -12,7 +12,7 @@ const sizeLabels: Record<StudioDashboardWidgetSize, string> = {
   full: "L"
 };
 
-export function WidgetFrame({ api, navigate, widget, size, settings, refreshIntervalMs, globalRefreshVersion, trackLoading, active, cacheScopeKey, pinned, editing, onMove, onHide, onSize, onSettings, onSnapshot }: {
+export function WidgetFrame({ api, navigate, widget, size, settings, refreshIntervalMs, globalRefreshVersion, trackLoading, active, cacheScopeKey, pinned, editing, onMove, onHide, onSize, onSettings, onSnapshot, onFailed }: {
   api: ElsaStudioModuleApi;
   navigate(path: string): void;
   widget: StudioDashboardWidgetContribution;
@@ -31,6 +31,7 @@ export function WidgetFrame({ api, navigate, widget, size, settings, refreshInte
   onSize(size: StudioDashboardWidgetSize): void;
   onSettings(value: unknown): void;
   onSnapshot?(snapshot: unknown): void;
+  onFailed?(): void;
 }) {
   const runtime = useDashboardWidget(widget, settings, refreshIntervalMs, api.runtime.dashboard?.widgetTimeoutMs ?? 10_000, cacheScopeKey, active);
   const loading = runtime.state.status === "loading" || runtime.state.status === "refreshing";
@@ -53,7 +54,10 @@ export function WidgetFrame({ api, navigate, widget, size, settings, refreshInte
     runtime.state.status === "ready" ||
     runtime.state.status === "refreshing" ||
     (runtime.state.status === "idle" && !widget.load);
-  const frameless = widget.frameless && !editing;
+  const failed = runtime.state.status === "error" || runtime.state.status === "timedOut";
+  useEffect(() => { if (failed) onFailed?.(); }, [failed, onFailed]);
+  // A failure needs the title: without it the error doesn't say what failed.
+  const frameless = widget.frameless && !editing && !failed;
 
   return <article className="dashboard-widget" data-widget-id={widget.id} data-size={size} data-frameless={frameless ? "true" : undefined}
     aria-label={widget.title} aria-busy={loading}>

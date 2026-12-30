@@ -35,6 +35,7 @@ test.describe("customizable Home", () => {
       await expect(page.getByRole("link", { name: "Review all" })).toHaveAttribute("href", /\/workflows\/instances\?.*needsAttention=true/);
       await expect(page.getByRole("list", { name: "Recent runs" }).getByText("Completed")).toBeVisible();
       await expect(page.getByRole("list", { name: "Recent workflows" }).getByText("Draft")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Recent workflows" }).getByRole("listitem")).toHaveCount(8);
       await expect(areaEntry(page, "Home")).toBeVisible();
       const [attention, runs, workflows] = await page.getByRole("article").evaluateAll(articles => articles.map(article => article.getBoundingClientRect().toJSON()));
       expect(attention.bottom).toBeLessThan(runs.top);
@@ -82,10 +83,21 @@ test.describe("customizable Home", () => {
     await expect(dialog).toHaveCount(0);
     await expect(addWidget).toBeFocused();
     await expectNoSeriousAxeViolations(page);
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Done" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Edit home" })).toBeFocused();
 
     await page.getByRole("link", { name: "New workflow" }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("homeAction")).toBe("create");
+  });
+
+  test("keeps a widget's title, link and menu on one line at the narrowest two-column width", async ({ page }) => {
+    await page.setViewportSize({ width: 901, height: 800 });
+    await page.goto("/?mode=home");
+    const recent = page.getByRole("article", { name: "Recent workflows" });
+    const link = await recent.getByRole("link", { name: "All workflows" }).boundingBox();
+    const menu = await recent.getByRole("button", { name: "Recent workflows actions" }).boundingBox();
+    expect(menu!.x).toBeGreaterThan(link!.x);
+    expect(menu!.y).toBeLessThan(link!.y + link!.height);
   });
 
   test("stays within a phone's width while viewing and editing", async ({ page }) => {
@@ -159,7 +171,7 @@ test.describe("customizable Home", () => {
     await expect(page.getByRole("heading", { name: "Recent runs" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Workflow run health" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Workflow portfolio" })).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => (window.__homeRequests ?? []).some(value => value === "/design/workflows/definitions?take=8"))).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window.__homeRequests ?? []).some(value => value === "/design/workflows/definitions"))).toBe(true);
     const aggregateRequests = await page.evaluate(() => (window.__homeRequests ?? []).filter(value => value.startsWith("/_elsa/workflows/dashboard/")));
     expect(aggregateRequests).toEqual([]);
   });

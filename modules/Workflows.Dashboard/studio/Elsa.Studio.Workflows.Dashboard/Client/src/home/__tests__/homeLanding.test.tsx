@@ -21,6 +21,29 @@ describe("Workflow Home", () => {
     expect(getStarted.isComplete?.(undefined)).toBe(false);
   });
 
+  it.each([
+    ["runs", "/runtime/", { definitionExists: true, runExists: undefined }],
+    ["workflows", "/design/", { definitionExists: undefined, runExists: true }]
+  ])("leaves out the steps of Get started that need forbidden %s", async (_, forbidden, snapshot) => {
+    const api = stubApi();
+    api.backend.http.getJson = async <T,>(url: string) => {
+      if (url.startsWith(forbidden)) throw Object.assign(new Error("Forbidden"), { status: 403 });
+      return [{ id: "any" }] as T;
+    };
+    registerWorkflowHome(api);
+    const getStarted = api.homeWidgets.list().find(widget => widget.id === homeWidgetIds.getStarted)!;
+    const loaded = await getStarted.load!({ signal: new AbortController().signal } as never);
+    expect(loaded).toEqual(snapshot);
+    expect(getStarted.isComplete?.(loaded)).toBe(true);
+  });
+
+  it("reports a failed check instead of taking it for a new installation", async () => {
+    const api = stubApi();
+    registerWorkflowHome(api);
+    const getStarted = api.homeWidgets.list().find(widget => widget.id === homeWidgetIds.getStarted)!;
+    await expect(getStarted.load!({ signal: new AbortController().signal } as never)).rejects.toThrow("missing");
+  });
+
   it("maps run status to semantic tones", () => {
     expect(runStatusTone("Completed")).toBe("success");
     expect(runStatusTone("Faulted")).toBe("danger");

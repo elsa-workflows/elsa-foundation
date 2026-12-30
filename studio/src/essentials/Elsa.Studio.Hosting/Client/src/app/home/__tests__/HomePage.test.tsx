@@ -38,6 +38,20 @@ describe("HomePage", () => {
     flushSync(() => root.unmount());
   });
 
+  it("names a frameless widget and offers the actions when a load fails", async () => {
+    const api = stubApi();
+    const load = async () => { throw new Error("Unavailable"); };
+    api.homeActions.add({ id: "order", moduleId: "Orders", label: "New order", path: "/orders/new" });
+    api.dashboardWidgets.add(widget({ id: "status", title: "Status", frameless: true, load }));
+    api.dashboardWidgets.add(widget({ id: "checklist", title: "Checklist", load, isComplete: () => false }));
+    seedHomeLayout(api, ["status", "checklist"]);
+    const { container, root } = render(api);
+    await waitUntil(() => container.querySelectorAll('[role="alert"]').length === 2 && container.querySelector(".studio-page-header a") !== null);
+    expect(container.querySelector('[data-widget-id="status"] h3')?.textContent).toBe("Status");
+    expect(container.querySelector(".studio-page-header a")?.textContent?.trim()).toBe("New order");
+    flushSync(() => root.unmount());
+  });
+
   it("leaves a frameless widget to its body until the user edits Home", async () => {
     const api = stubApi();
     api.dashboardWidgets.add(widget({ id: "status", title: "Status", frameless: true, component: () => <p>All quiet</p> }));
