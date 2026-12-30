@@ -111,3 +111,190 @@ For unloadable APIs, keep explicit module-owned JSON contexts and verify that ca
 types. The proposed MinimalEndpoints analyzer should diagnose missing reachable metadata and offer
 a code fix when the registration can be inferred safely. Verify published package support before
 relying on a new analyzer or parser default.
+
+## Verify a backend change
+
+Start at the repository root. Set `base` to the merge base with your PR target. Use the same
+checkout of the tools for each comparison. For a PR to `main`, run each command from a clean checkout.
+
+```sh
+base=$(git merge-base origin/main HEAD)
+results=$(mktemp -d)
+python3.14 tools/ci/module_layout.py --base "$base" --head HEAD
+python3.14 tools/ci/stored_data.py --base "$base" --head HEAD
+python3.14 tools/ci/backend_coverage.py --base "$base" --head HEAD --json > "$results/change.json"
+python3.14 tools/ci/backend_coverage.py --full --head "$base" --json > "$results/base.json"
+python3.14 tools/ci/backend_coverage.py --full --head HEAD --json > "$results/full.json"
+```
+
+The layout check resolves each declaration to its nearest project. Read the path, owner, rule
+and proposed repair together. A move can carry an old finding once. An extra copy or a new
+namespace mismatch still needs attention. Full mode includes unchanged findings and projects
+outside the solution. A missing owner needs investigation.
+
+A shared test fixture can live outside any project. Check `linkedOwners` in the layout JSON
+(add `--json` to the layout command). Match each literal `Compile Include` to its project.
+Each consumer can give the file a different logical folder through `Link` or `LinkBase`.
+Compare the file's `projects` in `base.json` and `full.json`. Removing a link can change ownership
+even when the shared file itself stays the same.
+Check uncertain or conditional membership with `dotnet msbuild <project> -getItem:Compile`
+for each affected configuration.
+
+Before moving an activity, check [how its type key is assigned](../adr/0101-unobtrusive-activities-on-the-kernel.md#1-one-class-per-activity).
+Renaming a class or changing the first part of its assembly name can change a key inferred by
+convention. Compare the effective keys, inputs and outputs. Preserve a published key explicitly
+when required. Follow the [stored data rules](../serialization.md#json-rules) for intentional changes.
+When renaming a store or serializer, also check [the column mappings](../../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/StoredColumns.cs).
+These tests can look up serializer options by type and member name. Update the lookup and
+verify the stored shape even if the schema stays the same.
+
+Without supporting results, each coverage command returns **2**.
+Inspect `incomplete` first. **1** means the inputs were complete but findings remain open.
+**0** means the checks for that scope are clear. A clean change leaves the rest of the backend
+unassessed. Secrets acceptance and release approval have separate criteria.
+
+### Check layout, dependencies and authorization
+
+Run the repository checks on the same revision as the report. The layout fixtures distinguish
+an acceptable local `Management/Models` group from a project-wide `Models` folder. The analyzer
+fixtures also exercise aliases, qualified calls, private access and generic operation names.
+Running the fixtures proves the checks work. Inspect the affected project's own diagnostics
+and references to see whether its code complies.
+
+```sh
+python3.14 -m unittest discover -s tools/ci -p 'test_module_layout.py'
+bash tools/architecture/restore-ci-project-graph.sh --locked-mode
+dotnet test tests/Architecture/Analyzers/Tests -c Release --no-restore
+dotnet test tests/Architecture/Boundaries/Tests -c Release --no-restore
+dotnet test tests/Architecture/Tests -c Release --no-restore
+```
+
+To see the informational architecture diagnostics, capture one project's compiler log.
+Build its dependencies first so a reference cannot overwrite the same file. For example, run
+
+```sh
+project=modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj
+dotnet build "$project" -c Release --no-restore
+dotnet build "$project" -c Release --no-restore --no-dependencies --no-incremental \
+  "-p:ErrorLog=$results/secrets.sarif%2cversion=2.1"
+```
+
+Look for `ELSAARCH` in the SARIF results. Check the source location, caller and referenced
+symbol. A successful build can still identify a private dependency or an uncertain owner.
+Check that the analyzer ran before treating an empty report as evidence.
+
+The coverage command does not read the SARIF link. Include each in-scope diagnostic in
+`checks["semantic"].findings`. Record the repository-relative `path`, owning project path
+in `owner` (or `null` if unresolved), `rule`, `subject`, `observed` problem and repair `advice`.
+Use an empty list only after verifying that no such diagnostics remain. For a change, compare
+both revisions with the same analyzer. Match each prior finding at most once by rule, mapped
+symbol and offending value. A move can carry an old finding, but a new violation at the
+destination still counts. Include all diagnostics in full mode.
+
+Compare the compiled references with the restored Debug and Release graphs. A direct DLL
+reference can introduce a web dependency through another Core or Primitives assembly. Each
+caller needs its own check. A dependency allowed for a legacy caller does not transfer to a new one.
+
+Check the consumer's installed graph separately. The
+[isolated example](../../tests/Architecture/Fixtures/EmbeddedOperations/README.md) runs with
+only the .NET runtime. Its two web-dependent controls must fail for the expected reason.
+The example compiles evaluator sources into the consumer until the Decisions package supplies
+the default. Verify a released package with its actual registrations before claiming that it
+works in an embedded host.
+
+For a protected interface, show what the caller resolves and test denial before mutation
+with the ordinary and replacement implementations. Run the same operation through HTTP.
+A partial declaration or a generated filename cannot establish protection. The rotation example
+uses a test-only generator. Its proof covers only the exact fixture inputs. Repeat those checks
+against the actual capability when it migrates.
+
+To check a protected interface, supply the dedicated passing TRX from the trusted application
+test run with `--protected-results <head.trx>` on the layout command. Include
+`--base-protected-results <base.trx>` in a comparison when the base already has a verified
+boundary. This lets the check report a lost protection even if the interface name stays the same.
+An ordinary test run without the operation observations cannot establish an exemption.
+
+For a rename, record the old and new project, fully qualified interface and method side by
+side. Compare the permissions and tests for each pair. The check can see a removal and an
+unrelated addition. A new name listed in `EXTENSION_POINTS.md` may pass layout with no
+authorization evidence. Verify the new operation independently. Flag any intentional removal
+for review.
+
+Before introducing a protected service, wire its application tests into CI. Test the actual
+commit CI compares, including the merge commit for a pull request or merge queue entry.
+Use the base commit's own results when it already contains a protected service. Do not reuse
+a result from the source branch or relabel an earlier run.
+
+After asserting effects, each of four distinct tests writes `Elsa.ProtectedOperation`, one
+space and a JSON object on the same line. Include the tested commit in `head`, `scope` set to `production`, the
+owning project path in `project`, the fully qualified `contract` and the declared method in
+`operation`. Pair each `registration` (`default`, `replacement`) with each `outcome` (`granted`,
+`denied`). Record the observed counts in `authorizations`, `invocations` and `mutations`.
+Keep caller data and secret values out of the report. Inspect the tests and the build that
+produced the artifact. The layout check only establishes a reason for the interface. Check
+every operation's policy, HTTP behavior and failure paths separately.
+
+Keep the layout report and TRX together. Pass the same result files to the coverage command
+when reviewing that boundary. Include the application test proof under
+`checks["protected-operations"]`. Record the dependency graph under `checks["core-dependencies"]`
+and the clean installation under `checks["installed-consumer"]`. Keep any finding about a lost
+protection visible until the authorization checks pass on the current revision.
+
+### Trace a caller
+
+Suppose you change [the Secrets list response](../../modules/Secrets/src/Elsa.Secrets/Management/List/ListSecretsResponse.cs).
+Follow [the operation](../../modules/Secrets/src/Elsa.Secrets/Management/List/ListSecretsEndpoint.cs)
+through [the Studio client](../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/secretsApi.ts)
+to [the cached pages](../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/secretLists.ts).
+The client reads `totalCount`. The [page tests](../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/__tests__/secretsPage.test.tsx)
+use a mock that supplies the count. They exercise pagination, deletion across pages and a failed
+refresh. In the composed host, inspect the real list response and verify that `totalCount`
+matches the full filtered result. Load a second page, delete a matching disposable secret and
+check the count after refreshing.
+Confirm that another tenant's items stay hidden. Use synthetic data. Never retain a secret value as evidence.
+
+Inspect `requiredSubjects` for both client and Studio coverage even when no TypeScript source changed.
+An API can reach Studio through its shared SDK. The check follows names in endpoint and JSON
+declarations to nested types, including qualified names, imports and file-local aliases.
+Confirm the actual callers, especially when global imports, generated members or namesakes
+make it difficult to identify the contract from source alone.
+Run `pnpm --dir studio --filter @elsa-workflows/studio-secrets test` with the workspace installed.
+Compare the wire contract and any generated clients. Keep the composed-host journey and its
+[visual evidence](studio-ux-acceptance.md) separate from the unit tests.
+
+### Reproduce a review
+
+Run `python3.14 -m unittest discover -s tools/ci -p 'test_backend_coverage.py'` to exercise the
+[executable examples](../../tools/ci/test_backend_coverage.py) against temporary Git revisions.
+The examples show an open finding, a clean result, a missing check, a project split and a case
+whose provider changes. The example receipts are synthetic. Remove the semantic result from a
+complete example and rerun it. An empty findings list must still produce an incomplete review.
+
+For real results, rerun the same command that produced the inventory with
+`--evidence <results.json>`. Match `mode`, `base`, `head` and `ruleSet` from that inventory.
+The reporter hashes the tools in the checkout that runs it. If `ruleSet` differs for the same
+revisions, check which version of the tools produced each result and rerun them together.
+Record each check under `checks` with its exact `head`, `status`, positive `examined` count,
+`proof` and the `subjects` actually covered. Follow the proof to the run or artifact. A reviewed
+`inapplicable` needs a reason, reviewer and proof. It can cover only a change-specific risk with
+no required subjects. Repeat the check after a fix. For a justified finding, use
+`reviews[findingId]` with `status` set to `justified`, the exact `head`, a `reason`, the
+`reviewer` and the supporting `proof`. The justification expires when the subject changes.
+
+Under `tests`, group discovery results by commit and suite. Preserve parameterized case names,
+counts, skips and the discovery artifact. For .NET results, keep the test ID and the display
+name together. The runner can shorten different inputs to the same name or reuse a test ID
+across a theory. If both collide, make the cases independently discoverable before comparing
+them. A row number or a run-specific execution ID cannot identify a case across revisions.
+
+Compare both revisions in change mode. Map moved or split projects under `projectChanges`.
+For a changed case, record the `risk`, `input` and `assertion` under the suite's `observations`
+at both revisions, even if the case name stays the same. Each observation lists the `cases`
+it covers. Distinguish providers so a switch from SQLite to MySQL cannot hide lost coverage.
+
+Group related removals in a single entry under `retirements`. Give the `behavior`, a link to
+`proof` and every removed `suite::case` under `removed`. Record the original observations at
+the base for every removed case. Under `survivors`, list passing `suite::case` IDs whose
+observations at the new revision cover every original `risk`, `input` and `assertion` triple
+exactly. For a deliberately retired behavior, supply a `decision` explaining why in place of
+`survivors`. Unchanged cases need no written justification.

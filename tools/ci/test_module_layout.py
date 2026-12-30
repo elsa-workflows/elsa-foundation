@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from xml.etree import ElementTree
 
-from module_layout import Layout, ProtectedContract, changes, findings
+from module_layout import Layout, changes, findings
 
 SAMPLE = "modules/Sample/src/Elsa.Sample/"
 OTHER = "modules/Other/src/"
@@ -311,12 +311,12 @@ class LinkedTests(unittest.TestCase):
         self.assertEqual("ownership", problem.rule)
 
 
-def protected_run(head, project=next(iter(PROJECT)), contract="Elsa.Sample.Orders.IOrders"):
+def protected_run(head, project=next(iter(PROJECT)), contract="Elsa.Sample.Orders.IOrders", *, operation="SaveAsync"):
     cases = []
     for registration in ("default", "replacement"):
         for outcome in ("granted", "denied"):
             cases.append(dict(head=head, scope="production", project=project, contract=contract,
-                              operation="SaveAsync", registration=registration, outcome=outcome,
+                              operation=operation, registration=registration, outcome=outcome,
                               authorizations=1, invocations=int(outcome == "granted"), mutations=int(outcome == "granted")))
     return cases
 
@@ -350,7 +350,7 @@ class CommandTests(unittest.TestCase):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(contents if isinstance(contents, bytes) else contents.encode())
-        self.git("add", ".")
+        self.git("add", ".", ":!*.trx")
         self.git("-c", "user.name=Layout", "-c", "user.email=layout@example.invalid",
                  "commit", "--quiet", "-m", "Fixture")
         return self.git("rev-parse", "HEAD")
@@ -400,6 +400,62 @@ class CommandTests(unittest.TestCase):
                 cases = [case | change for case in protected_run(revision)]
                 self.check_layout(2, "--full", "--head", head, "--protected-results", self.write_results(cases))
 
+    def test_contract_permission_partial_and_project_changes_require_a_new_run(self):
+        contract = (Path(__file__).resolve().parents[2] /
+                    "tests/Architecture/Fixtures/EmbeddedOperations/Rotation/Contract.cs").read_text()
+        project, path = SAMPLE + "Rotation.csproj", SAMPLE + "Contract.cs"
+        base = self.commit({project: "<Project />", path: contract})
+        results = self.write_results(protected_run(base, project, "Rotation.ISecretAdministration", operation="RotateAsync"))
+        self.check_layout(1, "--full")
+        self.check_layout(0, "--full", "--protected-results", results)
+
+        for change in (
+            {path: contract.replace("secrets.rotate", "other.permission")},
+            {path: contract.replace('[RequirePermission("secrets.rotate")]', '')},
+            {path: contract + "\npublic partial interface IAnotherOperation;"},
+            {SAMPLE + "Second.cs": "namespace Rotation; public partial interface ISecretAdministration;"},
+            {SAMPLE + "Escaped.cs": "namespace Rotation; public partial interface @ISecretAdministration { void Delete(); }"},
+            {SAMPLE + "Second.g.cs": "namespace Rotation; public partial interface ISecretAdministration { void Delete(); }"},
+            {project: '<Project><ItemGroup><Compile Include="../Extra.cs" /></ItemGroup></Project>'},
+        ):
+            with self.subTest(path=next(iter(change))):
+                self.git("switch", "--quiet", "--detach", base)
+                self.commit(change)
+                error = self.check_layout(2, "--full", "--protected-results", results)
+                self.assertIn("reviewed revision", error.stderr)
+
+    def test_changing_one_part_of_a_protected_contract_reopens_the_finding(self):
+        first = source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); }")
+        second = source("Orders/Read.cs", "public partial interface IOrders { Task ReadAsync(); }")
+        base = self.commit(PROJECT | first | second)
+        results = self.write_results(protected_run(base))
+        self.check_layout(0, "--full", "--protected-results", results)
+
+        changed = source("Orders/Read.cs", "public partial interface IOrders { Task DeleteAsync(); }")
+        for parts in (first, second, first | changed):
+            with self.subTest(parts=parts):
+                self.git("switch", "--quiet", "--detach", base)
+                for path in (first | second).keys() - parts.keys():
+                    self.git("rm", path)
+                self.commit(parts)
+                delta = self.check_layout(1, "--base", base, "--base-protected-results", results, "--json")
+                findings = json.loads(delta.stdout)["findings"]
+                self.assertEqual(sorted(parts), sorted(item["path"] for item in findings if item["rule"] == "interface"))
+                self.assertEqual(sorted(first.keys() & parts.keys()),
+                                 [item["path"] for item in findings if item["rule"] == "protection"])
+
+    def test_evidence_does_not_follow_the_same_contract_into_a_different_project(self):
+        contract = source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); }")
+        base = self.commit(PROJECT | contract)
+        project = SAMPLE + "Orders/Elsa.Sample.Orders.csproj"
+        head = self.commit({project: "<Project />"})
+        before = self.write_results(protected_run(base))
+        delta = self.check_layout(1, "--base", base, "--base-protected-results", before, "--json")
+        item, = json.loads(delta.stdout)["findings"]
+        self.assertEqual(("interface", project, "IOrders"), (item["rule"], item["owner"], item["subject"]))
+        self.check_layout(2, "--full", "--protected-results", self.write_results(protected_run(head)))
+        self.check_layout(0, "--full", "--protected-results", self.write_results(protected_run(head, project)))
+
     def test_a_proven_boundary_is_new_debt_when_the_proof_is_lost(self):
         base = self.commit(PROJECT | source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); }"))
         head = self.commit(source("Orders/IOrders.cs", "public partial interface IOrders { Task DeleteAsync(); }"))
@@ -424,7 +480,7 @@ class CommandTests(unittest.TestCase):
         second = source("Orders/Delete.cs", "partial interface IOrders { Task DeleteAsync(); }")
         base = self.commit(PROJECT | first | second)
         before = protected_run(base)
-        before += [case | {"operation": "DeleteAsync"} for case in before]
+        before += protected_run(base, operation="DeleteAsync")
         previous = write_results(self.repo / "base.trx", before)
         head = self.commit(source("Orders/Other.cs", "class Other {}"))
         args = ["--base", base, "--base-protected-results", previous, "--protected-results"]
@@ -605,53 +661,6 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(["IShipper has no proven consumer boundary. Use the class directly, document the "
                           "extension point or show the protected registration and denial tests."], problems(head))
         self.assertEqual([], problems(head, base=self.contract))
-
-    def test_only_the_proven_protected_interface_in_the_tested_project_passes(self):
-        # The embedding suite compiles and exercises this exact contract under both registrations.
-        contract = (Path(__file__).resolve().parents[2] /
-                    "tests/Architecture/Fixtures/EmbeddedOperations/Rotation/Contract.cs").read_text()
-        project, path = SAMPLE + "Rotation.csproj", SAMPLE + "Contract.cs"
-        files = {project: "<Project />", path: contract}
-        proof = ProtectedContract(project, "Rotation", "ISecretAdministration", frozenset(files.items()))
-        self.assertEqual(["interface"], [item.rule for item in findings(Layout(files))])
-        self.assertEqual([], findings(Layout(files, protected=(proof,))))
-
-        for change in (
-            {path: contract.replace("secrets.rotate", "other.permission")},
-            {path: contract.replace('[RequirePermission("secrets.rotate")]', '')},
-            {path: contract + "\npublic partial interface IAnotherOperation;"},
-            {SAMPLE + "Second.cs": "namespace Rotation; public partial interface ISecretAdministration;"},
-            {SAMPLE + "Escaped.cs": "namespace Rotation; public partial interface @ISecretAdministration { void Delete(); }"},
-            {SAMPLE + "Second.g.cs": "namespace Rotation; public partial interface ISecretAdministration { void Delete(); }"},
-            {project: '<Project><ItemGroup><Compile Include="../Extra.cs" /></ItemGroup></Project>'},
-        ):
-            with self.subTest(path=next(iter(change))):
-                self.assertIn("interface", [item.rule for item in findings(Layout(files | change, protected=(proof,)))])
-
-        other = {OTHER + "Rotation.csproj": "<Project />", OTHER + "Contract.cs": contract}
-        self.assertEqual(["interface"], [item.rule for item in findings(Layout(other, protected=(proof,)))])
-
-    def test_changing_one_part_of_a_protected_contract_reopens_the_finding(self):
-        first = source("Orders/IOrders.cs", "public partial interface IOrders { void Save(); }")
-        second = source("Orders/Read.cs", "public partial interface IOrders { void Read(); }")
-        parts = first | second
-        proof = ProtectedContract(next(iter(PROJECT)), "Elsa.Sample.Orders", "IOrders", frozenset((PROJECT | parts).items()))
-        verified = Layout(PROJECT | parts, protected=(proof,))
-        self.assertEqual([], findings(verified))
-
-        for files in (first, second, first | source("Orders/Read.cs", "public partial interface IOrders { void Delete(); }")):
-            with self.subTest(files=files):
-                current = Layout(PROJECT | files, protected=(proof,))
-                self.assertEqual(sorted(files), sorted(item.path for item in changes(verified, current, {})))
-
-    def test_evidence_does_not_follow_the_same_contract_into_a_different_project(self):
-        contract = source("Orders/IOrders.cs", "public partial interface IOrders;")
-        proof = ProtectedContract(next(iter(PROJECT)), "Elsa.Sample.Orders", "IOrders", frozenset((PROJECT | contract).items()))
-        before = Layout(PROJECT | contract, protected=(proof,))
-        project = SAMPLE + "Orders/Elsa.Sample.Orders.csproj"
-        after = Layout(PROJECT | contract | {project: "<Project />"}, protected=(proof,))
-        item, = changes(before, after, {})
-        self.assertEqual(("interface", project, "IOrders"), (item.rule, item.owner, item.subject))
 
     def test_escaped_name_has_the_same_contract_identity(self):
         item, = findings(Layout(PROJECT | source("Orders/IOrders.cs", "public partial interface @IOrders;")))
