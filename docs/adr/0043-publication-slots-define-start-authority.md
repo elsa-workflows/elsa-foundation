@@ -7,8 +7,8 @@ the ledger is now Runtime-owned as `IWorkflowActivationAuthority`. Publishing ow
 and publication records and reaches the ledger through `IWorkflowActivationCoordinator`; it does not
 own or persist a parallel publication-slot authority.
 
-Deletion amendment (2026-12-30, [#7807](https://github.com/elsa-workflows/elsa-foundation/pull/7807)). **Status: proposed, waits for the owner's decision.** Soft-deleting a definition
-unpublishes it. Before, the HTTP routes, timers and event triggers of a deleted workflow kept starting runs, while the
+Deletion amendment (2026-12-30, [#7807](https://github.com/elsa-workflows/elsa-foundation/pull/7807)).
+**Status: accepted by the owner on 2026-12-30.** Soft-deleting a definition unpublishes it. Before, the HTTP routes, timers and event triggers of a deleted workflow kept starting runs, while the
 workflow was no longer visible in Studio, and its route stayed taken for others. Design commits the deletion first and
 Publishing unpublishes afterwards under the definition's lock, so a refused deletion takes nothing out of service. Shell start
 repeats the unpublish when a process stopped in between. Runs in progress keep their artifact and finish.
