@@ -8,6 +8,4 @@ public static class TestTurns
         turn with { FoundationSelfRecalls = new HashSet<InboxKey> { key } };
     public static TurnCommit WithRecallsOf(this TurnCommit turn, TurnCommit other) =>
         turn with { FoundationSelfRecalls = other.FoundationSelfRecalls };
-    public static TurnCommit WithExternalValue(this TurnCommit turn, ReadOnlySpan<byte> bytes) =>
-        turn with { FoundationValues = [new(bytes)] };
 }

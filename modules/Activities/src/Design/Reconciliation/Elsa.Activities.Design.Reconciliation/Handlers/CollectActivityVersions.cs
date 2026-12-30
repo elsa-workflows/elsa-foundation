@@ -50,7 +50,7 @@ public sealed class CollectActivityVersions(
                     ?? definitionFactory.Create(entry.ActivityTypeKey, entry.Category ?? string.Empty, entry.DisplayName, entry.Description, definitionId);
 
                 // Stable ids keep unchanged activity type/logical version pairs resolvable across
-                // catalog rebuilds; the factory still owns the content Hash.
+                // catalog rebuilds; the factory still owns the Hash.
                 var version = versionFactory.Create(
                     definition,
                     entry.Version,

@@ -136,6 +136,17 @@ def find_unexplained(base: dict[str, str], head: dict[str, str]) -> list[tuple[s
     return [(name, "\n".join(lines)) for name, lines in sorted(changed.items()) if not any(names(note, name) for note in complete)]
 
 
+def find_unversioned(base: dict[str, str], head: dict[str, str]) -> list[str]:
+    """The activities with a version of their own that got another contract under it. A host refuses to start on a database
+    that holds the old contract. The version of the others is that of their package, which moves with their code."""
+    def activities(files: dict[str, str]) -> dict[tuple[str, str], str | None]:
+        return {(activity["activityTypeKey"], activity["version"]): activity.get("contractHash")
+                for path, text in files.items() if reader(path) is activity_records for activity in json.loads(text)["activities"]}
+    old = activities(base)
+    return [f"{key} {version}" for (key, version), contract in activities(head).items()
+            if not version.endswith("-dev") and old.get((key, version)) not in (None, contract)]
+
+
 def files(commit: str) -> dict[str, str]:
     ids = {path: blob for path, (blob, _) in blobs(commit).items() if reader(path) or NOTES in path}
     texts = read_blobs(sorted(set(ids.values())))
@@ -147,12 +158,17 @@ def main() -> int:
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", default="HEAD")
     arguments = parser.parse_args()
-    unexplained = find_unexplained(files(arguments.base), files(arguments.head))
+    base, head = files(arguments.base), files(arguments.head)
+    unversioned = find_unversioned(base, head)
+    for activity in unversioned:
+        print(f"::error::{activity} has another contract than before. Give it a new [Version], or undo the change. When every activity is "
+              "listed here, a new member of its description is in the hash: leave it out of the JSON at its default.")
+    unexplained = find_unexplained(base, head)
     for name, lines in unexplained:
         print(f"::error::{name} no longer records what Elsa stored before this change. If you did not mean to change what is stored, "
               f"undo that. If you did, add a note to {NOTES[1:]} that names {name}. See docs/serialization.md.")
         print(lines if len(lines) < 5000 else f"{lines[:5000]}\n...")
-    return 1 if unexplained else 0
+    return 1 if unexplained or unversioned else 0
 
 
 if __name__ == "__main__":

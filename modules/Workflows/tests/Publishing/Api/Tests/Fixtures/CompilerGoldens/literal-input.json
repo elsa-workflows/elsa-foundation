@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:43d83447ff54ddebf670fff4c089636c4c5e163964edf92c53d11063b6509036",
-    "artifactId": "artifact-43d83447ff54",
+    "artifactHash": "sha256:3587796b6b2e0e430ac11167f3a3cdb08ead38ec890917b4f80c671a7c67b480",
+    "artifactId": "artifact-3587796b6b2e",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -31,7 +31,7 @@
             "defaultSyntax": null,
             "defaultValue": null,
             "description": null,
-            "displayName": "Text",
+            "displayName": null,
             "isCredential": false,
             "isNullable": true,
             "isSensitive": false,
@@ -53,11 +53,11 @@
         "outcomes": [],
         "outputs": [],
         "presentation": {
-          "category": "Tests",
+          "category": null,
           "description": null,
           "icon": null,
           "isDiscoverable": true,
-          "name": "Test Write Line Activity",
+          "name": "Test.WriteLine",
           "palette": null
         },
         "result": {

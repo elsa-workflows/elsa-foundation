@@ -1458,7 +1458,7 @@
 [ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.RequireDistinct(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! owned) -> void
 [ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.RequirePhysicalCapability(Elsa.Actors.Durable.CommitBatch! batch, bool available) -> void
 [ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.TicketsOnly(Elsa.Actors.Durable.TurnCommit! turn) -> bool
-[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.Validate(Elsa.Actors.Durable.CommitBatch! batch, bool ownedSets = false, bool supportsJobTrialClear = false, bool supportsFoundationParkResolution = false, bool supportsFoundationValues = false, bool supportsDueBacklog = false, bool supportsFoundationSelfRecalls = false) -> void
+[ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.Validate(Elsa.Actors.Durable.CommitBatch! batch, bool ownedSets = false, bool supportsJobTrialClear = false, bool supportsFoundationParkResolution = false, bool supportsDueBacklog = false, bool supportsFoundationSelfRecalls = false) -> void
 [ELSAEXP001]static Elsa.Actors.Durable.StoreBatchRules.ValidateIdentity(Elsa.Actors.Durable.InstanceRow! row) -> void
 [ELSAEXP001]static Elsa.Actors.Durable.Stored.operator !=(Elsa.Actors.Durable.Stored? left, Elsa.Actors.Durable.Stored? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Durable.Stored.operator ==(Elsa.Actors.Durable.Stored? left, Elsa.Actors.Durable.Stored? right) -> bool

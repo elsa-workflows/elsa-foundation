@@ -56,6 +56,7 @@ import { hiddenInstalledActivityJourney } from "./installedActivityJourney";
 import { structuredLogsReadabilityJourney } from "./structuredLogsReadabilityJourney";
 import { phoneContentJourney } from "./phoneContentJourney";
 import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
+import { themesJourney } from "./themesJourney";
 import { timeZoneJourney } from "./timeZoneJourney";
 import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
 import { comboBoxInputJourney } from "./comboBoxInputJourney";
@@ -170,6 +171,7 @@ test("start trigger placement and recovery", async ({ page }, info) => startTrig
 test("settings tabs and preserved edits", async ({ page }, info) => settingsTabsJourney(page, info, capture));
 test("structured logs table accessibility", async ({ page }, info) => structuredLogsJourney(page, info, capture));
 test("structured logs readability and recovery", async ({ page }, info) => structuredLogsReadabilityJourney(page, info, capture));
+test("pick a Studio theme", async ({ page }, info) => themesJourney(page, info, capture));
 test("phone authoring and settings content priority", async ({ page }, info) => phoneContentJourney(page, info, capture));
 test("executable activity bindings fit the inspector", async ({ page }, info) => {
   await executableActivityBindingsJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id));

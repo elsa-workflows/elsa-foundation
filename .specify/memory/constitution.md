@@ -1,4 +1,8 @@
 <!--
+SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
+MAJOR: §E2.8 compares the contract of an activity version, and stores the presentation of the newest build in place (ADR 0107). No Speckit template restates this rule.
+Approval: Sipke Schoorstra, 2026-12-30 (ADR 0107).
+
 SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
 MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
 Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
@@ -13,7 +17,7 @@ Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-28 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
+**Version:** 9.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -75,7 +79,7 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 **Activity versioning** *(draft pending ratification)*: an author-owned SemVer 2.0.0 string from the declaring assembly, overridable by `[Version("…")]`; never an engine-assigned integer.
 
-**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present and the only difference is build metadata → skip (logged); present and the only content difference is input presentation (`tier`, display name, description) → rewrite `Hash` and `InputsSource` in place; present with any other `Hash` difference → throw `ActivityVersionHashMismatchException`; same hash → skip or throw per source configuration. A skipped same-hash candidate or a presentation rewrite also refreshes changed palette hints in place. No other stored content of a version changes. Versions are never deleted and sort by SemVer.
+**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present with another `Hash`, which covers the contract → throw `ActivityVersionHashMismatchException`; same hash with another presentation (labels, help texts, editors, options, order, tier, icon, palette hints) → store that presentation in place, unless it comes from an older build than the stored one; otherwise → skip or throw per source configuration. Nothing else of a stored version changes. Versions are never deleted and sort by SemVer.
 
 ### §E2.9 `WorkflowDefinitionState` scope policy + architectural triplet
 

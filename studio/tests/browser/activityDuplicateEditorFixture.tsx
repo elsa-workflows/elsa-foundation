@@ -123,6 +123,32 @@ const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write
   }]
 };
 
+/** A flow with every activity tone, to compare how looks draw the canvas. */
+const expenseSteps = [
+  { id: "submitted", name: "Expense submitted", type: "HTTP Endpoint", icon: "http", category: "HTTP", execution: "Trigger", x: 40, y: 200, next: ["policy"], status: "Completed" },
+  { id: "policy", name: "Check policy", type: "Decision", icon: "branch", category: "Branching", execution: "Action", x: 370, y: 200, next: ["receipt", "approval"], status: "Completed" },
+  { id: "receipt", name: "Read receipt", type: "Run script", icon: "scripting", category: "Scripting", execution: "Action", x: 700, y: 80, next: ["reimburse"], status: "Completed" },
+  { id: "approval", name: "Manager approval", type: "User Task", icon: "user", category: "User Tasks", execution: "Action", x: 700, y: 320, next: ["reimburse"], status: "Running" },
+  { id: "reimburse", name: "Reimburse", type: "Run job", icon: "check", category: "Scheduling", execution: "Action", x: 1030, y: 200, next: ["notify"], status: null },
+  { id: "notify", name: "Notify", type: "Send Email", icon: "email", category: "Email", execution: "Action", x: 1360, y: 200, next: [], status: null }
+];
+const expenseFixture = new URLSearchParams(window.location.search).get("composition") === "expense";
+const expenseCatalog = expenseSteps.map(step => ({
+  ...writeLineCatalog, activityVersionId: `${step.id}-v1`, activityTypeKey: `Expense.${step.id}`, displayName: step.type, category: step.category, executionType: step.execution, icon: step.icon
+} as ActivityCatalogItem));
+
+function expenseDraft(): WorkflowDraft {
+  const root = flowchartNode("flow-root", expenseSteps.map(step => ({ ...leafNode(step.id), activityVersionId: `${step.id}-v1` })));
+  root.structure!.payload.connections = expenseSteps.flatMap(step => step.next.map(target => ({
+    id: `${step.id}-${target}`, source: { nodeId: step.id, port: "Done" }, target: { nodeId: target }
+  })));
+  return {
+    id: "draft-1", definitionId: "definition-1", state: { variables: [], rootActivity: root, inputs: [], outputs: [] },
+    layout: expenseSteps.map(step => ({ nodeId: step.id, x: step.x, y: step.y })),
+    activityPresentation: expenseSteps.map(step => ({ nodeId: step.id, displayName: step.name })), validationErrors: []
+  };
+}
+
 const allCollections = ["Single", "List", "Array", "HashSet"];
 const valueTypes = [
   { alias: "String", displayName: "String", defaultEditor: "text", supportedCollectionKinds: allCollections },
@@ -132,6 +158,7 @@ const valueTypes = [
 ];
 
 function editorDraft(): WorkflowDraft {
+  if (expenseFixture) return expenseDraft();
   const composition = new URLSearchParams(window.location.search).get("composition");
   const sequence = composition === "sequence";
   const root = composition === "bpmn" ? createActivityNode(bpmnActivity, "bpmn-root") : sequence
@@ -369,7 +396,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     }], paletteHints: { containerModes: ["bpmn"], description: "BPMN Decision is intended for a gateway in a BPMN Process." } },
     { ...writeLineCatalog, activityVersionId: "complete-v1", activityTypeKey: "Elsa.Complete", displayName: "Complete", paletteHints: { resourceKinds: ["activity-definition-graph"] } }
   ] : [];
-  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [sendInvoiceCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
+  const catalog = [writeLineCatalog, ...(expenseFixture ? expenseCatalog : []), ...(staleValidationsFixture ? [sendInvoiceCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
   const validationReads: boolean[] = [];
   (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads = validationReads;
   const hasSendInvoice = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
@@ -399,7 +426,8 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     scheduledAt: "2026-10-27T10:00:00Z", status: runCanvas === "incident" && node.nodeId === "write-two" ? "Faulted" : "Completed", metadata: {}, position: index + 1
   })));
   const observedRecords = () => records.filter(record => !motionFixture || live?.status !== "Running" || record.authoredActivityId === draft.state.rootActivity?.nodeId || record.authoredActivityId === "write-one")
-    .map(record => live && !motionFixture ? { ...record, status: live.status } : record);
+    .filter(record => !expenseFixture || record.authoredActivityId === "flow-root" || expenseSteps.some(step => step.id === record.authoredActivityId && step.status))
+    .map(record => live && !motionFixture ? { ...record, status: expenseSteps.find(step => expenseFixture && step.id === record.authoredActivityId)?.status ?? live.status } : record);
   const incident = { incidentId: "incident-write-two", workflowExecutionId: "editor-execution", activityExecutionId: "activity-exec-write-two",
     executableNodeId: "exec-write-two", severity: "Error", status: "Active", failureType: "ActivityFailed", message: "Second activity failed in its exact execution.",
     createdAt: "2026-10-27T10:00:00Z", isBlocking: true, metadata: {} };
@@ -473,7 +501,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           return {
             definition: {
               id: "definition-1",
-              name: new URLSearchParams(window.location.search).has("toolbar-long-name") ? "Order processing and customer notification across all regional fulfillment centers" : "Order confirmation",
+              name: new URLSearchParams(window.location.search).has("toolbar-long-name") ? "Order processing and customer notification across all regional fulfillment centers" : expenseFixture ? "Expense approval" : "Order confirmation",
               description: "Notifies the buyer.",
               createdAt: "2026-10-14T00:00:00Z",
               lastModifiedAt: "2026-10-14T00:00:00Z",
@@ -539,7 +567,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
               createdAt: "2026-10-27T10:00:00Z",
               scope: "Published"
             }]
-          } : live ? { chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", ...((adaptivePorts || runLayoutFixture) ? { layout: draft.layout } : {}), activityPresentation: draft.activityPresentation?.map(item => ({ ...item, executableNodeId: `exec-${item.nodeId}` })) } } : {})
+          } : live ? { chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", ...((adaptivePorts || runLayoutFixture || expenseFixture) ? { layout: draft.layout } : {}), activityPresentation: draft.activityPresentation?.map(item => ({ ...item, executableNodeId: `exec-${item.nodeId}` })) } } : {})
         };
         if (runCanvas && url.startsWith("/runtime/workflows/instances/editor-execution/activity-executions?")) {
           if (new URLSearchParams(window.location.search).has("evidence-latency")) await new Promise(resolve => setTimeout(resolve, 400));

@@ -66,6 +66,7 @@
     "native dashboard questions and sharing": {"maxTraceSeconds": 5.443, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "nested workflow folders and the Recycle bin": {"maxTraceSeconds": 5.286, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "open the user task inbox and publish a reusable form": {"maxTraceSeconds": 4.331, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "pick a Studio theme": {"maxTraceSeconds": 7.017, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "phone authoring and settings content priority": {"maxTraceSeconds": 16.407, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "preserve external activity references on copy": {"maxTraceSeconds": 10.38, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "publication blockers explain how to correct agent settings": {"maxTraceSeconds": 120.89, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},

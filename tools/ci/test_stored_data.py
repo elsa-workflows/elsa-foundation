@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from stored_data import find_unexplained
+from stored_data import find_unexplained, find_unversioned
 
 STORED_DATA = "foundation/Persistence/tests/StoredData"
 NOTES = f"{STORED_DATA}/Changes/"
@@ -23,10 +23,10 @@ def contract(*lines, heading="orders.Payload"):
     return "\n".join([heading, *(f"  {line}" for line in lines), ""])
 
 
-def activities(key="Elsa.Order", uiHint=None, port="Done"):
+def activities(key="Elsa.Order", uiHint=None, port="Done", version="1.2.0", contractHash="A1"):
     member = {"key": "Item", "type": "String", "collectionKind": "Single", "uiHint": uiHint}
     return json.dumps({"activities": [
-        {"activityTypeKey": key, "inputs": [member], "outputs": [], "outcomes": {"ports": [port]}, "structure": None}]})
+        {"activityTypeKey": key, "version": version, "contractHash": contractHash, "inputs": [member], "outputs": [], "outcomes": {"ports": [port]}, "structure": None}]})
 
 
 def hashes(expected="abc", type="Elsa.OrderHash"):
@@ -74,6 +74,14 @@ class StoredDataTests(unittest.TestCase):
             self.assertEqual([], find_unexplained(before, {CONTRACT: contract(*lines("0 Open", "1 Settled", "2 Sent"))}))
             for after in (("0 Open", "1 Sent", "2 Paid"), ("0 Paid", "1 Open"), ("0 Open",)):
                 self.assertEqual(1, len(find_unexplained(before, {CONTRACT: contract(*lines(*after))})), after)
+
+    def test_an_activity_with_its_own_version_needs_a_new_one_for_another_contract(self):
+        def unversioned(before, after):
+            return find_unversioned({ACTIVITIES: activities(**before)}, {ACTIVITIES: activities(**after)})
+        self.assertEqual(["Elsa.Order 1.2.0"], unversioned({}, {"contractHash": "B2"}))
+        self.assertEqual([], unversioned({}, {"contractHash": "B2", "version": "1.3.0"}))
+        self.assertEqual([], unversioned({}, {"uiHint": "combobox"}))
+        self.assertEqual([], unversioned({"version": "4.0.0-dev"}, {"version": "4.0.0-dev", "contractHash": "B2"}))
 
     def test_a_contract_may_move_to_another_file(self):
         self.assertEqual([], self.unexplained((CONTRACT, ""), (f"{STORED_DATA}/Contracts/Sales.txt", self.base[CONTRACT])))

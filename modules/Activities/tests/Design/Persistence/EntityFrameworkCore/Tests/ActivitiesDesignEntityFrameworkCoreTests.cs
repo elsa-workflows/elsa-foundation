@@ -812,7 +812,9 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         var first = await store.Execute(new DesignOperationKey("same"), Definition("d1", "tenant-a"), Version("d1", "v1", "tenant-a"));
         var replay = await store.Execute(new DesignOperationKey("same"), Definition("d1", "tenant-a"), Version("d1", "v1", "tenant-a"));
         Assert.Equal(first, replay);
-        await Assert.ThrowsAsync<DesignPersistenceOperationConflictException>(() => store.Execute(new DesignOperationKey("same"), Definition("d1", "tenant-a", "changed"), Version("d1", "v1", "tenant-a")));
+        var changed = Version("d1", "v1", "tenant-a");
+        changed.Hash = "another-contract";
+        await Assert.ThrowsAsync<DesignPersistenceOperationConflictException>(() => store.Execute(new DesignOperationKey("same"), Definition("d1", "tenant-a"), changed));
         await Assert.ThrowsAsync<InvalidOperationException>(() => atomic.ExecuteAsync(
             new EfDesignAtomicWriteRequest(new EfDesignOperationIdentity("rollback", "one"), "fingerprint", ["activityDefinition"], "tenant-a"),
             (context, _) => { context.Db.ActivityDefinitions.Add(Definition("rolled-back", "tenant-a")); throw new InvalidOperationException("stage failed"); }));

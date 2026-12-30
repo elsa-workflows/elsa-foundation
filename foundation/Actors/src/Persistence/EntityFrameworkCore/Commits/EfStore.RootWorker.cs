@@ -577,7 +577,7 @@ internal sealed partial class EfStore
                 return turn.Expected is null
                     ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
                     : await PrepareRootParkOpeningAsync(root, turn, park, cancellationToken);
-            case RecoverParkedActor recover: return await PrepareRootParkRecoverAsync(root, turn, recover, cancellationToken);
+            case RecoverParkedActor recover: return PrepareRootParkRecover(root, turn, recover);
             case RefuseOperatorCommand refuse: return await PrepareCommandRefusalAsync(root, turn, refuse, cancellationToken);
             case EndParkedActor end: return await PrepareParkEndAsync(root, turn, end, cancellationToken);
             case StartActor when turn.Expected is null:
@@ -600,8 +600,6 @@ internal sealed partial class EfStore
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
         var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
-        // This store has no table for values a turn keeps outside its state.
-        if (turn.FoundationValues is not null) throw RootShape();
         var recalls = turn.FoundationSelfRecalls;
         if (recalls is not null && (RootSelfIssuer is null || turn.Expected is null ||
             recalls.Any(key => SelfActor(key) != root.Actor) ||

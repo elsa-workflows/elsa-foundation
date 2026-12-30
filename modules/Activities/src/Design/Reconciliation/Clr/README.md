@@ -9,14 +9,16 @@ reconciliation lifecycle owned by `Elsa.Activities.Design.Reconciliation` withou
 
 - **`ClrActivityReconciliationSource`**: `IActivityReconciliationSource` with `SourceKind => "CLR"`. It returns one
   `ActivityVersionReconciliationModel` per registration, with provider and consumer key `elsa.activity-registry`
-  (`ActivityRegistry.CatalogConsumer`). The row's payload is the registration's `ActivityDescriptor`; its inputs, outputs,
-  category, icon and version come from the same descriptor, which `AddActivity` derives from the class.
+  (`ActivityRegistry.CatalogConsumer`). The row's payload is the contract in the registration's
+  `ActivityDescriptor`, without labels, editors and options. The inputs, outputs, category, icon and version of the row come
+  from the same descriptor, which `AddActivity` derives from the class.
 - **`ClrActivitySerializedShapeSource`**: answers which members an activity's result has (below).
 - **`ClrActivityReconciliationFeature`**: registers both.
 
-Two declarations become design facets. `[Activity(Icon = …)]` gives `elsa.activity-icon`, which is presentation only and
-outside the version's content hash. `[ReplacesActivityType("…")]` on the class gives `elsa.replaced-activity-types` v1,
-payload `{ "typeNames": [...] }`, which the Elsa 3 converter reads to find a rebuilt custom activity. That facet is content:
+Design facets hold the rest. `elsa.activity-icon`, from `[Activity(Icon = …)]`, is presentation, which another build may
+change. `elsa.activity-presentation-build` names the package versions that the presentation comes from, so that the newest
+wins ([ADR 0107](../../../../../../docs/adr/0107-an-activity-version-fixes-its-contract-not-its-wording.md)). `[ReplacesActivityType("…")]` on the class gives `elsa.replaced-activity-types` v1,
+payload `{ "typeNames": [...] }`, which the Elsa 3 converter reads to find a rebuilt custom activity. That facet is part of the contract:
 adding or removing a declaration needs a new activity version.
 
 ## Outgoing serialized member queries

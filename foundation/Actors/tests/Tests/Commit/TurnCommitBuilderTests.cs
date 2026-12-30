@@ -692,27 +692,22 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_recovery_is_committed_as_the_command_to_recover_the_actor_with_the_timers_to_set_again()
+    public void A_command_that_the_owner_decided_on_is_committed_as_it_is()
     {
         var asked = ParkCommand(Kinds.Recover);
-        ParkTimerRecipe[] rearms = [new("remind", "timer", null, Due: 500)];
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked], FoundationRootTimerRearms = rearms };
+        var decided = new RecoverParkedActor(asked.Message, revision: 7);
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked], Command = decided };
 
-        var command = Assert.IsType<RecoverParkedActor>(Build(turn).Command);
-
-        Assert.Same(asked.Message, command.Operator);
-        Assert.Same(rearms, command.Rearms);
+        Assert.Same(decided, Build(turn).Command);
     }
 
     [Fact]
-    public void A_recovery_that_fails_is_not_the_command_to_park()
+    public void A_recovery_whose_turn_failed_does_not_recover_the_actor()
     {
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(RootRun()), Consumed = [ParkCommand(Kinds.Recover)], FoundationKeep = ParkKeepReason.Consumed
-        };
+        var asked = ParkCommand(Kinds.Recover);
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [asked], FoundationKeep = ParkKeepReason.Consumed };
 
-        Assert.IsType<RecoverParkedActor>(Build(turn).Command);
+        Assert.Same(asked.Message, Assert.IsType<ParkActor>(Build(turn).Command).Operator);
     }
 
     [Theory]

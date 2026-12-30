@@ -70,7 +70,6 @@ internal sealed partial class EfStore
                 { Command = delete, FoundationRetainedResponse = termination ? turn.FoundationRetainedResponse : null })
             throw RootShape();
 
-        await using var db = create();
         var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
         if (command.Operator!.RootParkFacts is { } facts)
         {
