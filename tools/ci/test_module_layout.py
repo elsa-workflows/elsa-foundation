@@ -311,6 +311,30 @@ class LinkedTests(unittest.TestCase):
         self.assertEqual("ownership", problem.rule)
 
 
+def protected_run(head, project=next(iter(PROJECT)), contract="Elsa.Sample.Orders.IOrders"):
+    cases = []
+    for registration in ("default", "replacement"):
+        for outcome in ("granted", "denied"):
+            cases.append(dict(head=head, scope="production", project=project, contract=contract,
+                              operation="SaveAsync", registration=registration, outcome=outcome,
+                              authorizations=1, invocations=int(outcome == "granted"), mutations=int(outcome == "granted")))
+    return cases
+
+
+def write_results(path, cases, *, outcome="Passed"):
+    run = ElementTree.Element("TestRun", xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010")
+    results = ElementTree.SubElement(run, "Results")
+    for index, case in enumerate(cases):
+        test = ElementTree.SubElement(results, "UnitTestResult", outcome=outcome, testName=f"Case{index}",
+                                      executionId=f"run-{index}")
+        output = ElementTree.SubElement(test, "Output")
+        ElementTree.SubElement(output, "StdOut").text = "Elsa.ProtectedOperation " + json.dumps(case)
+    summary = ElementTree.SubElement(run, "ResultSummary", outcome="Completed")
+    ElementTree.SubElement(summary, "Counters", total=str(len(cases)), passed=str(len(cases)))
+    ElementTree.ElementTree(run).write(path)
+    return str(path)
+
+
 class CommandTests(unittest.TestCase):
     def setUp(self):
         repo = TemporaryDirectory()
@@ -337,35 +361,14 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(expected, result.returncode, result.stderr or result.stdout)
         return result
 
-    def protected_run(self, head):
-        project = next(iter(PROJECT))
-        cases = []
-        for registration in ("default", "replacement"):
-            for outcome in ("granted", "denied"):
-                cases.append(dict(head=head, scope="production", project=project, contract="Elsa.Sample.Orders.IOrders",
-                                  operation="SaveAsync", registration=registration, outcome=outcome,
-                                  authorizations=1, invocations=int(outcome == "granted"), mutations=int(outcome == "granted")))
-        return cases
-
     def write_results(self, cases, *, outcome="Passed"):
-        run = ElementTree.Element("TestRun", xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010")
-        results = ElementTree.SubElement(run, "Results")
-        for index, case in enumerate(cases):
-            test = ElementTree.SubElement(results, "UnitTestResult", outcome=outcome, testName=f"Case{index}",
-                                          executionId=f"run-{index}")
-            output = ElementTree.SubElement(test, "Output")
-            ElementTree.SubElement(output, "StdOut").text = "Elsa.ProtectedOperation " + json.dumps(case)
-        summary = ElementTree.SubElement(run, "ResultSummary", outcome="Completed")
-        ElementTree.SubElement(summary, "Counters", total=str(len(cases)), passed=str(len(cases)))
-        path = self.repo / "results.trx"
-        ElementTree.ElementTree(run).write(path)
-        return str(path)
+        return write_results(self.repo / "results.trx", cases, outcome=outcome)
 
     def test_only_the_proven_application_contract_passes_in_both_modes(self):
         base = self.commit(PROJECT)
         head = self.commit(source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); } "
                                                       "public interface IOther;"))
-        results = self.write_results(self.protected_run(head))
+        results = self.write_results(protected_run(head))
         for mode in (["--full"], ["--base", base]):
             with self.subTest(mode=mode):
                 original = self.check_layout(1, *mode, "--json")
@@ -381,7 +384,7 @@ class CommandTests(unittest.TestCase):
                        {"contract": "Wrong.IOrders"}, {"operation": ""}, {"invocations": True},
                        {"authorizations": 2}, {"invocations": 1}, {"outcome": "granted"}, {"mutations": 1}):
             with self.subTest(change=change):
-                cases = self.protected_run(head)
+                cases = protected_run(head)
                 cases[-1].update(change)
                 failure = self.check_layout(2, "--full", "--protected-results", self.write_results(cases))
                 self.assertIn("Layout check incomplete", failure.stderr)
@@ -394,16 +397,84 @@ class CommandTests(unittest.TestCase):
         for revision, change in [(head, {}), (head, {"contract": "Elsa.Sample.Orders.IOther"}),
                                  (head, {"project": "Other.csproj"}), (base, {"operation": "DeleteAsync"})]:
             with self.subTest(revision=revision, change=change):
-                cases = [case | change for case in self.protected_run(revision)]
+                cases = [case | change for case in protected_run(revision)]
                 self.check_layout(2, "--full", "--head", head, "--protected-results", self.write_results(cases))
 
     def test_a_proven_boundary_is_new_debt_when_the_proof_is_lost(self):
         base = self.commit(PROJECT | source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); }"))
         head = self.commit(source("Orders/IOrders.cs", "public partial interface IOrders { Task DeleteAsync(); }"))
-        results = self.write_results(self.protected_run(base))
+        results = self.write_results(protected_run(base))
         delta = self.check_layout(1, "--base", base, "--head", head, "--base-protected-results", results, "--json")
         self.assertEqual(["IOrders"], [item["subject"] for item in json.loads(delta.stdout)["findings"]])
         self.check_layout(2, "--full", "--base-protected-results", results)
+
+    def test_a_nested_interface_is_resolved_by_its_project_and_fully_qualified_name(self):
+        body = "public partial interface IOrders { Task SaveAsync(); }"
+        nested = source("Orders/Service.cs", "public partial class Service { " + body + " }")
+        name = "Elsa.Sample.Orders.Service.IOrders"
+        project = next(iter(PROJECT))
+        head = self.commit(PROJECT | nested)
+        self.check_layout(0, "--full", "--protected-results", self.write_results(protected_run(head, project, name)))
+        # A namespace with the same spelling cannot establish which type was tested.
+        ambiguous = self.commit(source("Orders/Service/IOrders.cs", body))
+        self.check_layout(2, "--full", "--protected-results", self.write_results(protected_run(ambiguous, project, name)))
+
+    def test_proof_for_one_operation_cannot_hide_a_lost_proof_on_the_same_interface(self):
+        first = source("Orders/Save.cs", "public partial interface IOrders { Task SaveAsync(); }")
+        second = source("Orders/Delete.cs", "partial interface IOrders { Task DeleteAsync(); }")
+        base = self.commit(PROJECT | first | second)
+        before = protected_run(base)
+        before += [case | {"operation": "DeleteAsync"} for case in before]
+        previous = write_results(self.repo / "base.trx", before)
+        head = self.commit(source("Orders/Other.cs", "class Other {}"))
+        args = ["--base", base, "--base-protected-results", previous, "--protected-results"]
+        report = self.check_layout(1, *args, self.write_results(protected_run(head)), "--json")
+        item, = json.loads(report.stdout)["findings"]
+        self.assertEqual(("protection", "Elsa.Sample.Orders.IOrders.DeleteAsync", next(iter(second))),
+                         (item["rule"], item["subject"], item["path"]))
+        self.check_layout(0, *args, self.write_results([case | {"head": head} for case in before]))
+        retired = self.commit(source("Orders/Delete.cs", "partial interface IOrders {}"))
+        self.check_layout(0, *args, self.write_results(protected_run(retired)))
+
+    def test_removing_partial_or_documenting_the_extension_does_not_retire_a_protected_operation(self):
+        body = "public partial interface IOrders { Task SaveAsync(); }"
+        base = self.commit(PROJECT | source("Orders/IOrders.cs", body))
+        before = self.write_results(protected_run(base))
+        head = self.commit(source("Orders/IOrders.cs", body.replace("partial ", ""))
+                           | {SAMPLE + "EXTENSION_POINTS.md": "IOrders"}
+                           | source("Zulu/Other.cs", "public interface IOther;"))
+        delta = self.check_layout(1, "--base", base, "--base-protected-results", before, "--json")
+        self.assertEqual(["protection", "interface"], [item["rule"] for item in json.loads(delta.stdout)["findings"]])
+        self.check_layout(2, "--full", "--protected-results", self.write_results(protected_run(head)))
+
+    def test_implicit_internal_access_keeps_the_same_operation_in_scope(self):
+        body = "internal partial interface IOrders { Task SaveAsync(); }"
+        base = self.commit(PROJECT | source("Orders/IOrders.cs", body))
+        before = self.write_results(protected_run(base))
+        for prefix, expected in (("internal ", 0), ("internal partial ", 2)):
+            head = self.commit(source("Orders/IOrders.cs", body.removeprefix(prefix)))
+            delta = self.check_layout(1, "--base", base, "--base-protected-results", before, "--json")
+            self.assertEqual(["protection"], [item["rule"] for item in json.loads(delta.stdout)["findings"]])
+            after = write_results(self.repo / "head.trx", protected_run(head))
+            self.check_layout(expected, "--full", "--protected-results", after)
+
+    def test_file_local_and_private_nested_interfaces_cannot_accept_public_proof(self):
+        body = "partial interface IOrders { Task SaveAsync(); }"
+        for declaration, name in (("file " + body, "IOrders"), ("class Service { " + body + " }", "Service.IOrders")):
+            head = self.commit(PROJECT | source("Orders/IOrders.cs", declaration))
+            cases = protected_run(head, contract="Elsa.Sample.Orders." + name)
+            self.check_layout(2, "--full", "--protected-results", self.write_results(cases))
+
+    def test_a_file_local_lookalike_cannot_supply_another_interfaces_method(self):
+        body = "public partial interface IOrders { Task DeleteAsync(); }"
+        for ordinary, local, name in (
+            (body, "file partial interface IOrders { Task SaveAsync(); }", "IOrders"),
+            ("public class Service { " + body + " }",
+             "file class Service { public partial interface IOrders { Task SaveAsync(); } }", "Service.IOrders"),
+        ):
+            head = self.commit(PROJECT | source("Orders/IOrders.cs", ordinary) | source("Orders/Local.cs", local))
+            cases = protected_run(head, contract="Elsa.Sample.Orders." + name)
+            self.check_layout(2, "--full", "--protected-results", self.write_results(cases))
 
     def test_a_call_or_nested_member_cannot_stand_in_for_a_direct_operation(self):
         for body in ("Task DeleteAsync() => Other.SaveAsync();", "interface IOther { Task SaveAsync(); }",
@@ -411,18 +482,18 @@ class CommandTests(unittest.TestCase):
                      "public record SaveAsync(int Id);", "public class SaveAsync(int id) {}"):
             with self.subTest(body=body):
                 head = self.commit(PROJECT | source("Orders/IOrders.cs", "public partial interface IOrders { " + body + " }"))
-                self.check_layout(2, "--full", "--protected-results", self.write_results(self.protected_run(head)))
+                self.check_layout(2, "--full", "--protected-results", self.write_results(protected_run(head)))
 
     def test_a_generic_operation_can_be_declared_in_a_second_part_without_access_modifiers(self):
         for signature in ("Task SaveAsync<T>(T value);", "Task<(int Count, string Name)> SaveAsync();"):
             with self.subTest(signature=signature):
                 head = self.commit(PROJECT | source("Orders/IOrders.cs", "public partial interface IOrders {}")
                                    | source("Orders/Save.cs", "partial interface IOrders { " + signature + " }"))
-                self.check_layout(0, "--full", "--protected-results", self.write_results(self.protected_run(head)))
+                self.check_layout(0, "--full", "--protected-results", self.write_results(protected_run(head)))
 
     def test_the_host_must_complete_even_when_all_recorded_operations_pass(self):
         head = self.commit(PROJECT | source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); }"))
-        path = self.write_results(self.protected_run(head))
+        path = self.write_results(protected_run(head))
         log = ElementTree.parse(path)
         summary = log.find("{*}ResultSummary")
         namespace = summary.tag.split("}")[0] + "}"
@@ -432,7 +503,7 @@ class CommandTests(unittest.TestCase):
 
     def test_mixed_missing_and_skipped_authorization_cases_are_incomplete(self):
         head = self.commit(PROJECT | source("Orders/IOrders.cs", "public partial interface IOrders { Task SaveAsync(); }"))
-        cases = self.protected_run(head)
+        cases = protected_run(head)
         invalid = [[], cases[:-1], cases + cases[:1], cases[:-1] + [cases[-1] | {"operation": "DeleteAsync"}]]
         for run in invalid:
             with self.subTest(run=run):

@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 import backend_coverage as coverage
+from test_module_layout import protected_run, write_results
 
 
 TEST_PROJECT = '<Project><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" /></ItemGroup></Project>'
@@ -182,6 +183,36 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(SystemExit) as result, contextlib.redirect_stderr(io.StringIO()):
                 coverage.main(args)
             self.assertEqual(2, result.exception.code)
+
+    def test_protected_results_follow_their_own_revision_and_do_not_replace_the_application_checks(self):
+        source = "modules/Orders/src/Core/IOrders.cs"
+        base = self.commit({source: "namespace Orders; public partial interface IOrders { Task SaveAsync(); }"})
+        head = self.commit({"modules/Orders/src/Core/Change.cs": "namespace Orders; public class Change;"})
+        before = write_results("before.trx", protected_run(base, CORE, "Orders.IOrders"))
+        after = write_results("after.trx", protected_run(head, CORE, "Orders.IOrders"))
+
+        def run(*options):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(2, coverage.main(["--head", head, "--json", *options]))
+            return json.loads(output.getvalue())
+
+        full = run("--full", "--protected-results", after)
+        self.assertEqual("Orders.IOrders", full["protected"][0]["contract"])
+        self.assertEqual([], full["baseProtected"])
+        self.assertIn("protected-operations: missing or stale result", full["incomplete"])
+        delta = ["--base", base, "--base-protected-results", before]
+        lost = run(*delta)
+        self.assertCountEqual(["interface", "protection"],
+                              [item["rule"] for item in lost["findings"] if item["path"] == source])
+        retained = run(*delta, "--protected-results", after)
+        self.assertEqual(full["protected"], retained["protected"])
+        self.assertEqual("Orders.IOrders", retained["baseProtected"][0]["contract"])
+        self.assertNotIn(source, [item["path"] for item in retained["findings"]])
+        for args in (["--full", "--protected-results", before], ["--full", "--base-protected-results", before],
+                     [*delta, "--protected-results", after, "--protected-results", after]):
+            with self.subTest(args=args):
+                self.assertTrue(any(gap.startswith("layout:") for gap in run(*args)["incomplete"]))
 
     def test_unknown_head_has_a_machine_readable_incomplete_outcome(self):
         output = io.StringIO()

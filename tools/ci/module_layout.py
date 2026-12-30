@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 import json
+from operator import attrgetter
 from pathlib import PurePosixPath
 import posixpath
 import re
@@ -128,6 +129,7 @@ class Declaration:
     namespace: str
     name: str
     contract: str | None = None
+    file_local: bool = False
 
 
 def declarations(source: str) -> Iterator[Declaration]:
@@ -143,12 +145,14 @@ def declarations(source: str) -> Iterator[Declaration]:
         arity = "<" + "," * parameters.count(",") + ">" if parameters else ""
         identifier = match["name"].removeprefix("@")
         name = identifier + arity
-        qualified = ".".join([parent for _, parent in containers] + [name])
-        exposed = {"public", "internal"}.intersection(match["modifiers"].split())
+        qualified = ".".join([parent for _, parent, _ in containers] + [name])
+        modifiers = match["modifiers"].split()
+        file_local = "file" in modifiers or any(local for _, _, local in containers)
+        exposed = {"public", "internal"}.intersection(modifiers)
         contract = match["kind"] == "interface" and exposed and re.match(r"I[A-Z]", name)
-        yield Declaration(namespace, qualified, identifier if contract else None)
+        yield Declaration(namespace, qualified, identifier if contract else None, file_local)
         if source[match.end():match.end() + 1] == "{":
-            containers.append((block_end(source, match.end()), name))
+            containers.append((block_end(source, match.end()), name, file_local))
 
 
 @dataclass(frozen=True)
@@ -260,30 +264,47 @@ class Layout:
     def linked_owners(self) -> dict[str, list[str]]:
         return {source: sorted({project for project, _ in links}) for source, links in sorted(self.linked.items())}
 
-    def declares_operation(self, proof: ProtectedContract, operation: str) -> bool:
+    def operation_declaration(self, project: str, contract: str, operation: str, *,
+                              for_proof: bool) -> tuple[str, str, str] | None:
+        # A dot can separate namespaces or nested types. Resolve the name against
+        # the tested project and require a single interpretation across all parts.
+        parts = contract.split(".")
+        candidates = {}
+        for index in range(len(parts)):
+            key = ".".join(parts[:index]), ".".join(parts[index:])
+            for path in self.declarations.get(key, []):
+                if is_production(path) and (owner := self.owners[path]) and str(owner.path) == project:
+                    candidates.setdefault(key, set()).add(path)
+        if len(candidates) > 1:
+            raise ValueError(f"{project}: ambiguous protected contract {contract}")
+        if not candidates:
+            return None
+        (namespace, name), paths = next(iter(candidates.items()))
         # Match a method declaration directly inside the interface. An invocation in
         # a default implementation or a member of a nested type is not that method.
         method = re.compile(r"(?:^|[;}])\s*(?:\[[^\]]+\]\s*)*(?:(?:public|new|abstract|unsafe)\s+)*"
                             r"(?!(?:record|class|interface|struct|delegate|enum)\b)"
                             r"(?:global::)?(?:[\w.]+(?:\s*<[^;{}=]+>)?|\([^;{}=]+\))[\[\]?]*\s+@?"
                             + re.escape(operation) + r"\s*(?:<[^;{}()=]+>)?\s*\(")
-        exposed = declared = False
-        for path in self.declarations.get((proof.namespace, proof.name), []):
-            owner = self.owners[path]
-            if not is_production(path) or not owner or str(owner.path) != proof.project:
-                continue
+        exposed = False
+        declared = None
+        for path in sorted(paths):
             source = self.sources[path]
             for subject, match in zip(self.subjects[path], TYPE.finditer(source), strict=True):
-                if (subject.namespace != proof.namespace or subject.name != proof.name or match["kind"] != "interface"
-                        or "partial" not in match["modifiers"].split()):
+                modifiers = match["modifiers"].split()
+                if (subject.file_local or subject.namespace != namespace or subject.name != name or match["kind"] != "interface"
+                        or (for_proof and "partial" not in modifiers)):
                     continue
-                exposed |= bool(subject.contract)
+                # Top-level interfaces default to internal. A nested type can default to private.
+                exposed |= bool(subject.contract) or "." not in name
                 if source[match.end():match.end() + 1] != "{":
                     continue
                 body = source[match.end() + 1:block_end(source, match.end())]
-                declared |= any(body[:member.end()].count("{") == body[:member.end()].count("}")
-                                for member in method.finditer(body))
-        return exposed and declared
+                if any(body[:member.end()].count("{") == body[:member.end()].count("}") for member in method.finditer(body)):
+                    declared = path
+        if not declared or (for_proof and not exposed):
+            return None
+        return namespace, name, declared
 
     def implementations(self, name: str) -> list[str]:
         """Include indirect implementations through an abstract base."""
@@ -321,9 +342,11 @@ def without_nested(declaration: str) -> str:
     return declaration
 
 
+finding_order = attrgetter("path", "rule", "subject", "observed")
+
+
 def findings(layout: Layout) -> list[Finding]:
-    return sorted((item for path in layout.sources for item in check_source(layout, path)),
-                  key=lambda item: (item.path, item.rule, item.subject, item.observed))
+    return sorted((item for path in layout.sources for item in check_source(layout, path)), key=finding_order)
 
 
 def check_folder(layout: Layout, path: str, owner: str, groups: tuple[str, ...], expected: str | None) -> Iterator[Finding]:
@@ -368,7 +391,9 @@ def check_source(layout: Layout, path: str) -> Iterator[Finding]:
                 yield Finding(path, "sibling-import", owner, PurePosixPath(path).stem, used,
                               f"This slice uses the slice {siblings[used]}. Move what both need to {folder.parent}.")
     for subject in layout.subjects[path]:
-        if not (name := subject.contract) or (owner, subject.namespace, subject.name) in layout.protected:
+        if not (name := subject.contract):
+            continue
+        if not subject.file_local and (owner, subject.namespace, subject.name) in layout.protected:
             continue
         if not layout.earns_its_place(name, path):
             yield Finding(path, "interface", owner, subject.name, name,
@@ -429,18 +454,14 @@ def read_layouts(commits: list[str], *, base_operations=(), head_operations=()) 
                 raise ValueError(f"{commit}:{path} is not valid UTF-8")
         inputs = {path: texts[blob] for path, blob in tree.items()}
         operations = head_operations if index == len(commits) - 1 else base_operations
-        if not operations:
-            yield Layout(inputs)
-            continue
-        snapshot = frozenset(inputs.items())
-        proofs = []
+        layout = Layout(inputs)
         for item in operations:
-            namespace, _, name = item["contract"].rpartition(".")
-            proofs.append(ProtectedContract(item["project"], namespace, name, snapshot))
-        layout = Layout(inputs, protected=tuple(proofs))
-        for proof, item in zip(proofs, operations, strict=True):
-            if not layout.declares_operation(proof, item["operation"]):
+            declaration = layout.operation_declaration(item["project"], item["contract"], item["operation"],
+                                                       for_proof=True)
+            if not declaration:
                 raise ValueError("Protected results do not identify a declared operation in the tested project")
+            namespace, name, _ = declaration
+            layout.protected.add((item["project"], namespace, name))
         yield layout
 
 
@@ -456,40 +477,64 @@ def proof_for(paths: list[str] | None, commit: str | None) -> list[dict]:
     return protected_operations(paths[0], commit)
 
 
+def add_protected_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--protected-results", action="append", help="Passing production authorization tests in TRX format at head.")
+    parser.add_argument("--base-protected-results", action="append", help="Passing authorization tests at the base revision.")
+
+
+def lost_protection(current: Layout, before: list[dict], after: list[dict]) -> Iterator[Finding]:
+    def keys(records):
+        return {(item["project"], item["contract"], item["operation"]) for item in records}
+
+    for project, contract, operation in sorted(keys(before) - keys(after)):
+        # A surviving method can lose its generated protection when the type stops being partial.
+        if declared := current.operation_declaration(project, contract, operation, for_proof=False):
+            _, _, path = declared
+            yield Finding(path, "protection", project, f"{contract}.{operation}", "Missing current authorization results",
+                          "Verify the remaining operation with both registrations and both authorization outcomes.")
+
+
+def review(head: str, base: str | None, *, protected_results=None, base_protected_results=None) -> dict:
+    operations = proof_for(protected_results, head)
+    previous_operations = proof_for(base_protected_results, base)
+    if base is None:
+        current, = read_layouts([head], head_operations=operations)
+        result = findings(current)
+    else:
+        previous, current = read_layouts([base, head], base_operations=previous_operations, head_operations=operations)
+        result = changes(previous, current, moves(base, head))
+        result.extend(lost_protection(current, previous_operations, operations))
+        result.sort(key=finding_order)
+    return {"mode": "full" if base is None else "change", "head": head, "base": base,
+            "linkedOwners": current.linked_owners, "protected": operations, "baseProtected": previous_operations,
+            "findings": [asdict(item) for item in result]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--base", help="Report new findings compared with this revision.")
     mode.add_argument("--full", action="store_true", help="Report all findings at the head revision.")
     parser.add_argument("--head", default="HEAD")
-    parser.add_argument("--protected-results", action="append", help="Passing production authorization tests in TRX format at head.")
-    parser.add_argument("--base-protected-results", action="append", help="Passing authorization tests at the base revision.")
+    add_protected_arguments(parser)
     parser.add_argument("--json", action="store_true", help="Write structured evidence instead of CI annotations.")
     arguments = parser.parse_args()
     try:
         head = revision(arguments.head)
         base = None if arguments.full else revision(arguments.base)
-        operations = proof_for(arguments.protected_results, head)
-        previous_operations = proof_for(arguments.base_protected_results, base)
-        if arguments.full:
-            current, = read_layouts([head], head_operations=operations)
-            result = findings(current)
-        else:
-            previous, current = read_layouts([base, head], base_operations=previous_operations, head_operations=operations)
-            result = changes(previous, current, moves(base, head))
+        report = review(head, base, protected_results=arguments.protected_results,
+                        base_protected_results=arguments.base_protected_results)
     except (ValueError, OSError, ElementTree.ParseError, subprocess.CalledProcessError) as error:
         print(f"Layout check incomplete: {error}", file=sys.stderr)
         return 2
 
     if arguments.json:
-        print(json.dumps({"mode": "full" if arguments.full else "change", "head": head, "base": base,
-                          "linkedOwners": current.linked_owners, "protected": operations, "baseProtected": previous_operations,
-                          "findings": [asdict(item) for item in result]}, indent=2))
+        print(json.dumps(report, indent=2))
     else:
-        for item in result:
-            print(f"::error file={item.path}::[{item.rule}] {item.subject} ({item.owner or 'unresolved'}) "
-                  f"{item.observed}. {item.advice}")
-    return 1 if result else 0
+        for item in report["findings"]:
+            print(f"::error file={item['path']}::[{item['rule']}] {item['subject']} ({item['owner'] or 'unresolved'}) "
+                  f"{item['observed']}. {item['advice']}")
+    return 1 if report["findings"] else 0
 
 
 if __name__ == "__main__":

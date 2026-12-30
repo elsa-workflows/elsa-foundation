@@ -458,6 +458,8 @@ def producer_results(report: dict, layout: dict, evidence: dict) -> list[str]:
     elif not same_revision(report, layout):
         incomplete.append("layout: missing, invalid or stale result")
     else:
+        report["protected"] = layout.get("protected", [])
+        report["baseProtected"] = layout.get("baseProtected", [])
         add_findings(report, layout, "layout", incomplete)
 
     valid = (same_revision(report, evidence) and evidence.get("ruleSet") == report["ruleSet"]
@@ -709,20 +711,12 @@ def reconcile(report: dict, evidence: dict) -> list[str]:
         return [str(error)]
 
 
-def run_layout(report: dict) -> dict:
-    command = [sys.executable, str(Path(__file__).with_name("module_layout.py")), "--json", "--head", report["head"]]
-    command.extend(["--base", report["base"]] if report["base"] else ["--full"])
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode not in (0, 1):
-        return {"error": result.stderr.strip() or f"check exited with {result.returncode}"}
+def run_layout(report: dict, options: argparse.Namespace) -> dict:
     try:
-        layout = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return {}
-    # Do not let a failed check report a clean result via an empty object or a truncated stream.
-    if not isinstance(layout, dict) or bool(layout.get("findings")) != bool(result.returncode):
-        return {}
-    return layout
+        return module_layout.review(report["head"], report["base"], protected_results=options.protected_results,
+                                    base_protected_results=options.base_protected_results)
+    except (ValueError, OSError, ElementTree.ParseError, subprocess.CalledProcessError) as error:
+        return {"error": str(error)}
 
 
 def main(args=None) -> int:
@@ -732,6 +726,7 @@ def main(args=None) -> int:
     mode.add_argument("--base", action="append", help="Report new findings compared with this revision.")
     parser.add_argument("--head", action="append", required=True, help="Commit to review, independent of the working directory.")
     parser.add_argument("--evidence", action="append", type=Path, help="Revision-specific results from the other checks.")
+    module_layout.add_protected_arguments(parser)
     parser.add_argument("--json", action="store_true", help="Include every tracked input and project.")
     options = parser.parse_args(args)
     if (options.full or 0) > 1 or any(len(values or []) > 1 for values in (options.base, options.head, options.evidence)):
@@ -742,7 +737,7 @@ def main(args=None) -> int:
     try:
         report = inventory(head, base)
         evidence = json.loads(options.evidence[0].read_text(encoding="utf-8")) if options.evidence else {}
-        report["incomplete"] = producer_results(report, run_layout(report), evidence)
+        report["incomplete"] = producer_results(report, run_layout(report, options), evidence)
         report["incomplete"].extend(review_findings(report, evidence))
         report["findings"].sort(key=lambda row: (row["path"], row["rule"], row["id"]))
         report["open"] = sum(row["disposition"] == "open" for row in report["findings"])
