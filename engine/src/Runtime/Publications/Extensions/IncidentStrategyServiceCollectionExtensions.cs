@@ -128,6 +128,7 @@ public static class IncidentStrategyServiceCollectionExtensions
 
         AddRuntimeOwnedIncidentStrategy<FaultIncidentStrategy>(services, IncidentStrategyBuiltIns.Fault);
         AddRuntimeOwnedIncidentStrategy<ContinueWithIncidentsIncidentStrategy>(services, IncidentStrategyBuiltIns.ContinueWithIncidents);
+        AddRuntimeOwnedIncidentStrategy<WaitForRetryIncidentStrategy>(services, IncidentStrategyBuiltIns.WaitForRetry);
         services.AddSingleton(new IncidentStrategyRuntimeDefaultsMarker());
     }
 

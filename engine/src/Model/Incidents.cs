@@ -12,6 +12,11 @@ internal enum IncidentStrategy
     Fault,
     /// <summary>The faulted activity ends with no outcome, its siblings carry on, and the run ends Finished (ADR 0101 decision 3).</summary>
     ContinueWithIncidents,
+    /// <summary>
+    /// The faulted activity is held until an operator retries it, and other branches carry on. A fault that can't be held
+    /// ends the run as <see cref="Fault"/> does.
+    /// </summary>
+    WaitForRetry,
 }
 
 internal sealed record NativeIntervention(string Id, ActivityFault Fault, string Outcome = "WaitForIntervention", int Version = 1);
@@ -191,7 +196,7 @@ internal sealed partial class Burst
     /// Under ContinueWithIncidents (ADR 0101 decision 3) the activity ends there, with no outcome of its own, so no
     /// connection from it is followed. Its composite is told through <c>OnChildCompleted</c> with outcome
     /// <see cref="FaultedOutcome"/>, sibling branches carry on, and the run ends Finished with its incidents.
-    /// Under Fault, as the designer's runtime, the activity stays faulted; its parent is told through <c>OnChildFaulted</c>
+    /// Under Fault, and under WaitForRetry for a fault that can't be held, as the designer's runtime, the activity stays faulted; its parent is told through <c>OnChildFaulted</c>
     /// and may fault in turn (its own incident); the first incident's fault ends the run once no scheduled work is left
     /// (DrainAsync).
     /// </summary>

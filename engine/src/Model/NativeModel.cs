@@ -397,7 +397,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // The caller selected the start node even when the stimulus is JSON null.
                 _s.EmptyEventStartPending = _s.Trigger is null && start.TriggerNode is { } selected &&
                     _wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true };
-                _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
+                // Every activity takes this over from its parent.
+                var retryable = _wf.IncidentStrategy == IncidentStrategy.WaitForRetry;
+                if (retryable) EnableSelectiveRetry();
+                _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id, SelectiveRetry = retryable });
                 break;
             }
             case NativeKinds.Timer:

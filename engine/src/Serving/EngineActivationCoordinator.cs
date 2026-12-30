@@ -195,7 +195,8 @@ internal sealed class EngineActivationCoordinator(
             return PeerAuthorityMoved(await authority.FindAsync(definitionId, command.SlotName, cancellationToken) ??
                 EmptySlot(definitionId, command.SlotName));
         if ((FindUnsupportedEphemeralStart(command.Executable, plan, publishStarts) ??
-             FindUnsupportedActivationStrategy(command.Executable, plan, publishStarts)) is { } unsupported)
+             FindUnsupportedActivationStrategy(command.Executable, plan, publishStarts) ??
+             NativeExecutableMapper.FindUnsupportedIncidentStrategy(command.Executable, PersistenceModes.Resolve(command.Executable))) is { } unsupported)
             return new(false, WorkflowActivationOutcome.Failed, occupied ?? EmptySlot(definitionId, command.SlotName),
                 Diagnostic: Truncate($"{unsupported.Code}: {unsupported.Message}"), FailedStep: WorkflowActivationStep.Mapping);
 
