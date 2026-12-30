@@ -8,4 +8,15 @@ public static class TestTurns
         turn with { FoundationSelfRecalls = keys.ToHashSet() };
     public static TurnCommit WithRecallsOf(this TurnCommit turn, TurnCommit other) =>
         turn with { FoundationSelfRecalls = other.FoundationSelfRecalls };
+
+    /// <summary>The same operator's command, as if the owner had decided it at another revision.</summary>
+    public static TurnCommit DecidedAt(TurnCommit turn, long revision)
+    {
+        var apply = (ApplyOperatorCommand)turn.Command!;
+        return turn with
+        {
+            Expected = revision, Row = turn.Row! with { Revision = revision + 1 },
+            Command = new ApplyOperatorCommand(apply.Operator, revision) { CommandsOnly = apply.CommandsOnly }
+        };
+    }
 }

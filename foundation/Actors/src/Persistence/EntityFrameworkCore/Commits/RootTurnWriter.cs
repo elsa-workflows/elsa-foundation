@@ -31,7 +31,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheck
         var inbox = new WorkflowInbox(db, engine, workflow.Row);
         if (!await TrySettleInputsAsync(inbox, token)) return false;
         if (turn.Recalls.Length > 0) await RecallAsync(inbox, turn.Recalls, token);
-        // Otherwise every page of the cascade ends the assignments of its own jobs.
+        // A cascade ends the assignments of its jobs page by page.
         if (_ends && before.Row.Jobs is not null && turn.ChildEffects?.JobPage is null)
             await OpenAssignments(engine, _root.Tenant, _root.Actor).ExecuteDeleteAsync(token);
         Update(workflow.Row);

@@ -21,7 +21,7 @@ public static class InlinePromotion
     public static IEnumerable<(TurnCommit Turn, string Description)> InvalidStartCommands(TurnCommit turn)
     {
         yield return (turn with { Command = null }, "a commit without a command");
-        yield return (turn with { Command = new ContinueActor([]) }, nameof(ContinueActor));
+        yield return (turn with { Command = new ContinueActor([.. turn.Consumed.Select(key => new Message(key.Id, new(turn.Instance), Kinds.Start))]) }, nameof(ContinueActor));
     }
 
     public static (Message Creator, TurnCommit Turn) Sealed(ActorIssuer issuer, ActorCore.BoundScope scope, string actorType,

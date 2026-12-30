@@ -517,7 +517,7 @@ internal static class ServerRootParkedOperatorChecks
                     {
                         Check(!(await owner.WorkerStore.CommitAsync(batch with { Epoch = batch.Epoch - 1 }, token)).Landed,
                             "a selected Terminate passing authored withholding still requires its exact epoch");
-                        var stale = command with { Expected = command.Expected + 1, Row = command.Row! with { Revision = command.Row!.Revision + 1 } };
+                        var stale = TestTurns.DecidedAt(command, command.Expected!.Value + 1);
                         Check(!(await owner.WorkerStore.CommitAsync(batch with
                         {
                             Turns = [.. batch.Turns.Select(turn => turn == command ? stale : turn)]

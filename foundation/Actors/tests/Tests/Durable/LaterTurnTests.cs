@@ -68,6 +68,10 @@ public sealed class LaterTurnTests
     public void A_turn_that_skips_a_revision_is_not_covered() => Assert.False(Covers(Continue(Paid) with { Expected = 8 }));
 
     [Fact]
+    public void A_turn_that_writes_another_actor_is_not_covered() =>
+        Assert.False(Covers(Continue(Paid) with { Row = Running with { Id = "0/order-2" } }));
+
+    [Fact]
     public void An_actor_gives_up_its_waits_when_it_ends_and_only_then()
     {
         var ended = Continue(Paid) with { Row = Running with { Status = InstanceStatus.Finished } };
@@ -99,6 +103,18 @@ public sealed class LaterTurnTests
         Assert.False(Covers(Apply(Kinds.Terminate, Running with { Status = InstanceStatus.Finished })));
         Assert.False(Covers(Apply(Kinds.Recover, Running)));
     }
+
+    [Fact]
+    public void An_operators_command_is_not_covered_at_another_revision_than_the_one_it_was_decided_at()
+    {
+        var suspend = Apply(Kinds.Suspend, Running with { Suspended = true });
+
+        Assert.False(Covers(suspend with { Command = new ApplyOperatorCommand(suspend.Command!.Operator!, 8) }));
+    }
+
+    [Fact]
+    public void An_operators_command_can_withdraw_waits_of_the_actor() =>
+        Assert.True(Covers(Apply(Kinds.Suspend, Running with { Suspended = true }) with { Unsubscribed = [new("order.paid", Workflow, "wait-1")] }));
 
     [Fact]
     public void An_operators_command_that_sends_something_or_leaves_out_its_history_is_not_covered()

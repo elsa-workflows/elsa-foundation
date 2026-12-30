@@ -69,9 +69,9 @@ public static class ParkedOperatorCommands
                         Opens = park.Opens, Reason = park.Reason, Returned = park.Returned, Unpublished = park.Unpublished, InMemoryStart = new(null, [])
                     }, "as the park of a start in memory"));
                     break;
-                case StartActor: wrong.Add((new ContinueActor([]), "as a later turn")); break;
+                case StartActor: wrong.Add((new ContinueActor([.. turn.Consumed.Select(key => new Message(key.Id, new(turn.Instance), Kinds.Start))]), "as a later turn")); break;
                 case ContinueActor: wrong.Add((new StartActor(), "as a first turn")); break;
-                case ApplyOperatorCommand: wrong.Add((new ContinueActor([]), "as a turn that no operator asked for")); break;
+                case ApplyOperatorCommand apply: wrong.Add((new ContinueActor([apply.Operator]), "as a turn that no operator asked for")); break;
             }
             foreach (var (command, described) in wrong)
             {

@@ -73,25 +73,22 @@ internal sealed class ApplyOperatorCommand(Message @operator, long revision) : O
     /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
     public bool CommandsOnly { get; init; }
 
-    public override bool Covers(TurnCommit turn) => base.Covers(turn) && Operator.Kind switch
-    {
-        Kinds.Terminate => turn.Row?.Status == InstanceStatus.Cancelled,
-        Kinds.Suspend or Kinds.Resume => turn.Row?.Status == InstanceStatus.Running && turn.Row.Suspended == (Operator.Kind == Kinds.Suspend),
-        _ => false
-    };
-
-    private protected override bool WritesHistory => Operator.Kind == Kinds.Terminate;
-
-    private protected override TurnCommit Written(TurnCommit turn) => LaterTurn.Written(turn, this);
+    public override bool Covers(TurnCommit turn) => turn.Expected == Revision && turn.Consumed.Concat(turn.Done).SequenceEqual([Operator.InboxKey]) &&
+        turn.Journal is not null == (Operator.Kind == Kinds.Terminate) && turn.Sent.Count == 0 && LaterTurn.Covers(turn, this) && Operator.Kind switch
+        {
+            Kinds.Terminate => turn.Row?.Status == InstanceStatus.Cancelled,
+            Kinds.Suspend or Kinds.Resume => turn.Row?.Status == InstanceStatus.Running && turn.Row.Suspended == (Operator.Kind == Kinds.Suspend),
+            _ => false
+        };
 }
 
 /// <summary>What a store writes of a later turn. It refuses a turn that did more, so that no effect is lost without a trace.</summary>
 file static class LaterTurn
 {
-    public static bool Covers(TurnCommit turn, TurnCommand command) => turn.Row?.Revision == turn.Expected + 1 &&
-        (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
+    public static bool Covers(TurnCommit turn, TurnCommand command) => turn.Row?.Id == turn.Instance &&
+        turn.Row.Revision == turn.Expected + 1 && (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
 
-    public static TurnCommit Written(TurnCommit turn, TurnCommand command) => new(turn.Instance, turn.Row is { } row ? Written(row) : null, turn.Expected,
+    private static TurnCommit Written(TurnCommit turn, TurnCommand command) => new(turn.Instance, turn.Row is { } row ? Written(row) : null, turn.Expected,
         turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: turn.Row?.Status != InstanceStatus.Running,
         Held: turn.Held)
     {
