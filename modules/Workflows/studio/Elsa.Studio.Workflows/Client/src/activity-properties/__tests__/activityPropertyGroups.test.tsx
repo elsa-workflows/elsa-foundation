@@ -271,7 +271,7 @@ it("keeps the sensitivity mark of an emptied JSON input", () => {
 it("leaves a JSON input without a value when an empty expression is switched to Literal", () => {
   const onChange = vi.fn();
   const container = renderPanel([jsonInput()], {
-    activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "JavaScript", value: "" } } }),
+    activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "JavaScript", value: "" }, argumentExtras: { isSensitive: null, storageDriverType: null } } }),
     editors: builtInPropertyEditors,
     onChange
   });

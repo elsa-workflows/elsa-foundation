@@ -219,7 +219,9 @@ export function unsetInput(activity: ActivityNode, descriptor: StudioActivityInp
 /** Takes the value away. An input whose sensitivity mark or conversion would go with it stays authored, with its default. */
 export function clearInputValue(activity: ActivityNode, descriptor: StudioActivityInputDescriptor): ActivityNode {
   const wrapped = readWrappedInput(activity, descriptor);
-  return wrapped.argumentExtras || wrapped.conversion != null
+  // The server sends the fields it has no value for as null.
+  const hasSettings = wrapped.conversion != null || Object.values(wrapped.argumentExtras ?? {}).some(extra => extra != null);
+  return hasSettings
     ? writeInputValue(activity, descriptor, withExpression(wrapped, "Literal", getLiteralDefaultValue(descriptor)))
     : unsetInput(activity, descriptor);
 }
