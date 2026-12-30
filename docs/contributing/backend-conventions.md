@@ -4,6 +4,8 @@ Use these defaults when changing a capability. Start with the [architecture deci
 and [review checklist](review-checklist.md) for boundaries, authorization and tests. Keep existing automated
 checks in place until the replacement checks pass their regression tests.
 
+[Check an ordinary PR](#verify-a-backend-change) · [Review a module migration](#review-a-module-migration)
+
 ## Trace an operation
 
 Start with the method a caller needs. Keep related methods together. Separate a complex operation
@@ -114,31 +116,19 @@ relying on a new analyzer or parser default.
 
 ## Verify a backend change
 
-Start at the repository root. Set `base` to the merge base with your PR target. Use the same
-checkout of the tools for each comparison. For a PR to `main`, run each command from a clean checkout.
+For an ordinary PR, run the tests for the behavior you changed. CI checks the layout and stored
+data on the committed change. To see those results early, run these two commands from the
+repository root after committing. Use your PR target in place of `origin/main` if it differs.
 
 ```sh
 base=$(git merge-base origin/main HEAD)
-results=$(mktemp -d)
 python3.14 tools/ci/module_layout.py --base "$base" --head HEAD
 python3.14 tools/ci/stored_data.py --base "$base" --head HEAD
-python3.14 tools/ci/backend_coverage.py --base "$base" --head HEAD --json > "$results/change.json"
-python3.14 tools/ci/backend_coverage.py --full --head "$base" --json > "$results/base.json"
-python3.14 tools/ci/backend_coverage.py --full --head HEAD --json > "$results/full.json"
 ```
 
 The layout check resolves each declaration to its nearest project. Read the path, owner, rule
 and proposed repair together. A move can carry an old finding once. An extra copy or a new
-namespace mismatch still needs attention. Full mode includes unchanged findings and projects
-outside the solution. A missing owner needs investigation.
-
-A shared test fixture can live outside any project. Check `linkedOwners` in the layout JSON
-(add `--json` to the layout command). Match each literal `Compile Include` to its project.
-Each consumer can give the file a different logical folder through `Link` or `LinkBase`.
-Compare the file's `projects` in `base.json` and `full.json`. Removing a link can change ownership
-even when the shared file itself stays the same.
-Check uncertain or conditional membership with `dotnet msbuild <project> -getItem:Compile`
-for each affected configuration.
+namespace mismatch still needs attention. Investigate any missing owner.
 
 Before moving an activity, check [how its type key is assigned](../adr/0101-unobtrusive-activities-on-the-kernel.md#1-one-class-per-activity).
 Renaming a class or changing the first part of its assembly name can change a key inferred by
@@ -148,10 +138,35 @@ When renaming a store or serializer, also check [the column mappings](../../foun
 These tests can look up serializer options by type and member name. Update the lookup and
 verify the stored shape even if the schema stays the same.
 
+## Review a module migration
+
+When reviewing a module migration, use the coverage report to check affected callers and
+tests across the whole module. From a clean checkout, compare the change and both full
+inventories with the same version of the tools. Use your PR target in place of `origin/main`
+if it differs.
+
+```sh
+base=$(git merge-base origin/main HEAD)
+results=$(mktemp -d)
+python3.14 tools/ci/backend_coverage.py --base "$base" --head HEAD --json > "$results/change.json"
+python3.14 tools/ci/backend_coverage.py --full --head "$base" --json > "$results/base.json"
+python3.14 tools/ci/backend_coverage.py --full --head HEAD --json > "$results/full.json"
+```
+
 Without supporting results, each coverage command returns **2**.
 Inspect `incomplete` first. **1** means the inputs were complete but findings remain open.
 **0** means the checks for that scope are clear. A clean change leaves the rest of the backend
 unassessed. Secrets acceptance and release approval have separate criteria.
+
+Full mode includes unchanged findings and projects outside the solution.
+
+A shared test fixture can live outside any project. Check `linkedOwners` in the layout JSON
+(add `--json` to the layout command). Match each literal `Compile Include` to its project.
+Each consumer can give the file a different logical folder through `Link` or `LinkBase`.
+Compare the file's `projects` in `base.json` and `full.json`. Removing a link can change ownership
+even when the shared file itself stays the same.
+Check uncertain or conditional membership with `dotnet msbuild <project> -getItem:Compile`
+for each affected configuration.
 
 ### Check layout, dependencies and authorization
 
@@ -183,7 +198,7 @@ Look for `ELSAARCH` in the SARIF results. Check the source location, caller and 
 symbol. A successful build can still identify a private dependency or an uncertain owner.
 Check that the analyzer ran before treating an empty report as evidence.
 
-The coverage command does not read the SARIF link. Include each in-scope diagnostic in
+The coverage command does not read the SARIF log. Include each in-scope diagnostic in
 `checks["semantic"].findings`. Record the repository-relative `path`, owning project path
 in `owner` (or `null` if unresolved), `rule`, `subject`, `observed` problem and repair `advice`.
 Use an empty list only after verifying that no such diagnostics remain. For a change, compare
@@ -276,8 +291,11 @@ The reporter hashes the tools in the checkout that runs it. If `ruleSet` differs
 revisions, check which version of the tools produced each result and rerun them together.
 Record each check under `checks` with its exact `head`, `status`, positive `examined` count,
 `proof` and the `subjects` actually covered. Follow the proof to the run or artifact. A reviewed
-`inapplicable` needs a reason, reviewer and proof. It can cover only a change-specific risk with
-no required subjects. Repeat the check after a fix. For a justified finding, use
+`inapplicable` result needs a reason, reviewer and proof. It is valid only in a change report
+for a risk check with no required subjects and no findings. The eligible checks are `hosts`,
+`execution`, `performance`, `providers`, `generated-clients` and `studio-journeys`.
+
+Repeat the check after a fix. For a justified finding, use
 `reviews[findingId]` with `status` set to `justified`, the exact `head`, a `reason`, the
 `reviewer` and the supporting `proof`. The justification expires when the subject changes.
 
