@@ -16,7 +16,7 @@ not a multi-tenant issuer template. `clientId` is the registered client ID. Opti
 `ConnectionRecord.Secrets`, containing an Elsa Secrets text reference, never an inline value. Without an explicit
 method, a secret reference selects basic authentication; otherwise the public method is selected.
 `private_key_jwt` takes no secret: the host proves itself with a signed token from `IOidcClientAssertionSource`
-([contract](EXTENSION_POINTS.md)), for which [TokenFile](../OidcTokenFile/README.md) is an optional implementation.
+([contract](EXTENSION_POINTS.md)), for which [TokenFile](../TokenFile/README.md) is an optional implementation.
 `signingAlgorithm` defaults to `RS256`; configured alternatives are the supported RS/PS/ES 256/384/512 algorithms.
 Symmetric signatures and unsigned tokens are refused. Unknown settings and secret slots are invalid.
 

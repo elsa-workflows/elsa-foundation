@@ -392,7 +392,7 @@ by the owning API; registration alone does not enable managed sign-in.
 
 The host can prove itself to the provider with a token that its platform keeps up to date, such as the workload identity of
 AKS. This is the optional feature `FoundationIdentityExternalOidcTokenFile`; its
-[README](../../modules/Identity/src/ExternalAuthentication/OidcTokenFile/README.md) describes the setup and how to replace it.
+[README](../../modules/Identity/src/ExternalAuthentication/TokenFile/README.md) describes the setup and how to replace it.
 
 ### Roles from the identity provider
 

@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[3]
 ROOTS = [
     'modules/Identity/src/ExternalAuthentication/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj',
     'modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj',
-    'modules/Identity/src/ExternalAuthentication/OidcTokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj',
+    'modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj',
     'modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj',
     'modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj',
 ]

@@ -240,7 +240,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
-    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/OidcTokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/TokenFile/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.TokenFile.csproj" />
   </ItemGroup>
 
   <ItemGroup>
