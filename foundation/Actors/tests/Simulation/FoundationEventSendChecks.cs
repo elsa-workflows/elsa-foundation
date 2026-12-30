@@ -222,7 +222,7 @@ internal static class FoundationEventSendChecks
             check(store.FoundationEvents.Count == 0 && Actors().Count == 0 && store.Subscriptions.Single() == registration &&
                 store.Messages.Values.SingleOrDefault(row => row.Message.ParkCatchUp is not null) is
                     { Done: true, ParkDeadLetter: true, Attempts: 2 } dead && dead.Message.InboxKey == ticket!.InboxKey,
-                "failed registrar steps release sweep coverage and leave one dead letter across an equivalent registration");
+                "failed registrar steps release sweep coverage and leave one dead letter across a repeated registration");
 
             IReadOnlyList<InMemoryStore.ActorCheckpoint> Actors() => store.ReadFoundationActors(scope.Tenant).Actors;
         }
@@ -342,7 +342,8 @@ internal static class FoundationEventSendChecks
         now++;
         await Turn("duplicate", "wait-keep");
         check(store.Subscriptions.Single() == registration &&
-            store.Messages.Values.Single(row => row.Message.ParkCatchUp is not null) == ticket,
+            store.Messages.Values.Single(row => row.Message.ParkCatchUp is not null) == ticket &&
+            store.ReadCatchUpCoverageCount(new(registration!.Instance, registration.Creation)) == 1,
             "repeated registrations in the same and in a later turn keep one incarnation, its stamp and its meet ticket");
 
         now = initial + 111;

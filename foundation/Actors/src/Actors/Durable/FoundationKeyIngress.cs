@@ -21,7 +21,7 @@ internal sealed partial class InMemoryStore
         lock (_gate)
         {
             var binding = _foundationCallerBindings.GetValueOrDefault(qualified);
-            var address = binding?.Address ?? ProposedAddress(qualified, partitions);
+            var address = AddressOf(qualified, partitions);
             var receiptKey = (address.Id, operation);
             var request = new KeyRequest(address.Id, id, spec is null ? kind : Kinds.Start, spec?.Input ?? payload,
                 spec, (long)window.TotalMilliseconds, due);
@@ -39,7 +39,7 @@ internal sealed partial class InMemoryStore
             }
             else
             {
-                var previous = binding is null ? null : Instances.GetValueOrDefault(binding.Address.Id);
+                var previous = binding is null ? null : Instances.GetValueOrDefault(address.Id);
                 Head? head = previous is null ? null : new(previous.Creation, previous.Retired, previous.HasCascadeObligation);
                 var plan = PlanStart(binding, head, clock(), request.KeepForMillis, operation);
                 if (plan.Creation is not { } creation) return new(plan.Outcome);
@@ -51,7 +51,7 @@ internal sealed partial class InMemoryStore
                 if (created is null) return new(Outcome.Conflict);
 
                 reference = created;
-                _foundationCallerBindings[qualified] = new(address, creation.Generation, reference, plan.ReuseAfter);
+                _foundationCallerBindings[qualified] = new(creation.Generation, reference, plan.ReuseAfter);
             }
 
             _foundationCallerReceipts.Add(receiptKey, new(request.Digest, reference));

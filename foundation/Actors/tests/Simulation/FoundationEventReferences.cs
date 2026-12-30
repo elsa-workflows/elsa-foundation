@@ -67,6 +67,9 @@ internal static class FoundationEventReferences
         try { await store.SubscribeAsync(new SubscriptionRow("acme_mixed-bound", "", "start", new StartSpec("event-refs", "legacy"))); }
         catch (StoreException exception) when (exception.Failure == Failure.Definite) { legacyRejected = true; }
         check(boundRejected && legacyRejected, "legacy and bound subscriptions cannot silently collide on a physical key");
+        await ingress.SetStartAsync(scope, "mixed-legacy", "start", null);
+        check(store.Subscriptions.Any(wait => wait is { Key: "acme_mixed-legacy", Tenant: null }),
+            "removing a bound start subscription leaves the legacy one on the same key");
     }
 
     private static async Task Pump(IScopeActivation activation)

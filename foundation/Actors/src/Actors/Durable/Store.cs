@@ -395,7 +395,7 @@ public interface IWorkerStore : IActorOwnershipStore
 
     ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default);
 
-    /// <summary>Read canonical persisted rows using this store's correlation and identity equality.</summary>
+    /// <summary>Matches stored events with the stored waits on the same key.</summary>
     ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default);
     ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken cancellationToken = default);
 

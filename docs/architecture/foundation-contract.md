@@ -154,7 +154,7 @@ An exact replay of a keyed operation returns `Duplicate`. If the same operation 
 For `SendAsync` to `Event(key)`, `Admission.Publication` carries the stored correlation key in the caller’s tenant scope,
 the stored event id, its incarnation and its current status (`Pending`, `Matched` or `DeadLettered`). `Accepted`
 means the event and its work ticket committed. The owner can match subscriptions in later pages. A duplicate
-returns the original spelling and incarnation. The receipt window and the event retention window are independent.
+returns the stored event's incarnation. The receipt window and the event retention window are independent.
 Each wait receives broadcasts in match commit order. Independently matched broadcasts can reach two waits in
 different orders. Direct messages retain FIFO from one sender to one target (FC-3 and FC-6, owner, 22 November).
 `Reply(Channel, Item, Status, Error)`. An operator's `Recover`, `Discard`, `Delete` or `Terminate` carries an

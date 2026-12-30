@@ -68,14 +68,9 @@ internal sealed partial class InMemoryStore
         var rows = new List<SubscriptionRow>();
         foreach (var subscription in requested)
         {
-            var existing = RegisteredSubscription(subscription);
-            if (names.Add((subscription.Key, subscription.Wait)) && (existing is null || SubscriptionWasRemoved(existing, removed, cleared)))
-            {
-                if (_subscriptions.TryGetValue(subscription, out var exact) &&
-                    exact.Tenant != subscription.Tenant && !SubscriptionWasRemoved(exact, removed, cleared))
-                    throw ConflictingSubscriptionScope();
+            if (names.Add((subscription.Key, subscription.Wait)) &&
+                (RegisteredSubscription(subscription) is not { } existing || SubscriptionWasRemoved(existing, removed, cleared)))
                 rows.Add(subscription with { FoundationIncarnation = Guid.NewGuid(), FoundationRegisteredAt = now });
-            }
             else if (restoring)
                 throw new StoreException(Failure.Definite, "A restored subscription must insert a new registration.");
         }
