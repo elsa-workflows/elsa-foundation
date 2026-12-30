@@ -53,7 +53,7 @@ internal static class ServerMultiRootClient
     {
         var scope = EmbeddedActorTenant.Bind(Secondary);
         var open = Database();
-        var store = new EfStore(open);
+        var store = new ComposedStore(open);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = limit.Token;

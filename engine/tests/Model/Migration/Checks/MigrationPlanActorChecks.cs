@@ -15,7 +15,7 @@ internal static class MigrationPlanActorChecks
     {
         const long initial = 1_701_800_000_000;
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var key = RandomNumberGenerator.GetBytes(32);
         var authority = new MigrationPlanAuthority(key);
@@ -255,8 +255,7 @@ internal static class MigrationPlanActorChecks
             (await ingress.SendAsync(scope, new ActorCore.Target.Start(spec), id, ActorCore.Kinds.Start)).Actor!.Value;
         async Task<ActorCore.ActorRef> StartWorkflow(string id) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start("source"))).Actor!.Value;
-        async Task<IScopeActivation> Open(string node) => (await new DurableHost(
-            [new Worker(node, 0, store, foundation.Bind(actorType), new WorkerOptions { Monotonic = () => now - initial })])
+        async Task<SimulatedActivation> Open(string node) => (await new SimulatedOwner(node, 0, store.Store, foundation.Bind(actorType), new OwnerSettings { Monotonic = () => now - initial })
             .ActivateAsync(0))!;
         JournalMigrationDispatchState NewReader(ActorCore.ActorRef reference, MigrationPlanAuthority? authenticator = null) =>
             new(ingress, reads, authenticator ?? authority, scope, reference);
@@ -282,8 +281,8 @@ internal static class MigrationPlanActorChecks
         var plans = new MigrationPlanModel(authority, (executionModel, from, to) =>
             executionModel is null or NativeExecutionModel.ModelKey && registry.TryGet(from, out _) && registry.TryGet(to, out _));
         var wrapper = new ParkPlanActor(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), plans]));
-        var worker = new Worker("plan-park", 0, store, foundation.Bind(wrapper), new WorkerOptions { Monotonic = () => now - initial });
-        await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
+        var worker = new SimulatedOwner("plan-park", 0, store.Store, foundation.Bind(wrapper), new OwnerSettings { Monotonic = () => now - initial });
+        await using var owner = (await worker.ActivateAsync(0))!;
 
         var timerPlan = await StartPlan("retry-deadline", initial + 200);
         await Pump(owner);
@@ -443,7 +442,7 @@ internal static class MigrationPlanActorChecks
     private static Workflow Definition(string name, string output) => Wf.Workflow(name,
         TestWf.Sequence("sequence", TestWf.Event("wait", "approval"), Wf.Set("tail", "output", output)), ("output", null));
 
-    private static async Task Pump(IScopeActivation owner)
+    private static async Task Pump(SimulatedActivation owner)
     {
         for (var step = 0; step < 30; step++)
         {

@@ -29,10 +29,7 @@ internal static class OperatorCalls
         }, token))!;
 
     /// <summary>The inbox row's id and header of a command that a check writes itself.</summary>
-    internal static (string Id, string Header) Encode(string reference, string operation, string kind, FoundationParkMark? park = null,
+    internal static (string Id, string Header) Encode(string reference, string operation, string kind, ParkStamp? park = null,
         long? window = null, bool thenDelete = false, string? replyAddress = null) =>
-        OperatorEnvelope.Encode(new("", reference, operation, kind, null)
-        {
-            ThenDelete = thenDelete, Reply = replyAddress is null ? null : new(replyAddress, 0)
-        }, OperatorEnvelope.Digest(operation), creation: 1, terminal: null, park, window, failedDelivery: null);
+        OperatorFixture.Encode(reference, operation, kind, park, window, thenDelete, replyAddress);
 }

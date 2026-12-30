@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 
@@ -47,7 +47,7 @@ internal static class ServerHostWatchdogChecks
                 throw new InvalidOperationException("The watchdog fixture requires an empty database.");
             await ProductStore.PrepareAsync(db, stop);
         }
-        var store = new EfStore(() => Open(data));
+        var store = new ComposedStore(() => Open(data));
         var ingress = new ServerRootIngress(new(() => Open(data), TimeSpan.FromHours(1)), actor.Type);
         var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
         var scope = EmbeddedActorTenant.Bind("preview-host");

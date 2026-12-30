@@ -23,10 +23,10 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete, requests: replies, cancellationToken: token);
             var noOperator = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(file, RetirementKind, replies, token);
-            var reader = new EfStore(() => OpenDb(file));
+            var reader = new ComposedStore(() => OpenDb(file));
             var executor = new RetirementActor();
             await using var db = OpenDb(file);
-            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
+            var cursor = (await InlinePromotion.ReadIssuerAsync(db, token)).CreateReadCursor();
             var plain = await StartAsync("plain");
             var compound = await StartAsync("compound");
             var expires = await StartAsync("expires");
@@ -108,7 +108,7 @@ internal static partial class SqliteHostLifetimeChecks
             var expiringCommand = admitted!;
 
             var ended = (await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token))!;
-            var protectedSelection = RootSelection.SealTerminal(cursor, scope.Tenant, protectedActor.Id,
+            var protectedSelection = ParkedOperatorSelections.SealTerminal(cursor, scope.Tenant, protectedActor.Id,
                 ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
             var protectedReply = CallAsync(protectedActor, "protected", selection: protectedSelection, kind: ActorCore.Kinds.Delete);
             await PendingAsync(protectedActor, 1);
@@ -119,9 +119,9 @@ internal static partial class SqliteHostLifetimeChecks
             Require(jobInput.Outcome == ActorCore.AdmissionOutcome.Accepted, "the live-job refusal follows an earlier ordinary input");
 
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var many = new List<Task<ActorCore.Reply>>(OperatorAdmission.HeldCallerLimit);
+            var many = new List<Task<ActorCore.Reply>>(ParkedOperatorCommands.HeldCallerLimit);
             // Admit each row before submitting the next so the edge's admission limit cannot cap this fixture.
-            for (var index = 0; index < OperatorAdmission.HeldCallerLimit; index++)
+            for (var index = 0; index < ParkedOperatorCommands.HeldCallerLimit; index++)
             {
                 many.Add(CallAsync(capacity, $"hold-{index}", window: 40_000, caller: waiting.Token));
                 await PendingAsync(capacity, index + 1);
@@ -138,10 +138,10 @@ internal static partial class SqliteHostLifetimeChecks
 
             await using var successor = OpenHost();
             await successor.StartAsync(token);
-            Require(await pendingPlain is { Channel: Request.Response, Item: "terminated" } &&
+            Require(await pendingPlain is { Channel: PendingRequest.Response, Item: "terminated" } &&
                 await reader.ReadFirstRootAsync(scope.Tenant, plain.Id, token) is { Status: InstanceStatus.Cancelled, TerminalRevision: 2 },
                 "held Terminate answers the original caller after the Cancelled checkpoint");
-            Require(await remove is { Channel: Request.Response, Item: "deleted" } && await sibling is { Error: "missing" } &&
+            Require(await remove is { Channel: PendingRequest.Response, Item: "deleted" } && await sibling is { Error: "missing" } &&
                 await reader.ReadFirstRootAsync(scope.Tenant, compound.Id, token) is null,
                 "compound retirement replies to the selected caller and the scrubbed sibling");
             Require(await db.Messages.AsNoTracking().SingleAsync(row => row.Id == laterPark, token) is { Done: true, ReplyTo: null, Start: null },
@@ -166,11 +166,11 @@ internal static partial class SqliteHostLifetimeChecks
             var jobState = await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token);
             Require(refusal is { Error: "stale selection" } &&
                 jobState is { Status: InstanceStatus.Running, Revision: 2, Jobs: not null } &&
-                await db.Messages.CountAsync(row => row.Target == jobState.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token) == 2 &&
+                await db.Messages.CountAsync(row => row.Target == jobState.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token) == 2 &&
                 await db.Messages.AnyAsync(row => row.Target == jobState.Actor.Id && row.Kind == Kinds.Terminate &&
                     row.Done && row.ReplyTo == null && row.Start == null, token),
                 "the held compound refusal answers once and keeps the same running job pair");
-            Require(await CallAsync(racesJob, "plain-after-refusal") is { Channel: Request.Response, Item: "terminated" },
+            Require(await CallAsync(racesJob, "plain-after-refusal") is { Channel: PendingRequest.Response, Item: "terminated" },
                 "a subsequent held Terminate still completes");
             await successor.StopAsync(token);
             Require(successor.LastError is null, "the held operator owner stops cleanly");
@@ -188,7 +188,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             string Command(ActorCore.ActorRef root, bool thenDelete = false, string? selection = null) =>
-                Json.Write(new ActorCore.OperatorCommand(selection ?? RootSelection.SealRunning(cursor, scope.Tenant, root.Id),
+                Json.Write(new ActorCore.OperatorCommand(selection ?? ParkedOperatorSelections.SealRunning(cursor, scope.Tenant, root.Id),
                     ThenDelete: thenDelete, ExpectedTarget: root));
 
             async Task<ActorCore.Reply> CallAsync(ActorCore.ActorRef root, string id, bool thenDelete = false,
@@ -221,7 +221,7 @@ internal static partial class SqliteHostLifetimeChecks
             async Task<string> AddFutureParkAsync(ActorCore.ActorRef root)
             {
                 var image = (await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token))!;
-                var registration = new Requests().OpenBound("queued-park-control", later, scope.Tenant, null);
+                var registration = new RequestLog().OpenBound("queued-park-control", later, scope.Tenant, null);
                 return await InsertLaterOperatorAsync(db, root.Id, image.Actor.Id, token, registration.ReplyAddress("later-stage"));
             }
         }

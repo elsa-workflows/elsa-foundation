@@ -16,4 +16,4 @@
     <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
-</Project>
+<ItemGroup><ProjectReference Include="../../../../../foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj" /></ItemGroup></Project>

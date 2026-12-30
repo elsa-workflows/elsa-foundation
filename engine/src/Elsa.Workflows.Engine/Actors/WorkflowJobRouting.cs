@@ -1,3 +1,4 @@
+using Elsa.Actors.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
 
@@ -8,15 +9,13 @@ internal sealed class WorkflowJobRouting(IJobHandlers handlers, string scheduleT
 {
     internal delegate ValueTask<bool> MatchesSchedule(JobSource job, ActorRef actor, JobSchedule schedule, CancellationToken token);
 
-    internal static JobWorkers CreateWorkers(JobWorkerSettings settings, string scheduleType, MatchesSchedule matchesSchedule)
+    internal static ActorJobHost CreateWorkers(JobWorkerSettings settings, string scheduleType, MatchesSchedule matchesSchedule)
     {
         if (settings.Tenants.Count == 0) throw new ArgumentException("A host runs the jobs of at least one tenant.", nameof(settings));
         var routing = new WorkflowJobRouting(settings.Handlers, scheduleType, matchesSchedule);
-        return new(settings.Tenants.Select(scope => scope.Tenant).ToArray(), scheduleType,
-            (dispatch, token) => routing.FindAsync(JobCandidate.From(dispatch), token),
-            settings.JobsPerHost, settings.JobsPerWorkflow, queueChanged: settings.QueueChanged, offer: settings.Offer,
-            pools: settings.Pools, otherPools: settings.OtherPools)
-            { CarriesWorkForItsStarter = settings.Handlers.CarriesWorkForItsStarter };
+        return new(settings.Tenants.Select(scope => scope.Tenant).ToArray(), scheduleType, routing.FindAsync,
+            settings.JobsPerHost, settings.JobsPerWorkflow, settings.Handlers.CarriesWorkForItsStarter, queueChanged: settings.QueueChanged, offer: settings.Offer,
+            pools: settings.Pools, otherPools: settings.OtherPools);
     }
 
     internal async ValueTask<JobRoute?> FindAsync(JobCandidate job, CancellationToken token)

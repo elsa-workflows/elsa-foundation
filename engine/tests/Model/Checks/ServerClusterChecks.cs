@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +28,7 @@ internal static class ServerClusterChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (!peer)
         {
@@ -37,7 +37,7 @@ internal static class ServerClusterChecks
         var name = peer ? Peer : Primary;
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var applied = new ConcurrentDictionary<InboxKey, int>();
-        var worker = new WorkerOptions { Partitions = partitions };
+        var worker = new DriverOptions { Partitions = partitions };
         if (flowchart)
         {
             registry.Add(PurchaseFlowchart.Build());
@@ -183,7 +183,7 @@ internal static class ServerClusterChecks
                 await db.Database.SqlQuery<string>($"""
                     SELECT m."Id" AS "Value" FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i
                          ON i."Id" = m."Target" AND i."Partition" = m."Partition" AND i.xmin = m.xmin
-                    WHERE i."Id" = {target.Actor.Id} AND i."Revision" = 1 AND m."InboxScope" = {EfStore.RootSelfScope}
+                    WHERE i."Id" = {target.Actor.Id} AND i."Revision" = 1 AND m."InboxScope" = {StoreProbe.RootSelfScope}
                         AND NOT m."Done" AND m."Sender" = i."Id"
                     """).SingleOrDefaultAsync(stop);
             string? persisted = null;
@@ -253,7 +253,7 @@ internal static class ServerClusterChecks
             var journal = await final.Journal.Where(j => j.Actor == target.Actor.Id).OrderBy(j => j.Position).Select(j => j.Revision).ToListAsync(stop);
             var positions = await final.Journal.Where(j => j.Partition == target.Actor.Partition).OrderBy(j => j.Position).Select(j => j.Position).ToListAsync(stop);
             Check(journal is [1L, ..] && journal[^1] == finished.Revision && journal.SequenceEqual(journal.Distinct().Order()) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
-                !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
+                !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == StoreProbe.RootSelfScope, stop),
                 "the partition journal is gapless through the last revision and no private message is left");
             Console.WriteLine($"ok Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7/8, one join.");
         }
@@ -272,7 +272,7 @@ internal static class ServerClusterChecks
             var input = Gate.Open(approval, value);
             await ServerMultiRootClient.Send(api, scope, root.Ref, id, input, expected, stop);
         }
-        Task<EfStore.RootImage?> Image(Root root) => store.ReadFirstRootAsync(scope.Tenant, root.Ref.Id, stop);
+        Task<StoreProbe.RootSnapshot?> Image(Root root) => store.ReadFirstRootAsync(scope.Tenant, root.Ref.Id, stop);
         async Task<int> Count(string owner) { await using var db = Open(); return await db.Partitions.CountAsync(p => p.Owner == owner, stop); }
         async Task<Ownership> Placement(Root root)
         {
@@ -307,10 +307,10 @@ internal static class ServerClusterChecks
             }
 
             var host = ServerNativeRootOwner.PrepareNode(store, name, partitions, registry, worker);
-            var runtime = new RuntimeNode(name, store, partitions, loopOptions);
+            var runtime = host.CreateRuntime(name, store.WorkerStore, partitions, loopOptions);
             try
             {
-                await runtime.StartAsync(host, stop);
+                await host.StartAsync(runtime, stop);
                 return new(() => runtime.LastError, token => runtime.StopAsync(token).AsTask(), runtime.DisposeAsync);
             }
             catch

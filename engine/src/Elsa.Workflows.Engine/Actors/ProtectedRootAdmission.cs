@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
@@ -19,7 +21,7 @@ internal sealed record ProtectedStart(string Tenant, string Operation, StartSpec
 
     internal string StoredOperation { get; } =
         EventTarget is not null ? ProtectedStartRules.EventOperation(EventTarget) :
-        Reply is null ? ProtectedStartRules.OneWayOperation(Operation) : Operation;
+        Reply is null ? InlineStartRules.OneWayOperation(Operation) : Operation;
 }
 
 /// <summary>
@@ -95,7 +97,7 @@ internal sealed class ProtectedRootAdmission(IDeliveryStore store, TimeSpan dedu
             var actor = root.Creator.Target;
             var stage = new PreparedRootStart(start.Tenant, root.Reference, actor.Id, actor.Partition, digest, root.Fingerprint, deadline);
             await transaction.RecordPreparationAsync(stage, StartLabels.Executable(start.Spec), ct);
-            return (null, new(stage, root, PreparedStartRules.Offer(stage, start.Spec, issuer.Key)));
+            return (null, new(stage, root, issuer.Prepare(stage, start.Spec)));
         }
 
         // Null when this start created the workflow; otherwise the workflow that an earlier start created.

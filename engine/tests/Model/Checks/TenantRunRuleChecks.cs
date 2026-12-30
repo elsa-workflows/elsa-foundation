@@ -34,7 +34,7 @@ internal static class TenantRunRuleChecks
                 }.ConnectionString);
             EngineDb Open() => server ? ServerHosting.CreateContext(options.Options, Waiting.ActorType)
                 : new EngineDb(options.Options, publicEventHost: new(Waiting.ActorType));
-            EfStore NewStore() => new(Open);
+            ComposedStore NewStore() => new(Open);
 
             var store = NewStore();
             string reference;
@@ -54,9 +54,9 @@ internal static class TenantRunRuleChecks
 
             // The checkpoint writer itself refuses an outcome entry on a turn that carries no operator command.
             var refused = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
-            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)transport;
-            observed.Store = store;
+            var transport = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
+            var observed = (ObservedCommit)(object)transport;
+            observed.Store = store.WorkerStore;
             observed.Write = async (batch, ct) =>
             {
                 if (batch.Turns is [{ Row: not null } turn] && refused == 0)
@@ -71,9 +71,9 @@ internal static class TenantRunRuleChecks
             await store.PrepareOwnerAsync(token);
             var roots = store.BindWorkerNode(actor.Withholds);
             var adapter = ProductStore.Adapter(store, roots, actor);
-            await using (var worker = new Worker("owner", 0, transport, adapter, new WorkerOptions { Lease = LeaseTime }))
+            await using (var worker = new OwnerDriver("owner", 0, transport, adapter, new DriverOptions { Lease = LeaseTime }))
             {
-                Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the owner takes the partition");
+                Check(await new OwnerHost([worker]).ActivateAsync(0, token) == worker, "the owner takes the partition");
                 while (await store.ReadFirstRootAsync(Tenant, reference, token) is null)
                 {
                     await worker.WokenAsync(null, token);
@@ -86,7 +86,8 @@ internal static class TenantRunRuleChecks
             var before = await SnapshotAsync();
             var plain = NewStore();
             var lease = await plain.TakeAsync(0, "plain", LeaseTime, token) ?? throw new InvalidOperationException("The plain owner needs the partition.");
-            var row = new InstanceRow(run.Actor.Id, Waiting.ActorType, "", InstanceStatus.Running, "\"changed\"", run.Revision, null) { NextJobGeneration = run.NextJobGeneration };
+            var row = new InstanceRow(run.Actor.Id, Waiting.ActorType, "", InstanceStatus.Running, "\"changed\"", run.Revision, null)
+                .WithNextJobGeneration(run.NextJobGeneration);
             var next = row with { Revision = row.Revision + 1 };
             Check(!await LandsAsync(plain, lease, new(row.Id, next, row.Revision, [], [], [], [], [], "[]")),
                 "an ordinary turn does not update a tenant's run at its exact revision");
@@ -112,7 +113,7 @@ internal static class TenantRunRuleChecks
             await plain.ReleaseAsync(0, lease.Epoch, token);
             return 0;
 
-            static async Task<bool> LandsAsync(EfStore plain, Lease lease, TurnCommit turn) =>
+            static async Task<bool> LandsAsync(ComposedStore plain, Lease lease, TurnCommit turn) =>
                 (await plain.CommitAsync(new(0, lease.Epoch, lease.Position, LeaseTime, false, [turn], [], []))).Landed;
 
             async Task<string> SnapshotAsync()

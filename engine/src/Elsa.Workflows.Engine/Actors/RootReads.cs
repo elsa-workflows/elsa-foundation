@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
@@ -12,7 +14,7 @@ internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, Fou
       IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads,
       IPendingRootStartReads
 {
-    private readonly ActorReads _actors = new(store, cursor, pageSize);
+    private readonly ActorReads _actors = store.OpenActorReads(cursor, pageSize);
     private readonly RecordedValues _recordedValues = new(store, deliveries);
 
     public ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>

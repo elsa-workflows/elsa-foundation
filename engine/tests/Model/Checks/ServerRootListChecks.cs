@@ -24,7 +24,7 @@ internal static class ServerRootListChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
@@ -120,7 +120,7 @@ internal static class ServerRootListChecks
         await Send(blue, unusual, "odd-labels", "unused");
         var image = (await store.ReadFirstRootAsync(blue.Tenant, unusual.Id, ct))!;
         var input = (await admission.ReadPendingDirectAsync(blue.Tenant, unusual.Id, ct)).Single();
-        var writer = new EfStore(Open);
+        var writer = new ComposedStore(Open);
         await writer.PrepareOwnerAsync(ct);
         writer.BindWorkerNode();
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);
@@ -128,14 +128,9 @@ internal static class ServerRootListChecks
             ?? throw new InvalidOperationException("Expected the released test partition.");
         var odd = new Dictionary<string, string> { ["\0"] = "\uD800", ["\\u0000"] = "\uFFFD", ["with/slash"] = "\\\0" };
         var current = (await writer.LoadAsync([image.Actor.Id], ct)).Single();
-        var change = new FoundationHeaderChange(image.TypeData, odd);
-        var relabelled = current with
-        {
-            Revision = current.Revision + 1,
-            FoundationDispatchHeader = current.FoundationDispatchHeader! with { Header = change }
-        };
+        var relabelled = FormatFixture.Relabel(current, image.TypeData, odd, input.InboxKey);
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
-            [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change, Command = new ContinueActor() }], [], []), ct)).Landed,
+            [relabelled], [], []), ct)).Landed,
             "the fenced writer accepts ordinal labels that PostgreSQL text cannot hold");
         Check(await db.Database.SqlQuery<bool>($"""
             SELECT "DefinitionKey" IS NULL AND "CorrelationKey" IS NULL AS "Value" FROM "elsa_engine_actor_list"
@@ -254,7 +249,7 @@ internal static class ServerRootListChecks
         async Task Send(BoundScope scope, ActorRef actor, string id, string kind, string? payload = null) =>
             Check((await foundation.SendAsync(scope, new Target.Ref(actor), id, kind, payload, cancellationToken: ct)).Outcome == AdmissionOutcome.Accepted,
                 "input admitted through the public surface");
-        async Task Pump(IScopeActivation owner)
+        async Task Pump(OwnerActivation owner)
         {
             await owner.WokenAsync(null, ct);
             await owner.RunAsync(ct);

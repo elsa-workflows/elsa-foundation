@@ -15,7 +15,7 @@ internal static class PooledSessionChecks
     private static readonly TimeSpan Steady = TimeSpan.FromSeconds(30);
 
     // Hold the only connection in the store's actual pool. A late checkout must never start a transaction.
-    internal static async Task RunBusyPool(string connection, Func<string, IInterceptor[], EfStore> open)
+    internal static async Task RunBusyPool(string connection, Func<string, IInterceptor[], IWorkerStore> open)
     {
         var settings = new MySqlConnectionStringBuilder(connection) { Pooling = true, MaximumPoolSize = 1, ConnectionTimeout = 12 };
         var observer = new Checkout();
@@ -102,7 +102,7 @@ internal static class PooledSessionChecks
     }
 
     /// <summary>The server ends the engine's idle pooled session; the next owner gets another one from the same pool.</summary>
-    internal static async Task RunExpiry(string connection, Func<string, IInterceptor, EfStore> open)
+    internal static async Task RunExpiry(string connection, Func<string, IInterceptor, IWorkerStore> open)
     {
         var shared = new MySqlConnectionStringBuilder(connection) { Pooling = true, MaximumPoolSize = 1 }.ConnectionString;
         var seen = new Session();

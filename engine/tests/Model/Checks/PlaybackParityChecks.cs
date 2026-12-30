@@ -177,7 +177,7 @@ internal static partial class PlaybackChecks
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
-                await new EfStore(Open)
+                await new ComposedStore(Open)
                     .Reads.ReadPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()

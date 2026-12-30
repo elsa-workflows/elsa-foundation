@@ -3,7 +3,7 @@ using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using IActorType = Elsa.Actors.Core.IActorType;
 using IJob = Elsa.Actors.Core.IJob;
-using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
+using Kinds = Elsa.Actors.Durable.Kinds;
 using Message = Elsa.Actors.Core.Message;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;

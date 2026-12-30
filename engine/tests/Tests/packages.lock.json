@@ -106,10 +106,28 @@
         }
       },
       "elsa.actors": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
+        }
+      },
+      "elsa.actors.conformance": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Testing": "[1.0.0, )",
+          "xunit": "[2.9.3, )"
+        }
       },
       "elsa.actors.core": {
         "type": "Project"
+      },
+      "elsa.actors.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.workflows.engine": {
         "type": "Project",
@@ -128,7 +146,7 @@
       "elsa.workflows.engine.persistence.inmemory.testing": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Actors.Core": "[4.0.0-dev, )",
+          "Elsa.Actors.Testing": "[1.0.0, )",
           "Elsa.Workflows.Engine": "[4.0.0-dev, )"
         }
       },

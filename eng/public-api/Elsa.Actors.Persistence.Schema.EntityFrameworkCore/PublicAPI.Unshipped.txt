@@ -1,0 +1,18 @@
+#nullable enable
+Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.AddNodeSignals(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! numberType) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.Apply(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.ByteCount(string! text) -> int
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.CheckTenants(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! sql) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.IndexOperatorCommands(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? includeAnnotation = null) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MapByteCount(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> Microsoft.EntityFrameworkCore.Metadata.Builders.DbFunctionBuilder!
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MapDocuments(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! columnType) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MapJsonContains(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MySqlAssignments(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MySqlIndexes(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.MySqlTenants(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.NumberMessages(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! strategyAnnotation, string! columnType) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.PostgreSql(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.SqlServerIndexes(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.SqlServerTenants(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.Sqlite(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void

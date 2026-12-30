@@ -1,20 +1,9 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Actors;
-
-/// <summary>A tenant's retention policy as stored. A window counts ticks, and null keeps the workflows that ended that way.</summary>
-/// <param name="Authentication">What <see cref="RetentionPolicySeal"/> recognizes its own rows by.</param>
-internal sealed record StoredRetentionPolicy(string ActorType, long Revision, long? FinishedTicks, long? CancelledTicks, long? FaultedTicks,
-    byte[] Authentication);
-
-/// <summary>A workflow that ended.</summary>
-/// <param name="Actor">The id under which its owner knows it.</param>
-internal sealed record EndedRoot(string Reference, long EndedAt, string Actor);
-
-/// <summary>An ended workflow that nobody has work with, as it was at <paramref name="Revision"/>.</summary>
-/// <param name="Content">Null when the store cannot read what it kept.</param>
-internal sealed record IdleRoot(string Actor, long Revision, (ActorHeader Header, string State)? Content);
 
 /// <summary>One open transaction on how long a tenant keeps its ended workflows.</summary>
 internal interface IRetentionTransaction : IStoreHeadTransaction

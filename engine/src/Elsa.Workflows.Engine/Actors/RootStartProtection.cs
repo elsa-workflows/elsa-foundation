@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
@@ -5,18 +7,6 @@ using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
-
-/// <summary>An exact root prepared by the built-in protected admission path.</summary>
-public sealed record PendingRootStart(string Tenant, ActorRef Actor, string Type, string TypeData, string Issuance)
-{
-    internal const string IssuancePrefix = "held-root/1.";
-
-    /// <summary>Identifies which proof reader handles an opaque issuance. The reader still validates it.</summary>
-    public static bool OwnsIssuance(string issuance) => issuance.StartsWith(IssuancePrefix, StringComparison.Ordinal);
-}
-
-/// <summary>Protects the selected executable after preparation commits and before its root is admitted.</summary>
-public delegate ValueTask<bool> ProtectRootStartAsync(PendingRootStart start, CancellationToken cancellationToken);
 
 /// <summary>
 /// Protects the selected executable and admits its root on the protector's own transaction. The protector

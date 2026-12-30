@@ -94,7 +94,7 @@ internal static partial class EngineAuthoredEventChecks
                             JOIN "elsa_engine_message" m ON m."Id" = d."Ticket" AND m."Target" = d."Target"
                             WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)}
                                 AND d."Status" = 0 AND d."LiveThroughActor" = {cursor.Instance} AND d."LiveThroughWait" = {cursor.Wait}
-                                AND m."Done" AND m."KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                                AND m."Done" AND m."KeptBy" = {ParkedOperatorRows.Consumed}) AS "Value"
                         """).SingleAsync(token);
                     Check(kept, "the exhausted owner parks its author and keeps the original pending ticket and cursor");
                 }
@@ -210,21 +210,22 @@ internal static partial class EngineAuthoredEventChecks
         var keepUntil = now + (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
         var published = new NewEvent(tenant, qualified, eventId, Guid.NewGuid(), occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
         var publisher = Elsa.Actors.Addressing.InstanceRef.In(0, "publisher");
-        var ticket = RootPublicEventTicket.Outside(published, publisher);
+        var ticket = new PublicationInfo(EventAdmission.TicketOf(published), publisher, published.Key, published.Id,
+            published.Incarnation, published.Occurrence, null, false, default);
         const long trialEpoch = 11;
         await new DeliveryStore(open).RunAsync(async (store, ct) =>
         {
             await new DeliveryTransaction(store).KeepEventAsync(published, publisher, starts: false, ct);
             return true;
         }, token);
-        RootPublicEventTicket decoded;
+        EventTicket decoded;
         await using (var db = open())
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
-            await LockAsync(db);
-            await using var engine = EngineDialect.For(db).Open(db);
-            decoded = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
-            Check(decoded == ticket with { Sequence = decoded.Sequence } && decoded.ToMessage().HasFencedEventStep,
+            await EventTicket.LockAsync(db, qualified, token);
+            await using var engine = db.OpenActorContext();
+            decoded = EventTicket.Decode(await ReadTicketAsync(db));
+            Check(decoded.MatchesOutside(ticket, published.ReceiptUntil),
                 "the physical public ticket decodes as exact fenced work");
             Check(await decoded.ReserveAsync(engine, trialEpoch, token) && await decoded.RecordFailureAsync(engine, trialEpoch, token) &&
                 !await decoded.RecordFailureAsync(engine, trialEpoch, token),
@@ -234,9 +235,9 @@ internal static partial class EngineAuthoredEventChecks
         await using (var db = open())
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
-            await LockAsync(db);
-            await using var engine = EngineDialect.For(db).Open(db);
-            var last = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
+            await EventTicket.LockAsync(db, qualified, token);
+            await using var engine = db.OpenActorContext();
+            var last = EventTicket.Decode(await ReadTicketAsync(db));
             Check(await last.ReserveAsync(engine, trialEpoch, token) && await last.RequeueAsync(db, engine, trialEpoch, token) &&
                 (await ReadTicketAsync(db)).Seq > last.Sequence, "a ticket that is the last message gets a new sequence too");
         }
@@ -248,16 +249,16 @@ internal static partial class EngineAuthoredEventChecks
         await using (var db = open())
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
-            await LockAsync(db);
-            await using var engine = EngineDialect.For(db).Open(db);
+            await EventTicket.LockAsync(db, qualified, token);
+            await using var engine = db.Open();
             var successor = await ReadTicketAsync(db);
             Check(successor.Seq > decoded.Sequence && successor.Attempts == 0 && successor.Seen == 0 && successor.Trial == 0 &&
                 !await decoded.ReserveAsync(engine, trialEpoch, token),
                 "a same-key successor has a new sequence and an old reservation cannot claim it");
-            Check(!await (decoded with { Id = "another-ticket" }).PendingDispatch(engine).AnyAsync(token),
+            Check(!await (decoded.Info with { Id = "another-ticket" }).PendingDispatch(engine).AnyAsync(token),
                 "the same occurrence cannot give a different ticket the pending dispatch");
             Check(!await decoded.DeadLetterAsync(db, engine, fromPark: false, token) &&
-                !await decoded.PendingDispatch(engine).AnyAsync(token) && !(await ReadTicketAsync(db)).Done,
+                !await decoded.Info.PendingDispatch(engine).AnyAsync(token) && !(await ReadTicketAsync(db)).Done,
                 "a stale sequence refuses settlement after the dispatch update and leaves the successor pending");
             await tx.RollbackAsync(token);
         }
@@ -278,16 +279,16 @@ internal static partial class EngineAuthoredEventChecks
                 "the publication records Matched and settles its ticket with the final delivery");
         }
 
-        async Task<(SubscriptionPosition? Through, bool Complete)> PageAsync(bool commit = true, bool replay = false)
+        async Task<(PagePosition? Through, bool Complete)> PageAsync(bool commit = true, bool replay = false)
         {
             await using var db = open();
             await using var tx = await db.Database.BeginTransactionAsync(token);
-            await LockAsync(db);
-            await using var engine = EngineDialect.For(db).Open(db);
-            var current = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
+            await EventTicket.LockAsync(db, qualified, token);
+            await using var engine = db.Open();
+            var current = EventTicket.Decode(await ReadTicketAsync(db));
             if (!await current.ReserveAsync(engine, trialEpoch, token))
                 throw new InvalidOperationException("The pending ticket could not reserve the page.");
-            var dispatch = await current.PendingDispatch(engine).SingleAsync(token);
+            var dispatch = await current.Info.PendingDispatch(engine).SingleAsync(token);
             if (replay) (dispatch.LiveThroughActor, dispatch.LiveThroughWait) = (null, null);
             var publication = await engine.Set<EventPublicationEntity>().SingleAsync(row => row.Occurrence == occurrence, token);
             await EventPages.DeliverAsync(db, engine, publication, dispatch, token);
@@ -298,14 +299,7 @@ internal static partial class EngineAuthoredEventChecks
         }
 
         Task<MessageEntity> ReadTicketAsync(EngineDb db) => db.Messages.AsNoTracking()
-            .SingleAsync(message => message.Id == ticket.Id && message.InboxScope == RootPublicEventTicket.Scope, token);
-
-        async Task LockAsync(EngineDb db)
-        {
-            if (!db.Database.IsNpgsql()) return;
-            await EngineDialect.For(db).HoldFormatAsync(db, token);
-            await EngineDialect.For(db).LockKeysAsync(db, [qualified], token);
-        }
+            .SingleAsync(message => message.Id == ticket.Id && message.InboxScope == EventTicket.Scope, token);
 
         async Task<int> CountDeliveriesAsync()
         {
@@ -314,7 +308,9 @@ internal static partial class EngineAuthoredEventChecks
         }
     }
 
-    private static async Task<(string EventId, SubscriptionPosition Cursor)> SeedExhaustedPublicationAsync(
+    private readonly record struct PagePosition(string Instance, string Wait);
+
+    private static async Task<(string EventId, PagePosition Cursor)> SeedExhaustedPublicationAsync(
         Func<EngineDb> open, string tenant, ActorCore.ActorRef author, CancellationToken token)
     {
         // Seed one already committed page and an exhausted next trial. The actual hosted owner must Park and Recover this state.
@@ -325,28 +321,22 @@ internal static partial class EngineAuthoredEventChecks
         var target = new Elsa.Actors.Addressing.InstanceRef(address);
         var key = tenant + "_" + PagedEventActor.Key;
         var issued = "fixture-publication-" + Guid.NewGuid().ToString("N");
-        var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds)
-            { Tenant = tenant };
+        var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds);
         var now = HostClock.Now;
         var until = now + material.KeepUntil;
-        var ticket = RootPublicEventTicket.Authored(material, new(issued, target, Kinds.Publish), now)
-            with { Initial = false, Payload = default };
+        var ticket = EventTicket.Authored(tenant, material, new(issued, target, Kinds.Publish), now, initial: false);
         await using var tx = await db.Database.BeginTransactionAsync(token);
-        if (db.Database.IsNpgsql())
-        {
-            await EngineDialect.For(db).HoldFormatAsync(db, token);
-            await EngineDialect.For(db).LockKeysAsync(db, [key], token);
-        }
-        await using var engine = EngineDialect.For(db).Open(db);
-        var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
+        await EventTicket.LockAsync(db, key, token);
+        await using var engine = db.Open();
+        var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Info.Occurrence, ticket.Info.Incarnation, ticket.Info.Occurrence,
             material.Payload, now, receiptUntil: null, until);
-        var dispatch = engine.Add(ticket.NewDispatch()).Entity;
-        await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
+        var dispatch = engine.Add(ticket.Info.NewDispatch()).Entity;
+        await ticket.SendAsync(db, engine, token);
         await EventPages.DeliverAsync(db, engine, publication, dispatch, token);
         if (dispatch is not { LiveThroughActor: { } actor, LiveThroughWait: { } wait, LiveComplete: false })
             throw new InvalidOperationException("Fixture could not preserve the first committed page.");
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
+            UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {ticket.Info.Id} AND "InboxScope" = {EventTicket.Scope}
             """, token) != 1) throw new InvalidOperationException("Fixture could not exhaust the exact next ticket.");
         await tx.CommitAsync(token);
         return (material.Id, new(actor, wait));

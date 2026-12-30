@@ -26,7 +26,7 @@ internal static class NativeMigrationApplyChecks
 
     private static async Task VerifyQueuedJobTimeoutAsync(Action<bool, string> check)
     {
-        var store = new InMemoryStore(1, () => 1_701_800_000_000);
+        var store = new InMemoryFixture(1, () => 1_701_800_000_000);
         var scope = ContractScopes.Bind("acme");
         var foundation = new InMemoryActorFixture(store, "queued-job-migration", 32,
             (_, kind) => kind == ActorCore.Kinds.Migrate);
@@ -38,8 +38,8 @@ internal static class NativeMigrationApplyChecks
             .Add(DefinitionWithJob("changed-timeout", TimeSpan.FromSeconds(6)))
             .Add(DefinitionWithJob("same-timeout", TimeSpan.FromSeconds(5)));
         var adapter = foundation.Bind(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), new PlanSink()]));
-        var worker = new Worker("queued-job-migration", 0, store, adapter, new WorkerOptions { Monotonic = () => 0, PassTurnBudget = 1 });
-        await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
+        var worker = new SimulatedOwner("queued-job-migration", 0, store.Store, adapter, new OwnerSettings { Monotonic = () => 0, PassTurnBudget = 1 });
+        await using var owner = (await worker.ActivateAsync(0))!;
         var changedPlan = (await runtime.StartAsync(scope, "changed-plan", new(PlanSink.Key, "changed-plan"))).Actor!.Value;
         var samePlan = (await runtime.StartAsync(scope, "same-plan", new(PlanSink.Key, "same-plan"))).Actor!.Value;
         await PumpAsync(owner);
@@ -55,7 +55,7 @@ internal static class NativeMigrationApplyChecks
         var state = Json.Read<NativeState>(before.State);
         check(state.Agenda is [{ Node: "background", Resume: false, Frame: var queued }] &&
             !state.Frames.ContainsKey(queued) && state.Waits.Count == 0 && before.Jobs is null &&
-            !store.Messages.Values.Any(message => message.Message.Target.Id == before.Id && message.Message.Kind == Kinds.Job),
+            !store.HasMessage(before.Id, Kinds.Job),
             "the committed Durable agenda names the background node before a job wait or physical ticket exists");
 
         await PumpAsync(owner);
@@ -80,7 +80,7 @@ internal static class NativeMigrationApplyChecks
     {
         const long initial = 1_701_800_000_000;
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var foundation = new InMemoryActorFixture(store, "version-hold", 32,
             (_, kind) => kind == ActorCore.Kinds.Migrate);
@@ -144,10 +144,10 @@ internal static class NativeMigrationApplyChecks
             endedSender == ended && (await reads.GetAsync(scope, ended))!.Header.TypeData == endedBefore.TypeData,
             "a newer owner refuses the held command from the original finished life");
 
-        async Task<IScopeActivation> ActivateAsync(string node, PublicWorkflow model)
+        async Task<SimulatedActivation> ActivateAsync(string node, PublicWorkflow model)
         {
-            var worker = new Worker(node, 0, store, foundation.Bind(model), new WorkerOptions { Monotonic = () => now - initial });
-            return await new DurableHost([worker]).ActivateAsync(0)
+            var worker = new SimulatedOwner(node, 0, store.Store, foundation.Bind(model), new OwnerSettings { Monotonic = () => now - initial });
+            return await worker.ActivateAsync(0)
                 ?? throw new InvalidOperationException("The version witness could not acquire its owner.");
         }
     }
@@ -156,7 +156,7 @@ internal static class NativeMigrationApplyChecks
     {
         const long initial = 1_701_800_000_000;
         var now = initial;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var otherScope = ContractScopes.Bind("other");
         var foundation = new InMemoryActorFixture(store, "migration-apply", 64,
@@ -173,7 +173,7 @@ internal static class NativeMigrationApplyChecks
         var type = new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), new PlanSink()]);
         var loseMigration = false;
         var lost = 0;
-        var wire = new CountingStore(store, () => { }, (batch, landed) =>
+        var wire = store.Observe(() => { }, (batch, landed) =>
         {
             if (!loseMigration || landed != loseAfterLanding ||
                 !batch.Turns.Any(turn => turn.Sent.Any(send => send.Kind == MigrationPlanResult.Kind)))
@@ -302,10 +302,10 @@ internal static class NativeMigrationApplyChecks
         async Task<string?> BoundDefinition() => (await reads.GetAsync(scope, actor))?.Header.Labels.GetValueOrDefault("definition");
         async Task<string?> BoundSelection() => await reads.GetAsync(scope, actor) is { } view &&
             Json.Read<JsonElement>(view.Header.TypeData).TryGetProperty("ExecutableSelection", out var value) ? value.GetString() : null;
-        async Task<IScopeActivation> ActivateAsync(string node)
+        async Task<SimulatedActivation> ActivateAsync(string node)
         {
-            var worker = new Worker(node, 0, wire, foundation.Bind(type), new WorkerOptions { Monotonic = () => now - initial });
-            return await new DurableHost([worker]).ActivateAsync(0)
+            var worker = new SimulatedOwner(node, 0, wire, foundation.Bind(type), new OwnerSettings { Monotonic = () => now - initial });
+            return await worker.ActivateAsync(0)
                 ?? throw new InvalidOperationException("The migration witness could not acquire its owner.");
         }
     }
@@ -313,7 +313,7 @@ internal static class NativeMigrationApplyChecks
     private static async Task VerifyHeaderLimitAsync(Action<bool, string> check)
     {
         const int headerLimit = 16 * 1_024;
-        var store = new InMemoryStore(1, () => 1_701_800_000_000);
+        var store = new InMemoryFixture(1, () => 1_701_800_000_000);
         var scope = ContractScopes.Bind("acme");
         var foundation = new InMemoryActorFixture(store, "header-limit", 32,
             (_, kind) => kind == ActorCore.Kinds.Migrate);
@@ -323,8 +323,8 @@ internal static class NativeMigrationApplyChecks
         var type = new PublicWorkflow([new PlanSink(), new CappedHeaderModel()]);
         var actor = (await runtime.StartAsync(scope, "capped-start", new(CappedHeaderModel.Key, "source"))).Actor!.Value;
         var plan = (await runtime.StartAsync(scope, "capped-plan", new(PlanSink.Key, "plan"))).Actor!.Value;
-        var worker = new Worker("header-limit", 0, store, foundation.Bind(type), new WorkerOptions { Monotonic = () => 0 });
-        await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
+        var worker = new SimulatedOwner("header-limit", 0, store.Store, foundation.Bind(type), new OwnerSettings { Monotonic = () => 0 });
+        await using var owner = (await worker.ActivateAsync(0))!;
         await PumpAsync(owner);
         var original = (await reads.GetAsync(scope, actor))!.Header.TypeData;
         // SubStatus changes from the four characters null to a two-quote JSON string.
@@ -350,7 +350,7 @@ internal static class NativeMigrationApplyChecks
         TestWf.Sequence("sequence", TestWf.Event("wait", eventName), Wf.Set("tail", "output", tail)),
         new Dictionary<string, System.Text.Json.Nodes.JsonNode?> { ["output"] = null }) { ExecutableSelection = selection };
 
-    private static async Task PumpAsync(IScopeActivation owner, Func<bool>? until = null)
+    private static async Task PumpAsync(SimulatedActivation owner, Func<bool>? until = null)
     {
         for (var pass = 0; pass < 30 && until?.Invoke() != true; pass++)
         {

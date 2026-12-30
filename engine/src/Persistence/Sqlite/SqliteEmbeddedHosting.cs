@@ -5,8 +5,8 @@ using System.Text;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Partitions;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Partitions;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -62,11 +62,11 @@ public static partial class SqliteEmbeddedHosting
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
         ActorCore.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
-        QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
+        QualifiedWorkerResults? workerResults = null, ActorJobHost? jobWorkers = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         RootAdmission.RequireActorType(actor.Type);
-        ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
+        ActorOwners.RequireActors(actor, auxiliaryActor, WorkflowContributionMappings.Mappings);
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         ArgumentNullException.ThrowIfNull(endProcess);
@@ -85,90 +85,14 @@ public static partial class SqliteEmbeddedHosting
             var eventHost = requests is null ? new RootPublicEventHost(actor.Type) : requests.PublicEventHost;
             EngineDb Open() => new EngineDb(file.Options, eventHost);
 
-            if (jobWorkers is not null) workerResults ??= new();
             var partitions = await new RootAdmission(Open, TimeSpan.Zero).VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken);
             await using (var db = Open()) await UseWalAsync(db, cancellationToken);
 
-            var pressure = requests?.Pressure;
-            var store = new EfStore(Open)
-                { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
-            await store.PrepareOwnerAsync(cancellationToken);
-            if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
-            var watchdog = new Watchdog(Defaults.Lease, endProcess);
-            var watched = watchdog.Watch(store);
-            RuntimeNode? reporter = null;
-            var workers = new WorkerOptions
-            {
-                Partitions = partitions,
-                // A synchronous job callback must not occupy the node's scheduler.
-                JobScheduler = TaskScheduler.Default,
-                WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
-                OnDrainStoreError = RecordLoopError,
-                OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
-                Transport = requests,
-                Backlog = pressure?.Backlog
-            };
-            var adapter = new ActorAdapter(
-                store.WorkerHeaders(store.BindWorkerNode(actor, auxiliaryActor)), actor, store.RootSelfIssuer,
-                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
-                local: requests is null ? null : (requests.Pending, node),
-                supported: WorkflowContributions.Supported);
-            var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
-            await store.PrimeAdmissionPressureAsync(cancellationToken);
-            var publicEvents = new RootAdmission(OpenMaintenance, TimeSpan.Zero);
-            var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
-                beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
-            {
-                AfterCleanStop = file.Dispose
-            };
-            Volatile.Write(ref reporter, runtime);
-            requests?.AttachStartWake(runtime);
-            try
-            {
-                await runtime.StartAsync(host, cancellationToken);
-                inlineStarts?.Attach(store, host.InlineStartOwner ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
-                    runtime.WakeLocal, requests?.HeldEdge);
-                if (workerResults is not null)
-                {
-                    var owner = host.WorkerResultOwner ?? throw new InvalidOperationException("Worker results require an owned Worker.");
-                    runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
-                    workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
-                }
-                workersReady?.SetResult();
-                return runtime;
-            }
-            catch
-            {
-                requests?.DetachStartWake(runtime);
-                await runtime.KillAsync();
-                throw;
-            }
-
-            void RecordLoopError(Exception error) => Volatile.Read(ref reporter)?.RecordLoopError(error);
-
-            async Task RunBesideAsync(CancellationToken stop)
-            {
-                try
-                {
-                    List<Task> loops = [watchdog.RunAsync(RecordLoopError, stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
-                        publicEvents.KeptEvents.RunAsync(RecordLoopError, stop)];
-                    if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
-                    await Task.WhenAll(loops);
-                }
-                finally
-                {
-                    if (Volatile.Read(ref reporter) is { } owner) requests?.DetachStartWake(owner);
-                }
-            }
-
-            async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
-            {
-                await workersReady!.Task.WaitAsync(stop);
-                await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, partitions,
-                    scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                    RecordLoopError, options.PollInterval, stop);
-            }
+            return await ActorOwners.StartEmbeddedAsync(Open, node, actor, endProcess, options, cancellationToken, onFault,
+                auxiliaryActor, protectChildBirths, inlineStarts, workerResults, jobWorkers, partitions, requests?.Pressure,
+                requests?.HeldEdge, file.Dispose, requests is null ? null : requests.AttachStartWake, requests is null ? null : requests.DetachStartWake,
+                (report, stop) => new RootAdmission(OpenMaintenance, TimeSpan.Zero).KeptEvents.RunAsync(report, stop),
+                WorkflowContributionMappings.Mappings, WorkflowJournalMapping.Projection);
 
             EngineDb OpenMaintenance()
             {

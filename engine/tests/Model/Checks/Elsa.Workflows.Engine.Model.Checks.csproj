@@ -8,11 +8,17 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
     <Using Include="Elsa.Actors.Hosting" />
+    <Using Include="Elsa.Actors.Persistence.EntityFrameworkCore.Commits" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="../../Persistence/EntityFrameworkCore/Conformance/ActorStore.cs" Link="ActorStore.cs" />
-    <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj" />
+    <Using Include="Elsa.Actors.Persistence.EntityFrameworkCore.Testing" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Simulation" />
+    <Using Include="Elsa.Actors.Testing" />
+    <Using Include="Elsa.Actors.SampleActors" />
     <Compile Include="../../Simulation/NativeTerminalFixture.cs" Link="NativeTerminalFixture.cs" />
     <ProjectReference Include="../Migration/SqliteFixture/Elsa.Workflows.Engine.Model.Migration.SqliteFixture.csproj" />
     <ProjectReference Include="../Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
@@ -31,9 +37,10 @@
   <ItemGroup>
     <Using Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Admissions" />
     <Using Include="Elsa.Actors.Ownership" />
     <Using Include="Elsa.Actors.Storage" />
-    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Actors.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
     <Using Include="Elsa.Workflows.Engine.SampleActors" />
   </ItemGroup>

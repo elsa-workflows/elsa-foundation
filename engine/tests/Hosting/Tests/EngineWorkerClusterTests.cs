@@ -79,8 +79,8 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         Assert.True(await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 12, TimeSpan.FromSeconds(12)), "The free host left jobs waiting.");
         await using (var engine = cluster.OpenEngine())
         {
-            var owners = await engine.Set<PartitionEntity>()
-                .Where(partition => engine.Set<WorkerAssignmentEntity>().Any(job => job.Partition == partition.Id))
+            var owners = await engine.PartitionRows()
+                .Where(partition => engine.WorkerAssignmentRows().Any(job => job.Partition == partition.Id))
                 .GroupBy(partition => partition.Owner).Select(owned => $"{owned.Key} {owned.Count()}").ToListAsync(cluster.Token);
             output.WriteLine("  workflow owners: " + string.Join(", ", owners));
         }
@@ -162,7 +162,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         } while (run.Status != "Accepted");
         await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 3, TimeSpan.FromSeconds(10));
         await using (var engine = cluster.OpenEngine())
-            foreach (var job in await engine.Set<WorkerAssignmentEntity>().ToListAsync(cluster.Token))
+            foreach (var job in await engine.WorkerAssignmentRows().ToListAsync(cluster.Token))
                 output.WriteLine($"  assignment tenant {job.Tenant} key {job.JobKey} slot {job.Slot} attempt {job.AttemptNumber}");
         EngineWorkerClusterNode.TestRun state;
         do
@@ -489,17 +489,17 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 
         internal Task ExecuteAsync(HostProcess host, int workflow) => EngineWorkerClusterNode.ExecuteAsync(host.Http, "jobs-" + workflow, Token);
 
-        internal async Task<int> CountJobsAsync(Expression<Func<WorkerAssignmentEntity, bool>> jobs)
+        internal async Task<int> CountJobsAsync(Expression<Func<ActorTables.WorkerAssignmentRow, bool>> jobs)
         {
             await using var engine = OpenEngine();
-            return await engine.Set<WorkerAssignmentEntity>().CountAsync(jobs, Token);
+            return await engine.WorkerAssignmentRows().CountAsync(jobs, Token);
         }
 
         internal async Task WaitForFinishedAsync(int workflows)
         {
             // The root row stays until retention removes it.
             await using var engine = OpenEngine();
-            while (await engine.Set<ActorListItemEntity>().CountAsync(run => run.Status == (int)Elsa.Actors.Core.ActorStatus.Finished, Token) < workflows)
+            while (await engine.ActorListItemRows().CountAsync(run => run.Status == (int)Elsa.Actors.Core.ActorStatus.Finished, Token) < workflows)
                 await Task.Delay(50, Token);
         }
 
@@ -512,10 +512,10 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             Mark("--- " + title);
             foreach (var call in Receiver.Calls) _output.WriteLine($"  call {call.At.TotalSeconds,7:0.000} {call.Workflow}/{call.Branch} from {call.Node}");
             await using var engine = OpenEngine();
-            foreach (var job in await engine.Set<WorkerAssignmentEntity>().AsNoTracking().OrderBy(job => job.Slot == null).ThenBy(job => job.Slot).ThenBy(job => job.Partition).Take(24).ToListAsync(Token))
+            foreach (var job in await engine.WorkerAssignmentRows().AsNoTracking().OrderBy(job => job.Slot == null).ThenBy(job => job.Slot).ThenBy(job => job.Partition).Take(24).ToListAsync(Token))
                 _output.WriteLine($"  job partition {job.Partition} actor {job.Actor} key {job.JobKey} slot {job.Slot} worker {job.Worker} attempt {job.AttemptNumber} " +
                     $"entered {job.EnteredAt != null} staged {job.PendingResult != null} accepted {job.ReceiptUntil != null}");
-            foreach (var owner in await engine.Set<PartitionEntity>().GroupBy(partition => partition.Owner)
+            foreach (var owner in await engine.PartitionRows().GroupBy(partition => partition.Owner)
                 .Select(owned => new { owned.Key, Count = owned.Count(), Epoch = owned.Max(partition => partition.Epoch) }).ToListAsync(Token))
                 _output.WriteLine($"  owner {owner.Key} holds {owner.Count} partitions, highest epoch {owner.Epoch}");
         }

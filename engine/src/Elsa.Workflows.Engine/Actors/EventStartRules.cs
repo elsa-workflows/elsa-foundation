@@ -1,8 +1,10 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
-using StartSpec = Elsa.Workflows.Engine.Durable.StartSpec;
+using StartSpec = Elsa.Actors.Durable.StartSpec;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -57,7 +59,7 @@ internal static class EventStartRules
         var start = await transaction.FindEventStartAsync(tenant, id, exclusive, token) ?? throw Refused();
         if (start.Settled is { } settled) return RequireBorn(settled).Intent == Intent(spec) ? settled.Reference : throw Refused();
         var template = ReadRegistration(start).Template;
-        return template.Type == spec.Model && template.TypeData == spec.Definition && (Durable.History)template.History == spec.History && !spec.Ephemeral
+        return template.Type == spec.Model && template.TypeData == spec.Definition && (Elsa.Actors.Durable.History)template.History == spec.History && !spec.Ephemeral
             ? null : throw Refused();
     }
 

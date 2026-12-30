@@ -14,25 +14,23 @@ internal sealed class Owner
     {
         Requests = network.Node(node);
         Model = new NativeModel(registry, new NativeOptions { Flaws = native?.Flaws ?? NativeFlaw.None, Gate = native?.Gate, OnExternal = native?.OnExternal, OnOutbound = native?.OnOutbound, Http = native?.Http, Expressions = native?.Expressions, OnFaulted = (run, fault) => _faults[run.Id] = fault });
-        Worker = new Worker(node, partition, store, new WorkflowInstance([Model, new Elsa.Workflows.Engine.Simulation.Sequence()]), new WorkerOptions
+        Worker = new SimulatedOwner(node, partition, store, BoundActor.WithSequence(Model), new OwnerSettings
         {
             Monotonic = monotonic ?? (static () => Environment.TickCount64),
             Lease = lease ?? Defaults.Lease,
             Transport = network.From(node),
         });
-        Host = new DurableHost([Worker]);
         Http = new HttpHost(node, Requests, new HttpRoutes(registry), store);
     }
 
-    public Worker Worker { get; }
-    public DurableHost Host { get; }
-    public Requests Requests { get; }
+    public SimulatedOwner Worker { get; }
+    public RequestLog Requests { get; }
     public NativeModel Model { get; }
     public HttpHost Http { get; }
 
     public async Task StartAsync()
     {
-        await Host.ActivateAsync(Worker.Partition);
+        await Worker.ActivateAsync(Worker.Partition);
         await Worker.PollAsync();   // caught up: from here on it hands over in memory
     }
 
@@ -65,7 +63,7 @@ internal sealed class Owner
             if (Environment.TickCount64 > deadline)
                 throw new TimeoutException("the pump did not reach its condition; in memory:\n  " + string.Join("\n  ",
                     Worker.Instances.Select(i => $"{i.Id} {i.Row?.Status} r{i.Row?.Revision} busy={i.Busy} {i.State ?? i.Row?.State}"))
-                    + "\n  messages: " + string.Join(", ", Worker.Messages.Select(m => m.Id)));
+                    + "\n  messages: " + string.Join(", ", Worker.MessageIds));
             if (!busy) await Task.Delay(1);
             if (!busy && keepPolling) await Worker.WokenAsync(null);    // the next pass reads the inbox
         }

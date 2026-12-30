@@ -40,9 +40,9 @@ internal static partial class EngineAuthoredEventChecks
             var produced = await InterruptPagedEventOwnerAtAsync(provider, path, afterProducer: true, async () =>
             {
                 await using var db = open();
-                var message = await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == RootPublicEventTicket.Scope &&
+                var message = await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == EventTicket.Scope &&
                     row.Kind == Kinds.Publish, token);
-                var ticket = RootPublicEventTicket.Decode(message);
+                var ticket = EventTicket.Decode(message).Info;
                 Check(!message.Done && ticket.Initial && ticket.Author?.Tenant == scope.Tenant &&
                     RootAdmissionWire.DecodePayload(ticket.Payload.Text, ticket.Payload.Escaped) == ProtectedSnapshotActor.Body,
                     "the producer committed its original body and initial authored ticket");

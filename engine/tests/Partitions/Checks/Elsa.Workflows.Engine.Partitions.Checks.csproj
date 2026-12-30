@@ -8,16 +8,15 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj" />
     <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <ProjectReference Include="../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Elsa.Actors.Addressing" />
     <Using Include="Elsa.Actors.Ownership" />
-    <Using Include="Elsa.Workflows.Engine.Partitions" />
-    <Using Include="Elsa.Workflows.Engine.Durable" />
-    <Using Include="Elsa.Workflows.Engine.SampleActors" />
-    <Using Include="Elsa.Workflows.Engine.Persistence.Conformance" />
+    <Using Include="Elsa.Actors.Partitions" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Persistence.Conformance" />
   </ItemGroup>
 </Project>

@@ -71,7 +71,7 @@ public sealed partial class EnginePublishedExecuteTests
             // Exactly one run per answered id: the key's second attempt created nothing.
             await using var engine = ServerTestDatabase.OpenEngine(shared);
             var ids = isolated.Select(start => start.Receipt!.WorkflowExecutionId!).Distinct().ToArray();
-            Assert.Equal(3, await engine.Set<RootBirthEntity>().CountAsync(birth => ids.Contains(birth.Reference), token));
+            Assert.Equal(3, await engine.RootBirthRows().CountAsync(birth => ids.Contains(birth.Reference), token));
         }
         finally { await shell.StopAsync(CancellationToken.None); }
 
@@ -143,7 +143,7 @@ public sealed partial class EnginePublishedExecuteTests
             // And the owners take new starts inline again.
             await WarmOwnersAsync(shell, http, simple, token);
 
-            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
+            Task<int> BirthsAsync() => engine.RootBirthRows().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }

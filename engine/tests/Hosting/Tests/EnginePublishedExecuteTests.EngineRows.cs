@@ -16,27 +16,27 @@ public sealed partial class EnginePublishedExecuteTests
         await HistoryOf(engine, [reference]).CountAsync(token),
         await MessagesOf(engine, [reference]).CountAsync(token));
 
-    private static IQueryable<InstanceEntity> InstancesOf(EngineDbContext engine, string[] references) =>
-        from birth in engine.Set<RootBirthEntity>()
-        join instance in engine.Set<InstanceEntity>().AsNoTracking() on new { Id = birth.Actor, birth.Partition } equals new { instance.Id, instance.Partition }
+    private static IQueryable<ActorTables.InstanceRow> InstancesOf(EngineDbContext engine, string[] references) =>
+        from birth in engine.RootBirthRows()
+        join instance in engine.InstanceRows().AsNoTracking() on new { Id = birth.Actor, birth.Partition } equals new { instance.Id, instance.Partition }
         where references.Contains(birth.Reference)
         select instance;
 
-    private static IQueryable<JournalEntryEntity> HistoryOf(EngineDbContext engine, string[] references) =>
-        from birth in engine.Set<RootBirthEntity>()
-        join entry in engine.Set<JournalEntryEntity>().AsNoTracking() on new { birth.Actor, birth.Partition } equals new { entry.Actor, entry.Partition }
+    private static IQueryable<ActorTables.JournalEntryRow> HistoryOf(EngineDbContext engine, string[] references) =>
+        from birth in engine.RootBirthRows()
+        join entry in engine.JournalEntryRows().AsNoTracking() on new { birth.Actor, birth.Partition } equals new { entry.Actor, entry.Partition }
         where references.Contains(birth.Reference)
         select entry;
 
-    private static IQueryable<MessageEntity> MessagesOf(EngineDbContext engine, string[] references) =>
-        from birth in engine.Set<RootBirthEntity>()
-        join message in engine.Set<MessageEntity>().AsNoTracking() on new { birth.Actor, birth.Partition } equals new { Actor = message.Target, message.Partition }
+    private static IQueryable<ActorTables.MessageRow> MessagesOf(EngineDbContext engine, string[] references) =>
+        from birth in engine.RootBirthRows()
+        join message in engine.MessageRows().AsNoTracking() on new { birth.Actor, birth.Partition } equals new { Actor = message.Target, message.Partition }
         where references.Contains(birth.Reference)
         select message;
 
-    private static IQueryable<PartitionEntity> PartitionOf(EngineDbContext engine, string reference) =>
-        from birth in engine.Set<RootBirthEntity>()
-        join partition in engine.Set<PartitionEntity>().AsNoTracking() on birth.Partition equals partition.Id
+    private static IQueryable<ActorTables.PartitionRow> PartitionOf(EngineDbContext engine, string reference) =>
+        from birth in engine.RootBirthRows()
+        join partition in engine.PartitionRows().AsNoTracking() on birth.Partition equals partition.Id
         where birth.Reference == reference
         select partition;
 

@@ -41,8 +41,8 @@ internal static partial class EngineAuthoredEventChecks
             await using (var db = open())
             {
                 var retained = await ReadTicketAsync(db, parkedTicket);
-                Check(retained.Done && await ReadKeptReasonAsync(db, parkedTicket) == (short)ParkKeepReason.Consumed &&
-                    RootPublicEventTicket.Decode(retained).Payload == parkedTicket.Payload,
+                Check(retained.Done && await ReadKeptReasonAsync(db, parkedTicket) == ParkedOperatorRows.Consumed &&
+                    EventTicket.Decode(retained).Info.Payload == parkedTicket.Info.Payload,
                     "the exhausted initial publication holds its exact payload while the author is parked");
             }
 
@@ -63,7 +63,7 @@ internal static partial class EngineAuthoredEventChecks
                 return actor;
             }
 
-            async Task<RootPublicEventTicket> SeedAsync(ActorCore.ActorRef author, string id)
+            async Task<EventTicket> SeedAsync(ActorCore.ActorRef author, string id)
             {
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
@@ -72,24 +72,20 @@ internal static partial class EngineAuthoredEventChecks
                     WHERE "Tenant" = {scope.Tenant} AND "Reference" = {author.Id} AND "Creation" = 1
                     """).SingleAsync(token);
                 var key = scope.Tenant + "_dead-letter";
-                var now = await EngineDialect.For(db).ReadTimeAsync(db, token);
-                var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0) { Tenant = scope.Tenant };
-                var ticket = RootPublicEventTicket.Authored(publication, new(id, new(address), Kinds.Publish), now - 1000);
-                if (db.Database.IsNpgsql())
-                {
-                    await EngineDialect.For(db).HoldFormatAsync(db, token);
-                    await EngineDialect.For(db).LockKeysAsync(db, [key], token);
-                }
-                await using var engine = EngineDialect.For(db).Open(db);
-                await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
+                var now = await db.TimeAsync(token);
+                var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0);
+                var ticket = EventTicket.Authored(scope.Tenant, publication, new(id, new(address), Kinds.Publish), now - 1000);
+                await EventTicket.LockAsync(db, key, token);
+                await using var engine = db.OpenActorContext();
+                await ticket.SendAsync(db, engine, token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
+                    UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {EventTicket.Scope}
                     """, token) != 1) throw new InvalidOperationException("Could not exhaust the initial publication ticket.");
                 await transaction.CommitAsync(token);
                 return ticket;
             }
 
-            async Task RequireDeadLetterAsync(RootPublicEventTicket ticket, IAsyncDisposable activeOwner)
+            async Task RequireDeadLetterAsync(EventTicket ticket, IAsyncDisposable activeOwner)
             {
                 await UntilAsync(activeOwner, async () =>
                 {
@@ -99,23 +95,22 @@ internal static partial class EngineAuthoredEventChecks
                 });
                 await using var db = open();
                 var stored = await ReadTicketAsync(db, ticket);
-                var deadLetter = RootPublicEventTicket.Decode(stored);
-                Check(deadLetter == (ticket with { ReceiptUntil = stored.KeepUntil, DeadLettered = true, Sequence = stored.Seq, Attempts = 3 }) &&
-                    stored.Target != ticket.Target.Id && stored.Trial == 0 &&
-                    stored.KeepUntil > ticket.Author!.AcceptedAt + (long)TimeSpan.FromMinutes(59).TotalMilliseconds,
+                Check(ticket.MatchesDeadLetter(stored, attempts: 3) &&
+                    stored.Target != ticket.Info.Target.Id && stored.Trial == 0 &&
+                    stored.KeepUntil > ticket.Info.Author!.AcceptedAt + (long)TimeSpan.FromMinutes(59).TotalMilliseconds,
                     "the original ticket identity and exact body survive as a bounded dead letter off the author mailbox");
                 var materialized = await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {ticket.Occurrence}
-                        UNION ALL SELECT 1 FROM "elsa_engine_event_publication" WHERE "Occurrence" = {ticket.Occurrence}) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {ticket.Info.Occurrence}
+                        UNION ALL SELECT 1 FROM "elsa_engine_event_publication" WHERE "Occurrence" = {ticket.Info.Occurrence}) AS "Value"
                     """).SingleAsync(token);
                 Check(!materialized, "no Event or dispatch row appears when the initial publication never committed");
             }
 
-            Task<MessageEntity> ReadTicketAsync(EngineDb db, RootPublicEventTicket ticket) => db.Messages.AsNoTracking()
-                .SingleAsync(message => message.Id == ticket.Id && message.InboxScope == RootPublicEventTicket.Scope, token);
+            Task<MessageEntity> ReadTicketAsync(EngineDb db, EventTicket ticket) => db.Messages.AsNoTracking()
+                .SingleAsync(message => message.Id == ticket.Info.Id && message.InboxScope == EventTicket.Scope, token);
 
-            Task<short?> ReadKeptReasonAsync(EngineDb db, RootPublicEventTicket ticket) => db.Database.SqlQuery<short?>($"""
-                SELECT "KeptBy" AS "Value" FROM "elsa_engine_message" WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
+            Task<short?> ReadKeptReasonAsync(EngineDb db, EventTicket ticket) => db.Database.SqlQuery<short?>($"""
+                SELECT "KeptBy" AS "Value" FROM "elsa_engine_message" WHERE "Id" = {ticket.Info.Id} AND "InboxScope" = {EventTicket.Scope}
                 """).SingleAsync(token);
 
             async Task UntilAsync(IAsyncDisposable activeOwner, Func<Task<bool>> condition)

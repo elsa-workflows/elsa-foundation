@@ -34,11 +34,11 @@ internal static class NativeTerminalEnvelopeChecks
         const long now = 1_702_310_000_000;
         var name = $"{scenario} {mode}";
         var oversize = boundary != Boundary.Exact;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("native-terminal-envelope");
-        var requests = new Requests(name);
-        var ingress = new InMemoryIngress(store, requests, name + "successor", (_, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
-        var reads = new ActorList(store, 16);
+        var requests = new RequestLog(name);
+        var ingress = store.Ingress(requests, name + "successor", (_, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
+        var reads = store.Reads(16);
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("detached", Wf.Set("done", "done", true)))
@@ -54,13 +54,13 @@ internal static class NativeTerminalEnvelopeChecks
         var creatorBatches = new List<string[]>();
         var candidateTurns = new List<TurnCommit>();
         var parentTerminates = new List<Message>();
-        var wire = new CountingStore(store, () => { }, (batch, landed) =>
+        var wire = store.Observe(() => { }, (batch, landed) =>
         {
             if (!landed) return;
             foreach (var turn in batch.Turns)
             {
                 if (turn.Instance == parentId && turn.Row is { Children: { } children } && candidateId.Length == 0)
-                    candidateId = ChildRegistry.Read(children).Single().Id;
+                    candidateId = CommitObservations.Children(children).Single().Id;
                 if (turn.Instance == parentId)
                     parentTerminates.AddRange(turn.Sent.Where(message => message.Kind == Kinds.Terminate && message.Target.Id == candidateId));
                 if (turn.Instance != candidateId) continue;
@@ -79,11 +79,11 @@ internal static class NativeTerminalEnvelopeChecks
             await DriveUntil(initial, () => creatorBatches.Count >= 2 && Awaiting("batch-three"));
             await Publish("batch-three");
             await DriveUntil(initial, () => creatorBatches.Count >= 3 &&
-                Row(candidateId) is { } row && ChildRegistry.Read(row.Children).SingleOrDefault() is { } child &&
+                Row(candidateId) is { } row && CommitObservations.Children(row.Children).SingleOrDefault() is { } child &&
                 Row(child.Id) is { Status: InstanceStatus.Running });
         }
         var beforeRestore = Row(candidateId) ?? throw new InvalidOperationException("The authored candidate did not start.");
-        var grandchild = ChildRegistry.Read(beforeRestore.Children).Single().Id;
+        var grandchild = CommitObservations.Children(beforeRestore.Children).Single().Id;
         var reference = new ActorCore.ActorRef(store.FoundationReferenceOf(scope.Tenant, candidateId, beforeRestore.Creation)!);
         var initialState = State(beforeRestore);
         var detachedHandles = creatorBatches.SelectMany(batch => batch).ToArray();
@@ -154,16 +154,16 @@ internal static class NativeTerminalEnvelopeChecks
             cascading is [var cascade] && cascade.Row is { } cascadeRow &&
             cascade.Expected == afterGrowth.Revision && cascadeRow.Status == expectedStatus &&
             cascade.Sent.Where(message => message.Kind == Kinds.Terminate).ToArray() is [var child] &&
-            child.CascadeOrigin && child.Sender == candidateId && child.SenderCreation == finished.Creation &&
+            child.FromCascade() && child.Sender == candidateId && child.SenderCreation == finished.Creation &&
             child.Target.Id == grandchild && child.TargetCreation == childRow?.Creation &&
             childRow?.Status == InstanceStatus.Cancelled &&
-            (thenDelete || parentTerminates is [var sent] && sent.CascadeOrigin && sent.SenderCreation == parentCreation &&
+            (thenDelete || parentTerminates is [var sent] && sent.FromCascade() && sent.SenderCreation == parentCreation &&
                 sent.TargetCreation == finished.Creation && cascade.Consumed.Contains(sent.InboxKey)) &&
             noticeTurns is [{ Turn.Row.Revision: var noticeRevision, Message: var notice }] &&
             noticeRevision == (oversize ? afterGrowth.Revision : cascadeRow.Revision) &&
             notice.Sender == candidateId && notice.SenderCreation == finished.Creation &&
             notice.Target.Id == parentId && notice.TargetCreation == parentCreation &&
-            notice.Read<FoundationChildNotice>() == new FoundationChildNotice(candidateId, expectedStatus, null, finished.Creation, !oversize),
+            notice.MatchesChildNotice(candidateId, expectedStatus, finished.Creation, !oversize),
             "the qualified cascade commits one bound terminate and the correct parent notice lands at its required boundary");
 
         if (oversize)
@@ -186,13 +186,13 @@ internal static class NativeTerminalEnvelopeChecks
         bool Awaiting(string name) => Row(candidateId) is { } row && State(row).Waits.Values
             .Any(wait => wait.Kind == "event" && wait.Key == "event:" + name);
         void Report(bool condition, string description) => check(condition, $"{name}: {description}");
-        async Task<IScopeActivation> Own(string suffix)
+        async Task<SimulatedActivation> Own(string suffix)
         {
             var node = name + suffix;
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node),
+            var worker = new SimulatedOwner(node, 0, wire, store.Bind(actor, (requests, node),
                 supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
-                new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) });
-            return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
+                new OwnerSettings { Monotonic = () => 0, Transport = new Replies(requests) });
+            return await worker.ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
         }
         async Task Publish(string id)
         {
@@ -202,7 +202,7 @@ internal static class NativeTerminalEnvelopeChecks
         }
     }
 
-    private static async Task DriveUntil(IScopeActivation owner, Func<bool> finished)
+    private static async Task DriveUntil(SimulatedActivation owner, Func<bool> finished)
     {
         await owner.WokenAsync(null);
         for (var pass = 0; pass < 48 && !finished(); pass++) await owner.RunAsync();
@@ -222,7 +222,7 @@ internal static class NativeTerminalEnvelopeChecks
     private static Node Spawn(int batch, string mode) => TestWf.Node<DispatchBatch>($"spawns-{batch}",
         (nameof(DispatchBatch.Workflow), "detached"), (nameof(DispatchBatch.Count), CreatorBatch), (nameof(DispatchBatch.Mode), mode));
 
-    private sealed class Replies(Requests requests) : IReplyTransport
+    private sealed class Replies(RequestLog requests) : IReplyTransport
     {
         public void Send(string node, Reply reply) => requests.Receive(reply);
     }

@@ -34,7 +34,7 @@ public sealed partial class EnginePublishedExecuteTests
         await host.RestartAsync(hosting => (hosting.FinishedRetentionSeconds, hosting.RetentionConfirmation) = (1, quote.Confirmation), token);
         var started = Stopwatch.GetTimestamp();
         int left;
-        while ((left = await host.QueryAsync(engine => engine.Set<ActorListItemEntity>().CountAsync(token))) != 0)
+        while ((left = await host.QueryAsync(engine => engine.ActorListItemRows().CountAsync(token))) != 0)
         {
             Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), $"{left} of {runs} runs left after 20 seconds. Retention: {Retention()}.");
             await Task.Delay(50, token);
@@ -46,7 +46,7 @@ public sealed partial class EnginePublishedExecuteTests
         {
             await Parallel.ForAsync(0, count, new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = token },
                 async (_, stop) => await host.StartRunAsync(stop));
-            while (await host.QueryAsync(engine => engine.Set<ActorListItemEntity>().AnyAsync(run => run.EndedAt == null, token)))
+            while (await host.QueryAsync(engine => engine.ActorListItemRows().AnyAsync(run => run.EndedAt == null, token)))
                 await Task.Delay(20, token);
             // The retention window.
             await Task.Delay(TimeSpan.FromSeconds(1), token);

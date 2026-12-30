@@ -208,7 +208,7 @@ public sealed partial class EnginePublishedExecuteTests
 
             async Task<AtomicRows> RowsAsync() => new(
                 await stores.GetRequiredService<RuntimeDbContext>().Set<RuntimeExecutablePinEntity>().CountAsync(token),
-                await engine.Set<RootBirthEntity>().CountAsync(token),
+                await engine.RootBirthRows().CountAsync(token),
                 await engine.Set<PreparedStartEntity>().CountAsync(token));
         }
         finally { await shell.StopAsync(CancellationToken.None); }
@@ -360,7 +360,7 @@ public sealed partial class EnginePublishedExecuteTests
             }
             // What nobody else sees yet is this transaction's own.
             await using var engine = ServerTestDatabase.OpenEngine(connection);
-            var committed = await engine.Set<RootBirthEntity>().Select(birth => birth.Reference).ToListAsync(cancellationToken);
+            var committed = await engine.RootBirthRows().Select(birth => birth.Reference).ToListAsync(cancellationToken);
             if (births.Except(committed).Count() >= 2) edge.ArmGroupLoss(transaction);
             return result;
         }

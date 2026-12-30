@@ -1,14 +1,13 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using System.Text;
 using Elsa.Actors.Core;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
-using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
-using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
+using static Elsa.Actors.Admissions.RootAdmissionWire;
+using Kinds = Elsa.Actors.Durable.Kinds;
 
 namespace Elsa.Workflows.Engine.Actors;
-
-/// <summary>A running workflow that waits for an event.</summary>
-internal sealed record EventWait(string Actor, string Wait, int Partition, string Reference);
 
 /// <summary>The messages that bring an event to the workflows that wait for it.</summary>
 internal static class EventMessages

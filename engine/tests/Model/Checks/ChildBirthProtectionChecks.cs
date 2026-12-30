@@ -53,7 +53,7 @@ internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, ActorCore.
     internal async Task<bool> MatchesBirthAsync(ActorCore.ActorRef child, ChildBirthProofChecks.Ticket actual, CancellationToken token)
     {
         if (!_protected.TryGetValue(child, out var pending) || pending.Issuance != actual.Issuance) return false;
-        return await EfStore.ConfirmRootChildBirthAsync(open, scope, pending.Actor, pending.Issuance, token) ==
+        return await ActorOwners.ConfirmRootChildBirthAsync(open, scope, pending.Actor, pending.Issuance, token) ==
             FoundationChildBirthProof.Unresolved;
     }
 
@@ -68,7 +68,7 @@ internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, ActorCore.
         if (!db.Database.IsSqlite()) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", token);
         // Ask the backend to take the same write lock the owner's checkpoint would need. A callback
         // already inside either writer cannot pass this independent write, even if the birth is invisible.
-        var parent = await ParentReferenceAsync(births[0], db, token);
+        var parent = await ChildBirthProofChecks.ParentReferenceAsync(db, scope.Tenant, births[0], token);
         var partition = await db.Database.SqlQuery<int>($"""
             SELECT b."Partition" AS "Value" FROM "elsa_engine_root" b
             WHERE b."Reference" = {parent}
@@ -83,13 +83,5 @@ internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, ActorCore.
                 """).SingleAsync(token))
                 throw new InvalidOperationException("A child birth was already visible while it still awaited host protection.");
         }
-    }
-
-    private async Task<string> ParentReferenceAsync(PendingChildBirth child, EngineDb db, CancellationToken token)
-    {
-        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
-        var issue = FoundationChildIssuance.Verify(key, scope.Tenant, child.Actor, child.Issuance)
-            ?? throw new InvalidOperationException("The prepared child issuance cannot be authenticated in its physical store.");
-        return Elsa.Workflows.Engine.Durable.FoundationRootCreator.ReferenceFor(key, scope.Tenant, new(issue.Parent, 1));
     }
 }

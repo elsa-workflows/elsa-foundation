@@ -42,7 +42,7 @@ public sealed class MySqlIdleTimeTests(TestServers servers)
     {
         var connectionString = await CreateAsync();
         await EngineMigrations.ApplyAsync("MySql", connectionString, new());
-        var options = StoreOptions.For("MySql", MySqlDialect.OwnPool(connectionString));
+        var options = StoreOptions.For("MySql", Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.MySqlOwnerPool(connectionString));
         EngineDb Create() => ServerHosting.CreateContext(options, "workflow");
         await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
         var host = new DbContextOptionsBuilder();
@@ -51,7 +51,7 @@ public sealed class MySqlIdleTimeTests(TestServers servers)
 
         await using (var transaction = await context.Database.BeginTransactionAsync())
         {
-            await using (await StoreTransaction.JoinAsync(Create, transaction.GetDbTransaction(), default)) { }
+            await using (await PartitionLock.JoinAsync(Create, transaction.GetDbTransaction())) { }
             // The transaction still holds what the engine locked.
             Assert.Equal(10, await context.Database.SqlQueryRaw<long>(ReadLimit).SingleAsync());
             await transaction.CommitAsync();

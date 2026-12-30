@@ -25,7 +25,9 @@ class WorkflowScopeTests(unittest.TestCase):
                     self.assertTrue(self.selected(event, [path])['studio'])
 
     def test_engine_inputs_select_the_engine_gate(self):
-        for path in ['engine/src/Elsa.Workflows.Engine/Durable/Worker.cs', 'tools/ci/engine_checks.py',
+        for path in ['engine/src/Elsa.Workflows.Engine/Actors/EventAdmission.cs', 'tools/ci/engine_checks.py',
+                     'foundation/Actors/src/Actors/Durable/Worker.cs',
+                     'foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/EfStore.cs',
                      'foundation/Actors/src/Core/Turns.cs', 'foundation/Actors/tests/Counter/Counter.cs']:
             with self.subTest(path=path):
                 self.assertTrue(self.selected(paths=[path])['engine'])

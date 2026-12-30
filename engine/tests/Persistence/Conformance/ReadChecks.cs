@@ -2,7 +2,7 @@ using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
-using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
+using static Elsa.Actors.Persistence.Conformance.Context;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
@@ -219,7 +219,7 @@ internal static class ReadChecks
         That(!await reads.CanRecoverAsync(Other, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "another tenant can have it tried again");
         That(!await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Resume), "a workflow without a state can go on from it");
         host.Workflows.Fails = false;
-        await host.CommandAsync(started, "retry", Durable.Kinds.Recover, parked.Selection, retry: true);
+        await host.CommandAsync(started, "retry", Elsa.Actors.Core.Kinds.Recover, parked.Selection, retry: true);
         await host.RunUntilAsync(() => host.ReceivedBy(started).Any(message => message.Kind == TestWorkflow.Fail));
         That(!await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "the delivery can be tried again after it succeeded");
         That(await ReadAsync(parked.Selection!) is null, "the workflow still showed what it kept");
