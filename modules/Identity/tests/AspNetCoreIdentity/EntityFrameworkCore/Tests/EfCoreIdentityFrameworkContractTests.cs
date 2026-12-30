@@ -718,8 +718,8 @@ public sealed class EfCoreIdentityFrameworkContractTests
 
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(EfCoreIdentitySeeder));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IOptions<IdentitySeedOptions>));
-        // The persistence authority, the seeder and the unknown role grant reporter, each once.
-        Assert.Equal(3, services.Count(descriptor => descriptor.ServiceType == typeof(IShellInitializer)));
+        // The persistence authority, the seeder, and the reporters of unknown role grants and of passwords that are off, each once.
+        Assert.Equal(4, services.Count(descriptor => descriptor.ServiceType == typeof(IShellInitializer)));
     }
 
     [Fact]
