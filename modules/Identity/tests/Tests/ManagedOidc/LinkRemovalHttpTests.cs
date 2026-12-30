@@ -22,7 +22,7 @@ public sealed class LinkRemovalHttpTests : ExternalAuthenticationHttpTestBase
     public async Task HTTP_unlink_preserves_a_proved_sibling_credential_and_invalidates_only_the_removed_link(bool managed, bool endedObservation)
     {
         var events = new CapturedSecurityEvents();
-        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuthEventSink>(events), databaseManagement: managed);
+        await using var host = await HttpHost.Start(services => services.AddSingleton<IAuditEventSink>(events), databaseManagement: managed);
         using var administrator = host.Browser(); using var company = host.Browser(); using var partner = host.Browser();
         await host.LoginAdministrator(administrator);
         var user = await SignInCompanyAndPartner(host, company, partner);
@@ -53,7 +53,7 @@ public sealed class LinkRemovalHttpTests : ExternalAuthenticationHttpTestBase
         Assert.Equal(managed, after.GetProperty("catalogRevision").GetString() != state.GetProperty("catalogRevision").GetString());
         await using var current = host.Scope();
         Assert.True((await current.ServiceProvider.GetRequiredService<IUserStore>().FindAsync("default", user))!.RoleIds.SetEquals(new[] { "reader" }));
-        Assert.Contains(events.Items, item => item.Detail["action"] == "link.remove" && item.Outcome == AuthEventOutcome.Success);
+        Assert.Contains(events.Items, item => item.Action == "link.remove" && item.Outcome == AuditEventOutcome.Success);
         Assert.DoesNotContain("opaque-Subject", JsonSerializer.Serialize(events.Items), StringComparison.Ordinal);
         Assert.DoesNotContain("credentialBinding", after.GetRawText(), StringComparison.OrdinalIgnoreCase);
     }

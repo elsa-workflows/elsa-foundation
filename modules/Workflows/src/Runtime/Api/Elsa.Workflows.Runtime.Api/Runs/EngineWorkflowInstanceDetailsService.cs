@@ -4,6 +4,7 @@ using Elsa.Workflows.Runtime.Api.Coalescing;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Inspection.Core;
@@ -17,7 +18,8 @@ internal sealed class EngineWorkflowInstanceDetailsService(
     EngineRunManagementAccess management,
     EngineRunInspection inspection,
     EngineActivityTimeline timeline,
-    EngineStepNames names) : IWorkflowInstanceDetailsService
+    EngineStepNames names,
+    WorkflowValueAccessAudit audit) : IWorkflowInstanceDetailsService
 {
     private static readonly IReadOnlyDictionary<string, WorkflowOutputView> Outputs = FrozenDictionary<string, WorkflowOutputView>.Empty;
 
@@ -42,7 +44,7 @@ internal sealed class EngineWorkflowInstanceDetailsService(
             incidents = await ProjectIncidentsAsync(run, snapshot.Incidents, canInspectSensitive, cancellationToken);
         }
 
-        return new WorkflowInstanceDetailsView(
+        var view = new WorkflowInstanceDetailsView(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
             incidents,
@@ -59,6 +61,8 @@ internal sealed class EngineWorkflowInstanceDetailsService(
                 Variables = ProjectVariables(run, committed.Variables, canInspectSensitive),
                 Inputs = ProjectInputs(run, committed.Inputs, canInspectSensitive)
             };
+        if (canInspectSensitive) await audit.RunOpenedAsync(state);
+        return view;
     }
 
     // Each incident on the step that raised it, as that step's own read shows it (#6963).

@@ -40,7 +40,7 @@ internal sealed class AspNetCoreIdentitySignInService(
 
     public async ValueTask<SignInOutcome> PasswordSignInAsync(string username, string password, string? tenantId, CancellationToken cancellationToken = default)
     {
-        if (!options.Value.Enabled) return SignInOutcome.Failure;
+        if (!options.Value.Enabled) return SignInOutcome.Refused("password-sign-in-off");
         var effectiveTenant = string.IsNullOrWhiteSpace(tenantId) ? options.Value.DefaultTenantId : tenantId;
         BindEffectiveTenant(effectiveTenant);
 
@@ -51,22 +51,22 @@ internal sealed class AspNetCoreIdentitySignInService(
             // time as a wrong password for a real one, then fail with the same generic outcome. Prevents
             // username enumeration via a timing side channel.
             passwordHasher.VerifyHashedPassword(new AspNetCoreIdentityUser(), DummyPasswordHash, password);
-            return SignInOutcome.Failure;
+            return SignInOutcome.Refused("unknown-user");
         }
 
         var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (!result.Succeeded)
-            return SignInOutcome.Failure;
+            return SignInOutcome.Refused(result.IsLockedOut ? "locked-out" : result.IsNotAllowed ? "not-allowed" : "wrong-password", user);
 
         // A disabled account fails like a wrong password. The check runs only after the password check, so a caller
         // without the password goes through the same path for a disabled account as for an active one.
         if ((await users.FindAsync(user.TenantId, user.Id, cancellationToken))?.Status == UserStatus.Disabled)
-            return SignInOutcome.Failure;
+            return SignInOutcome.Refused("user-disabled", user);
 
         if (sessionStore is not null)
         {
             var durable = canonicalSignIn is null ? null : await canonicalSignIn.SignInAsync(new(user.TenantId, user.Id, options.Value.ProviderId), cancellationToken);
-            return durable is null ? SignInOutcome.Failure : SignInOutcome.Success(durable);
+            return durable is null ? SignInOutcome.Refused("user-unavailable", user) : SignInOutcome.Success(durable, user);
         }
 
         // Build the principal through the Elsa claims-principal factory so tenant/role/permission claims are
@@ -87,7 +87,7 @@ internal sealed class AspNetCoreIdentitySignInService(
             await httpContextAccessor.HttpContext.SignInAsync(AspNetCoreIdentityDefaults.CookieScheme, principal);
 
         var session = await sessionService.GetAsync(principal, cancellationToken);
-        return SignInOutcome.Success(session);
+        return SignInOutcome.Success(session, user);
     }
 
     private async Task<AspNetCoreIdentityUser?> FindUserAsync(string username)
