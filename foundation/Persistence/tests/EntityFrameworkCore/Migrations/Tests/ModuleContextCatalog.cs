@@ -11,6 +11,7 @@ using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
+using Elsa.PacedCalls.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
@@ -44,6 +45,7 @@ internal static class ModuleContextCatalog
         typeof(StructuredLogsDbContext).Assembly,
         typeof(IdentityIamDbContext).Assembly,
         typeof(ExternalAuthenticationDbContext).Assembly,
+        typeof(PacedCallsDbContext).Assembly,
         typeof(SecretsDbContext).Assembly,
         typeof(StudioPreferencesDbContext).Assembly,
         typeof(WorkflowsDesignDbContext).Assembly,
@@ -84,7 +86,7 @@ internal static class ModuleContextCatalog
     public static readonly string[] OrdinalModules =
     [
         "ExternalAuthentication", "ActivitiesDesign", "Engine", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
-        "PublishingSnapshotReview", "Secrets", "Agent", "Assistant", "WorkflowsDesign"
+        "PacedCalls", "PublishingSnapshotReview", "Secrets", "Agent", "Assistant", "WorkflowsDesign"
     ];
 
     public static bool DeclaresOrdinal(Type context) =>

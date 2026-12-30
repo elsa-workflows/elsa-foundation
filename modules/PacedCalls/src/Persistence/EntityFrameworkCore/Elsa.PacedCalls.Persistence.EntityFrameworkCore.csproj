@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../Core/Elsa.PacedCalls.Core.csproj" />
+    <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="nuplane.json" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

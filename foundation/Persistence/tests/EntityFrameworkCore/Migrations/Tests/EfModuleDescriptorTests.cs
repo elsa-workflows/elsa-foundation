@@ -15,6 +15,7 @@ using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
+using Elsa.PacedCalls.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
@@ -53,6 +54,7 @@ public sealed class EfModuleDescriptorTests
         ("Agent", typeof(AgentDbContext), AgentEfModule.HistoryModuleName),
         ("Decisions", typeof(DecisionsDbContext), DecisionsEfModule.HistoryModuleName),
         ("Secrets", typeof(SecretsDbContext), SecretsEfModule.HistoryModuleName),
+        ("PacedCalls", typeof(PacedCallsDbContext), PacedCallsEfModule.HistoryModuleName),
         ("Connections", typeof(ConnectionsDbContext), ConnectionsEfModule.HistoryModuleName),
         ("Workflows.Runtime", typeof(RuntimeDbContext), RuntimeEfModule.HistoryModuleName),
         ("Workflows.Design", typeof(WorkflowsDesignDbContext), WorkflowsDesignEfModule.HistoryModuleName),
@@ -176,6 +178,7 @@ public sealed class EfModuleDescriptorTests
         (typeof(AssistantDbContext).Assembly, "modules/AI/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "foundation/Cluster/src/EntityFrameworkCore"),
         (typeof(ConnectionsDbContext).Assembly, "modules/Connections/src/Persistence/EntityFrameworkCore"),
+        (typeof(PacedCallsDbContext).Assembly, "modules/PacedCalls/src/Persistence/EntityFrameworkCore"),
         (typeof(DecisionsEfModule).Assembly, "modules/Decisions/src/Persistence/EntityFrameworkCore"),
         (typeof(AgentDbContext).Assembly, "modules/Agent/src/Persistence/EntityFrameworkCore"),
         (typeof(DataProtectionKeysDbContext).Assembly, "foundation/DataProtection/src/EntityFrameworkCore"),

@@ -1,0 +1,9 @@
+elsa_paced_calls.Outcome
+  0 Accepted
+  1 Rejected
+  2 GaveUp
+  3 Unknown
+elsa_paced_calls.Status
+  0 Waiting
+  1 UnderWay
+  2 Done

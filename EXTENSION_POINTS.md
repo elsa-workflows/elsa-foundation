@@ -133,6 +133,13 @@ not automatic constitution violations.
 | Connections Design (publish gate) | [`modules/Connections/src/Design/EXTENSION_POINTS.md`](modules/Connections/src/Design/EXTENSION_POINTS.md) |
 | Connections Workflows (http applicator + secret mask) | [`modules/Connections/src/Workflows/EXTENSION_POINTS.md`](modules/Connections/src/Workflows/EXTENSION_POINTS.md) |
 
+### Paced Calls
+
+| Domain | Catalog |
+|---|---|
+| Paced Calls core (retry and pacing rules, store) | [`modules/PacedCalls/src/Core/EXTENSION_POINTS.md`](modules/PacedCalls/src/Core/EXTENSION_POINTS.md) |
+| Paced Calls EF persistence | [`modules/PacedCalls/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/PacedCalls/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+
 ### Persistence
 
 | Domain | Catalog |

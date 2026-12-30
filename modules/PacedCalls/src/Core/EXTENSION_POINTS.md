@@ -1,0 +1,34 @@
+# Paced Calls Core extension points
+
+This preview module sends calls to an external endpoint no faster than the endpoint can take, over all workflows and
+hosts together. While the endpoint is down the calls wait, and when it comes back they are released gradually.
+Nothing else in Elsa refers to this module, so a host without it carries nothing of it.
+
+A call waits in the store until its endpoint's gate lets it through. The gate holds the limits and knows whether the
+endpoint is up. `PacedEndpoint` describes one endpoint: its limits, timeout, retries and recovery.
+
+## Replace
+
+Register your own implementation before `AddPacedCallRules`.
+
+| Contract | Default | Decides |
+| --- | --- | --- |
+| `IRetryRule` | `BackoffRetryRule`: a growing wait, up to `MaxAttempts` | When a failed call is tried again, or that it gives up |
+| `IPacingRule` | `GradualPacingRule`: closes after failures in a row, sends one test call at a time, and reopens one call at a time | When the next call may start, and what each result means for the ones after it |
+| `IPacedCallStore` | [EF Core](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) | Where calls and gates are kept |
+
+The rules only calculate. A store calls them while it holds the endpoint's lock, so they do no I/O and read no clock.
+Another store keeps its promises by running each method as one atomic step per endpoint and by using `Start`, `CanSettle`,
+`Settle` and `StopWaiting` of `PacedCall` for every change to a call.
+
+## What a result means
+
+| `CallResultKind` | The call | The gate |
+| --- | --- | --- |
+| `Accepted` | Done | The endpoint is up |
+| `Rejected` | Done, never repeated | The endpoint is up |
+| `Unavailable` | Tried again until `MaxAttempts` or `MaxAge` | Counts as a failure |
+| `Unknown` | Sent again only when `RecognizesRepeats` is on. Otherwise done, for a person to look into | Counts as a failure |
+
+A call that ends without an answer has the outcome `GaveUp` only when no attempt can have arrived. If one may have, the
+outcome is `Unknown`.
