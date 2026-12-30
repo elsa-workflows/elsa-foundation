@@ -23,22 +23,35 @@ One read goes like this:
 1. Set `from` to the last end time of the previous read, minus the overlap. Leave it out in the first read.
 2. Follow `nextCursor` until it is null. A page can be empty and still have a `nextCursor`.
 3. Skip runs without a `completedAt`. They have not finished.
-4. Store each other run under its `tenantId` and `workflowExecutionId`. If you already have it, replace it.
+4. Store each other run under its `tenantId` and `workflowExecutionId`, with the [details](#read-one-run) you want to keep. If you already have the run with the same status and `completedAt`, you can skip it. Otherwise replace it.
 5. Once every page is stored, remember the highest `completedAt`. If the read stops halfway, repeat it from the old time.
 
 Runs that finish while you read do not move the pages that follow. The next read finds them.
 
-The account needs the permissions `workflows/runtime:read` and `workflows/activity-executions:inspect`, and `workflows/activity-executions:inspect-values` to see values such as the correlation id. Elsa leaves out runs that the account may not inspect, without an error. A list covers one tenant.
+The account needs the permissions `workflows/runtime:read` and `workflows/activity-executions:inspect`, and `workflows/activity-executions:inspect-values` to see values such as the correlation id. It must be able to inspect every run: Elsa leaves out the others without an error, so you would not notice that they are missing. A list covers one tenant.
+
+## Read one run
+
+The list holds a summary only. Deleting a run deletes everything below too, so read what you need before you count the run as archived.
+
+| Read | Holds |
+|---|---|
+| `GET /runtime/workflows/instances/{workflowExecutionId}` | The run with its incidents |
+| The same with `/history` | What happened in the run, in order |
+| The same with `/activity-executions` | The steps, and references to their recorded values |
+| The same with `/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload` | One recorded value. Needs `workflows/activity-executions:resolve-value-payloads` for its content |
+
+The first three are paged too, so follow their cursors to the end.
 
 ## Why the overlap is needed
 
 A run gets its end time just before the database transaction that ends it commits, and you can only see it after that commit. So a run that ended at 10:00:00.100 can appear after one that ended at 10:00:00.300. A reader that goes on from 10:00:00.300 never sees the first one.
 
-The end time comes from the database server. The clocks of the Elsa hosts have no influence on it.
+On PostgreSQL, SQL Server and MySQL the end time comes from the database server, so differences between the clocks of the Elsa hosts do not matter.
 
-Under load the delay is usually less than a second. On PostgreSQL, a host that stalls can add up to about 20 seconds, because after that its transaction is rolled back. The commit itself can take longer when the database server is in trouble, and there is no fixed limit on that. Use an overlap of five minutes. If you do not have the third rule in place, also compare a longer period regularly, such as the last day.
+Under load the delay is usually less than a second. On PostgreSQL, a host that stalls can add up to about 20 seconds, because after that its transaction is rolled back. The commit itself can take longer when the database server is in trouble, and there is no fixed limit on that, on any database. Use an overlap of five minutes. If you do not have the third rule in place, also compare a longer period regularly, such as the last day.
 
-A failover or a restored backup can set the database back in time. A run that you already have can then finish again with another result, which is why a run that you read again replaces the one you have. After such an event, read again from before the moment that the database went back to.
+A failover or a restored backup can set the database back in time, or continue on a server whose clock is behind. A run that you already have can then finish again with another result, which is why a run that you read again replaces the one you have. After such an event, read again from well before it.
 
 ## Failed runs
 
@@ -52,12 +65,12 @@ Only the first one is finished. The others get a `completedAt` when they finish,
 
 ## Delete archived runs
 
-Leave `FinishedRetentionSeconds`, `CancelledRetentionSeconds` and `FaultedRetentionSeconds` of the `WorkflowsEngine` feature empty, which is the default. Elsa then keeps every run until you delete it.
+Leave `FinishedRetentionSeconds`, `CancelledRetentionSeconds` and `FaultedRetentionSeconds` of the `WorkflowsEngine` feature empty, which is the default, on every host. The hosts of a tenant share one policy, so a single host with a value can turn deletion on again. `GET /runtime/workflows/retention` shows the policy in force.
 
 To keep a week of runs in Elsa, for example, list the runs with `to` set to a week ago and handle each one that has a `completedAt`:
 
-- If your archive has it, delete it with `DELETE /runtime/workflows/instances/{workflowExecutionId}`. This needs the permission `workflows/runtime:manage`.
-- If your archive does not have it, store it first.
+- If your archive has it with the same status and `completedAt`, delete it with `DELETE /runtime/workflows/instances/{workflowExecutionId}`. This needs the permission `workflows/runtime:manage`.
+- Otherwise store it first.
 
 **Never delete a run without a `completedAt`.** Deleting a run that has not finished stops it.
 
@@ -66,6 +79,7 @@ A `409` means that the run cannot be deleted yet. Try again in the next round.
 ## What you cannot archive
 
 - A finished run of an [Ephemeral](persistence-modes.md#what-ephemeral-saves) workflow, because it is never saved.
-- Recorded step values that are older than `RecordedValueRetentionDays`, 30 by default. They are deleted before the run is, so copy them in time.
+- Recorded step values that have expired. They are kept for `RecordedValueRetentionDays`, 30 by default, and a workflow can choose a shorter period.
+- Test runs, because the list does not show them.
 
 [Edit this page on GitHub](https://github.com/elsa-workflows/elsa-foundation/edit/main/website/docs/essentials/archive-finished-runs.md).

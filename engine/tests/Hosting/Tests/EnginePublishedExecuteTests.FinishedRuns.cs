@@ -22,8 +22,8 @@ public sealed partial class EnginePublishedExecuteTests
         var token = deadline.Token;
         await using var first = await OneNodeHost.StartAsync("finished_runs", atomicAdmission: true, [Line("slow"), Line("quick")], token, owners: 2);
         await using var second = await first.AddNodeAsync(token);
-        // While one node waits for a commit, the other one ends the runs of its own partitions.
-        while (await first.QueryAsync(engine => engine.PartitionRows().Where(partition => partition.Owner != null).Select(partition => partition.Owner).Distinct().CountAsync(token)) < 2)
+        // Each node has two owners. The one of the slow run will wait for its commit, and the others end the runs of their partitions.
+        while (await first.QueryAsync(engine => engine.PartitionRows().Where(partition => partition.Owner != null).Select(partition => partition.Owner).Distinct().CountAsync(token)) < 4)
             await Task.Delay(50, token);
         // PostgreSQL runs a deferred trigger inside COMMIT, so a run of the slow workflow has its end time and nobody sees it yet.
         await ServerTestDatabase.ExecuteAsync(first.Database.ConnectionString, $"""
@@ -36,7 +36,7 @@ public sealed partial class EnginePublishedExecuteTests
         await GateAsync($"SELECT pg_advisory_lock({commitLock})");
 
         var slow = first.SendAsync(HttpMethod.Post, "/runtime/workflows/executables/slow/execute", token);
-        while (await GateAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = " + commitLock) is 0L)
+        while (await GateAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND objid = " + commitLock) is 0L)
             await Task.Delay(10, token);
         await Task.Delay(5, token);
         var quick = Task.WhenAll(Enumerable.Range(0, 16).Select(_ => second.StartRunAsync(token)));
