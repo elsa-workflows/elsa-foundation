@@ -31,9 +31,10 @@ design ownership, payload visibility, provider authoring authority and current c
 revision changes during validation refuse the result. Existing custom authoring-service implementations
 without this optional operation return `unavailable`.
 
-A draft with a credential in one of its activities is refused before it is stored (422,
-`activity.draft.credential-refused`), by the same rule as a workflow definition. Content that the provider can't read
-yet is stored unjudged; publishing refuses it.
+A draft with a credential in one of its activities is refused before it is stored (422, `activity.draft.refused`), by
+the same rule as a workflow definition. So is a draft whose activities can't be checked, because one can't be read or
+has no list of inputs or outputs. A draft without a readable root activity is stored; publishing refuses it. An upgrade
+plan rewrites the versions in stored drafts without this check; publishing refuses a credential that this brings to light.
 
 ## Supported route areas
 

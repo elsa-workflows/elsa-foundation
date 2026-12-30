@@ -49,18 +49,19 @@ internal sealed class ActivityDataSelectionDraftValidator(
             var subject = new ActivityDiagnosticSubject(request.SubjectKind, request.DraftId, request.DefinitionId, Revision: request.Revision);
             var diagnostics = ActivityDiagnosticOrderer.Order(existing.Diagnostics.Concat(findings.Select(finding => new ActivityDiagnostic(
                 "activity.data-selection.invalid", finding.Severity == ValidationSeverities.Warning ? ActivityDiagnosticSeverity.Warning : ActivityDiagnosticSeverity.Error,
-                finding.Message, subject, Location(finding.Path),
+                finding.Message, subject, Location(request.State.Provider.ProviderKey, finding.Path),
                 Metadata: new Dictionary<string, string>(StringComparer.Ordinal) { ["validationPath"] = finding.Path, ["validationType"] = finding.Type }))));
             return existing with { IsValid = diagnostics.All(x => x.Severity != ActivityDiagnosticSeverity.Error), Diagnostics = diagnostics };
         }
+    }
 
-        ActivityDiagnosticLocation Location(string path)
-        {
-            const string marker = "/inputs/";
-            var input = path.LastIndexOf(marker, StringComparison.Ordinal);
-            return input < 0 ? new(ProviderKey: request.State.Provider.ProviderKey) :
-                new(ProviderKey: request.State.Provider.ProviderKey, ReferenceKey: path[(input + marker.Length)..],
-                    NodeOrigin: [new("AuthoredNode", path[..input])]);
-        }
+    /// <summary>Where a finding of a workflow validation rule, at <paramref name="path"/>, sits in a draft.</summary>
+    internal static ActivityDiagnosticLocation Location(string providerKey, string path)
+    {
+        const string marker = "/inputs/";
+        var input = path.LastIndexOf(marker, StringComparison.Ordinal);
+        return input < 0 ? new(ProviderKey: providerKey) :
+            new(ProviderKey: providerKey, ReferenceKey: path[(input + marker.Length)..],
+                NodeOrigin: [new("AuthoredNode", path[..input])]);
     }
 }

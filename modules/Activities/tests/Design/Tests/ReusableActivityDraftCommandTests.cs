@@ -1198,6 +1198,7 @@ public sealed class ReusableActivityDraftCommandTests
     [InlineData("replace")]
     [InlineData("conflict copy")]
     [InlineData("migrate")]
+    [InlineData("fork")]
     public async Task A_credential_in_an_activity_of_an_unfinished_draft_is_refused_and_nothing_is_stored(string operation)
     {
         var harness = new Harness(candidateProjector: new RejectedCandidateProjector(hiddenVersion: true));
@@ -1211,13 +1212,14 @@ public sealed class ReusableActivityDraftCommandTests
             "create draft" => () => harness.Service.CreateDraftAsync(new(definitionId, null, Harness.Manifest("{}"), Harness.Contract("other").ToView(), []), default),
             "replace" => () => harness.Service.ReplaceDraftAsync(new(draftId, 1, Harness.Contract("other").ToView(), Harness.Manifest("{}"), []), default),
             "conflict copy" => () => harness.Service.CreateConflictCopyAsync(new(draftId, 1, Harness.Contract("other").ToView(), Harness.Manifest("{}"), []), default),
-            _ => () => harness.Service.MigrateDraftAsync(new(draftId, 1, "target.provider", "1"), default)
+            "migrate" => () => harness.Service.MigrateDraftAsync(new(draftId, 1, "target.provider", "1"), default),
+            _ => () => harness.PreviewForkAsync()
         };
         var refusal = await Assert.ThrowsAsync<ActivityAuthoringException>(write);
 
-        Assert.Equal("activity.draft.credential-refused", refusal.ErrorCode);
+        Assert.Equal("activity.draft.refused", refusal.ErrorCode);
         Assert.Contains("input 'ApiKey' on activity 'node'", refusal.Message, StringComparison.Ordinal);
-        Assert.Single(harness.Stores.Definitions);
+        Assert.Single(harness.Stores.Definitions, definition => definition.Id == definitionId);
         Assert.Equal(1, Assert.Single(await ((IActivityDefinitionDraftStore)harness.Stores).ListByDefinitionAsync(definitionId)).Revision);
     }
 
@@ -1270,6 +1272,7 @@ public sealed class ReusableActivityDraftCommandTests
                 targetProvider ?? new MigratingProvider("target.provider", [new("elsa.activity-graph", "1")])
             ]);
             var contractCapabilities = capabilityCatalog ?? new EmptyCapabilityCatalog();
+            var credentials = new Elsa.Activities.Design.Api.Drafts.ActivityDraftCredentialAdmission([candidateProjector ?? new CandidateProjector()], Credentials);
             Service = new(
                 Stores,
                 Stores,
@@ -1288,7 +1291,7 @@ public sealed class ReusableActivityDraftCommandTests
                 registry,
                 new StubValidator(_time, invalidValidation, candidateValidation),
                 new ActivityContractAuthoringValidator(contractCapabilities),
-                new([candidateProjector ?? new CandidateProjector()], Credentials),
+                credentials,
                 typeKeyPolicy ?? new DefaultActivityTypeKeyPolicy(),
                 _ids,
                 _time,
@@ -1308,6 +1311,7 @@ public sealed class ReusableActivityDraftCommandTests
                 decorateApplyCommand?.Invoke(Stores) ?? Stores,
                 registry,
                 new ActivityContractAuthoringValidator(contractCapabilities),
+                credentials,
                 typeKeyPolicy ?? new DefaultActivityTypeKeyPolicy(),
                 _ids,
                 new HmacActivityForkCandidateIdCodec(Options.Create(new ActivityTokenSigningOptions

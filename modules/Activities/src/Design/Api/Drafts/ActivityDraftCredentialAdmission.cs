@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
@@ -16,17 +17,33 @@ internal sealed class ActivityDraftCredentialAdmission(
     IEnumerable<IActivityDataSelectionDocumentProjector> projectors,
     ICredentialLiteralValidator validator)
 {
-    /// <summary>Refuses <paramref name="state"/>, the content for draft <paramref name="draft"/>, when an activity in it holds a credential. The refusal never carries the value.</summary>
+    /// <summary>
+    /// Refuses <paramref name="state"/>, the content for draft <paramref name="draft"/>, when an activity in it holds a
+    /// credential or can't be checked for one. The refusal never carries the value.
+    /// </summary>
     public async ValueTask AdmitAsync(ActivityDiagnosticSubject draft, ActivityDefinitionDraftState state, CancellationToken cancellationToken)
     {
         foreach (var projector in projectors)
         {
-            if (await ReadRootAsync(projector, draft.Id, state, cancellationToken) is not { } root)
-                continue;
+            IReadOnlyList<ValidationError> refusals;
+            try
+            {
+                if (await ReadRootAsync(projector, draft.Id, state, cancellationToken) is not { } root)
+                    continue;
+                refusals = await validator.Validate(new([], root, [], [], null), cancellationToken);
+            }
+            // A structure handler throws this for a nested activity it can't read. Its message can quote the draft.
+            catch (JsonException)
+            {
+                throw Refused("An activity inside the draft can't be read, so it can't be checked for credentials.", []);
+            }
 
-            var refusals = await validator.Validate(new([], root, [], [], null), cancellationToken);
             if (refusals.Count > 0)
-                throw Refused(draft, refusals);
+                throw Refused(
+                    string.Join(' ', refusals.Select(refusal => refusal.Message)),
+                    [.. refusals.Select(refusal => new ActivityDiagnostic(
+                        refusal.Type, ActivityDiagnosticSeverity.Error, refusal.Message, draft,
+                        ActivityDataSelectionDraftValidator.Location(state.Provider.ProviderKey, refusal.Path)))]);
         }
     }
 
@@ -49,10 +66,6 @@ internal sealed class ActivityDraftCredentialAdmission(
         }
     }
 
-    private static ActivityAuthoringException Refused(ActivityDiagnosticSubject draft, IReadOnlyList<ValidationError> refusals) => new(
-        422,
-        "activity.draft.credential-refused",
-        "Activity draft holds a credential",
-        string.Join(' ', refusals.Select(refusal => refusal.Message)),
-        [.. refusals.Select(refusal => new ActivityDiagnostic(refusal.Type, ActivityDiagnosticSeverity.Error, refusal.Message, draft))]);
+    private static ActivityAuthoringException Refused(string message, IReadOnlyList<ActivityDiagnostic> diagnostics) =>
+        new(422, "activity.draft.refused", "Activity draft refused", message, diagnostics);
 }
