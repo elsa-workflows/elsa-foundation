@@ -10,32 +10,24 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// </summary>
 internal static class CommandRefusalWriter
 {
-    internal static Task<bool> TrySaveAsync(ActorDb db, RecoveredParkRefusal refusal, CancellationToken token) =>
-        TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, refusal.Suspended || refusal.WithheldInputs,
-            row => row.Revision == refusal.Expected && row.Status == (int)InstanceStatus.Running && row.ParkAt is null &&
-                row.Suspended == refusal.Suspended,
-            (row, _) =>
+    internal static Task<bool> TrySaveAsync(ActorDb db, OperatorCommandRefusal refusal, CancellationToken token)
+    {
+        var (root, decision) = (refusal.Root, refusal.Decision);
+        var command = WithoutParkFacts(decision.Operator);
+        return TrySaveAsync(db, root, command, refusal.SelfIssuer, decision.CommandsOnly, row => row.Revision == decision.Revision,
+            async (row, inbox) =>
             {
                 (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
-                return Task.CompletedTask;
+                if (decision.StopsClearing) (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null);
+                if (decision.RetryDelay is { } delay) await inbox.AddAsync(NextAttempt(db, root, command, delay), token);
             }, token);
+    }
 
     internal static Task<bool> TrySaveAsync(ActorDb db, LiveCompoundRefusal refusal, CancellationToken token) =>
         TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, refusal.Current.Suspended || refusal.Withheld,
             row => row.Status == (int)InstanceStatus.Running && row.ParkAt is null && refusal.Current ==
                 new LiveCompoundRoot(row.Revision, row.Suspended, row.Jobs!, row.NextJobGeneration, row.Header!, row.Fault),
             (_, _) => Task.CompletedTask, token);
-
-    internal static Task<bool> TrySaveAsync(ActorDb db, RootParkedRefusal refusal, CancellationToken token) =>
-        TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, commandsOnly: false,
-            row => row.Revision == refusal.Expected && row.ParkAt is not null,
-            async (row, inbox) =>
-            {
-                (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
-                if (refusal.Stops) (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null);
-                else if (refusal.ProtectionRefusals is { } refusals)
-                    await inbox.AddAsync(NextAttempt(db, refusal.Root, refusal.Command, ParkRetryDelay(refusals)), token);
-            }, token);
 
     private static async Task<bool> TrySaveAsync(ActorDb db, WorkerRoot root, Message command, FoundationSelfIssuer? issuer, bool commandsOnly,
         Func<StoredActor, bool> isExpected, Func<StoredActor, WorkflowInbox, Task> update, CancellationToken token)

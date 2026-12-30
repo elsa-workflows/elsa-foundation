@@ -13,12 +13,12 @@ public sealed class TurnCommandTests
     [Fact]
     public void The_kinds_of_command_are_a_closed_set()
     {
-        var command = typeof(TurnCommand);
-        var kinds = command.Assembly.GetTypes().Where(type => type.IsSubclassOf(command)).ToList();
+        var types = typeof(TurnCommand).Assembly.GetTypes().Where(type => type.IsAssignableTo(typeof(TurnCommand))).ToLookup(type => type.IsAbstract);
+        var (bases, kinds) = (types[true], types[false]);
 
-        Assert.True(command.IsAbstract);
-        Assert.All(command.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic),
-            constructor => Assert.True(constructor.IsFamilyAndAssembly, "Only the engine and its friend assemblies may derive from TurnCommand."));
+        Assert.Contains(typeof(TurnCommand), bases);
+        Assert.All(bases.SelectMany(type => type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)),
+            constructor => Assert.True(constructor.IsFamilyAndAssembly, $"Only the engine and its friend assemblies may derive from {constructor.DeclaringType!.Name}."));
         Assert.NotEmpty(kinds);
         Assert.All(kinds, kind => Assert.True(kind.IsSealed, $"{kind.Name} must be sealed."));
     }
