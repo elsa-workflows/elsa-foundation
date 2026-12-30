@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.ActivityMap.Rewrites;
 /// <para>Elsa 3 took the time-out from the host's HTTP client, so the export does not hold it. Elsa 4 waits 60 seconds unless
 /// the activity says otherwise, so the host's own time-out is written on the activity, and an unknown one is refused.</para>
 /// <para>Elsa 3 sent <c>Authorization</c> as a request header. Elsa 4 takes credentials from an http connection only, and its
-/// host refuses a credential header when the step runs. So an <c>Authorization</c> that can hold a value is refused here,
+/// host refuses a credential header when a workflow is saved, published or run. So an <c>Authorization</c> that can hold a value is refused here,
 /// with guidance to use a connection, and so is each credential header named in a fixed request header map. A null or blank
 /// <c>Authorization</c> converts: Elsa 3 added no header for it.</para>
 /// </remarks>

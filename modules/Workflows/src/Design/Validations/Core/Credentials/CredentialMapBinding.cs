@@ -11,8 +11,8 @@ namespace Elsa.Workflows.Design.Validations.Core.Credentials;
 /// </summary>
 /// <remarks>
 /// A fixed map is judged by its keys. An expression is judged by the keys its text writes out, because
-/// <c>({ Authorization: 'Bearer …' })</c> stores the credential as readably as a fixed map does. Not found here: a key that
-/// an expression puts together, and a map that is read from a variable, an input or a result.
+/// <c>({ Authorization: 'Bearer …' })</c> stores the credential as readably as a fixed map does. That reads the text only,
+/// so it is a best effort: a key that an expression puts together and a map that is read from elsewhere are not found.
 /// </remarks>
 internal static class CredentialMapBinding
 {
@@ -45,12 +45,23 @@ internal static class CredentialMapBinding
         }
     }
 
-    // Quoted ("Authorization"), as a member of an object ({ Authorization: … }) or assigned (headers.Authorization = …).
-    // The bare word is no key: it can name a variable or be a part of another key.
+    /// <summary>Whether <paramref name="text"/> has <paramref name="key"/> in the place of a key, not as a value or in a read.</summary>
     private static bool WritesOut(string text, string key)
     {
+        const string gap = @"(?:\s|//[^\n]*\n|/\*(?:[^*]|\*+[^*/])*\*+/)*";
+        const string assigned = gap + @"(?:\?\?|\|\||&&|\+)?=[^=]";
         var name = Regex.Escape(key);
-        return Regex.IsMatch(text, $@"[""'`]{name}\\?[""'`]|[{{,]\s*{name}\s*:|\.{name}\s*=[^=]",
+        var quoted = $@"\\?[""'`]{name}\\?[""'`]";
+        string[] places =
+        [
+            $"{quoted}{gap}:",                                 // { "Authorization": … }
+            $@"[{{,]{gap}{name}{gap}:",                        // { Authorization: … }
+            $@"[{{,]{gap}\[{gap}{quoted}{gap}\]{gap}:",        // { ["Authorization"]: … }
+            $@"[\[({{]{gap}{quoted}{gap},",                    // ["Authorization", …], append("Authorization", …)
+            $@"\[{gap}{quoted}{gap}\]{assigned}",              // headers["Authorization"] = …
+            $@"\.{name}{assigned}"                             // headers.Authorization = …
+        ];
+        return Regex.IsMatch(text, string.Join('|', places),
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     }
 }

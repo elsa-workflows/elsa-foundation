@@ -20,6 +20,11 @@ public sealed class CredentialMapBindingTests
     [InlineData("JavaScript", "({ 'X-Note': 'value',\n  \"authorization\" : 'Bearer ' + variables.token })")]
     [InlineData("JavaScript", "const headers = {}; headers.Authorization = 'value'; return headers;")]
     [InlineData("JavaScript", """JSON.parse("{\"Authorization\":\"value\"}")""")]
+    [InlineData("JavaScript", "({ 'X-Note': 1, // sign in\n Authorization: 'value' })")]
+    [InlineData("JavaScript", "({ /* sign in */ Authorization: 'value' })")]
+    [InlineData("JavaScript", "({ ['Authorization']: 'value' })")]
+    [InlineData("JavaScript", "Object.fromEntries([['Authorization', 'value']])")]
+    [InlineData("JavaScript", "headers.Authorization ??= 'value'; return headers;")]
     [InlineData("CSharp", """new Dictionary<string, string> { ["Authorization"] = "value" }""")]
     [InlineData("Liquid", """{"Authorization":"Bearer {{ Variables.token }}"}""")]
     public void A_credential_key_that_the_definition_writes_out_is_found(string expressionType, string text) =>
@@ -31,6 +36,9 @@ public sealed class CredentialMapBindingTests
     [InlineData("JavaScript", "({ 'X-Auth': authorization })")]
     [InlineData("JavaScript", "({ 'X-Auth': variables.authorization })")]
     [InlineData("JavaScript", "({ 'X-Auth': known ? authorization : '' })")]
+    [InlineData("JavaScript", "({ 'X-Forwarded': input.headers['Authorization'], 'X-Note': 1 })")]
+    [InlineData("JavaScript", "({ 'X-Forwarded': headers.Authorization === 'value' })")]
+    [InlineData("JavaScript", "({ 'Access-Control-Request-Headers': 'authorization', 'X-Note': 1 })")]
     [InlineData("JavaScript", "({ ['Author' + 'ization']: 'value' })")]
     [InlineData("Variable", "authorization")]
     public void Any_other_text_is_accepted(string expressionType, string text) => Assert.Empty(Find(expressionType, text));

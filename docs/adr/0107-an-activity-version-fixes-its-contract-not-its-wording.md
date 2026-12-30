@@ -35,7 +35,8 @@ A reusable activity from a file names the versions of the activities it uses. An
 the host moves both to the same installed version (ADR 0101 section 1) and the stored one is not older than the file asks.
 
 The names that a map input refuses as credentials when a workflow is saved or published, such as `Authorization`, are kept
-with the presentation. No run depends on them, and a name can be added without a new version number.
+with the presentation. No run depends on them, and a name can be added without a new version number. A workflow that uses an
+older version of the activity keeps the names of that version.
 
 An editor hint of `password` also makes the value of an input a secret. That fact is part of the contract.
 
