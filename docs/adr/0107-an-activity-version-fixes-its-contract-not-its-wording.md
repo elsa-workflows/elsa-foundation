@@ -27,9 +27,12 @@ An activity version consists of a contract and a presentation.
 - **The contract** is what a workflow depends on: the keys, types and defaults of inputs and outputs, whether they are
   required or secret, outcomes, child slots, side effects and how it runs. The hash of a version covers the contract only.
   Another contract under a stored version number is refused, as before.
-- **The presentation** is what Studio shows: names, help texts, categories, order, tier, editor, options, icon and palette
+- **The presentation** is what Studio shows: labels, help texts, categories, order, tier, editor, options, icon and palette
   hints. When it differs, the host stores its own in place and starts, also in the published copy that Studio's version
   pages read.
+
+A reusable activity from a file names the versions of the activities it uses. Another version there is the same contract when
+the host moves both to the same installed version (ADR 0101 section 1) and the stored one is not older than the file asks.
 
 An editor hint of `password` also makes the value of an input a secret. That fact is part of the contract.
 
@@ -40,7 +43,7 @@ activity, then those of Elsa.Activities.Core and Elsa.Activities.Design.Reconcil
 its presentation unless the stored one comes from a newer build.
 
 - **While hosts are upgraded one by one,** an old host that restarts leaves the new wording alone.
-- **When two hosts add the same activity at the same moment,** one of them stores it. The other then compares its own
+- **When two hosts add the same C# activity at the same moment,** one of them stores it. The other then compares its own
   version with the stored one, like any host that starts later.
 - **After going back to an older build,** Studio keeps the newer wording. The contract is the same, so everything the older
   host shows still works. Studio falls back to the editor for the type of the input when it doesn't know an editor hint, and

@@ -180,7 +180,6 @@ public sealed class HashMismatchTests
 
         await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(() =>
             InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph("4.0.2")), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None));
-
     }
 
     /// <summary>An export from an upgraded host names the versions that host has installed.</summary>

@@ -690,6 +690,8 @@ public sealed class EfActivityDesignStores(
         PrepareVersion(refreshed);
         var now = DateTimeOffset.UtcNow;
         var token = Guid.NewGuid().ToByteArray();
+        // A version that this pass added is still tracked. Changing it below must not become part of a later save.
+        db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // ExecuteUpdateAsync passes by the guard on write-once columns (PropertySaveBehavior.Throw).
         var updated = await ById(Access(db.ActivityDefinitionVersions), stored.Id)

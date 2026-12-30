@@ -69,8 +69,8 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
     public async Task A_row_that_another_host_changed_is_read_again_instead_of_written()
     {
         IActivityDefinitionVersionStore versions = _stores;
-        var ours = await versions.GetAsync("ver-greet-1");
-        var theirs = await versions.GetAsync("ver-greet-1");
+        var ours = await versions.GetAsync("ver-Greet-1.0.0");
+        var theirs = await versions.GetAsync("ver-Greet-1.0.0");
         Assert.True(await _stores.ExecuteAsync(theirs, CreateVersion(MessageInput() with { DisplayName = "Theirs" })));
         var incoming = CreateVersion(MessageInput() with { DisplayName = "Ours" });
 
@@ -78,7 +78,22 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
         Assert.Equal("Theirs", Assert.Single(ours.Inputs).DisplayName);
 
         Assert.True(await _stores.ExecuteAsync(ours, incoming));
-        Assert.Equal("Ours", Assert.Single((await versions.GetAsync("ver-greet-1")).Inputs).DisplayName);
+        Assert.Equal("Ours", Assert.Single((await versions.GetAsync("ver-Greet-1.0.0")).Inputs).DisplayName);
+    }
+
+    /// <summary>The refreshed version was added by the same pass, so the context can still track it.</summary>
+    [Fact]
+    public async Task A_pass_goes_on_after_it_refreshed_a_version_it_added()
+    {
+        await ReconcileAsync(_stores,
+            CreateVersion(MessageInput() with { DisplayName = "One" }, name: "Wave"),
+            CreateVersion(MessageInput() with { DisplayName = "Two" }, name: "Wave"),
+            CreateVersion(MessageInput(), name: "Wave", version: "2.0.0"),
+            CreateVersion(MessageInput(), name: "Bow"));
+
+        IActivityDefinitionVersionStore versions = _stores;
+        Assert.Equal("Two", Assert.Single((await versions.GetAsync("ver-Wave-1.0.0")).Inputs).DisplayName);
+        Assert.Equal(4, await _db.ActivityDefinitionVersions.CountAsync());
     }
 
     private Task<ActivityDefinitionVersion> ReadAsync() => _db.ActivityDefinitionVersions.AsNoTracking().SingleAsync();
@@ -88,11 +103,11 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
     private static ActivityDesignFacet PaletteFacet(string mode) => new("elsa.activity-palette", "1",
         JsonSerializer.SerializeToElement(new { containerModes = new[] { mode } }));
 
-    private static async Task ReconcileAsync(EfActivityDesignStores stores, IActivityDefinitionVersion version)
+    private static async Task ReconcileAsync(EfActivityDesignStores stores, params IActivityDefinitionVersion[] versions)
     {
         await new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            new DirectPublisher(version),
+            new DirectPublisher(versions),
             Microsoft.Extensions.Options.Options.Create(new ActivityVersionReconcilerOptions()),
             stores,
             stores,
@@ -103,17 +118,18 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
             new DefaultActivityDefinitionHasher()).Reconcile(CancellationToken.None);
     }
 
-    private static IActivityDefinitionVersion CreateVersion(InputDefinition input, IReadOnlyCollection<ActivityDesignFacet>? facets = null)
+    private static IActivityDefinitionVersion CreateVersion(
+        InputDefinition input, IReadOnlyCollection<ActivityDesignFacet>? facets = null, string name = "Greet", string version = "1.0.0")
     {
         var identities = new SequentialIdentityGenerator();
         var definition = new ActivityDefinitionFactory(identities).Create(
-            "Acme.Activities.Greet",
+            $"Acme.Activities.{name}",
             "Acme",
             description: "same",
-            id: "def-greet");
+            id: $"def-{name}");
         return new ActivityDefinitionVersionFactory(identities, new DefaultActivityDefinitionHasher()).Create(
             definition,
-            "1.0.0",
+            version,
             "elsa.activity-registry",
             "1",
             "elsa.activity-registry",
@@ -124,7 +140,7 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
             [input],
             [],
             facets ?? [],
-            id: "ver-greet-1");
+            id: $"ver-{name}-{version}");
     }
 
     private static InputDefinition MessageInput() =>
@@ -137,12 +153,13 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
             Category: null,
             IsNullable: false);
 
-    private sealed class DirectPublisher(IActivityDefinitionVersion version) : IInlineEventPublisher
+    private sealed class DirectPublisher(IActivityDefinitionVersion[] versions) : IInlineEventPublisher
     {
         public Task Publish(IEvent @event, CancellationToken cancellationToken = default)
         {
             if (@event is ActivityVersionsReconciling reconciling)
-                reconciling.Versions.Add(version);
+                foreach (var version in versions)
+                    reconciling.Versions.Add(version);
             return Task.CompletedTask;
         }
     }

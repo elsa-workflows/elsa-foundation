@@ -32,11 +32,11 @@ The model retains exact identity material through deterministic hashes where pro
 could collapse distinct values, uses optimistic concurrency tokens, and commits operation markers
 with their mutations. The content of an activity definition version is write-once after insert,
 except its inputs, outputs and design facets: `IRefreshActivityDefinitionVersionCommand` replaces
-them when another build shows the same contract differently, unless another host changed the row
-since it was read. Reads and list operations use bounded pages with deterministic ordering. JSON
-conversion failures cross the adapter boundary as `DesignPersistenceException` serialization
-failures; provider failures retain cancellation, concurrency, and domain-conflict contracts.
-`EfDesignAtomicWrite` accepts a transaction factory and
+them, also in the publication of the version, when another build shows the same contract
+differently, unless another host changed the row since it was read. Reads and list operations use
+bounded pages with deterministic ordering. JSON conversion failures cross the adapter boundary as
+`DesignPersistenceException` serialization failures; provider failures retain cancellation,
+concurrency, and domain-conflict contracts. `EfDesignAtomicWrite` accepts a transaction factory and
 `EfActivityManagementProjectionWriter.WriteInCurrentTransactionAsync` writes into the caller's
 transaction, so a cross-module owner such as `EfSharedTransaction` can include Activities Design
 writes in its unit. A management projection whose head names an existing but not yet published
