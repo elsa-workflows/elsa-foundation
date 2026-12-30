@@ -3380,11 +3380,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // An actor that ended takes nothing any more. One that parks keeps its messages for a recovery.
         if (unit is { OpensPark: false, Row: { Status: not InstanceStatus.Running } })
         {
-            foreach (var item in prior)
-            {
-                unit.Cancelled.Add(item.Message.InboxKey);
-                Cancelling(item.Message.InboxKey);
-            }
+            unit.Cancelled.AddRange(prior.Select(item => item.Message.InboxKey));
             return;
         }
         foreach (var item in prior)

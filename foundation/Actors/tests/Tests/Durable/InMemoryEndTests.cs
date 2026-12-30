@@ -5,28 +5,56 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Tests.Durable;
 
-public sealed class InMemoryEndTests
+public sealed class InMemoryEndTests : IAsyncDisposable
 {
+    private readonly InMemoryStore _store;
+    private readonly Worker _owner;
+    private long _now = 10_000;
+
+    public InMemoryEndTests()
+    {
+        _store = new(1, () => _now);
+        var issuer = new FoundationSelfIssuer(seed => FoundationSelfSend.Handle(new byte[32], seed));
+        _owner = Worker.ForNode("owner", _store, new ActorAdapter(new StoresEveryEnd(), new Impatient(), issuer),
+            new WorkerOptions { Monotonic = () => _now, Partitions = 1 });
+    }
+
+    public ValueTask DisposeAsync() => _owner.DisposeAsync();
+
     [Fact]
     public async Task An_actor_that_ends_while_a_timer_is_left_in_memory_is_stored_without_that_timer()
     {
-        long now = 10_000;
-        var store = new InMemoryStore(1, () => now);
-        var issuer = new FoundationSelfIssuer(seed => FoundationSelfSend.Handle(new byte[32], seed));
-        await using var owner = Worker.ForNode("owner", store, new ActorAdapter(new StoresEveryEnd(), new Impatient(), issuer),
-            new WorkerOptions { Monotonic = () => now, Partitions = 1 });
-        await owner.GainSetAsync([0], default);
-        var start = Start(store);
-        var stored = owner.TryPlaceQualifiedInlineStart("tenant_run", start.Start! with { Creation = null }, new object(), null, null, _ => start)!.Value.Receipt;
+        var (actor, result) = await EndAsync();
 
-        while (!owner.Unwritten.Contains(start.Target.Id)) await owner.RunAsync();
-        now += 100;     // the first timer is due, the second is not
-        while (!stored.IsCompleted) await owner.RunAsync();
+        Assert.Equal(new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Cancelled), result);
+        Assert.Equal(InstanceStatus.Cancelled, _store.Instances[actor].Status);
+        Assert.Empty(_store.Messages);
+        Assert.Equal(0, _owner.InboxCountOf(actor));
+    }
 
-        Assert.Equal(new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Cancelled), await stored);
-        Assert.Equal(InstanceStatus.Cancelled, Assert.Single(store.Instances).Value.Status);
-        Assert.Empty(store.Messages);
-        Assert.Equal(0, owner.InboxCountOf(start.Target.Id));
+    [Fact]
+    public async Task An_actor_whose_end_the_store_refuses_is_parked_with_the_timer_that_was_left()
+    {
+        _store.Refuses = row => row.Status == InstanceStatus.Cancelled;
+
+        var (actor, result) = await EndAsync();
+
+        Assert.Equal(new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Faulted), result);
+        Assert.Equal(actor, Assert.Single(_store.Messages).Value.Message.Target.Id);
+        Assert.Equal(1, _owner.InboxCountOf(actor));
+    }
+
+    /// <summary>Runs the actor until its end is stored, which is before its second timer is due.</summary>
+    private async Task<(string Actor, InlineRootResult Result)> EndAsync()
+    {
+        await _owner.GainSetAsync([0], default);
+        var start = Start(_store);
+        var stored = _owner.TryPlaceQualifiedInlineStart("tenant_run", start.Start! with { Creation = null }, new object(), null, null, _ => start)!.Value.Receipt;
+
+        while (!_owner.Unwritten.Contains(start.Target.Id)) await _owner.RunAsync();
+        _now += 100;
+        while (!stored.IsCompleted) await _owner.RunAsync();
+        return (start.Target.Id, await stored);
     }
 
     private static Message Start(InMemoryStore store)
