@@ -1,5 +1,5 @@
-import { lazy, useCallback, useEffect, useRef, useState } from "react";
-import { useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceTitle } from "@elsa-workflows/studio-sdk";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { lazyComponent, preloadWhenIdle, useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceTitle } from "@elsa-workflows/studio-sdk";
 import type { StudioContributionAvailability, StudioActivityPropertyEditorContribution, StudioAssistantRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionToolingClient, StudioWorkflowDesignerPanelContribution, StudioWorkflowRunInputEditorContribution, StudioTestStimulusEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowAssistantController } from "./assistant/workflowAssistant";
 import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
@@ -9,11 +9,13 @@ import type { ExecutableBrowseLocation } from "./executables/WorkflowExecutables
 import { upgradePlanPath } from "./activity-upgrades/upgradePaths";
 import { readRunSelection } from "./runs/runSelectionUrl";
 
-const WorkflowEditor = lazy(() => import("./editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
-const WorkflowDefinitions = lazy(() => import("./definitions/WorkflowDefinitions").then(module => ({ default: module.WorkflowDefinitions })));
-const WorkflowExecutables = lazy(() => import("./executables/WorkflowExecutables").then(module => ({ default: module.WorkflowExecutables })));
-const WorkflowRuns = lazy(() => import("./runs/WorkflowRuns").then(module => ({ default: module.WorkflowRuns })));
-const WorkflowInstanceDetailsWorkbench = lazy(() => import("./runs/WorkflowInstances").then(module => ({ default: module.WorkflowInstanceDetailsWorkbench })));
+const WorkflowEditor = lazyComponent(() => import("./editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
+const WorkflowDefinitions = lazyComponent(() => import("./definitions/WorkflowDefinitions").then(module => ({ default: module.WorkflowDefinitions })));
+const WorkflowExecutables = lazyComponent(() => import("./executables/WorkflowExecutables").then(module => ({ default: module.WorkflowExecutables })));
+const WorkflowRuns = lazyComponent(() => import("./runs/WorkflowRuns").then(module => ({ default: module.WorkflowRuns })));
+const WorkflowInstanceDetailsWorkbench = lazyComponent(() => import("./runs/WorkflowInstances").then(module => ({ default: module.WorkflowInstanceDetailsWorkbench })));
+
+preloadWhenIdle(WorkflowDefinitions, WorkflowRuns, WorkflowExecutables);
 
 export function WorkflowManagementPage({
   context,
@@ -68,6 +70,8 @@ export function WorkflowManagementPage({
     window.addEventListener("popstate", syncFromLocation);
     return () => window.removeEventListener("popstate", syncFromLocation);
   }, []);
+
+  useEffect(() => preloadWhenIdle(WorkflowEditor), []);
 
   const acknowledgeCreateRequest = useCallback(() => setCreateRequested(false), []);
 

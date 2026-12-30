@@ -84,7 +84,7 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 // React Flow and graph-only node/port/edge styles to their shared rendering boundary, plus
 // the host/producer entry-style contract and native Vite deferred CSS loading, brings the
 // actual supported-host landing below the existing 402,000-byte limit. Controls stay
-// immediately visible; organization/catalog dialogs remain action-loaded. Canvas closure and
+// immediately visible; organization/catalog dialogs load afterwards. Canvas closure and
 // computed-style guards preserve authoring, Activity Definition, BPMN and read-only rendering.
 // Other budget limits and the deferred-entry guards remain unchanged.
 // The activity clipboard's tab-ID claim (#6404) starts with the module so that any Studio page, not only one with the

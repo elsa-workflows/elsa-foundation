@@ -2,7 +2,7 @@ import { describeWorkflowError } from "../editor/editorHelpers";
 import { describeNativeBlockChange } from "./nativeBlockPreview";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Boxes } from "lucide-react";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton, OverflowMenu, StudioDialog, StudioDialogFooter, TechnicalDetails, StudioField } from "@elsa-workflows/studio-ui";
 import { getChildSlots, resolveScope, sequenceStructureKind, flowchartStructureKind } from "../workflow-model/workflowAdapter";
 import { bpmnStructureKind, type BpmnElement } from "../bpmn/bpmnTypes";
@@ -19,7 +19,7 @@ export interface NativeBlockValidation {
 type Action = "sequence" | "flowchart" | "bpmn" | "extract" | "ungroup";
 type ReadyPlan = Extract<NativeBlockPlan, { status: "ready" }>;
 const BpmnInterchangeCommands = lazy(() => import("../bpmn/BpmnInterchangeCommands"));
-const BlockPromotionDialog = lazy(() => import("./BlockPromotionDialog").then(module => ({ default: module.BlockPromotionDialog })));
+const BlockPromotionDialog = lazyComponent(() => import("./BlockPromotionDialog").then(module => ({ default: module.BlockPromotionDialog })));
 
 /** Shared commands; the resource host retains authorization, validation, persistence and history. */
 export interface NativeBlockCommandProps {
@@ -58,6 +58,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
   const request = useRef(0);
   const close = () => { if (committingRef.current) return; request.current++; setAction(null); setPlan(null); setMessages([]); setBusy(false); setRetryValidation(false); validating.current = false; };
   useEffect(() => () => { request.current++; }, []);
+  useEffect(() => preloadWhenIdle(BlockPromotionDialog), []);
   // The replacement notice holds only while the call it describes is in the document; Undo restores the block and retires it.
   const promotedCallPresent = promotionStatus ? findNode(props.context.document.rootActivity, promotionStatus.nodeId, props.context.catalog)?.activityVersionId === promotionStatus.versionId : false;
   // The host may render the committed document after the notice is set, so it retires only once the call was seen.
@@ -190,7 +191,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
       {bpmnScope && props.endpoint ? <Suspense fallback={<span role="status">Loading BPMN interchange…</span>}><BpmnInterchangeCommands {...props} endpoint={props.endpoint} /></Suspense> : null}
     </div>
     {promotionStatus ? <p className="wf-block-command-notice" role="status">{promotionStatus.message}</p> : null}
-    {promoting && props.promotion && props.endpoint ? <Suspense fallback={<span role="status">Loading reusable activity promotion…</span>}>
+    {promoting && props.promotion && props.endpoint ? <Suspense fallback={null}>
       <BlockPromotionDialog endpoint={props.endpoint} context={props.context} createPosition={props.createPosition} host={props.promotion} blockNodeId={promoting}
         onClose={() => setPromoting(null)} onReplaced={(message, versionId) => { setPromotionStatus({ message, nodeId: promoting, versionId }); setPromoting(null); }} />
     </Suspense> : null}

@@ -1,4 +1,5 @@
-import { Component, lazy, Suspense, type ReactNode } from "react";
+import { Component, Suspense, type ReactNode } from "react";
+import { lazyComponent } from "@elsa-workflows/studio-sdk";
 import { loadActivityIconGlyphs } from "./activityIconLoad";
 import type { WorkflowNodeIcon } from "./activityIcons";
 
@@ -14,7 +15,7 @@ export function ActivityIconPlaceholder(_props?: { icon?: WorkflowNodeIcon }) {
   );
 }
 
-const LazyActivityIconGlyph = lazy(() =>
+export const ActivityIconGlyph = lazyComponent(() =>
   loadActivityIconGlyphs()
     .then(module => ({ default: module.ActivityIconGlyph }))
     .catch(() => ({ default: ActivityIconPlaceholder }))
@@ -37,15 +38,11 @@ class ActivityIconErrorBoundaryInner extends Component<{ children: ReactNode }, 
  * `registerActivityIcons` from `@elsa-workflows/studio-sdk` (`ext:<name>`). Any lucide name,
  * `asset:<package>/<path>`, and failed loads stay in this lazy path so the entry budget is unchanged.
  */
-export function loadActivityIconRegistry() {
-  return loadActivityIconGlyphs();
-}
-
 export function renderActivityIcon(icon: WorkflowNodeIcon | undefined, fallback?: WorkflowNodeIcon) {
   return (
     <ActivityIconErrorBoundaryInner key={`${icon ?? ""}:${fallback ?? ""}`}>
       <Suspense fallback={<ActivityIconPlaceholder />}>
-        <LazyActivityIconGlyph icon={icon} fallback={fallback} />
+        <ActivityIconGlyph icon={icon} fallback={fallback} />
       </Suspense>
     </ActivityIconErrorBoundaryInner>
   );

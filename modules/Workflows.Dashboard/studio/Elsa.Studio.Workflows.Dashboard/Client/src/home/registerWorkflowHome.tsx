@@ -1,8 +1,10 @@
-import React, { createElement, lazy } from "react";
+import React, { createElement } from "react";
 import {
   evaluateBackendRequirements,
   hasHomeRunDetailOpened,
   homeWidgetIds,
+  lazyComponent,
+  preloadWhenIdle,
   registerHomeWidget,
   type ElsaStudioModuleApi
 } from "@elsa-workflows/studio-sdk";
@@ -11,12 +13,12 @@ import { getStartedSteps, type GetStartedSnapshot } from "./getStartedSteps";
 import { HomeTaskGroup } from "./HomeTaskGroup";
 import "./home.css";
 
-const GetStartedWidget = lazy(() => import("./GetStartedWidget").then(module => ({ default: module.GetStartedWidget })));
-const QuickActionsWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.QuickActionsWidget })));
-const RecentWorkflowsWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.RecentWorkflowsWidget })));
-const RecentRunsWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.RecentRunsWidget })));
-const NeedsAttentionWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.NeedsAttentionWidget })));
-const TasksWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.TasksWidget })));
+const GetStartedWidget = lazyComponent(() => import("./GetStartedWidget").then(module => ({ default: module.GetStartedWidget })));
+const QuickActionsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.QuickActionsWidget })));
+const RecentWorkflowsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.RecentWorkflowsWidget })));
+const RecentRunsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.RecentRunsWidget })));
+const NeedsAttentionWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.NeedsAttentionWidget })));
+const TasksWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.TasksWidget })));
 
 const moduleId = "Elsa.Studio.Workflows.Dashboard";
 
@@ -126,4 +128,5 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     supportedSizes: ["S", "M", "wide"],
     component: TasksWidget
   });
+  preloadWhenIdle(GetStartedWidget, QuickActionsWidget, RecentWorkflowsWidget, RecentRunsWidget, NeedsAttentionWidget, TasksWidget);
 }

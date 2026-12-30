@@ -384,7 +384,8 @@ describe("StudioCodeEditor", () => {
   it("lazy-loads the rich editor for JavaScript documents", async () => {
     const { container, unmount } = renderEditor({
       document: codeDocument({ language: "javascript", value: "return total;" }),
-      languageAdapter: javaScriptLanguageAdapter,
+      // A loader of its own: the shared one can have loaded for an earlier test.
+      languageAdapter: { ...javaScriptLanguageAdapter, loadEditor: () => javaScriptLanguageAdapter.loadEditor!() },
       theme: "dark"
     });
 
@@ -399,6 +400,18 @@ describe("StudioCodeEditor", () => {
     expect(container.querySelector(".studio-code-editor")?.getAttribute("data-studio-code-editor-ready")).toBe("true");
     expect(container.querySelector(".cm-gutters")).toBeTruthy();
     unmount();
+  }, 20000);
+
+  it("opens the second editor of a language at once", async () => {
+    const editor = { document: codeDocument({ value: "return total;" }), languageAdapter: javaScriptLanguageAdapter };
+    const first = renderEditor(editor);
+    await waitFor(() => !!first.container.querySelector(".cm-editor"));
+
+    const second = renderEditor(editor);
+
+    expect(second.container.querySelector(".cm-editor")).toBeTruthy();
+    first.unmount();
+    second.unmount();
   }, 20000);
 
   it("shows keyboard-accessible signature help in the rich editor", async () => {

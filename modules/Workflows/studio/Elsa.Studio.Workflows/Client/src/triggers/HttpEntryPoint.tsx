@@ -1,14 +1,14 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Globe } from "lucide-react";
 import { StudioAlert, StudioButton } from "@elsa-workflows/studio-ui";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { getPublicWorkflowHttpBaseUrl } from "../test-runs/http/workflowHttpAddress";
 import { copyTextToClipboard } from "../editor/editorHelpers";
 import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "../test-runs/http/httpTestRequest";
 import { allowed, label, useTriggerLoad } from "./shared";
 import type { TriggerView } from "./types";
 
-const HttpTestRequestDialog = lazy(() => import("../test-runs/http/HttpTestRequestDialog").then(module => ({ default: module.HttpTestRequestDialog })));
+const HttpTestRequestDialog = lazyComponent(() => import("../test-runs/http/HttpTestRequestDialog").then(module => ({ default: module.HttpTestRequestDialog })));
 
 export async function resolveStandaloneHttpAddress(context: StudioEndpointContext, route: string) {
   const mount = await getWorkflowHttpBasePath(context);
@@ -30,6 +30,7 @@ export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange
   const { result, reload } = useTriggerLoad(() => resolveStandaloneHttpAddress(context, route), `${context.baseUrl}:${trigger.id}:${trigger.revision}:${route}`);
   const [trying, setTrying] = useState(false);
   const [feedback, setFeedback] = useState("");
+  useEffect(() => preloadWhenIdle(HttpTestRequestDialog), []);
   useEffect(() => () => onRequestOpenChange?.(false), [onRequestOpenChange]);
   const address = result.state === "loaded" ? result.value : null;
   const isTemplate = /[{}]/.test(route);
@@ -70,7 +71,7 @@ export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange
     {!canTry && address ? <p className="wf-trigger-muted">{isTemplate ? "This URL is a template. Replace route placeholders with actual values before use." : "Try it is available when the configured route is enabled and reserved on this backend."}</p> : null}
     <p>{http.mode === "WorkflowResponse" ? "One workflow owns the response" : "Acknowledge and start subscribers"}</p>
     {http.mode === "AsyncFanOut" ? <p className="wf-trigger-muted">{http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}</p> : null}
-    {trying && canTry && address ? <Suspense fallback={<p role="status">Loading request editor…</p>}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
+    {trying && canTry && address ? <Suspense fallback={null}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
       standalone={requestSource}
       onClose={() => changeTrying(false)} /></Suspense> : null}
   </section>;

@@ -17,7 +17,7 @@ import type { BlockPromotionHost } from "../blocks/BlockPromotionDialog";
 import { workflowPromotionState } from "../blocks/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../blocks/nativeBlockValidationApi";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
-import { canonicalJsonValue, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+import { canonicalJsonValue, lazyComponent, preloadWhenIdle, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { copyText, DisclosureFold, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorTabbedPanel, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
@@ -64,13 +64,13 @@ import { readName } from "../declarations/declarations";
 import { useDeclarationOptions } from "../declarations/useDeclarationOptions";
 import { WorkflowDataView } from "../declarations/WorkflowDataView";
 import { WorkflowPropertiesView } from "./WorkflowPropertiesView";
-import { loadActivityIconRegistry } from "../activities/activityIconView";
+import { ActivityIconGlyph } from "../activities/activityIconView";
 import { assistantUnavailableTitle } from "./constants";
 
-const RanActivityValues = React.lazy(async () => ({ default: (await import("../test-runs/RanActivityValues")).RanActivityValues }));
-const AttachedRunActivityInspector = React.lazy(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
+const RanActivityValues = lazyComponent(async () => ({ default: (await import("../test-runs/RanActivityValues")).RanActivityValues }));
+const AttachedRunActivityInspector = lazyComponent(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
 
-void loadActivityIconRegistry().catch(() => undefined);
+void ActivityIconGlyph.preload();
 import type { CanvasView, WorkflowDesignerPanelContext, WorkflowEditorError, WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestDriveSetupState } from "./editorTypes";
 import type { WorkflowNodeActions, WorkflowSlotNavigation } from "../canvas/contexts";
 import {
@@ -127,7 +127,7 @@ import { useVersionActions } from "./useVersionActions";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { describeExecutableRunError } from "../run-workflow/executableRunHelpers";
 import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDefinitionRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
-import { LazyWorkflowTestDrivePanel } from "../test-runs/lazyTestDriveUi";
+import { LazyWorkflowTestDrivePanel, WorkflowTestDrivePanel, WorkflowTestRunControls } from "../test-runs/lazyTestDriveUi";
 import { useDraftHistory } from "./useDraftHistory";
 import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
@@ -179,11 +179,11 @@ import { createLazyExpressionToolingClient } from "../expressions/lazyExpression
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
 import type { BrowserStorageScope } from "../shared/browserStorageScope";
 
-const SaveWorkflowTemplateDialog = React.lazy(() => import("../templates/SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
+const SaveWorkflowTemplateDialog = lazyComponent(() => import("../templates/SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
 
-const ActivityVersionChangeDialog = React.lazy(() =>
+const ActivityVersionChangeDialog = lazyComponent(() =>
   import("./version-change/ActivityVersionChangeDialog").then(module => ({ default: module.ActivityVersionChangeDialog })));
-const HttpTestRequestDialog = React.lazy(() =>
+const HttpTestRequestDialog = lazyComponent(() =>
   import("../test-runs/http/HttpTestRequestDialog").then(module => ({ default: module.HttpTestRequestDialog })));
 
 export { PublicationReviewDialog } from "../publishing/PublicationReviewDialog";
@@ -241,6 +241,7 @@ export function WorkflowEditor({
   const mayPublish = mayManagePublications && mayEdit;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
+  useEffect(() => preloadWhenIdle(WorkflowTestDrivePanel, WorkflowTestRunControls, RanActivityValues, AttachedRunActivityInspector, SaveWorkflowTemplateDialog, ActivityVersionChangeDialog, HttpTestRequestDialog), []);
   useEffect(() => {
     let active = true;
     void import("../templates/workflowTemplates").then(module => module.workflowTemplatesPath(context)).then(path => { if (active) setTemplatesAvailable(!!path); }).catch(() => { if (active) setTemplatesAvailable(false); });
@@ -1997,7 +1998,7 @@ export function WorkflowEditor({
         />
       ) : null}
 
-      {saveTemplateOpen ? <React.Suspense fallback={<p role="status">Loading template dialog…</p>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
+      {saveTemplateOpen ? <React.Suspense fallback={null}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
       {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
         inputs={publishedRun.pending.inputs}
         requiresCorrelationId={publishedRun.pending.requiresCorrelationId}
@@ -2009,7 +2010,7 @@ export function WorkflowEditor({
       /> : null}
 
       {versionChange ? (
-        <React.Suspense fallback={<p role="status">Loading exact version review…</p>}>
+        <React.Suspense fallback={null}>
           <ActivityVersionChangeDialog
             context={context}
             draft={draft}
@@ -2037,7 +2038,7 @@ export function WorkflowEditor({
       ) : null}
 
       {httpTestRequestActivityId ? (
-        <React.Suspense fallback={<p role="status">Loading HTTP request tool…</p>}>
+        <React.Suspense fallback={null}>
           <HttpTestRequestDialog
             context={context}
             open

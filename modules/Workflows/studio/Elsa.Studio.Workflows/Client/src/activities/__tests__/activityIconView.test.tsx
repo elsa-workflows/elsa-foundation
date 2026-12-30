@@ -23,9 +23,7 @@ afterEach(() => {
 
 describe("renderActivityIcon", () => {
   it("keeps the placeholder when the glyph chunk fails to load", async () => {
-    const { loadActivityIconRegistry, renderActivityIcon } = await import("../activityIconView");
-
-    await expect(loadActivityIconRegistry()).rejects.toThrow("Failed to fetch dynamically imported module");
+    const { renderActivityIcon } = await import("../activityIconView");
 
     flushSync(() => root.render(<span data-testid="icon">{renderActivityIcon("terminal")}</span>));
 
