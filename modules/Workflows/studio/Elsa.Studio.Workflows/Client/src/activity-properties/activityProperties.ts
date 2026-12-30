@@ -208,6 +208,12 @@ export function writeInputValue(activity: ActivityNode, descriptor: StudioActivi
   };
 }
 
+/** An unset input shows its default, which the node does not hold. */
+export function unsetInput(activity: ActivityNode, descriptor: StudioActivityInputDescriptor): ActivityNode {
+  const { [getInputPropertyName(descriptor)]: _unset, ...rest } = activity;
+  return rest as ActivityNode;
+}
+
 export function getLiteralEditorValue(activity: ActivityNode, descriptor: StudioActivityInputDescriptor) {
   if (descriptor.isWrapped === false) return readInputValue(activity, descriptor);
   return readWrappedInput(activity, descriptor).expression.value;
@@ -426,7 +432,7 @@ function extractFirstGenericArgument(genericPart: string): string | null {
 
 const listCollectionKinds = new Set(["array", "list", "hashset"]);
 
-function readCollectionKind(input: StudioActivityInputDescriptor): string | null {
+export function readCollectionKind(input: StudioActivityInputDescriptor): string | null {
   const kind = input.collectionKind;
   return typeof kind === "string" && kind.trim() ? kind.trim().toLowerCase() : null;
 }
