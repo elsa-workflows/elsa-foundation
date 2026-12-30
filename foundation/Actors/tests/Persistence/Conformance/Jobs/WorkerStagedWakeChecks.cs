@@ -170,7 +170,6 @@ public static partial class WorkerStagedWakeChecks
 
     private sealed class Headers : IRootDispatchHeaders
     {
-        public bool UsesWorkerAssignments => true;
         public bool RequiresCommittedTerminal => false;
         public bool KeepsParkInputs => false;
         public bool KeepsParkArrivals => false;

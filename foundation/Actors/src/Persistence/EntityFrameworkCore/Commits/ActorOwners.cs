@@ -58,7 +58,6 @@ public static class ActorOwners
         {
             Partitions = partitions, Backlog = pressure?.Backlog,
             WakeInboxes = partitions => ownerWake?.Send(partitions),
-            WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
             OnDrainStoreError = RecordLoopError,
             OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
             Transport = settings.Replies
@@ -190,9 +189,6 @@ public static class ActorOwners
         var workers = new WorkerOptions
         {
             Partitions = partitions,
-            // A synchronous job callback must not occupy the node's scheduler.
-            JobScheduler = TaskScheduler.Default,
-            WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
             OnDrainStoreError = RecordLoopError,
             OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
             Transport = requests,

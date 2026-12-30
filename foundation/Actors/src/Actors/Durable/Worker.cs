@@ -2483,7 +2483,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             int attemptNumber;
             string? inlineTenant;
-            FoundationDispatchHeader? root;
             lock (slot)
             {
                 if (!JobMayRun(generation) || _memory.Releasing || PoisonPending(slot) || slot.PendingJobRestrictions != 0 ||
@@ -2498,10 +2497,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (ticket.JobEntries < int.MaxValue) ticket.JobEntries++;
                 attemptNumber = ticket.JobEntries;
                 inlineTenant = slot.CurrentRow?.FoundationInlineBirth?.Tenant;
-                root = slot.CurrentRow?.FoundationDispatchHeader;
             }
             var context = new JobContext(original.Target, job.Key, job.Arguments, creation, attemptNumber, job.Deadline)
-                { FoundationInlineTenant = inlineTenant, FoundationRoot = root };
+                { FoundationInlineTenant = inlineTenant };
             return _type.ExecuteJobAsync(job.Model, context, token);
         }
         async Task ExecuteAndPublish(bool scheduled)
@@ -2532,11 +2530,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     if (ticket.WithdrawingJob || ticket.JobDeadlineClosed || job.Deadline is { } deadline && at >= deadline) return;
                     publications.Enqueue(new(ticket, slot, token, completed, at, Interlocked.Increment(ref _observed)));
                 }
-                if (completed is not null)
-                {
-                    _options.WakePublishedJob?.Invoke(original.Target.Partition);
-                    _options.AfterJobPublication?.Invoke();
-                }
+                if (completed is not null) _options.AfterJobPublication?.Invoke();
             }
             finally { if (entered) _jobEntryGate.Exit(source); }
         }

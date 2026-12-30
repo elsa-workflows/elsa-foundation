@@ -99,8 +99,6 @@ internal sealed record WorkerOptions
     /// <summary>Called inside the scheduler just before the job's generation/deadline check; for deterministic witnesses.</summary>
     public Action? BeforeScheduledJobCheck { get; init; }
     internal Action? AfterJobPublication { get; init; }
-    /// <summary>Marks an in-memory result's partition due. The host supplies a nonblocking local scheduler hint.</summary>
-    internal Action<int>? WakePublishedJob { get; init; }
     /// <summary>Told after a landed commit which partitions got messages this Worker does not track. It is a best-effort
     /// hint to their owners, runs inline and must not block.</summary>
     internal Action<IEnumerable<int>>? WakeInboxes { get; init; }
