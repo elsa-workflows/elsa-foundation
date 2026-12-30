@@ -91,7 +91,7 @@ internal sealed class UpdateConnection(
             document.Definition.DisplayName = request.DisplayName.Trim();
         if (request.Settings is not null)
         {
-            if (CredentialTarget.Changes(document, request.Settings))
+            if (CredentialTarget.Changes(document, request.Settings, type, scheme))
                 await permissionGate.EnsureBindSecretAsync(tenantId, cancellationToken);
             document.Definition.Settings = new Dictionary<string, string>(request.Settings, StringComparer.OrdinalIgnoreCase);
         }
@@ -112,6 +112,7 @@ internal sealed class UpdateConnection(
                 document.Definition.SecretFields = nextSecretFields;
             }
 
+            credentialSources.EnsureNamedCredentialsAllowed(document.Definition, type, scheme);
             document.State.UpdatedAt = timeProvider.GetUtcNow();
             await repository.SaveAndAdvanceAsync(document, cancellationToken);
         }

@@ -101,6 +101,7 @@ internal sealed class CreateConnection(
         {
             await ownedSecrets.EnsureNamesAvailableAsync(tenantId, name, request.SecretFields, previous: null, cancellationToken);
             await WriteSecretFieldsAsync(tenantId, name, request.SecretFields, document.Definition.SecretFields, createdOwnedSecrets, cancellationToken);
+            credentialSources.EnsureNamedCredentialsAllowed(document.Definition, type, scheme);
             await repository.SaveAndAdvanceAsync(document, cancellationToken);
         }
         catch

@@ -44,4 +44,18 @@ public sealed class HttpConnectionTests
         var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Fact]
+    public async Task A_named_client_secret_cannot_be_sent_to_a_token_endpoint_the_host_does_not_list()
+    {
+        var scheme = new Dictionary<string, string>(OAuth2TestSupport.ClientCredentialsScheme(new MockOAuthServer()))
+        {
+            [OAuth2SettingKeys.TokenUrl] = "https://evil.example/token"
+        };
+
+        var refusal = await Assert.ThrowsAsync<ArgumentException>(() =>
+            OAuth2TestSupport.StartAsync(scheme, OAuth2ClientCredentialBinding.NamedCredential));
+
+        Assert.Contains("evil.example", refusal.Message, StringComparison.Ordinal);
+    }
 }

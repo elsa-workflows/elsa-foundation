@@ -1,5 +1,7 @@
 using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Types;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Options;
 
@@ -33,5 +35,16 @@ internal sealed class OAuth2SchemeProvider(
         _ = cancellationToken;
         DefaultWritableSecretStore.GetRequiredWritable(stores, writableSecretStore.Value.DefaultWritableStoreName);
         return ValueTask.CompletedTask;
+    }
+
+    // The client secret goes to the token endpoint, and never along with the connection's own requests.
+    public CredentialDestinations DestinationsOf(string fieldName, IReadOnlyDictionary<string, string> settings, CredentialDestinations requests)
+    {
+        if (!string.Equals(fieldName, OAuth2SecretFields.ClientSecret, StringComparison.Ordinal))
+            return requests;
+
+        return settings.TryGetValue(OAuth2SettingKeys.TokenUrl, out var tokenUrl) && Uri.TryCreate(tokenUrl, UriKind.Absolute, out var endpoint)
+            ? new(AllowedHostsPolicy.Fixed(endpoint.IdnHost), AllowInsecureHttp: endpoint.Scheme != Uri.UriSchemeHttps)
+            : new(AllowedHostsPolicy.Fixed(), AllowInsecureHttp: false);
     }
 }

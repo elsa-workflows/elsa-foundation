@@ -35,6 +35,9 @@ database connection string, or `RuntimeConnectionToken`.
 - `IAccessTokenSource` + `IAccessTokenSourceRegistry`: named credentials declared under
   `Elsa:Credentials:<name>` with a pluggable `Kind`. Kinds of a cloud live in
   extension packages, never in this assembly: [`azure`](../AzureIdentity/README.md) is one.
+  The settings of the host limit every kind: `AllowedHosts` (required) lists where the credential may be sent,
+  `AllowInsecureHttp` allows plain HTTP, and `Tenants` lists who may use it (all tenants when it is absent).
+  A connection that reaches any other host, or belongs to another tenant, is refused when it is saved and when it is used.
 - `IConnectionGrantWriter`: compare-and-swap write of OAuth grant material on the expected secret
   version. The distributed lock is an optimization only.
 

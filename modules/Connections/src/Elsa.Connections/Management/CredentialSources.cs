@@ -1,7 +1,11 @@
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Credentials;
+using Elsa.Connections.NamedCredentials;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Types;
@@ -9,7 +13,11 @@ using Elsa.Secrets.Core.Types;
 namespace Elsa.Connections.Management;
 
 /// <summary>Checks where a create or update request takes its credentials from: an inline value, an existing secret or a named credential.</summary>
-internal sealed class CredentialSources(ISecretManager secretManager, IConnectionPermissionGate permissionGate, TimeProvider timeProvider)
+internal sealed class CredentialSources(
+    ISecretManager secretManager,
+    IConnectionPermissionGate permissionGate,
+    NamedCredentialLimits namedCredentials,
+    TimeProvider timeProvider)
 {
     /// <summary>Checks the shape only, so it can run before the permission gate.</summary>
     public static void ValidateShape(IDictionary<string, ConnectionSecretFieldInput> inputs)
@@ -112,6 +120,18 @@ internal sealed class CredentialSources(ISecretManager secretManager, IConnectio
             {
                 throw new ArgumentException("The selected secret is unavailable for connection credentials.", nameof(inputs));
             }
+        }
+    }
+
+    /// <summary>Refuses a connection that the settings of the host don't let use its named credentials.</summary>
+    public void EnsureNamedCredentialsAllowed(ConnectionDefinition definition, IConnectionTypeProvider type, IAuthenticationSchemeProvider scheme)
+    {
+        foreach (var (fieldName, field) in definition.SecretFields)
+        {
+            if (!string.IsNullOrWhiteSpace(field.NamedCredentialName) &&
+                namedCredentials.Refusal(field.NamedCredentialName, definition.TenantId,
+                    ConnectionDestinations.Of(fieldName, type, scheme, definition.Settings)) is { } refusal)
+                throw new ArgumentException(refusal, "secretFields");
         }
     }
 

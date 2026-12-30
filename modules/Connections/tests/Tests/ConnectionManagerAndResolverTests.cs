@@ -1677,7 +1677,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         ["Elsa:Credentials:payments:Kind"] = "configuration",
         ["Elsa:Credentials:payments:Token"] = "cfg-token",
-        ["Elsa:Credentials:payments:TokenType"] = "Bearer"
+        ["Elsa:Credentials:payments:TokenType"] = "Bearer",
+        ["Elsa:Credentials:payments:AllowedHosts:0"] = "pay.example",
+        ["Elsa:Credentials:shared:AllowedHosts:0"] = "api.example"
     }).Build();
 
     private static CreateConnectionRequest BearerConnection(string name, IDictionary<string, ConnectionSecretFieldInput> secretFields) => new()

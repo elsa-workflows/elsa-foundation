@@ -49,6 +49,7 @@ public sealed class AzureNamedCredentialTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Elsa:Credentials:orders-api:Kind"] = "azure",
+            ["Elsa:Credentials:orders-api:AllowedHosts:0"] = "orders.example",
             ["Elsa:Credentials:orders-api:Scope"] = scope
         }).Build();
         await using var provider = ConnectionsTestComposition.CreateProvider(configuration, configure: services =>

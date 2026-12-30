@@ -15,7 +15,8 @@ registers as `IAuthenticationSchemeProvider` and `IHttpRequestAuthenticator`.
 - `authorization_code` with PKCE S256
 - `client_credentials`
 - Configurable `authorizationUrl`, `tokenUrl`, `scopesUrl`, and `scopes`
-- BYO client id (setting) and client secret (connection secret field or named credential)
+- BYO client id (setting) and client secret (connection secret field or named credential). The `AllowedHosts` of a
+  named credential must list the host of `tokenUrl`, because that is where the client secret goes
 
 Grants and PKCE secrets are created in the store named by `Elsa:Secrets:DefaultWritableStoreName`
 (default `encrypted`). That store must be registered and writable (`RequiresWritableStore`). A

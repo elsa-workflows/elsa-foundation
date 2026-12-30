@@ -35,6 +35,7 @@ Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Sensitive.get -> boo
 Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Sensitive.init -> void
 Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider
 Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider.Descriptor.get -> Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor!
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider.DestinationsOf(string! fieldName, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! settings, Elsa.Connections.Core.Credentials.CredentialDestinations! requests) -> Elsa.Connections.Core.Credentials.CredentialDestinations!
 Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider.ValidateAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeRegistry
 Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeRegistry.Find(string! name) -> Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider?
@@ -151,6 +152,8 @@ Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Audience.init -> v
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionCredentialRequest() -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionName.get -> string!
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionName.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Destinations.get -> Elsa.Connections.Core.Credentials.CredentialDestinations!
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Destinations.init -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.FieldName.get -> string!
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.FieldName.init -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.NamedCredentialName.get -> string?
@@ -162,6 +165,15 @@ Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.SourceKind.init ->
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.TenantId.get -> string!
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.TenantId.init -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialSourceKinds
+Elsa.Connections.Core.Credentials.CredentialDestinations
+Elsa.Connections.Core.Credentials.CredentialDestinations.<Clone>$() -> Elsa.Connections.Core.Credentials.CredentialDestinations!
+Elsa.Connections.Core.Credentials.CredentialDestinations.AllowInsecureHttp.get -> bool
+Elsa.Connections.Core.Credentials.CredentialDestinations.AllowInsecureHttp.init -> void
+Elsa.Connections.Core.Credentials.CredentialDestinations.CredentialDestinations(Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, bool AllowInsecureHttp) -> void
+Elsa.Connections.Core.Credentials.CredentialDestinations.Deconstruct(out Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, out bool AllowInsecureHttp) -> void
+Elsa.Connections.Core.Credentials.CredentialDestinations.Equals(Elsa.Connections.Core.Credentials.CredentialDestinations? other) -> bool
+Elsa.Connections.Core.Credentials.CredentialDestinations.Hosts.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+Elsa.Connections.Core.Credentials.CredentialDestinations.Hosts.init -> void
 Elsa.Connections.Core.Credentials.IConnectionCredentialSource
 Elsa.Connections.Core.Credentials.IConnectionCredentialSource.Kind.get -> string!
 Elsa.Connections.Core.Credentials.IConnectionCredentialSource.ResolveAsync(Elsa.Connections.Core.Credentials.ConnectionCredentialRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.SensitiveValue>
@@ -389,6 +401,7 @@ Elsa.Connections.Core.Types.AllowedHostsPolicy
 Elsa.Connections.Core.Types.AllowedHostsPolicy.<Clone>$() -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
 Elsa.Connections.Core.Types.AllowedHostsPolicy.AllowedHostsPolicy(string! Kind, System.Collections.Generic.IReadOnlyList<string!>! Hosts) -> void
 Elsa.Connections.Core.Types.AllowedHostsPolicy.Allows(System.Uri! requestUri) -> bool
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Covers(Elsa.Connections.Core.Types.AllowedHostsPolicy! other) -> bool
 Elsa.Connections.Core.Types.AllowedHostsPolicy.Deconstruct(out string! Kind, out System.Collections.Generic.IReadOnlyList<string!>! Hosts) -> void
 Elsa.Connections.Core.Types.AllowedHostsPolicy.Equals(Elsa.Connections.Core.Types.AllowedHostsPolicy? other) -> bool
 Elsa.Connections.Core.Types.AllowedHostsPolicy.Hosts.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -474,8 +487,11 @@ const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.ApiKeyPlacement = "pl
 const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.ApiKeyQueryName = "queryName" -> string!
 const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.BaseUrl = "baseUrl" -> string!
 const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.Username = "username" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.AllowInsecureHttp = "AllowInsecureHttp" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.AllowedHosts = "AllowedHosts" -> string!
 const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.Kind = "Kind" -> string!
 const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.SectionName = "Elsa:Credentials" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.Tenants = "Tenants" -> string!
 const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.Token = "Token" -> string!
 const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.TokenType = "TokenType" -> string!
 const Elsa.Connections.Core.OAuth.HttpOAuth2GrantTypes.AuthorizationCode = "authorization_code" -> string!
@@ -492,6 +508,9 @@ override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.ToStri
 override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Equals(object? obj) -> bool
 override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.GetHashCode() -> int
 override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.ToString() -> string!
+override Elsa.Connections.Core.Credentials.CredentialDestinations.Equals(object? obj) -> bool
+override Elsa.Connections.Core.Credentials.CredentialDestinations.GetHashCode() -> int
+override Elsa.Connections.Core.Credentials.CredentialDestinations.ToString() -> string!
 override Elsa.Connections.Core.NamedCredentials.AccessToken.Equals(object? obj) -> bool
 override Elsa.Connections.Core.NamedCredentials.AccessToken.GetHashCode() -> int
 override Elsa.Connections.Core.NamedCredentials.AccessToken.ToString() -> string!
@@ -534,6 +553,8 @@ static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.operator
 static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.operator ==(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? right) -> bool
 static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.operator !=(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? right) -> bool
 static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.operator ==(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? right) -> bool
+static Elsa.Connections.Core.Credentials.CredentialDestinations.operator !=(Elsa.Connections.Core.Credentials.CredentialDestinations? left, Elsa.Connections.Core.Credentials.CredentialDestinations? right) -> bool
+static Elsa.Connections.Core.Credentials.CredentialDestinations.operator ==(Elsa.Connections.Core.Credentials.CredentialDestinations? left, Elsa.Connections.Core.Credentials.CredentialDestinations? right) -> bool
 static Elsa.Connections.Core.NamedCredentials.AccessToken.operator !=(Elsa.Connections.Core.NamedCredentials.AccessToken? left, Elsa.Connections.Core.NamedCredentials.AccessToken? right) -> bool
 static Elsa.Connections.Core.NamedCredentials.AccessToken.operator ==(Elsa.Connections.Core.NamedCredentials.AccessToken? left, Elsa.Connections.Core.NamedCredentials.AccessToken? right) -> bool
 static Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.operator !=(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? left, Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? right) -> bool

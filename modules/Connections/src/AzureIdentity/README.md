@@ -6,11 +6,21 @@ This optional package lets a connection sign in as the host: with its managed id
 
 2. Give the host its identity through the [standard Azure environment variables](../../../../docs/azure-database-identity.md#give-the-pod-its-identity). Set `AZURE_TOKEN_CREDENTIALS` to `WorkloadIdentityCredential` or `ManagedIdentityCredential`, so that a wrong setup fails at once.
 
-3. Name a credential in the settings of the host, with the scope of the API:
+3. Name a credential in the settings of the host, with the scope of the API and the hosts that may receive its token:
 
    ```json
-   "Elsa": { "Credentials": { "orders-api": { "Kind": "azure", "Scope": "api://orders/.default" } } }
+   "Elsa": {
+     "Credentials": {
+       "orders-api": {
+         "Kind": "azure",
+         "Scope": "api://orders/.default",
+         "AllowedHosts": ["orders.example"]
+       }
+     }
+   }
    ```
+
+   A credential without `AllowedHosts` is refused. Add `"Tenants": ["tenant-a"]` to keep it from all other tenants.
 
 4. Create a connection with that credential through the API (`POST /connections`). Studio has no field for a named credential yet.
 
@@ -30,15 +40,14 @@ Each request gets a token that is still valid.
 
 ## When no token arrives
 
-- The activity faults with `http.connection.unavailable`, and the log of the host names the credential and the reason: Azure refused the sign-in, or the credential has no `Scope`.
-- The log says nothing: the name of the credential or its `Kind` in the settings is wrong, or the package is not enabled.
+- The activity faults with `http.connection.unavailable`, and the log of the host names the credential and the reason: Azure refused the sign-in, the credential has no `Scope`, its settings no longer allow the connection, or no package provides its `Kind`.
 - The activity takes its `Timeout` outcome: Azure did not answer within the time limit of the request.
 
 ## Who can use it
 
 Every credential of kind `azure` signs in as the same identity of the host, for all tenants. Choosing one for a connection requires the permission `connections:bind-secret`.
 
-- Whoever holds that permission, in any tenant, also chooses the hosts that receive the token, so they can send it to a server of their own. Give it only to people you trust with the identity.
+- Whoever holds that permission chooses the hosts of the connection, but only from `AllowedHosts`. A connection that reaches any other host is refused, when it is saved and when it is used. The token never follows a redirect to another server.
 - Every workflow in the connection's tenant can use the connection. Give the identity access to only the APIs that workflows may call.
 
 ## Use another identity or token issuer
