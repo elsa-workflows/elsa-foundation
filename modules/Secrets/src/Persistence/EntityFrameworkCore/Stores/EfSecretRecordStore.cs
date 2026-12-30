@@ -1,7 +1,6 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Persistence.EntityFrameworkCore.Configuration;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 
