@@ -112,8 +112,8 @@ internal sealed class ElsaHost : IAsyncDisposable
         while (true)
         {
             using var answer = await client.PostAsync("_module-management/reload", null, cancellationToken);
+            if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} did not reload within five minutes: {await answer.Content.ReadAsStringAsync(cancellationToken)}");
             if (answer.IsSuccessStatusCode) return;
-            if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} still refuses to reload after five minutes: {await answer.Content.ReadAsStringAsync(cancellationToken)}");
             await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
         }
     }

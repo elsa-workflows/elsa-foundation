@@ -70,6 +70,8 @@ public static class FoundationShellHostingExtensions
                 .ShareSingletonWithShells<IReconciliationTriggerIngress>()
                 .ShareSingletonWithShells<IPackageArchiveReader>()
                 .ShareSingletonWithShells<HostPreparation>()
+                .ShareSingletonWithShells<SettingsFiles>()
+                .ShareSingletonWithShells<ShellReload>()
                 .ShareSingletonWithShells<HostStopTimes>()
                 // A shell with a lifetime of its own would never hear that the host stops.
                 .ShareSingletonWithShells<IHostApplicationLifetime>();
@@ -77,7 +79,10 @@ public static class FoundationShellHostingExtensions
             shells.WithConfigurationProvider(builder.Configuration);
         });
 
+        services.AddShellReload();
         ShellReplacementGuard.Register(services);
+        if (ReloadOnSettingsChange.IsEnabled(builder.Configuration))
+            services.AddHostedService<ReloadOnSettingsChange>();
         services.AddHostedService<BlockedThreadPoolGuard>();
         services.AddShellActivationRunner();
         var tracker = new ShellActivationTracker();

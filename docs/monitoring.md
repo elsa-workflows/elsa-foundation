@@ -78,6 +78,8 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | | `elsa.engine.heartbeats.missed` | Times that a node could not renew its lease, because the database didn't answer or the host hung. Each node tries every second. |
 | | `elsa.engine.lease.takeovers` | Partitions taken from a host that died, hung or was cut off. A normal stop hands them over and doesn't count. |
 | | `elsa.engine.node.forced_stops` | Stops that ran out of time. |
+| Are the settings in effect? | `elsa.host.settings.pending` | `1` while the settings files hold something that the shells of this host don't use, or can't be read. |
+| | `elsa.host.shell_reloads` | Reloads of the shells, by `outcome`: `succeeded` or `failed`. |
 
 A dead host can't report itself, and a host that has to be ended after a forced stop can't either. The takeovers of the other hosts show both. After a host is gone, Prometheus still shows its last values for five minutes.
 

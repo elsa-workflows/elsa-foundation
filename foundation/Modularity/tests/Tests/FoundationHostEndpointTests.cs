@@ -35,7 +35,7 @@ public sealed class FoundationHostEndpointTests
         await app.StartAsync();
         var manifest = new EndpointManifestBuilder(app.Services.GetServices<EndpointDataSource>()).Build();
 
-        Assert.Equal(4, manifest.Entries.Count);
+        Assert.Equal(5, manifest.Entries.Count);
         var identities = manifest.Entries
             .SelectMany(entry => entry.Methods.Select(method => (entry.Route.Value, Method: method)))
             .ToHashSet();
@@ -44,7 +44,8 @@ public sealed class FoundationHostEndpointTests
             ("/health/live", "GET"),
             ("/health/ready", "GET"),
             ("/_module-management/reconcile", "POST"),
-            ("/_module-management/reload", "POST")
+            ("/_module-management/reload", "POST"),
+            ("/_module-management/settings", "GET")
         };
         Assert.True(expectedIdentities.SetEquals(identities));
 
@@ -55,7 +56,7 @@ public sealed class FoundationHostEndpointTests
             Assert.Equal(EndpointAuthoringModels.MinimalApi, entry.AuthoringModel);
         });
         Assert.Equal(2, manifest.Entries.Count(entry => entry.SecurityDisposition?.Kind == EndpointSecurityDispositionKind.Public));
-        Assert.Equal(2, manifest.Entries.Count(entry => entry.SecurityDisposition?.Kind == EndpointSecurityDispositionKind.HostCredential));
+        Assert.Equal(3, manifest.Entries.Count(entry => entry.SecurityDisposition?.Kind == EndpointSecurityDispositionKind.HostCredential));
         Assert.All(manifest.Entries.Where(entry => entry.Route.Value.StartsWith("/_module-management", StringComparison.Ordinal)), entry =>
         {
             Assert.Equal(EndpointSecurityDispositionKind.HostCredential, entry.SecurityDisposition?.Kind);

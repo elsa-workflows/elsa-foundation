@@ -34,6 +34,8 @@ var imageProfile = ImageBuilderProfile.Open(builder.Environment.ContentRootPath)
 builder.Configuration
     .AddJsonFile(imageProfile?.ShellSettingsPath ?? "shells.json", optional: imageProfile is null, reloadOnChange: true)
     .AddJsonFile($"shells.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
+    // A folder of its own, so that a deployment can mount it: a mounted file that is replaced later doesn't change in a container.
+    .AddJsonFile("settings/shells.json", optional: true, reloadOnChange: true)
     .AddEnvironmentVariables()
     .AddCommandLine(args);
 
