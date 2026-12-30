@@ -1896,6 +1896,7 @@
           "Elsa.Activities.Design.Reconciliation.Json": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Reconciliation.Json": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Validations": "[4.0.0-dev, )",
           "Elsa3.Activities.Design.Import": "[4.0.0-dev, )",
           "Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa3.Activities.Design.Import.Publishing": "[4.0.0-dev, )",

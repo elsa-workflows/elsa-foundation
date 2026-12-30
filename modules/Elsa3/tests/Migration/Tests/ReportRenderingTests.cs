@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Design.Validations.SuspectedSecrets;
+using Elsa3.Mapping.Services;
 using Elsa3.Migration.Tooling.Report;
 using Elsa3.Models;
 using Json.Schema;
@@ -63,6 +64,19 @@ public sealed class ReportRenderingTests
         });
 
         Assert.Equal([message, ReportBuilder.WithheldText], report.Definitions.Select(definition => Assert.Single(definition.Findings).Message));
+    }
+
+    [Fact]
+    public void An_undeclared_name_is_withheld_only_in_the_field_with_the_suspected_credential()
+    {
+        const string message = "Function 'madeUpSentinel' is not declared.";
+        CollectedFinding At(string path) => Finding(Elsa3ImportDiagnosticCodes.HostFunctionMissing, FindingSeverity.Error, FindingStage.Conversion, path) with { Message = message };
+        var report = ReportBuilder.Build(Input([Definition("a", findings: [At("/root/password/expression/value"), At("/root/passwordHint/expression/value")])]) with
+        {
+            SuspectedSecrets = [new("a", "a", 1, "a-v1", "Acme.Call", "n1", "password", "$.root.password", SuspectedSecretKinds.NamedValue)]
+        });
+
+        Assert.Equal([ReportBuilder.WithheldText, message], Assert.Single(report.Definitions).Findings.OrderBy(finding => finding.Path, StringComparer.Ordinal).Select(finding => finding.Message));
     }
 
     [Fact]

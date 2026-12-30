@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\Activities\Design\Import\Persistence\EntityFrameworkCore\Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\Activities\Design\Import\Publishing\Elsa3.Activities.Design.Import.Publishing.csproj" />
     <ProjectReference Include="..\..\Activities\Design\Import\Reconciliation\Elsa3.Activities.Design.Import.Reconciliation.csproj" />
+    <ProjectReference Include="..\..\..\..\Workflows\src\Design\Validations\Elsa.Workflows.Design.Validations\Elsa.Workflows.Design.Validations.csproj" />
     <ProjectReference Include="..\..\..\..\Workflows\src\Design\Reconciliation\Json\Elsa.Workflows.Design.Reconciliation.Json.csproj" />
     <ProjectReference Include="..\..\..\..\Activities\src\Design\Reconciliation\Json\Elsa.Activities.Design.Reconciliation.Json.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />

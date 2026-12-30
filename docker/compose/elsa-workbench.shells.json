@@ -102,6 +102,7 @@
           "Serialization": {},
           "Tasks": {},
           "WorkflowsDesignApi": {},
+          "WorkflowSecretWarnings": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "ActivitiesHttp": {},

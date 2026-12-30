@@ -29,6 +29,7 @@ public sealed class SuspectedSecretSearchTests
     [Theory]
     // JSON, as text and with a template in it; form body; query string; connection string; XML.
     [InlineData("""{"user":"a","login":{"client_secret":"made-up-value"}}""")]
+    [InlineData("""{"expression":{"type":"Variable","value":"x"},"password":"made-up-value"}""")]
     [InlineData("""{"user":{{ Variables.User }},"password":"made-up-value"}""")]
     [InlineData("grant_type=client_credentials&client_secret=made-up-value")]
     [InlineData("https://api.example.com/orders?page=1&api_key=made-up-value")]
@@ -133,6 +134,7 @@ public sealed class SuspectedSecretSearchTests
     [InlineData("content", "Liquid", """{"password":"{{ Variables["Password"] }}"}""")]
     [InlineData("content", "Literal", """{"password":"{{ Variables.Password }}","token":null,"secretRequired":true}""")]
     [InlineData("content", "Literal", "https://api.example.com/orders?api_key={{ Variables.Key }}&page=1")]
+    [InlineData("content", "Literal", "https://example.com?next=user:made-up-value@example.net")]
     [InlineData("content", "Literal", "Basic authentication and a Bearer token are supported. Forgot your password? Reset it.")]
     public void What_holds_no_credential_is_not_reported(string input, string language, string text) =>
         Assert.Empty(Find(input, language, text));
@@ -156,6 +158,13 @@ public sealed class SuspectedSecretSearchTests
         Assert.Equal(
             [SuspectedSecretKinds.NamedValue],
             SuspectedSecretSearch.Find(JsonSerializer.SerializeToElement(new { language = "JavaScript", source = "const password = 'made-up-value';" }), "JavaScript", "content"));
+
+    [Fact]
+    public void A_fixed_parameter_of_a_script_is_searched_by_its_name() =>
+        Assert.Equal(
+            [SuspectedSecretKinds.NamedValue],
+            SuspectedSecretSearch.Find(
+                JsonSerializer.SerializeToElement(new { source = "call(args.password)", parameters = new { password = new { kind = "Literal", value = MadeUp } } }), "JavaScript", "content"));
 
     private static IReadOnlyCollection<string> Find(string name, string expressionType, string text) =>
         SuspectedSecretSearch.Find(JsonSerializer.SerializeToElement(text), expressionType, name);

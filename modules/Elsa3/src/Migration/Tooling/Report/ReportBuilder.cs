@@ -224,7 +224,9 @@ internal static class ReportBuilder
 
         bool IsUndeclaredNameInCredentialField(CollectedFinding finding) =>
             finding.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing
-            && secrets.Any(secret => SuspectedSecretSearch.IsCredentialName(secret.Field) && SourcePath(finding.Path)?.StartsWith(secret.Path, StringComparison.Ordinal) == true);
+            && secrets.Any(secret => SuspectedSecretSearch.IsCredentialName(secret.Field) && IsWithin(SourcePath(finding.Path), secret.Path));
+
+        static bool IsWithin(string? path, string field) => path?.StartsWith(field, StringComparison.Ordinal) == true && path[field.Length..] is "" or ['.' or '[', ..];
     }
 
     private static ReportDefinition BuildDefinition(CollectedDefinition definition, IReadOnlyDictionary<string, CollectedDefinition> sourceVersions)

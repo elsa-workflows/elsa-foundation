@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Elsa.Expressions.Core.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
+using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Design.Validations.Internal;
@@ -25,21 +27,20 @@ internal sealed class SuspectedSecretWarnings(
     {
         var state = draft.State;
         var warnings = new List<ValidationError>();
-        var variables = new List<VariableDefinition>();
+        var variableNames = new Dictionary<(string Scope, string ReferenceKey), string>();
         var nodes = activityTreeWalker.Walk(state.RootActivity, options.Value.MaxRecursionDepth).ToArray();
 
         foreach (var input in state.Inputs)
             Search($"{ValidationPaths.Workflow}/inputs/{input.ReferenceKey}", $"The default value of workflow input '{input.Name}'", input.DefaultValue, input.DefaultSyntax, input.Name);
-        SearchVariables(ValidationPaths.Workflow, state.Variables);
+        SearchVariables(VariableReference.WorkflowScopeId, ValidationPaths.Workflow, state.Variables);
         foreach (var node in nodes)
-            SearchVariables(node.NodeId, activityStructureService.ProjectScopedVariables(node));
+            SearchVariables(node.NodeId, node.NodeId, activityStructureService.ProjectScopedVariables(node));
 
         foreach (var node in nodes)
         {
             var version = await catalogResolver.Find(node.ActivityVersionId, cancellationToken);
             var script = version is null ? null : ScriptInput.KeyOf(version);
-            // A step that sets a variable has one value, and what it holds is told by the variable's name.
-            var variable = node.Intrinsic?.Variable is { } target ? variables.FirstOrDefault(item => item.ReferenceKey == target.ReferenceKey) : null;
+            var target = TargetName(node);
 
             foreach (var (path, input, ownDefinition) in activityTreeWalker.LocatedInputs(node))
             {
@@ -50,18 +51,26 @@ internal sealed class SuspectedSecretWarnings(
                 var name = definition?.Name ?? input.ReferenceKey;
                 // The script of a script activity is stored as a literal.
                 var type = input.ReferenceKey == script ? "JavaScript" : input.Value?.ExpressionType;
-                Search(path, $"Input '{name}' of activity '{node.NodeId}'", input.Value?.Value, type, variable?.Name ?? name);
+                Search(path, $"Input '{name}' of activity '{node.NodeId}'", input.Value?.Value, type, input.ReferenceKey == "value" ? target ?? name : name);
             }
         }
 
         return warnings;
 
-        void SearchVariables(string scope, IEnumerable<VariableDefinition> declared)
+        // The name of the variable or output that an engine step sets: it tells what the step's value holds.
+        string? TargetName(ActivityNode node) => node.Intrinsic switch
+        {
+            { Variable: { } variable } => variableNames.GetValueOrDefault((variable.IsWorkflowScope ? VariableReference.WorkflowScopeId : variable.DeclaringScopeId!, variable.ReferenceKey)),
+            { Kind: AuthoredWorkflowIntrinsicKind.SetOutput } => node.Inputs.FirstOrDefault(input => input.ReferenceKey == "name")?.Value?.Value is { ValueKind: JsonValueKind.String } name ? LenientJson.Text(name) : null,
+            _ => null
+        };
+
+        void SearchVariables(string scope, string path, IEnumerable<VariableDefinition> declared)
         {
             foreach (var variable in declared)
             {
-                variables.Add(variable);
-                Search($"{scope}/variables/{variable.Name}", $"The default value of variable '{variable.Name}'", variable.Default?.Value, variable.Default?.ExpressionType, variable.Name);
+                variableNames.TryAdd((scope, variable.ReferenceKey), variable.Name);
+                Search($"{path}/variables/{variable.Name}", $"The default value of variable '{variable.Name}'", variable.Default?.Value, variable.Default?.ExpressionType, variable.Name);
             }
         }
 
@@ -71,7 +80,7 @@ internal sealed class SuspectedSecretWarnings(
                 return;
             warnings.Add(new ValidationError(path, Type,
                 $"{subject} appears to hold a secret in plain text: {string.Join(", ", kinds.Select(Describe))}. " +
-                "Everyone who can read the workflow can read it. Store it as a secret and use that here. If the value is not secret, ignore this warning.")
+                "Everyone who can read the workflow can read it. Take it out, and bind a stored secret directly to the activity input that needs it. If the value is not secret, ignore this warning.")
             {
                 Severity = ValidationSeverities.Warning
             });

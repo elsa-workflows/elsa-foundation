@@ -51,6 +51,31 @@ public sealed class SuspectedSecretWarningsTests
         Assert.Empty(await Validate(State([set], variables: [Variable("v1", "Region")])));
     }
 
+    [Theory]
+    [InlineData("Region", "ApiToken", 1)]
+    [InlineData("ApiToken", "Region", 0)]
+    public async Task A_step_that_sets_a_variable_of_a_container_is_judged_by_that_variable(string workflowVariable, string containerVariable, int warnings)
+    {
+        var set = Node("set", activityVersionId: "", inputs: [LiteralInput("value", MadeUp)]) with
+        {
+            Intrinsic = new(AuthoredWorkflowIntrinsicKind.Set, new TypeReference("String"), new VariableReference("v1", "container"))
+        };
+        var container = Node("container", childActivities: [set], containerVariables: [Variable("v1", containerVariable)]);
+
+        Assert.Equal(warnings, (await Validate(StateWithRoot(container, variables: [Variable("v1", workflowVariable)]))).Count);
+    }
+
+    [Fact]
+    public async Task The_value_of_a_step_that_sets_an_output_is_judged_by_the_name_of_the_output()
+    {
+        var set = Node("set", activityVersionId: "", inputs: [LiteralInput("name", "ApiToken"), LiteralInput("value", MadeUp)]) with
+        {
+            Intrinsic = new(AuthoredWorkflowIntrinsicKind.SetOutput, new TypeReference("String"))
+        };
+
+        Assert.Equal("set/inputs/value", Assert.Single(await Validate(State([set]))).Path);
+    }
+
     [Fact]
     public async Task An_input_declared_a_credential_is_left_to_the_rule_that_refuses_it() =>
         Assert.Empty(await Validate(State([Node("call", inputs: [LiteralInput("password-key", MadeUp)])])));

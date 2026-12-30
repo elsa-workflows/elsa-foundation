@@ -98,7 +98,7 @@ internal static partial class CredentialText
     [GeneratedRegex("""(?<value>(?://|(?<!\S)#)[^\r\n]*|/\*.*?(?:\*/|$))|(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.?)*)(?:\k<quote>|$)""", RegexOptions.Singleline)]
     private static partial Regex QuotedTextOrComment();
 
-    [GeneratedRegex("""://[^/\s:@"'`<>]*:(?<value>[^/\s@"'`<>]+)@""")]
+    [GeneratedRegex("""://[^/?#\s:@"'`<>]*:(?<value>[^/\s@"'`<>]+)@""")]
     private static partial Regex UrlLogin();
 
     // At least one digit: "Bearer authentication-schemes" is prose.

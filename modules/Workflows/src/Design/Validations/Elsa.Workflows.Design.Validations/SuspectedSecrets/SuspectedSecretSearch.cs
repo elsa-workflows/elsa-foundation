@@ -47,28 +47,36 @@ public static partial class SuspectedSecretSearch
         type ??= "Literal";
         if (ReferenceExpressions.Contains(type))
             Search(value, null, kinds);
-        else if (TextExpressions.Contains(type) || ScriptSource(value) is not { } script)
+        else if (!TextExpressions.Contains(type) && value.ValueKind == JsonValueKind.String)
+            SearchScript(Text(value), name, kinds);
+        else if (!TextExpressions.Contains(type) && Text(value, "source") is { } source)
+        {
+            SearchScript(source, name, kinds);
+            if (Member(value, "parameters") is { } parameters)
+                Search(parameters, null, kinds);
+        }
+        else
             Search(value, name, kinds);
-        else if (OnlyAValue().Match(script.Trim()) is { Success: true } returned)
+    }
+
+    private static void SearchScript(string script, string? name, SortedSet<string> kinds)
+    {
+        if (OnlyAValue().Match(script.Trim()) is { Success: true } returned)
             SearchText(returned.Groups["value"].Value, name, kinds);
         else
             kinds.UnionWith(CredentialText.FindInScript(script));
     }
 
-    // A script is its text, or an object with the text as its source.
-    private static string? ScriptSource(JsonElement value) => value.ValueKind == JsonValueKind.String ? Text(value) : Text(value, "source");
-
     private static void Search(JsonElement value, string? name, SortedSet<string> kinds)
     {
         switch (value.ValueKind)
         {
-            case JsonValueKind.Object when Member(value, "expression") is { ValueKind: JsonValueKind.Object } expression:
-                if (Member(expression, "value") is { } inner)
-                    SearchExpression(inner, Text(expression, "type"), name, kinds);
-                break;
             case JsonValueKind.Object:
-                foreach (var (_, itemName, item) in NamedMembers(value, name))
-                    Search(item, itemName, kinds);
+                foreach (var (member, itemName, item) in NamedMembers(value, name))
+                    if (member == "expression" && Member(item, "value") is { } authored)
+                        SearchExpression(authored, Text(item, "type"), name, kinds);
+                    else
+                        Search(item, itemName, kinds);
                 break;
             case JsonValueKind.Array:
                 foreach (var item in value.EnumerateArray())
