@@ -200,11 +200,12 @@ Clients and saved views cannot supply or replace the scope.
 The host policy must cover all current resource visibility rules for the normalized principal and
 change revision when its meaning or result changes. By default every `IPermissionResourceHandler` can restrict
 individual definitions. A handler can return false from `MayRestrictIndividualResources` for
-`workflows/design:read` when its decisions never depend on the definition. If any handler can
-restrict definitions and the policy is missing, startup logs the handler and the required policy.
+`workflows/design:read` when its decisions never depend on the definition or its folder. If any handler
+can restrict definitions or folders and the policy is missing, startup logs the handler and the
+required policy.
 The API refuses the page before invoking the store and returns no rows, counts or cursors.
-When no handler can restrict definitions, the tenant scope is sufficient. An explicit host policy
-still applies. Each returned item must also pass its ordinary permission check.
+When no handler can restrict definitions or folders, the tenant scope is sufficient. An explicit
+host policy still applies. Each returned item must also pass its ordinary permission check.
 
 Paged rows retain the library query's membership/count and enrich only that bounded page through
 `IWorkflowDefinitionPublicationStateLookup`. `GetVersionsAsync` resolves at most 100 explicitly
