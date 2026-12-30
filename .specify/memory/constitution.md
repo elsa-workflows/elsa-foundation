@@ -1,4 +1,9 @@
 <!--
+SYNC IMPACT REPORT — 9.0.0 -> 9.1.0 (2026-12-30)
+MINOR. §E6.1 extends the PascalCase convention to static readonly fields.
+Sipke Schoorstra's decision is recorded on #7679 (comment 8214951393).
+Updated .editorconfig and the AGENTS.md version pin. No template restates the field rule.
+
 SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-29)
 MAJOR. Re-pin to framework v8.0.0 and apply ADR 0106.
 Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
@@ -10,7 +15,7 @@ Retain existing automated guards until their replacements and regression fixture
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 9.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-29 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
+**Version:** 9.1.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -121,7 +126,7 @@ For protected application services, declare a partial consumer interface beside 
 
 ### §E6.1 Readable implementation and test names
 
-Use `_camelCase` for private fields and PascalCase for constants. Spell out `cancellationToken`, `context`, `request` and `exception`. Use primary constructor parameters directly unless a field adds a guarantee. Name the file after the main type. Small related types may share it.
+Use PascalCase for constants and `static readonly` fields. Use `_camelCase` for all other private fields. Spell out `cancellationToken`, `context`, `request` and `exception`. Use primary constructor parameters directly unless a field adds a guarantee. Name the file after the main type. Small related types may share it.
 
 Use behavioral test statements with underscores, such as `A_stale_revision_cannot_overwrite_a_newer_secret`. Apply the [backend conventions](../../docs/contributing/backend-conventions.md) to the changed capability and its tests. Keep serialization and operation identifiers independent of source renames.
 
