@@ -169,6 +169,18 @@ public sealed class ParkedActorDecisionTests
     }
 
     [Fact]
+    public void A_later_page_of_a_clearing_leaves_no_entry_in_the_history()
+    {
+        var next = LastPage(failures: 0).Message;
+        next = next with { Operator = next.Operator! with { RootParkFacts = next.Operator!.RootParkFacts! with { Page = new(Rows: 2, Bytes: 20, Fits: false) } } };
+
+        var page = Owner().DecideOnParkedRoot(Parked, new(next, 1), now: 0);
+
+        Assert.Null(page.Journal);
+        Assert.True(Assert.IsType<EndParkedActor>(page.Command).Covers(Turn((EndParkedActor)page.Command) with { Journal = null }));
+    }
+
+    [Fact]
     public void A_cleared_actor_that_is_protected_from_deletion_ends_as_failed()
     {
         var ended = Owner(new Order(protects: true)).DecideOnParkedRoot(Parked, LastPage(failures: 0), now: 0);

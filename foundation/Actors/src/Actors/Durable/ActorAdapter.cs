@@ -198,7 +198,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
             return RecoverRootPark(recoverTarget, recover);
         if (input.Row is { } parkedJobTarget && input.Taken is [var parkedCompletion] && CanSettleParkedTimedJob(parkedJobTarget, parkedCompletion))
             return SettleParkedTimedJob(input, parkedJobTarget, parkedCompletion);
-        if ((CommandOnParkedRoot(input) ?? RefuseStaleParkCommand(input)) is { } parkedRefusal) return parkedRefusal;
+        if ((CommandOnParkedRoot(input) ?? RefuseStaleParkCommand(input)) is { } parkedOutcome) return parkedOutcome;
         if (roots is not null && input.Row is { } qualifiedPark && input.Taken.All(item => CanKeepRootParkArrival(qualifiedPark, item)))
         {
             if (input.Taken.Any(item => item.Attempts >= input.MaxAttempts))
