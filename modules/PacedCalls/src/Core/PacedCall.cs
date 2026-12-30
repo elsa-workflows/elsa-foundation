@@ -5,11 +5,11 @@ namespace Elsa.PacedCalls.Core;
 /// <summary>One call that waits for its turn, from the moment a workflow hands it over until it has an outcome.</summary>
 public sealed record PacedCall
 {
-    // What a host needs besides the call itself, to write the result down before another host takes the call for lost.
-    private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
+    // What a host needs besides the call or health check itself, to write the result down before another host takes over.
+    internal static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// How long after its start a call may still be sent. A host that stood still for longer drops the attempt, because the
+    /// How long after its start a call or health check may still be sent. A host that stood still for longer drops the attempt, because the
     /// call could outlast its place and overlap with the next attempt.
     /// </summary>
     public static readonly TimeSpan LatestSend = SettleTime / 2;

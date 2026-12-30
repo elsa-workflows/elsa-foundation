@@ -8,7 +8,7 @@
 
 The rules and the store contract are described in [Paced Calls Core](../../Core/EXTENSION_POINTS.md).
 
-Every step that starts or settles a call first locks the row of the endpoint's gate, so all hosts take turns and one
+Every step that changes a gate, or starts, settles or ends a call, first locks the row of the endpoint's gate, so all hosts take turns and one
 endpoint handles its steps one after the other. Different endpoints don't wait for each other. Times come from the
 database clock. Each tenant has its own calls and its own limits, also when tenants call the same endpoint.
 

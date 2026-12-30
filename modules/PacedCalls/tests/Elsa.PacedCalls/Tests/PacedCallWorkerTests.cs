@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Text.Json;
 using Elsa.Activities;
 using Elsa.PacedCalls.Core;
@@ -20,13 +19,14 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"paced-calls-worker-{Guid.NewGuid():N}.db");
     private readonly Workflows _workflows = new();
     private readonly Endpoint _endpoint = new();
+    private readonly Clock _clock = new();
     private ServiceProvider _host = null!;
 
     public async Task InitializeAsync()
     {
         var services = new ServiceCollection().AddLogging().AddPersistenceCore(Tenant.Value).AddSingleton(Tenant);
         services.AddPacedCallsEntityFrameworkCore("Sqlite", $"Data Source={_path};Pooling=False");
-        services.AddSingleton<IWorkflowWaits>(_workflows).AddSingleton<IWorkflowEvents>(_workflows).AddSingleton(_endpoint);
+        services.AddSingleton<IWorkflowWaits>(_workflows).AddSingleton<IWorkflowEvents>(_workflows).AddSingleton(_endpoint).AddSingleton<TimeProvider>(_clock);
         services.AddPacedEndpoint<Handler>(new()
         {
             Name = "orders", MaxParallelCalls = 2, CallTimeout = TimeSpan.FromSeconds(1),
@@ -123,7 +123,7 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
     public async Task A_call_that_may_have_arrived_is_sent_again_only_when_the_endpoint_does_not_have_it(bool hasArrived, int sent)
     {
         _endpoint.Answer = call => call.Attempt == 1 ? CallResult.Unknown("no answer") : CallResult.Accepted("sent again");
-        _endpoint.Found = hasArrived ? CallResult.Accepted("found") : null;
+        _endpoint.Find = () => hasArrived ? CallResult.Accepted("found") : null;
         await HandOverAsync("call-1", "able");
         await Worker.StartAsync();
 
@@ -183,11 +183,46 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         var endpoint = _host.GetRequiredService<PacedEndpoints>().Find("orders")!;
         var call = (await UseStoreAsync(store => store.StartNextAsync(endpoint.Endpoint)))!;
 
-        var askedAt = Stopwatch.GetTimestamp() - (long)(PacedCall.LatestSend.TotalSeconds + 1) * Stopwatch.Frequency;
+        var askedAt = _clock.GetTimestamp();
+        _clock.TimeLostAtEachLook = PacedCall.LatestSend;
         await _host.GetRequiredService<PacedCallSender>().SendAsync(call, endpoint, askedAt);
 
         Assert.Empty(_endpoint.Sent);
         Assert.Equal((PacedCallStatus.Waiting, false), await FindAsync("call-1") is { } waiting ? (waiting.Status, waiting.MayHaveArrived) : default);
+    }
+
+    [Fact]
+    public async Task A_call_is_not_sent_when_the_host_stood_still_during_the_lookup()
+    {
+        await HandOverAsync("call-1", "able");
+        var endpoint = _host.GetRequiredService<PacedEndpoints>().Find("able")!;
+        await UseStoreAsync(async store => await store.SettleAsync((await store.StartNextAsync(endpoint.Endpoint))!, CallResult.Unknown("no answer"), endpoint.Endpoint with { FailuresBeforeClosing = 2 }));
+        PacedCall? call = null;
+        await UntilAsync(async () => (call = await UseStoreAsync(store => store.StartNextAsync(endpoint.Endpoint))) is not null);
+        _endpoint.Find = () =>
+        {
+            _clock.TimeLostAtEachLook = endpoint.Endpoint.CallTimeout;
+            return null;
+        };
+
+        await _host.GetRequiredService<PacedCallSender>().SendAsync(call!, endpoint, _clock.GetTimestamp());
+
+        Assert.Empty(_endpoint.Sent);
+    }
+
+    [Fact]
+    public async Task A_host_that_was_too_slow_for_its_health_check_leaves_it_to_the_next_turn()
+    {
+        await HandOverAsync("call-1", "able");
+        var endpoint = _host.GetRequiredService<PacedEndpoints>().Find("able")!;
+        await UseStoreAsync(async store => await store.SettleAsync((await store.StartNextAsync(endpoint.Endpoint))!, CallResult.Unavailable("503"), endpoint.Endpoint));
+        await Task.Delay(endpoint.Endpoint.TestDelay.Maximum * 1.5);
+        _clock.TimeLostAtEachLook = PacedCall.LatestSend;
+
+        Assert.False(await UseStoreAsync(store => _host.GetRequiredService<EndpointHealth>().CheckAsync(store, endpoint, CancellationToken.None)));
+
+        Assert.Equal(0, _endpoint.Checks);
+        Assert.Null(await UseStoreAsync(store => store.StartHealthCheckAsync(endpoint.Endpoint)));
     }
 
     [Fact]
@@ -255,7 +290,7 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         public Func<PacedCall, CallResult>? Answer { get; set; } = _ => CallResult.Accepted(null);
         public Func<bool> IsUp { get; set; } = () => true;
         public int Checks { get; set; }
-        public CallResult? Found { get; set; }
+        public Func<CallResult?> Find { get; set; } = () => null;
         public void Release() => _released.TrySetResult(CallResult.Accepted(null));
 
         public Task<CallResult> SendAsync(PacedCall call)
@@ -265,10 +300,19 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         }
     }
 
+    /// <summary>The real clock, on a host that can stand still each time before it looks at it.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        private long _lost;
+        public TimeSpan TimeLostAtEachLook { get; set; }
+        public override long GetTimestamp() =>
+            base.GetTimestamp() + Interlocked.Add(ref _lost, (long)(TimeLostAtEachLook.TotalSeconds * TimestampFrequency));
+    }
+
     private sealed class AbleHandler(Endpoint endpoint) : IPacedCallHandler, IPacedHealthCheck, IPacedCallLookup
     {
         public Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken) => endpoint.SendAsync(call);
-        public Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken) => Task.FromResult(endpoint.Found);
+        public Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken) => Task.FromResult(endpoint.Find());
 
         public Task<bool> IsUpAsync(CancellationToken cancellationToken)
         {

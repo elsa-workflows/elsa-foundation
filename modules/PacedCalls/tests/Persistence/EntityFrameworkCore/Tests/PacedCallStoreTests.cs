@@ -141,13 +141,17 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
         await AddAsync(5);
         var hosts = Stores(8);
         for (var i = 0; i < 3; i++) await hosts[0].SettleAsync((await hosts[0].StartNextAsync(endpoint))!, Unavailable, endpoint);
-        Assert.False(await hosts[0].StartHealthCheckAsync(endpoint));
+        Assert.Null(await hosts[0].StartHealthCheckAsync(endpoint));
 
         await Task.Delay(delay * 1.5);
-        Assert.Single(await Task.WhenAll(hosts.Select(host => host.StartHealthCheckAsync(endpoint))), started => started);
+        var turn = Assert.Single(await Task.WhenAll(hosts.Select(host => host.StartHealthCheckAsync(endpoint))), turn => turn is not null)!.Value;
         Assert.Null(await hosts[1].StartNextAsync(endpoint));
 
-        await hosts[0].SettleHealthCheckAsync(endpoint, isUp: true);
+        // The result of a host that lost its turn changes nothing.
+        await hosts[1].SettleHealthCheckAsync(endpoint, turn - TimeSpan.FromSeconds(1), isUp: true);
+        Assert.Null(await hosts[1].StartNextAsync(endpoint));
+
+        await hosts[0].SettleHealthCheckAsync(endpoint, turn, isUp: true);
         Assert.False((await hosts[1].StartNextAsync(endpoint))!.IsTest);
         Assert.Null(await hosts[1].StartNextAsync(endpoint));
     }

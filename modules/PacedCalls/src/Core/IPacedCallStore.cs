@@ -23,13 +23,14 @@ public interface IPacedCallStore
     Task<PacedCall?> SettleAsync(PacedCall started, CallResult result, PacedEndpoint endpoint, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Whether the caller must check now if a closed endpoint is back. One caller at a time gets this turn. It loses the turn
-    /// when it brings no result within <see cref="PacedEndpoint.CallTimeout"/>.
+    /// Gives the caller the turn to check whether a closed endpoint is back, or returns <c>null</c> when no check is due. One caller
+    /// at a time has the turn, until the returned moment. The caller sends the check at once.
     /// </summary>
-    Task<bool> StartHealthCheckAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default);
+    Task<DateTimeOffset?> StartHealthCheckAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default);
 
-    /// <summary>Records what a health check found.</summary>
-    Task SettleHealthCheckAsync(PacedEndpoint endpoint, bool isUp, CancellationToken cancellationToken = default);
+    /// <summary>Records what a health check found, unless the turn went to another caller since.</summary>
+    /// <param name="turn">What <see cref="StartHealthCheckAsync"/> returned.</param>
+    Task SettleHealthCheckAsync(PacedEndpoint endpoint, DateTimeOffset turn, bool isUp, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Frees the places of calls whose host stopped halfway, and ends waiting calls that may have arrived at an

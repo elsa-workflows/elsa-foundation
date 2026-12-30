@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore;
 
 /// <summary>
-/// Locks the row of the endpoint's gate for every step that starts or settles a call. That makes the hosts take turns, so
+/// Locks the row of the endpoint's gate for every step that changes the gate, or starts, settles or ends a call. That makes the hosts take turns, so
 /// the limits hold however many hosts there are. All times come from the database clock, read after the lock is held.
 /// </summary>
 internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> contexts, IPersistenceAccessContextAccessor access,
@@ -43,7 +43,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
             if (!await Due(await EfDatabaseClock.NowAsync(db, cancellationToken)).AnyAsync(cancellationToken)) return null;
             return await WithGateAsync(db, endpoint.Name, async (gate, now) =>
             {
-                var underWay = await Calls(db, endpoint).CountAsync(call => call.Status == PacedCallStatus.UnderWay, cancellationToken);
+                var underWay = await CountUnderWayAsync(db, endpoint, cancellationToken);
                 if (pacing.TryStart(gate, underWay, endpoint, now) is not { } nextGate) return null;
                 if (await Due(now).OrderBy(call => call.DueAt).ThenBy(call => call.Id).FirstOrDefaultAsync(cancellationToken) is not { } next)
                     return null;
@@ -68,24 +68,25 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
             return settled;
         }, cancellationToken), cancellationToken);
 
-    public Task<bool> StartHealthCheckAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
+    public Task<DateTimeOffset?> StartHealthCheckAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
         RunAsync(async db =>
         {
             var now = await EfDatabaseClock.NowAsync(db, cancellationToken);
-            if (!await Gates(db, endpoint.Name).AnyAsync(gate => gate.ClosedAt != null && gate.NextStartAt <= now, cancellationToken)) return false;
-            return await WithGateAsync(db, endpoint.Name, (gate, lockedAt) =>
+            if (!await Gates(db, endpoint.Name).AnyAsync(gate => gate.ClosedAt != null && gate.NextStartAt <= now, cancellationToken)) return null;
+            return await WithGateAsync<DateTimeOffset?>(db, endpoint.Name, async (gate, lockedAt) =>
             {
-                if (pacing.TryStartHealthCheck(gate, endpoint, lockedAt) is not { } next) return Task.FromResult(false);
+                if (pacing.TryStartHealthCheck(gate, await CountUnderWayAsync(db, endpoint, cancellationToken), endpoint, lockedAt) is not { } next) return null;
                 Update(db, gate, next);
-                return Task.FromResult(true);
+                return next.NextStartAt;
             }, cancellationToken);
         }, cancellationToken);
 
-    public Task SettleHealthCheckAsync(PacedEndpoint endpoint, bool isUp, CancellationToken cancellationToken = default) =>
+    public Task SettleHealthCheckAsync(PacedEndpoint endpoint, DateTimeOffset turn, bool isUp, CancellationToken cancellationToken = default) =>
         RunAsync(db => WithGateAsync(db, endpoint.Name, (gate, now) =>
         {
-            Update(db, gate, pacing.SettleHealthCheck(gate, isUp, endpoint, now));
-            return Task.FromResult(true);
+            var hasTurn = gate.IsClosed && gate.NextStartAt == turn;
+            if (hasTurn) Update(db, gate, pacing.SettleHealthCheck(gate, isUp, endpoint, now));
+            return Task.FromResult(hasTurn);
         }, cancellationToken), cancellationToken);
 
     public Task<int> CleanUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
@@ -145,7 +146,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
     public Task<PacedCall?> FindAsync(string id, CancellationToken cancellationToken = default) =>
         RunAsync(db => FindCallAsync(db, id, cancellationToken), cancellationToken);
 
-    /// <summary>Runs one step while no other host can start or settle a call to this endpoint.</summary>
+    /// <summary>Runs one step while no other host can change the gate or start, settle or end a call of this endpoint.</summary>
     private async Task<T?> WithGateAsync<T>(TContext db, string endpoint, Func<EndpointGate, DateTimeOffset, Task<T>> step,
         CancellationToken cancellationToken)
     {
@@ -174,6 +175,9 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
     private IQueryable<PacedCall> Calls(TContext db) => db.Calls.Where(call => EF.Property<string>(call, PacedCallsDbContext.TenantId) == _tenant);
 
     private IQueryable<PacedCall> Calls(TContext db, PacedEndpoint endpoint) => Calls(db).Where(call => call.Endpoint == endpoint.Name);
+
+    private Task<int> CountUnderWayAsync(TContext db, PacedEndpoint endpoint, CancellationToken cancellationToken) =>
+        Calls(db, endpoint).CountAsync(call => call.Status == PacedCallStatus.UnderWay, cancellationToken);
 
     private async Task<PacedCall?> FindCallAsync(TContext db, string id, CancellationToken cancellationToken) =>
         await db.Calls.FindAsync([_tenant, id], cancellationToken);

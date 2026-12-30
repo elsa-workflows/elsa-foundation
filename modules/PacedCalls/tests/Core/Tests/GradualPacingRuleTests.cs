@@ -132,12 +132,13 @@ public sealed class GradualPacingRuleTests
     public void Health_checks_go_one_at_a_time_with_a_growing_wait()
     {
         var due = Now.AddSeconds(10);
-        Assert.Null(_rule.TryStartHealthCheck(OpenGate(), _endpoint, due));
-        Assert.Null(_rule.TryStartHealthCheck(ClosedGate(), _endpoint, due.AddSeconds(-1)));
+        Assert.Null(StartCheck(OpenGate(), due));
+        Assert.Null(StartCheck(ClosedGate(), due.AddSeconds(-1)));
 
-        var checking = _rule.TryStartHealthCheck(ClosedGate(), _endpoint, due)!;
-        Assert.Null(_rule.TryStartHealthCheck(checking, _endpoint, due + _endpoint.CallTimeout - TimeSpan.FromSeconds(1)));
-        Assert.NotNull(_rule.TryStartHealthCheck(checking, _endpoint, due + _endpoint.CallTimeout));
+        var checking = StartCheck(ClosedGate(), due)!;
+        // A check that times out can still bring its result.
+        Assert.Null(StartCheck(checking, due + _endpoint.CallTimeout + PacedCall.LatestSend));
+        Assert.NotNull(StartCheck(checking, due + _endpoint.CallTimeout + TimeSpan.FromMinutes(1)));
 
         Assert.Equal(due.AddSeconds(20), _rule.SettleHealthCheck(checking, isUp: false, _endpoint, due).NextStartAt);
     }
@@ -145,14 +146,39 @@ public sealed class GradualPacingRuleTests
     [Fact]
     public void After_a_good_health_check_one_call_goes_out_and_its_failure_closes_the_gate_again()
     {
-        var checking = _rule.TryStartHealthCheck(ClosedGate(), _endpoint, Now.AddSeconds(10))!;
-        var gate = _rule.SettleHealthCheck(checking, isUp: true, _endpoint, Now);
+        var gate = _rule.SettleHealthCheck(ClosedGate(), isUp: true, _endpoint, Now);
 
         Assert.NotNull(Start(gate));
         Assert.Null(Start(gate, callsUnderWay: 1));
         Assert.True(Settle(gate, Unavailable).IsClosed);
         Assert.False(Settle(Settle(gate, Accepted), Unavailable).IsClosed);
     }
+
+    [Fact]
+    public void A_health_check_waits_for_the_calls_from_before_the_gate_closed()
+    {
+        Assert.Null(StartCheck(ClosedGate(), Now.AddSeconds(10), callsUnderWay: 1));
+    }
+
+    [Fact]
+    public void The_wait_keeps_growing_when_checks_are_good_but_calls_fail()
+    {
+        var gate = ClosedGate();
+        var waits = new List<TimeSpan> { gate.NextStartAt - Now };
+        for (var i = 0; i < 2; i++)
+        {
+            gate = Settle(_rule.SettleHealthCheck(gate, isUp: true, _endpoint, Now), Unavailable);
+            waits.Add(gate.NextStartAt - Now);
+        }
+        Assert.Equal([10, 20, 30], waits.Select(wait => wait.TotalSeconds));
+
+        gate = Settle(_rule.SettleHealthCheck(gate, isUp: true, _endpoint, Now), Accepted);
+        for (var i = 0; i < 3; i++) gate = Settle(gate, Unavailable);
+        Assert.Equal(Now.AddSeconds(10), gate.NextStartAt);
+    }
+
+    private EndpointGate? StartCheck(EndpointGate gate, DateTimeOffset at, int callsUnderWay = 0) =>
+        _rule.TryStartHealthCheck(gate, callsUnderWay, _endpoint, at);
 
     private EndpointGate OpenGate() => EndpointGate.Open(_endpoint, Now);
 

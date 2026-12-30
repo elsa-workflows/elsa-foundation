@@ -15,7 +15,9 @@ also describes the rules you can replace.
 1. The activity hands the call over in a job, which stores it while the workflow opens its wait.
 2. On every host one loop per endpoint asks the store for the next call. The gate decides, so more hosts don't mean more
    calls at once.
-3. The host sends the call, records the result and offers it to the workflow. Until the workflow has taken the result,
+3. When the gate is closed and the handler has a health check, one host at a time does that check instead.
+4. When an earlier attempt may have arrived and the handler has a lookup, the host asks the endpoint first.
+5. The host sends the call, records the result and offers it to the workflow. Until the workflow has taken the result,
    any host offers it again. Then the call is removed.
 
 A call whose workflow has ended is removed instead of sent. A call that is under way finishes, and its result is dropped.

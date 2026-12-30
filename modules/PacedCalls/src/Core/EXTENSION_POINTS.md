@@ -41,7 +41,7 @@ Register your own implementation before `AddPacedCallRules`.
 | Contract | Default | Decides |
 | --- | --- | --- |
 | `IRetryRule` | `BackoffRetryRule`: a growing wait, up to `MaxAttempts` | When a failed call is tried again, or that it gives up |
-| `IPacingRule` | `GradualPacingRule`: closes after failures in a row, sends one test call at a time, and reopens one call at a time | When the next call may start, and what each result means for the ones after it |
+| `IPacingRule` | `GradualPacingRule`: closes after failures in a row, tests with one call or health check at a time, and reopens one call at a time | When the next call may start, and what each result means for the ones after it |
 | `IPacedCallStore` | [EF Core](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) | Where calls and gates are kept |
 
 The rules only calculate. A store calls them while it holds the endpoint's lock, so they do no I/O and read no clock.

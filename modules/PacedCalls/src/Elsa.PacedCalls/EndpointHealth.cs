@@ -12,9 +12,12 @@ internal sealed class EndpointHealth(IServiceScopeFactory scopes, PersistenceSco
     /// <summary>Checks the endpoint when it is closed and this host gets the turn. Returns whether the endpoint is up again.</summary>
     public async Task<bool> CheckAsync(IPacedCallStore store, LocalEndpoint endpoint, CancellationToken cancellationToken)
     {
-        if (!endpoint.Endpoint.HasHealthCheck || !await store.StartHealthCheckAsync(endpoint.Endpoint, cancellationToken)) return false;
+        var askedAt = time.GetTimestamp();
+        if (!endpoint.Endpoint.HasHealthCheck || await store.StartHealthCheckAsync(endpoint.Endpoint, cancellationToken) is not { } turn) return false;
+        // A host that stood still leaves the endpoint to the next turn, so that two checks don't overlap.
+        if (time.GetElapsedTime(askedAt) > PacedCall.LatestSend) return false;
         var isUp = await IsUpAsync(endpoint, cancellationToken);
-        await store.SettleHealthCheckAsync(endpoint.Endpoint, isUp, cancellationToken);
+        await store.SettleHealthCheckAsync(endpoint.Endpoint, turn, isUp, cancellationToken);
         return isUp;
     }
 
@@ -30,7 +33,7 @@ internal sealed class EndpointHealth(IServiceScopeFactory scopes, PersistenceSco
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogInformation(error, "The health check of {Endpoint} found it down.", endpoint.Endpoint.Name);
+            logger.LogInformation(error, "The health check of {Endpoint} failed.", endpoint.Endpoint.Name);
             return false;
         }
     }

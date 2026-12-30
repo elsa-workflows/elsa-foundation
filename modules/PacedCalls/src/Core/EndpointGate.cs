@@ -8,7 +8,7 @@ public sealed record EndpointGate
     /// <summary>How many calls may be under way now. Below the endpoint's own limit while it recovers.</summary>
     public required int ParallelCalls { get; init; }
 
-    /// <summary>The earliest moment for the next call, or for the next test call while the gate is closed.</summary>
+    /// <summary>The earliest moment for the next call, or while the gate is closed for the next test call or health check.</summary>
     public required DateTimeOffset NextStartAt { get; init; }
 
     public int FailuresInARow { get; init; }
@@ -16,7 +16,7 @@ public sealed record EndpointGate
     /// <summary>Since when the endpoint counts as down.</summary>
     public DateTimeOffset? ClosedAt { get; init; }
 
-    /// <summary>How many test calls failed since the gate closed.</summary>
+    /// <summary>How many tests of the closed gate failed since a call was last answered. A good health check counts too until then.</summary>
     public int FailedTests { get; init; }
 
     public bool IsClosed => ClosedAt is not null;

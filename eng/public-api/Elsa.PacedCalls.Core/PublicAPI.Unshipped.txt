@@ -56,8 +56,8 @@ Elsa.PacedCalls.Core.IPacedCallStore.ExpireAsync(System.Threading.CancellationTo
 Elsa.PacedCalls.Core.IPacedCallStore.FindAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.PacedCall?>!
 Elsa.PacedCalls.Core.IPacedCallStore.RemoveAsync(Elsa.PacedCalls.Core.PacedCall! call, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Elsa.PacedCalls.Core.IPacedCallStore.SettleAsync(Elsa.PacedCalls.Core.PacedCall! started, Elsa.PacedCalls.Core.CallResult! result, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.PacedCall?>!
-Elsa.PacedCalls.Core.IPacedCallStore.SettleHealthCheckAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, bool isUp, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.PacedCalls.Core.IPacedCallStore.StartHealthCheckAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.PacedCalls.Core.IPacedCallStore.SettleHealthCheckAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset turn, bool isUp, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.PacedCalls.Core.IPacedCallStore.StartHealthCheckAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset?>!
 Elsa.PacedCalls.Core.IPacedCallStore.StartNextAsync(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.PacedCalls.Core.PacedCall?>!
 Elsa.PacedCalls.Core.IPacedCallStore.TakeFinishedAsync(int count, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.PacedCalls.Core.PacedCall!>!>!
 Elsa.PacedCalls.Core.IPacedHealthCheck
@@ -66,7 +66,7 @@ Elsa.PacedCalls.Core.IPacingRule
 Elsa.PacedCalls.Core.IPacingRule.Settle(Elsa.PacedCalls.Core.EndpointGate! gate, Elsa.PacedCalls.Core.CallResult! result, bool isTest, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate!
 Elsa.PacedCalls.Core.IPacingRule.SettleHealthCheck(Elsa.PacedCalls.Core.EndpointGate! gate, bool isUp, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate!
 Elsa.PacedCalls.Core.IPacingRule.TryStart(Elsa.PacedCalls.Core.EndpointGate! gate, int callsUnderWay, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate?
-Elsa.PacedCalls.Core.IPacingRule.TryStartHealthCheck(Elsa.PacedCalls.Core.EndpointGate! gate, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate?
+Elsa.PacedCalls.Core.IPacingRule.TryStartHealthCheck(Elsa.PacedCalls.Core.EndpointGate! gate, int callsUnderWay, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.EndpointGate?
 Elsa.PacedCalls.Core.IRetryRule
 Elsa.PacedCalls.Core.IRetryRule.DelayAfter(Elsa.PacedCalls.Core.PacedCall! failed, Elsa.PacedCalls.Core.PacedEndpoint! endpoint) -> System.TimeSpan?
 Elsa.PacedCalls.Core.NewPacedCall

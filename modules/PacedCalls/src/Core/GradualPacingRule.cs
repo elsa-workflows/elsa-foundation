@@ -27,13 +27,13 @@ internal sealed class GradualPacingRule : IPacingRule
             },
             (false, _, true) => gate with
             {
-                FailuresInARow = 0, ParallelCalls = Math.Min(gate.ParallelCalls + 1, endpoint.MaxParallelCalls)
+                FailuresInARow = 0, FailedTests = 0, ParallelCalls = Math.Min(gate.ParallelCalls + 1, endpoint.MaxParallelCalls)
             },
             (false, _, false) when gate.FailuresInARow + 1 < endpoint.FailuresBeforeClosing =>
                 gate with { FailuresInARow = gate.FailuresInARow + 1 },
             (false, _, false) => gate with
             {
-                FailuresInARow = gate.FailuresInARow + 1, ClosedAt = now, NextStartAt = NextTest(0)
+                FailuresInARow = gate.FailuresInARow + 1, ClosedAt = now, NextStartAt = NextTest(gate.FailedTests)
             }
         };
 
@@ -45,19 +45,19 @@ internal sealed class GradualPacingRule : IPacingRule
         }
     }
 
-    // Until the check is settled the next one waits, but no longer than this one may take: its host can stop.
-    public EndpointGate? TryStartHealthCheck(EndpointGate gate, PacedEndpoint endpoint, DateTimeOffset now) =>
-        gate.IsClosed && now >= gate.NextStartAt ? gate with { NextStartAt = now + endpoint.CallTimeout } : null;
+    // A call from before the gate closed could close it again right after a good check, so the check waits for those calls.
+    public EndpointGate? TryStartHealthCheck(EndpointGate gate, int callsUnderWay, PacedEndpoint endpoint, DateTimeOffset now) =>
+        gate.IsClosed && callsUnderWay == 0 && now >= gate.NextStartAt
+            ? gate with { NextStartAt = now + endpoint.CallTimeout + PacedCall.SettleTime }
+            : null;
 
-    public EndpointGate SettleHealthCheck(EndpointGate gate, bool isUp, PacedEndpoint endpoint, DateTimeOffset now) => (gate.IsClosed, isUp) switch
+    public EndpointGate SettleHealthCheck(EndpointGate gate, bool isUp, PacedEndpoint endpoint, DateTimeOffset now)
     {
-        // Another host has opened the gate already.
-        (false, _) => gate,
-        // A check is no proof that calls work, so the first failed call closes the gate again.
-        (true, true) => gate with
-        {
-            ClosedAt = null, FailedTests = 0, FailuresInARow = endpoint.FailuresBeforeClosing - 1, ParallelCalls = 1, NextStartAt = now
-        },
-        (true, false) => gate with { FailedTests = gate.FailedTests + 1, NextStartAt = now + endpoint.TestDelay.Delay(gate.FailedTests + 1) }
-    };
+        // A good check is no proof that calls work. Until a call is answered it counts as a failed test too, so the first
+        // failed call closes the gate again, for longer than before.
+        var checkedGate = gate with { FailedTests = gate.FailedTests + 1 };
+        return isUp
+            ? checkedGate with { ClosedAt = null, FailuresInARow = endpoint.FailuresBeforeClosing - 1, ParallelCalls = 1, NextStartAt = now }
+            : checkedGate with { NextStartAt = now + endpoint.TestDelay.Delay(checkedGate.FailedTests) };
+    }
 }

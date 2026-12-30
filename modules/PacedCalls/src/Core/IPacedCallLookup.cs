@@ -13,7 +13,8 @@ public interface IPacedCallLookup
     /// </summary>
     /// <remarks>
     /// An endpoint that shows a call only after a while can answer "not there" too early. Give <see cref="PacedEndpoint.RetryDelay"/>
-    /// more time than that.
+    /// more time than that. For the same reason <see cref="IPacedCallHandler.SendAsync"/> must really stop when its token is
+    /// cancelled: a call that still leaves after that can follow a lookup that didn't find it.
     /// </remarks>
     Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken);
 }
