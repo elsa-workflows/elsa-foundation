@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Nuplane.Abstractions;
@@ -75,6 +76,23 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
 
         Assert.Null(shell.ServiceProvider.GetService<IShellActivationRunner>());
         Assert.Null(shell.ServiceProvider.GetService(runner.GetType()));
+    }
+
+    /// <summary>A shell with a listener of its own would send all metrics of the process a second time.</summary>
+    [Theory]
+    [InlineData("Elsa.Foundation.Host")]
+    [InlineData("Elsa.Workbench.Host")]
+    public async Task Only_the_host_sends_metrics(string host)
+    {
+        using var content = ContentRoot.For(host);
+        using var built = BuiltHost.Run(EntryAssembly(host),
+            [.. content.Arguments(durableMembership: false), "--OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1"]);
+        var root = built.Host.Services;
+
+        var shell = await root.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ProbeShell);
+
+        Assert.Single(root.GetServices<IMetricsListener>());
+        Assert.Empty(shell.ServiceProvider.GetServices<IMetricsListener>());
     }
 
     private const string ProbeShell = "probe";

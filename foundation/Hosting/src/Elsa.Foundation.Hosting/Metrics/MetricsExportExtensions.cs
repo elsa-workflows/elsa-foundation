@@ -1,3 +1,4 @@
+using CShells.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry;
@@ -28,5 +29,6 @@ public static class MetricsExportExtensions
                 // By name, because the engine and the features arrive as packages that this host never references.
                 .AddMeter("Elsa.*", "Microsoft.AspNetCore.Hosting", "System.Runtime")
                 .AddOtlpExporter());
+        builder.Services.AddSingleton<IShellServiceExclusionProvider, MetricsExportShellExclusion>();
     }
 }
