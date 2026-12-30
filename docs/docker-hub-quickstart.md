@@ -177,10 +177,13 @@ Add **one** of these to the `elsa-workbench` run command:
 
 |                                     | Mode A: writable                              | Mode B: read-only (`:ro`)                  |
 |-------------------------------------|-----------------------------------------------|--------------------------------------------|
-| Toggling features from Studio       | Works; written back to your host file         | Fails (Apply returns HTTP 500)             |
-| Editing the file by hand            | Works (hot-reloaded), but see caveats         | Works; hot-reloaded, no restart needed     |
+| Toggling features from Studio       | Written back to your host file; restart to use it | Fails (Apply returns HTTP 500)         |
+| Editing the file by hand            | Restart to use it, and see caveats            | Restart to use it                          |
 | Survives container recreation       | Yes (state lives in your file)                | Yes (file never changes)                   |
 | Best for                            | Interactive demos, exploring features         | Config-as-code, reviewable/shared setups   |
+
+Every change to the file needs `docker restart elsa-workbench`, because a shell with the workflow engine, as in this image,
+[refuses to reload](host-feeds/updating-packages.md#what-needs-a-restart).
 
 Mode A caveats: the server **rewrites and normalizes** the file on every apply — formatting and
 comments are lost and disabled features are removed, so don't hand-edit it while the server is
@@ -255,8 +258,8 @@ section separator:
 
 ## FAQ: I toggled a feature in Studio — where did the change go?
 
-Studio calls the server's feature-management API, which **rewrites `/app/shells.json` on disk** and
-hot-reloads the shell in-process (no restart). So:
+Studio calls the server's feature-management API, which **rewrites `/app/shells.json` on disk**. The running
+server keeps its old features until you restart it with `docker restart elsa-workbench`. So:
 
 - **Writable mount (Mode A):** it's in your mounted `shells.json` on the host, and survives
   recreation.
