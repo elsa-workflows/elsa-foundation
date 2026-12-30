@@ -31,6 +31,13 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
     internal async Task<bool> TryDeleteTicketAsync(JobRegistration job, CancellationToken token) =>
         await Pending.Where(row => row.JobGeneration == job.Generation && row.Kind != Kinds.JobFinished).ExecuteDeleteAsync(token) == 2;
 
+    /// <summary>Takes the result of a job. False when it is not there any more.</summary>
+    internal async Task<bool> TryDeleteResultAsync(Message result, CancellationToken token)
+    {
+        var id = StoredJobId(result.InboxKey);
+        return await Pending.Where(row => row.Id == id && row.Kind == Kinds.JobFinished).ExecuteDeleteAsync(token) == 1;
+    }
+
     /// <summary>Ends a job: its result takes the place of its ticket and its deadline.</summary>
     internal async Task ReplaceTicketAsync(JobRegistration job, string result, CancellationToken token)
     {

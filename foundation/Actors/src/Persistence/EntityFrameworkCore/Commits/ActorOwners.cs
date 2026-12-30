@@ -13,7 +13,7 @@ public static class ActorOwners
         ActorAdapter.RequireRootActors(actor, auxiliary, mappings.Select(m => m.Rule).ToArray());
 
     private static EfStore.OwnerBinding Bind(EfStore store, ActorCore.IActorType actor, ActorCore.IActorType? auxiliary, IReadOnlyList<ContributionMapping> mappings) =>
-        store.BindOwner(ActorAdapter.RootWithholding(actor, auxiliary), ContributionMapping.Bind(actor, auxiliary, mappings));
+        store.BindOwner(ContributionMapping.Bind(actor, auxiliary, mappings));
 
     public static Task PrimeAdmissionPressureAsync(Func<ActorDb> create, RootAdmissionPressure pressure, CancellationToken token) =>
         new EfStore(create) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(token);

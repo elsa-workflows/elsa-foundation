@@ -23,7 +23,7 @@ public sealed class DiscoveryChecks(bool sparseSweep)
         var store = new EfStore(Open);
         await store.PrepareOwnerAsync(token);
         var actor = new ProbeActor();
-        var roots = store.BindWorkerNode(actor.Withholds);
+        var roots = store.BindOwner();
         ActorAdapter CreateAdapter() => new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
         var adapter = CreateAdapter();

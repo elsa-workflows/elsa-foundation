@@ -924,7 +924,7 @@ public sealed class AssignmentChecks
             async Task<EfStore.OwnerBinding> BindCallbackStoreAsync(EfStore backing)
             {
                 await backing.PrepareOwnerAsync(token);
-                return backing.BindWorkerNode(actor.Withholds);
+                return backing.BindOwner();
             }
 
             async Task<JobFinished?> ExecuteAsync(Grant grant) =>
@@ -2520,7 +2520,7 @@ public sealed class AssignmentChecks
             TimeSpan? lease = null)
         {
             await backing.PrepareOwnerAsync(token);
-            var roots = backing.BindWorkerNode(actor.Withholds);
+            var roots = backing.BindOwner();
             var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                 rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
             var settings = new WorkerOptions { Lease = lease ?? TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };

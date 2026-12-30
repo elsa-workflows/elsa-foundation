@@ -252,6 +252,8 @@ internal sealed class TurnOutcome(string instance)
     internal Slot? Slot;
     /// <summary>What the commit does, when the owner has decided that. Otherwise it follows from the rest of the outcome.</summary>
     internal TurnCommand? Command;
+    /// <summary>Whether this turn takes a command that the actor takes although it takes no other message now.</summary>
+    internal bool CommandsOnly;
     internal bool RestrictsJobEntry;
     internal bool FoundationWithholds;
     internal FoundationHeaderChange? Header;

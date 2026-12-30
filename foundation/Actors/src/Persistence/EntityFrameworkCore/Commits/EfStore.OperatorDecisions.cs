@@ -30,7 +30,7 @@ internal sealed partial class EfStore
         if (turn is not { Row: { } row, FoundationRootChildSends: { } sends }) return null;
         var effects = PrepareRootChildEffects(root, row, sends) ?? throw RootShape();
         if (turn.FoundationCascade?.Entries is not { } entries) return effects;
-        return entries.Jobs.IsEmpty ? WithChildCascadePages(root, row, entries, effects) : WithPagedRootJobs(root, row, entries, effects);
+        return WithCascade(root, row, entries, effects);
     }
 
     /// <summary>Resumes a parked workflow.</summary>

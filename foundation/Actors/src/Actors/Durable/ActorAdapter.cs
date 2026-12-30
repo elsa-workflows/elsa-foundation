@@ -74,10 +74,6 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     private ActorCore.IActorType? RootActor(string? type) =>
         type == actor.Type ? actor : IsAuxiliary(type) ? auxiliaryActor : null;
 
-    internal static Func<ActorCore.ActorHeader, bool> RootWithholding(ActorCore.IActorType primary, ActorCore.IActorType? auxiliary) =>
-        auxiliary is null ? primary.Withholds : header =>
-            header.Type == primary.Type ? primary.Withholds(header) : header.Type == auxiliary.Type && auxiliary.Withholds(header);
-
     private const int TerminalEnvelopeLimit = 16_457_728;
     private const int TerminalHeaderReserve = 16_384;
     private const int MaxFaultTextBytes = 4_096;

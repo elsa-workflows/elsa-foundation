@@ -35,7 +35,7 @@ public static class FormatFixture
             { Header = header, RootCreator = admitted?.RootCreator, Command = new StartActor() };
     }
 
-    public static TurnCommit Relabel(InstanceRow current, string typeData, IReadOnlyDictionary<string, string> labels, InboxKey input)
+    public static TurnCommit Relabel(InstanceRow current, string typeData, IReadOnlyDictionary<string, string> labels, Message input)
     {
         var change = new FoundationHeaderChange(typeData, labels);
         var relabelled = current with
@@ -43,6 +43,6 @@ public static class FormatFixture
             Revision = current.Revision + 1,
             FoundationDispatchHeader = current.FoundationDispatchHeader! with { Header = change }
         };
-        return TestTurns.Continue(new TurnCommit(current.Id, relabelled, current.Revision, [], [input], [], [], [], null) { Header = change });
+        return TestTurns.Continue(new TurnCommit(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change }, input);
     }
 }

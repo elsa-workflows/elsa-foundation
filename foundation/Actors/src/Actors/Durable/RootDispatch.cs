@@ -566,6 +566,8 @@ internal sealed partial class ActorAdapter
             outcome.FoundationCascade is not null && !settlesJobs && !childCascade || outcome.InMemory && !inline)
             throw new NotSupportedException("This provider supports checkpoint, journal and terminal cleanup for ordinary roots.");
         if (outcome.CancelledRows.Any()) outcome.FoundationSelfRecalls = outcome.CancelledRows.ToHashSet();
+        outcome.CommandsOnly = previous is not null && TakesOnlyCommands(previous) &&
+            (IsRootControl(input) || input is { FoundationRootChildInput: true, Kind: Elsa.Actors.Durable.Kinds.Terminate });
 
         static bool IsAuthoredPublication(Elsa.Actors.Durable.Message message) => message.FoundationPublish?.Authored is not null;
 

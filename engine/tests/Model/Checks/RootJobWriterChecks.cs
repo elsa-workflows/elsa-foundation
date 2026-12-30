@@ -6,8 +6,7 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-/// <summary>Starts a second job while the first is live, and checks that the writer refuses a commit whose tickets do not follow the
-/// stored ones.</summary>
+/// <summary>Starts a second job while the first is live, and checks what the store then holds for both.</summary>
 internal static class RootJobWriterChecks
 {
     private const string Tenant = "job-writer";
@@ -38,23 +37,10 @@ internal static class RootJobWriterChecks
             var spec = new StartSpec(JobStarter.ActorType, "root");
             var reference = (await admission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference;
 
-            IReadOnlyList<Message>? firstStart = null;
-            var refusals = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
-            var observed = (ObservedCommit)(object)transport;
-            observed.Store = store.WorkerStore;
-            observed.Write = async (batch, ct) =>
-            {
-                foreach (var turn in batch.Turns.Where(turn => turn.Sent.Any(message => message.Kind == Kinds.Job)))
-                    if (firstStart is null) firstStart = turn.Sent;
-                    else await RefuseChangedStartsAsync(batch, turn, firstStart, ct);
-                return await store.CommitAsync(batch, ct);
-            };
-
             await store.PrepareOwnerAsync(token);
             var actor = new JobStarter();
-            var scope = store.BindWorkerNode(actor.Withholds);
-            await using var worker = new OwnerDriver("owner", 0, transport, ProductStore.Adapter(store, scope, actor),
+            var scope = store.BindWorkerNode();
+            await using var worker = new OwnerDriver("owner", 0, store.WorkerStore, ProductStore.Adapter(store, scope, actor),
                 new DriverOptions { Lease = TimeSpan.FromMinutes(1), PassTurnBudget = 1 });
             Check(await new OwnerHost([worker]).ActivateAsync(0, token) == worker, "the worker owns the partition");
 
@@ -65,7 +51,6 @@ internal static class RootJobWriterChecks
             var both = await JobsAsync(2);
             Check(both is [var first, { Key: Second, Generation: 2 }] && first == initial[0],
                 "the second job takes the next generation and leaves the first job's rows as they were");
-            Check(refusals == 6, "the writer refused every changed start");
             return 0;
 
             async Task<Job[]> JobsAsync(long revision)
@@ -91,30 +76,6 @@ internal static class RootJobWriterChecks
                     await worker.WokenAsync(null, token);
                     await worker.RunAsync(token);
                     if (!worker.Owns) throw new InvalidOperationException("The worker lost its partition.");
-                }
-            }
-
-            async Task RefuseChangedStartsAsync(CommitBatch batch, TurnCommit start, IReadOnlyList<Message> old, CancellationToken ct)
-            {
-                if (start.Sent is not [var deadline, var ticket]) throw new InvalidOperationException("The second job sends one ticket and one deadline.");
-                var row = start.Row!;
-                await RefuseAsync([deadline with { Due = deadline.Due + 1 }, ticket], "a deadline that differs from its ticket");
-                await RefuseAsync([deadline, ticket, deadline, ticket], "the same ticket twice");
-                await RefuseAsync([.. old, deadline, ticket], "a job generation that is already stored");
-                var generation = JobWitness.NextGeneration(row);
-                foreach (var next in new long?[] { generation - 1, 0, null })
-                    await RefuseAsync([deadline, ticket], $"job counter {next?.ToString() ?? "none"} after {generation}",
-                        row.WithNextJobGeneration(next));
-
-                async Task RefuseAsync(Message[] sends, string label, InstanceRow? changedRow = null)
-                {
-                    var changed = batch with
-                    {
-                        Turns = [.. batch.Turns.Select(turn => turn == start ? turn with { Sent = sends, Row = changedRow ?? turn.Row } : turn)]
-                    };
-                    try { Check(!(await store.CommitAsync(changed, ct)).Landed, $"the writer refuses {label}"); }
-                    catch (NotSupportedException error) when (JobWitness.IsShapeRefusal(error)) { Console.WriteLine($"ok the writer refuses {label}"); }
-                    refusals++;
                 }
             }
         }

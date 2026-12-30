@@ -115,8 +115,9 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             return catchesUp ? null : new SettleWithoutTurn(asked?.Operator!.RootHeldReply == true ? asked : null);
         }
         if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, inMemoryStart, publication);
-        if (asked is not null && unit.Row.FoundationDispatchHeader is not null) return new ApplyOperatorCommand(asked);
-        return unit.Expected is null ? new StartActor() : new ContinueActor();
+        if (asked is not null && unit.Row.FoundationDispatchHeader is not null) return new ApplyOperatorCommand(asked, unit.Expected!.Value) { CommandsOnly = unit.CommandsOnly };
+        return unit.Expected is null ? new StartActor()
+            : new ContinueActor([.. unit.Consumed.Where(item => item.Durable).Select(item => item.Message)]) { CommandsOnly = unit.CommandsOnly };
     }
 
     private static ParkActor ParkOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart,

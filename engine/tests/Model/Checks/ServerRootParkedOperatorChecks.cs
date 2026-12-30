@@ -496,7 +496,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "authored_withholding");
             var ownOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenAuthored() => OpenStore(ownOptions);
-            await using var set = new Set("authored-withholding", OpenAuthored, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("authored-withholding", OpenAuthored, tenant, stop);
             const string operation = "terminate-author-withheld";
             const string ordinaryOperation = "terminate-deliverable";
             const string compoundOperation = "compound-author-withheld";
@@ -625,7 +625,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "live_compound_refusal");
             var ownOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenLive() => OpenStore(ownOptions);
-            await using var set = new Set("live-compound", OpenLive, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("live-compound", OpenLive, tenant, stop);
             const string operation = "compound-after-job";
             ActorCore.ActorRef root = default;
             StoreProbe.RootSnapshot? before = null;
@@ -686,7 +686,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, schema);
             var resultOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenResult() => OpenStore(resultOptions);
-            await using var set = new Set(schema, OpenResult, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set(schema, OpenResult, tenant, stop);
             StoreProbe.RootSnapshot? before = null;
             set.Write = async (writer, batch, token) =>
             {
@@ -773,7 +773,7 @@ internal static class ServerRootParkedOperatorChecks
             var gate = new LiveJobCommitGate();
             var jobOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).AddInterceptors(gate).Options;
             EngineDb OpenJob() => OpenStore(jobOptions);
-            await using var set = new Set(schema, OpenJob, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
+            await using var set = new Set(schema, OpenJob, tenant, stop) { PollLimit = 1 };
             await set.InstallAsync();
             var actor = "";
             await set.OwnAsync();
@@ -869,7 +869,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "joint_park_recovery");
             var jointOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenJoint() => OpenStore(jointOptions);
-            await using var set = new Set("joint-park-recovery", OpenJoint, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("joint-park-recovery", OpenJoint, tenant, stop);
             await set.InstallAsync();
             var ingress = await ServerHosting.OpenFoundationWithOperatorsAsync(OpenJoint, Probe.Type,
                 (caller, _, kind) => ReferenceEquals(caller, tenant) && kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Recover,
@@ -1100,7 +1100,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "withheld_arrival");
             var withheldOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenWithheld() => OpenStore(withheldOptions);
-            await using var set = new Set("withheld-arrival", OpenWithheld, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("withheld-arrival", OpenWithheld, tenant, stop);
             await set.InstallAsync();
             var first = (OwnerDriver)await set.OwnAsync();
             var root = await set.StartAsync("withheld-released", Probe.WithheldBody);
@@ -1139,7 +1139,7 @@ internal static class ServerRootParkedOperatorChecks
             EngineDb OpenProgress() => OpenStore(progressOptions);
             await using var set = new Set("withheld-progress", OpenProgress, tenant, stop)
             {
-                UsesAuthoredWithholding = true, PollLimit = 1, PartitionCount = 2
+                PollLimit = 1, PartitionCount = 2
             };
             await set.InstallAsync();
             await set.OwnAsync();
@@ -2378,7 +2378,6 @@ internal static class ServerRootParkedOperatorChecks
         // Sees every commit an owner of the set writes, with that owner's store.
         internal Func<ComposedStore, CommitBatch, CancellationToken, ValueTask<Committed>>? Write { get; set; }
         internal Func<Polled, Task>? HoldPoll { get; set; }
-        internal bool UsesAuthoredWithholding { get; init; }
         internal int PollLimit { get; init; } = ParkedOperatorOwner.DefaultPollLimit;
         internal int PartitionCount { get; init; } = 1;
 
@@ -2386,7 +2385,7 @@ internal static class ServerRootParkedOperatorChecks
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
-            var scope = store.BindWorkerNode(UsesAuthoredWithholding ? Probe.Withholds : null);
+            var scope = store.BindWorkerNode();
             var adapter = ProductStore.Adapter(store, scope, Probe);
             IWorkerStore engine = store.WorkerStore;
             if (Write is { } write)
