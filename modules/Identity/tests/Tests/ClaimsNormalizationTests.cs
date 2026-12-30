@@ -80,6 +80,8 @@ public sealed class ClaimsNormalizationTests
             new(IdentityClaimTypes.TokenSubjectKey.ToUpperInvariant(), "forged-internal"),
             new(IdentityClaimTypes.SessionId, "forged-internal"),
             new(IdentityClaimTypes.SessionId.ToUpperInvariant(), "forged-internal"),
+            new(IdentityClaimTypes.SessionRole, "forged-internal"),
+            new(IdentityClaimTypes.SessionRole.ToUpperInvariant(), "forged-internal"),
             new(ClaimTypes.Role, "external-role"),
             new("groups", "admins")
         ]));
@@ -110,6 +112,7 @@ public sealed class ClaimsNormalizationTests
         Assert.DoesNotContain(result.Principal.Claims, x => string.Equals(x.Type, IdentityClaimTypes.ExternalSubject, StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(result.Principal.Claims, x => string.Equals(x.Type, IdentityClaimTypes.TokenSubjectKey, StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(result.Principal.Claims, x => string.Equals(x.Type, IdentityClaimTypes.SessionId, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(result.Principal.Claims, x => string.Equals(x.Type, IdentityClaimTypes.SessionRole, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

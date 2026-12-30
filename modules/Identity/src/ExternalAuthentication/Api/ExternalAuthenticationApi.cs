@@ -216,7 +216,9 @@ public static partial class ExternalAuthenticationApi
                     ConnectionRecordId = flow.Provenance.ConnectionRecordId,
                     ConnectionMaterialRevision = flow.Provenance.MaterialRevision,
                     ConnectionCredentialBinding = flow.Provenance.CredentialBinding,
-                    ConnectionRedirectUri = flow.Provenance.RedirectUri
+                    ConnectionRedirectUri = flow.Provenance.RedirectUri,
+                    SessionRoleIds = flow.SessionRoles.RoleIds,
+                    MaximumSessionLifetime = flow.SessionRoles.MaximumLifetime
                 }, context.RequestAborted);
             if (signedIn is null)
             {
@@ -236,7 +238,7 @@ public static partial class ExternalAuthenticationApi
                     .LogWarning("External recovery evidence was not recorded ({FailureType}).", exception.GetType().Name);
             }
             await SecurityNotification(context, "signin.complete", AuditEventOutcome.Success, flow.UserId, "signed-in", category: AuditEventCategory.Authentication,
-                actor: flow.UserId);
+                actor: flow.UserId, sessionRoles: flow.SessionRoles.RoleIds);
             await Results.Redirect(flow.ReturnUrl).ExecuteAsync(context);
             return;
         }

@@ -36,7 +36,9 @@ public sealed class PermissionAuthorizationBoundaryTests
         new("Elsa.Foundation.Identity.AspNetCoreIdentity", "Elsa.Foundation.Identity.AspNetCoreIdentity.Services.DefaultAuthSessionService", "GetAsync",
             "Projects the normalized principal's grants into the session the client displays."),
         new("Elsa.Foundation.Identity.AspNetCoreIdentity", "Elsa.Foundation.Identity.AspNetCoreIdentity.Services.IdentityClaimsProjector", "ApplyUserClaimsAsync",
-            "Projects a user's grants onto the identity and checks for an existing permission claim before adding it.")
+            "Projects a user's grants onto the identity and checks for an existing permission claim before adding it."),
+        new("Elsa.Foundation.Identity.AspNetCoreIdentity", "Elsa.Foundation.Identity.AspNetCoreIdentity.Services.IdentityClaimsProjector", "AddPermissionsAsync",
+            "Projects the grants of a role onto the identity and checks for an existing permission claim before adding it.")
     ];
 
     /// <summary>The HTTP authorization contexts, which must ask the authorization service rather than read grants.</summary>

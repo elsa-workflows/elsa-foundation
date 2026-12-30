@@ -18,7 +18,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 /// <summary>Uses the selected framework user/principal authority and its ordinary cookie, after external admission.</summary>
 internal sealed class AspNetCoreIdentityCanonicalSignInService(UserManager<AspNetCoreIdentityUser> userManager,
     SignInManager<AspNetCoreIdentityUser> signInManager, IUserClaimsPrincipalFactory<AspNetCoreIdentityUser> principalFactory,
-    IUserStore users, ITenantMembershipStore memberships, ITokenSubjectResolver subjects, IAuthSessionService sessions,
+    IUserStore users, IRoleStore roles, ITenantMembershipStore memberships, ITokenSubjectResolver subjects, IAuthSessionService sessions,
     IHttpContextAccessor http, IPersistenceAccessContextAccessor access, IPersistenceAccessContextBinder binder,
     IOptions<AspNetCoreIdentityOptions> options, IAuthenticationSessionStore? sessionStore = null, IServiceScopeFactory? scopes = null,
     IExternalIdentityStore? links = null, TimeProvider? clock = null,
@@ -60,9 +60,10 @@ internal sealed class AspNetCoreIdentityCanonicalSignInService(UserManager<AspNe
                 if (linked is null || (await users.FindAsync(context.TenantId, linked.Record.UserId, cancellationToken))?.Id != context.UserId) return null;
             }
             var now = DateTimeOffset.FromUnixTimeMilliseconds((clock ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds());
+            var lifetime = context.MaximumSessionLifetime is { } maximum && maximum < options.Value.SessionLifetime ? maximum : options.Value.SessionLifetime;
             var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
             var record = new AuthenticationSessionRecord(id, context.TenantId, context.UserId, context.Provider ?? options.Value.ProviderId,
-                SecurityVersion(user.SecurityStamp), now, now + options.Value.SessionLifetime)
+                SecurityVersion(user.SecurityStamp), now, now + lifetime)
             {
                 ConnectionKey = context.ExternalIdentity?.Provider, ConnectionRecordId = context.ConnectionRecordId,
                 Issuer = context.ExternalIdentity?.Issuer, ExternalSubject = context.ExternalIdentity?.Subject,
@@ -75,6 +76,7 @@ internal sealed class AspNetCoreIdentityCanonicalSignInService(UserManager<AspNe
             foreach (var previous in identity.FindAll(IdentityClaimTypes.SessionId).ToArray()) identity.RemoveClaim(previous);
             identity.AddClaim(new(IdentityClaimTypes.SessionId, id));
             properties.ExpiresUtc = record.ExpiresAt; properties.AllowRefresh = false;
+            await IdentityClaimsProjector.AddSessionRolesAsync(identity, context.TenantId, context.SessionRoleIds, roles, cancellationToken);
         }
         else if (context.ExternalIdentity is not null) return null;
         var session = await sessions.GetAsync(principal, cancellationToken);

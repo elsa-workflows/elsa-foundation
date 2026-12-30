@@ -35,6 +35,7 @@ writes an audit record in the engine's database, and that read is refused when t
 | `Target` | Id of the user, run or connection. `unknown` when a password sign-in names no existing user. |
 | `TenantId` | The tenant. |
 | `Result`, `Provider`, `SessionId` | On identity events, where they apply: the reason, the sign-in provider and the session. |
+| `SessionRoles` | On `signin.complete`: ids of the roles that the identity provider brought for this session. |
 | `ActivityExecutionId`, `EvidenceId`, `WorkflowExecutionIds`, `RequestId` | On data access events, where they apply. |
 
 Users appear by id, because a name can change and people type passwords in the name field. Look the id up in the identity

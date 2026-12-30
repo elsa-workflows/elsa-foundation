@@ -110,7 +110,8 @@ internal sealed class OpenIddictTokenService(
             CanonicalUserId = payload.CanonicalUserId,
             Provider = payload.Provider,
             SubjectIssuer = payload.SubjectIssuer,
-            SessionId = payload.SessionId
+            SessionId = payload.SessionId,
+            SessionRoleIds = payload.SessionRoleIds ?? []
         };
         string expectedKey;
         try
@@ -245,6 +246,7 @@ internal sealed class OpenIddictTokenService(
         identity.AddClaim(new Claim(IdentityClaimTypes.TokenSubjectKey, subjectKey));
         identity.AddClaim(new Claim(IdentityClaimTypes.TenantId, request.TenantId));
         if (request.SessionId is { } sessionId) identity.AddClaim(new Claim(IdentityClaimTypes.SessionId, sessionId));
+        foreach (var role in request.SessionRoleIds) identity.AddClaim(new Claim(IdentityClaimTypes.SessionRole, role));
         if (request.CanonicalUserId is { } userId)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(userId);
@@ -273,7 +275,7 @@ internal sealed class OpenIddictTokenService(
     {
         var referenceId = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
         var payload = JsonSerializer.Serialize(new RefreshTokenPayload(
-            request.TenantId, request.Scopes.ToArray(), request.CanonicalUserId, request.SubjectId, request.Provider, request.SubjectIssuer, request.SessionId), options: RetainedJson);
+            request.TenantId, request.Scopes.ToArray(), request.CanonicalUserId, request.SubjectId, request.Provider, request.SubjectIssuer, request.SessionId, request.SessionRoleIds.Count == 0 ? null : request.SessionRoleIds.ToArray()), options: RetainedJson);
         var expiresAt = now.Add(options.Value.RefreshTokenLifetime);
         if (sessionExpiresAt is { } absolute && absolute < expiresAt) expiresAt = absolute;
 
@@ -338,5 +340,5 @@ internal sealed class OpenIddictTokenService(
 
     private static InvalidOperationException InvalidRefreshToken() => new("Refresh token is invalid or expired.");
 
-    private sealed record RefreshTokenPayload(string TenantId, string[] Scopes, string? CanonicalUserId = null, string? SubjectId = null, string? Provider = null, string? SubjectIssuer = null, string? SessionId = null);
+    private sealed record RefreshTokenPayload(string TenantId, string[] Scopes, string? CanonicalUserId = null, string? SubjectId = null, string? Provider = null, string? SubjectIssuer = null, string? SessionId = null, string[]? SessionRoleIds = null);
 }

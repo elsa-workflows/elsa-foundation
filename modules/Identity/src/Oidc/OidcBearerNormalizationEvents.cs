@@ -22,7 +22,7 @@ internal sealed class OidcBearerNormalizationEvents(
     public const string NormalizedAuthenticationType = "Elsa.Foundation.Identity.Oidc.Bearer.Normalized";
 
     private static readonly string[] InternalClaimTypes =
-    [IdentityClaimTypes.Normalized, IdentityClaimTypes.TenantId, IdentityClaimTypes.Provider, IdentityClaimTypes.SubjectProvider, IdentityClaimTypes.SubjectIssuer, IdentityClaimTypes.ExternalSubject, IdentityClaimTypes.TokenSubjectKey, IdentityClaimTypes.SessionId, IdentityClaimTypes.Role, IdentityClaimTypes.Permission, IdentityClaimTypes.UserId];
+    [IdentityClaimTypes.Normalized, IdentityClaimTypes.TenantId, IdentityClaimTypes.Provider, IdentityClaimTypes.SubjectProvider, IdentityClaimTypes.SubjectIssuer, IdentityClaimTypes.ExternalSubject, IdentityClaimTypes.TokenSubjectKey, IdentityClaimTypes.SessionId, IdentityClaimTypes.SessionRole, IdentityClaimTypes.Role, IdentityClaimTypes.Permission, IdentityClaimTypes.UserId];
 
     public override async Task MessageReceived(MessageReceivedContext context)
     {
@@ -158,7 +158,8 @@ internal sealed class OidcBearerNormalizationEvents(
                      string.Equals(claim.Type, IdentityClaimTypes.SubjectIssuer, StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(claim.Type, IdentityClaimTypes.ExternalSubject, StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(claim.Type, IdentityClaimTypes.TokenSubjectKey, StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(claim.Type, IdentityClaimTypes.SessionId, StringComparison.OrdinalIgnoreCase)).ToArray())
+                     string.Equals(claim.Type, IdentityClaimTypes.SessionId, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(claim.Type, IdentityClaimTypes.SessionRole, StringComparison.OrdinalIgnoreCase)).ToArray())
             normalizedIdentity.RemoveClaim(claim);
         normalizedIdentity.AddClaim(new System.Security.Claims.Claim(IdentityClaimTypes.SubjectProvider, configured.ProviderId));
         normalizedIdentity.AddClaim(new System.Security.Claims.Claim(IdentityClaimTypes.SubjectIssuer, context.SecurityToken.Issuer));

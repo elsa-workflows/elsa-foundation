@@ -20,6 +20,17 @@ internal sealed class ExternalAuthenticationActivation(IOptions<ExternalAuthenti
             configured.RecoveryScanLimit is < 1 or > 10000)
             throw new InvalidOperationException("External recovery evidence lifetime must be one minute to thirty days and the local scan bound must be one to ten thousand accounts.");
         _ = ConnectionSelection.Select(configured, new ConnectionCatalog([]));
+        if (configured.MappedSessionLifetime < TimeSpan.FromMinutes(1) || configured.MappedSessionLifetime > TimeSpan.FromDays(1))
+            throw new InvalidOperationException("MappedSessionLifetime must be one minute to one day.");
+        foreach (var mapping in configured.RoleMappings)
+        {
+            if (new[] { mapping.Connection, mapping.ClaimType, mapping.Value, mapping.RoleId }.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidOperationException("Each role mapping needs a Connection, ClaimType, Value and RoleId.");
+            if (configured.Connections.All(connection => connection.Key != mapping.Connection))
+                throw new InvalidOperationException($"A role mapping names connection '{mapping.Connection}', which is not in the settings of this host.");
+            if (configured.AllowedRoleIds.Count > 0 && !configured.AllowedRoleIds.Contains(mapping.RoleId, StringComparer.Ordinal))
+                throw new InvalidOperationException($"A role mapping gives role '{mapping.RoleId}', which AllowedRoleIds does not allow.");
+        }
         if (configured.AllowDatabaseManagement)
         {
             using var scope = scopes.CreateScope();
