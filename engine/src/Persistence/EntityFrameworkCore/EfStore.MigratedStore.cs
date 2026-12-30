@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// The store whose tables the EF migrations create (ADR 0102 section 2). The migrations also write the version marker. What is left is
 /// data only this host knows: how many partitions there are, a random key, and the actor type and publisher that the store belongs to.
 /// </summary>
-public sealed partial class EfStore
+internal static partial class EfStore
 {
     /// <summary>
     /// Writes the starting rows of a new store, or checks that an existing store belongs to this host. It creates no database

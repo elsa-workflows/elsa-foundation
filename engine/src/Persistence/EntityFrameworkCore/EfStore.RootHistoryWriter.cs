@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 // numbers (JournalRows), then the Playback rows below in the same transaction: the host
 // classifies the row's entries, and plain statements number the playable observations against the actor's earlier rows.
 // The database parses no JSON.
-public sealed partial class EfStore
+internal static partial class EfStore
 {
     private const string PlaybackName = "elsa_engine_playback_activity";
     private const string PlaybackInvalidName = "elsa_engine_playback_gap";

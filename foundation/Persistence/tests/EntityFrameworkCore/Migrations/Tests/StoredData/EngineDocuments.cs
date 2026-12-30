@@ -9,6 +9,7 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.StoredData;
 /// </summary>
 internal static class EngineDocuments
 {
+    private const string ActorStore = "Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore";
     private static readonly JsonSerializerOptions Keys = StoredDocument.StaticMember<JsonSerializerOptions>("DurableKeyJson.Keys");
 
     public static readonly IReadOnlyDictionary<string, StoredColumn> All = new Dictionary<string, StoredColumn>
@@ -30,10 +31,10 @@ internal static class EngineDocuments
         ["job arguments"] = Plain(
             ("envelope", "WorkflowActor+WorkflowJobArguments"), ("background activity", "BackgroundArgs"),
             ("registered work", "RegisteredWorkRequest"), ("schedule occurrence", "ScheduleOccurrence")),
-        ["job result"] = Plain(("background activity", "BackgroundResult"), ("job", "Elsa.Workflows.Engine.Durable.JobFinished")),
+        ["job result"] = Plain(("background activity", "BackgroundResult"), ("job", "Elsa.Actors.Durable.JobFinished")),
 
         ["start"] = Plain(
-            ("start", "Elsa.Workflows.Engine.Durable.StartSpec"), ("workflow run", "NativeStart"), ("detached work", "DetachedRegisteredWorkRequest"),
+            ("start", "Elsa.Actors.Durable.StartSpec"), ("workflow run", "NativeStart"), ("detached work", "DetachedRegisteredWorkRequest"),
             ("migration plan", "MigrationPlanStart"), ("correlated event", "CorrelatedEventStart")),
         ["start of a root"] = Keyed(("creator", "RootAdmissionWire+StoredRoot"), ("prepared", "PreparedRootStart"), ("child", "FoundationChildIssuance")),
         ["event start registration"] = Keyed("EventStartRegistration"),
@@ -54,7 +55,7 @@ internal static class EngineDocuments
     public static readonly IReadOnlyDictionary<string, string> Numbers = new Dictionary<string, string>
     {
         ["status of a run"] = "InstanceStatus",
-        ["history of a run"] = "Elsa.Workflows.Engine.Durable.History",
+        ["history of a run"] = "Elsa.Actors.Durable.History",
         ["why a message is kept"] = "ParkKeepReason",
         ["status of a published event"] = "Elsa.Actors.Core.PublicationStatus",
         ["kind of a recorded value"] = "ActorRecordedValueKind",
@@ -68,7 +69,7 @@ internal static class EngineDocuments
         ["persistence modes"] = [.. ConstantsOf("Modes")],
         ["messages"] =
         [
-            .. ConstantsOf("Elsa.Workflows.Engine.Durable.Kinds"), .. ConstantsOf("Elsa.Actors.Core.Kinds"), .. ConstantsOf("NativeKinds"), .. ConstantsOf("MigrationPlanControl"),
+            .. ConstantsOf("Elsa.Actors.Durable.Kinds"), .. ConstantsOf("Elsa.Actors.Core.Kinds"), .. ConstantsOf("NativeKinds"), .. ConstantsOf("MigrationPlanControl"),
             .. Values("MigrationPlanResult.Kind", "ScheduleActor.SetKind", "ScheduleActor.FireKind", "ScheduleActor.StopKind", "ScheduleActor.RetryKind")
         ],
         ["entries of the journal"] = Values(
@@ -82,7 +83,8 @@ internal static class EngineDocuments
             "RootAdmissionWire.CreatorPrefix", "RootAdmissionWire.DirectPrefix", "RootAdmissionWire.HeldDirectPrefix", "RootAdmissionWire.AuthoredEventDirectPrefix",
             "RootAdmissionWire.PublicEventDirectPrefix", "RootAdmissionWire.HeldPublicEventDirectPrefix",
             "OperatorEnvelope.Prefix", "OperatorEnvelope.HeldPrefix", "OperatorEnvelope.TerminateThenDeletePrefix",
-            "EfStore.RootChildNoticePrefix", "EfStore.RootChildInputPrefix", "EfStore.RootChildCascadeWire", "EfStore.RootSelfWire", "EfStore.RootSelfTimerWire",
+            ActorStore + ".RootChildNoticePrefix", ActorStore + ".RootChildInputPrefix", ActorStore + ".RootChildCascadeWire",
+            ActorStore + ".RootSelfWire", ActorStore + ".RootSelfTimerWire",
             "FailedStart.KindPrefix", "FoundationEventTicket.Version", "FoundationEventDelivery.Version"),
         ["operations"] = Values(
             "PendingRootStart.IssuancePrefix", "PreparedStartRules.InlineOperationPrefix", "EventStartRules.OutsidePrefix", "OperatorEnvelope.OccurrencePrefix",

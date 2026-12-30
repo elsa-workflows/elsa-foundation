@@ -1,4 +1,2 @@
 #nullable enable
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.EfStore() -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb

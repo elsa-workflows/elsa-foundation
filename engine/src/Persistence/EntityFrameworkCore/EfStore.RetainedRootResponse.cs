@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
-public sealed partial class EfStore
+internal static partial class EfStore
 {
     internal static async Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(EngineDbContext engine, PreparedRootStart birth, string responseKey,
         CancellationToken token) =>
