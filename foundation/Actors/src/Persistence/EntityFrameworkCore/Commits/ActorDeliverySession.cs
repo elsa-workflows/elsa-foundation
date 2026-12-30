@@ -29,7 +29,7 @@ public sealed class ActorDeliverySession<TDb, TContext> : IAsyncDisposable where
 
     public async Task<int> VerifyAsync(CancellationToken token)
     {
-        await StoreIssuer.RequirePartitionsAsync(Engine, Issuer.PartitionCount, token);
+        await StoreIssuer.RequirePartitionsAsync(_store.Dialect, Engine, Issuer.PartitionCount, token);
         await EfStore.RequireWorkerIndexesAsync(Db, token);
         return Issuer.PartitionCount;
     }

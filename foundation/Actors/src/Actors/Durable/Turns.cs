@@ -508,7 +508,8 @@ internal sealed class DurableTurn
 
     private InstanceRef StartChild(StartSpec spec, int destination, bool bindReference)
     {
-        if ((uint)destination >= (uint)Services.Partitions) throw new ArgumentOutOfRangeException(nameof(destination));
+        // The parent's own partition may be one of a group, behind the ordinary partitions.
+        if (destination != Actor.Partition && (uint)destination >= (uint)Services.Partitions) throw new ArgumentOutOfRangeException(nameof(destination));
         var child = _input.ChildIds.Next(destination);
         if (_input.Creation > 0)
             spec = spec with { Creation = new CreationStart(1, 0, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(child.Id)))) };

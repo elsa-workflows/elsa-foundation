@@ -15,6 +15,7 @@ public sealed class PartitionGroupTests
     private readonly List<Node> _nodes = [];
     private InMemoryStore _store;
     private long _now = 1_000_000;
+    private Task _turn = Task.CompletedTask;     // what a pass over a partition waits for
 
     public PartitionGroupTests() => _store = NewStore(groups: 1);
 
@@ -25,7 +26,8 @@ public sealed class PartitionGroupTests
     [InlineData("my-group-host-group-1", 1)]
     [InlineData("my-group-host", 0)]
     [InlineData("host-group-0", 0)]
-    [InlineData("host-group--1", 0)]
+    [InlineData("host-group-5", 0)]
+    [InlineData("host-1-local-3-group-2", 2)]
     public void The_name_of_a_node_tells_which_group_it_serves(string node, int group) =>
         Assert.Equal(group, PartitionGroups.ServedBy(node));
 
@@ -75,6 +77,38 @@ public sealed class PartitionGroupTests
         Assert.Equal((4, 0), Held("a"));
         Assert.Equal((4, 0), Held("b"));
         Assert.Equal((0, 64), Held("c-group-1"));
+    }
+
+    [Fact]
+    public async Task A_busy_partition_does_not_keep_the_rest_of_the_group_back()
+    {
+        await JoinAsync("a");
+        await PassAsync(seconds: 15);
+        var turn = new TaskCompletionSource();
+        _turn = turn.Task;
+        var pass = _nodes[0].Runtime.PassAsync(Ordinary + 5).AsTask();
+
+        await JoinAsync("b-group-1");
+        await PassAsync(seconds: 3);
+        Assert.Equal((8, 1), Held("a"));
+
+        turn.SetResult();
+        await pass;
+        await PassAsync(seconds: 2);
+        Assert.Equal((0, 64), Held("b-group-1"));
+    }
+
+    [Fact]
+    public async Task A_group_that_was_taken_over_is_shared_at_once_with_an_ordinary_node_that_joins()
+    {
+        await JoinAsync("a");
+        await PassAsync(seconds: 15);
+
+        await JoinAsync("b");
+        await PassAsync(seconds: 3);
+
+        Assert.Equal((4, 32), Held("a"));
+        Assert.Equal((4, 32), Held("b"));
     }
 
     [Fact]
@@ -231,7 +265,12 @@ public sealed class PartitionGroupTests
         int IScopeActivation.Scope => scope;
         public bool Active { get; private set; } = true;
         public ValueTask WokenAsync(InstanceRef? actor, CancellationToken cancellationToken) => default;
-        public ValueTask<TimeSpan?> RunAsync(CancellationToken cancellationToken) => new((TimeSpan?)null);
+
+        public async ValueTask<TimeSpan?> RunAsync(CancellationToken cancellationToken)
+        {
+            await cluster._turn;
+            return null;
+        }
 
         public async ValueTask DisposeAsync()
         {

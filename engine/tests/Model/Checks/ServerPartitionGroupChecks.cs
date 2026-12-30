@@ -16,12 +16,13 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class ServerPartitionGroupChecks
 {
     private const int Ordinary = 8, Group = 64;
+    private const string Parent = "parent";
 
     internal static async Task<int> RunAsync()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
-        var actor = new OneJobActor();
+        var actor = new FamilyActor();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options;
         EngineDb Open() => ServerHosting.CreateContext(options, actor.Type);
         await using var db = Open();
@@ -45,7 +46,7 @@ internal static class ServerPartitionGroupChecks
         var batch = await StartOwnerAsync("batch-group-1");
         await WaitAsync("an owner of the group takes the whole group and nothing else", () => HoldsAsync(early.Node, batch.Node));
         await StartAsync(40, Ordinary + Group);
-        await WaitAsync("workflows with a background job finish in either kind of partition", AllEndedAsync);
+        await WaitAsync("workflows with a child and background jobs finish in either kind of partition", AllEndedAsync);
         Check(await HoldsAsync(early.Node, batch.Node), "each owner kept its own partitions meanwhile");
 
         await batch.KillAsync();
@@ -75,7 +76,7 @@ internal static class ServerPartitionGroupChecks
             await CountAsync(partitions);
             for (var index = 0; index < starts; index++)
             {
-                var admission = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(actor.Type, TypeData: "job")), "start-" + started++,
+                var admission = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(actor.Type, TypeData: Parent)), "start-" + started++,
                     ActorCore.Kinds.Start, cancellationToken: token);
                 if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException($"Expected a start to be accepted, got {admission}.");
             }
@@ -110,11 +111,12 @@ internal static class ServerPartitionGroupChecks
         Console.WriteLine("ok " + expectation);
     }
 
-    /// <summary>Runs one background job, and ends with its result.</summary>
-    private sealed class OneJobActor : ActorCore.IActorType
+    /// <summary>A parent starts a child in its own partition and waits for it. Both run one background job and end with its result.</summary>
+    private sealed class FamilyActor : ActorCore.IActorType
     {
+        /// <summary>The parents that ended.</summary>
         internal ConcurrentDictionary<ActorCore.ActorRef, bool> Ended { get; } = [];
-        public string Type => "one-job";
+        public string Type => "family";
         public bool Withholds(ActorCore.ActorHeader header) => false;
         public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
         public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
@@ -124,7 +126,12 @@ internal static class ServerPartitionGroupChecks
         public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == ActorCore.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == Parent)
+                {
+                    turn.State = "waiting";
+                    turn.Start(new(Type, TypeData: "child"));
+                }
+                else if (input.Kind is ActorCore.Kinds.Start or ActorCore.Kinds.ChildFinished)
                 {
                     turn.State = "waiting";
                     turn.StartJob("work", timeout: TimeSpan.FromMinutes(1));
@@ -132,7 +139,7 @@ internal static class ServerPartitionGroupChecks
                 else if (input.Kind == ActorCore.Kinds.JobFinished)
                 {
                     turn.End(ActorCore.ActorStatus.Finished);
-                    Ended.TryAdd(turn.Header.Ref, true);
+                    if (turn.Header.TypeData == Parent) Ended.TryAdd(turn.Header.Ref, true);
                 }
             return ValueTask.CompletedTask;
         }

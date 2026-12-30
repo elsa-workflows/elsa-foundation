@@ -16,7 +16,7 @@ internal static class PartitionGroups
     internal const int Size = 64;
     private const int Most = 4;
 
-    // A node tells through its name which group it serves, because the store keeps nothing else about a node that all hosts read.
+    // A node tells through its name which group it serves, because a column for it would change the schema.
     private const string NameMarker = "-group-";
 
     /// <summary>How many groups fit behind <paramref name="ordinary"/> partitions.</summary>
@@ -29,10 +29,10 @@ internal static class PartitionGroups
     internal static VpRange Range(int group, int ordinary) =>
         group == 0 ? new(0, ordinary) : new(ordinary + (group - 1) * Size, ordinary + group * Size);
 
-    /// <summary>The group that <paramref name="node"/> serves: 0 for a node of the ordinary partitions.</summary>
+    /// <summary>The group that <paramref name="node"/> serves, which its name ends with: 0 for a node of the ordinary partitions.</summary>
     internal static int ServedBy(string node)
     {
         var marker = node.LastIndexOf(NameMarker, StringComparison.Ordinal);
-        return marker >= 0 && int.TryParse(node.AsSpan(marker + NameMarker.Length), out var group) && group > 0 ? group : 0;
+        return marker >= 0 && int.TryParse(node.AsSpan(marker + NameMarker.Length), out var group) && group is > 0 and <= Most ? group : 0;
     }
 }

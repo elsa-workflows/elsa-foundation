@@ -450,26 +450,30 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
         {
             var range = PartitionGroups.Range(group, partitions);
             var held = owned.Where(range.Contains).ToList();
+            var free = cluster.Free.Where(range.Contains).ToList();
             if (group != _home)
             {
                 if (_home != 0) continue;
                 if (cluster.NodesOfGroup(group) > 0)
                 {
                     _unservedSince[group] = null;
-                    release.AddRange(held);
+                    release.AddRange(held.Where(Idle));
                     continue;
                 }
-                // The nodes of a group that is new, or whose host restarts, get the time to appear.
+                // The nodes of a group that is new, or whose host restarts, get the time to appear, unless other nodes already took it over.
                 _unservedSince[group] ??= cluster.Now;
-                if (cluster.Now - _unservedSince[group] < (long)(NodeLease ?? window).TotalMilliseconds) continue;
+                if (free.Count == range.Count && cluster.Now - _unservedSince[group] < (long)(NodeLease ?? window).TotalMilliseconds) continue;
             }
             var share = Balancer.Plan(range.Count,
-                cluster with { Nodes = _home == 0 ? cluster.Nodes : cluster.NodesOfGroup(group), Free = [.. cluster.Free.Where(range.Contains)] },
+                cluster with { Nodes = _home == 0 ? cluster.Nodes : cluster.NodesOfGroup(group), Free = free },
                 held, [.. activating.Where(range.Contains)], flaws);
-            release.AddRange(share.Release);
+            release.AddRange(group == _home ? share.Release : share.Release.Where(Idle));
             take.AddRange(share.Take);
         }
         return (release, take);
+
+        // A set is released when all of it is idle. In a group with much work some partition is always busy: it follows in a later round.
+        bool Idle(int scope) => !_passing[scope] && !_activating[scope];
     }
 
     // A cancellation after the host's release is the caller's to act on.

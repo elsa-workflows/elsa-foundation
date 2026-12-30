@@ -23,13 +23,13 @@ internal static class StoreIssuer
 
     /// <summary>
     /// Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>, with whole groups behind them
-    /// (<see cref="PartitionGroups"/>) for which this host has room.
+    /// (<see cref="PartitionGroups"/>) where the database can have them.
     /// </summary>
-    internal static async Task RequirePartitionsAsync(DbContext engine, int count, CancellationToken token)
+    internal static async Task RequirePartitionsAsync(EngineDialect dialect, DbContext engine, int count, CancellationToken token)
     {
         var installed = await engine.Set<StoredPartition>().Select(partition => partition.Id).Order().ToListAsync(token);
         var (groups, rest) = Math.DivRem(installed.Count - count, PartitionGroups.Size);
-        if (count == 0 || groups < 0 || rest != 0 || groups > PartitionGroups.RoomBehind(count) ||
+        if (count == 0 || groups < 0 || rest != 0 || groups > (dialect.HasPartitionGroups ? PartitionGroups.RoomBehind(count) : 0) ||
             !installed.SequenceEqual(Enumerable.Range(0, installed.Count)))
             throw new StoreFormatException("The store does not have the partitions that it was installed with.");
     }

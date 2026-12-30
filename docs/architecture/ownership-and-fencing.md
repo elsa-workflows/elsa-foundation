@@ -274,9 +274,10 @@ creates a group yet.
   partitions, whose number is in the reference issuer's row. So a group only adds rows, at the end, and no start goes there by hash.
 - **The name of a node tells which group it serves**: it ends with `-group-1` to `-group-4`. Every host can read that from the node
   records that it reads anyway. The nodes of a group share only its partitions, and the other nodes share the ordinary ones.
-- **Work in a group is never left behind.** When no node of a group has been heard from for one lease, the ordinary nodes share
-  its partitions too. They give them back as soon as a node of the group appears. So an operator can stop a class's hosts while
-  work waits there: the other hosts finish it.
+- **Work in a group is never left behind.** When a group has had no live node for one lease, the ordinary nodes share its
+  partitions too. They give them back as soon as a node of the group appears; one that is busy at that moment follows in a later
+  balancing round. So an operator can stop a class's hosts while work waits there: the other hosts finish it, and until then that
+  work and theirs compete again.
 - **A mistake costs speed, not correctness.** The fence of a partition decides who may write, whoever takes it.
 
 Every host on a server database keeps room for the groups, so it also takes over a group that was added after it started. A host of a
