@@ -111,7 +111,7 @@ internal sealed partial class EfStore
         {
             FirstRootCheckpoint first => first.ChildEffects,
             RootTurnCheckpoint turn => turn.ChildEffects,
-            RootParkOpening park => park.ChildEffects,
+            RootPark park => park.ChildEffects,
             _ => null
         }).OfType<RootChildEffects>().Where(children => children.PendingBirths is not null).ToArray();
         return ProtectRootChildEffectsAsync(prepared, token);

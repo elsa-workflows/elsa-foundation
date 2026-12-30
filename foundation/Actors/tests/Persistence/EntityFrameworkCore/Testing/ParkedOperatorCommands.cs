@@ -65,7 +65,10 @@ public static class ParkedOperatorCommands
             switch (turn.Command)
             {
                 case ParkActor park:
-                    wrong.Add((new ParkActor(park.Inputs, new(null, []), park.FailedPublication, park.Operator), "as the park of a start in memory"));
+                    wrong.Add((new ParkActor(park.Inputs)
+                    {
+                        Opens = park.Opens, Reason = park.Reason, Returned = park.Returned, Unpublished = park.Unpublished, InMemoryStart = new(null, [])
+                    }, "as the park of a start in memory"));
                     break;
                 case StartActor: wrong.Add((new ContinueActor(), "as a later turn")); break;
                 case ContinueActor: wrong.Add((new StartActor(), "as a first turn")); break;
