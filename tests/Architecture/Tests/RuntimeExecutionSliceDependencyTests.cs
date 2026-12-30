@@ -176,7 +176,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             typeof(Elsa.Actors.Storage.StoreException).Assembly,
             typeof(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb).Assembly,
             typeof(Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings).Assembly,
-            typeof(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore).Assembly,
+            typeof(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation).Assembly,
             typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
