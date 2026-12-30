@@ -156,7 +156,7 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const eventPayload = page.getByRole("textbox", { name: "Payload JSON value", exact: true });
   await expect(eventPayload).toHaveValue("");
   await eventPayload.fill('{"id":');
-  await expect(page.getByText("Enter a valid JSON value.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Enter a valid JSON value\./)).toBeVisible();
   await eventPayload.fill(json);
   // An activity input that takes JSON stores what the author types as JSON, not as a text that looks like it.
   await expect.poll(savedPayload, { timeout: 30_000 }).toEqual({ expressionType: "Object", value: json });

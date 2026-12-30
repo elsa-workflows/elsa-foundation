@@ -23,31 +23,34 @@ export function JsonInputEditor({ activity, input, disabled, initialFocus, expan
   const drafts = useInputDrafts();
   const [, showDraft] = useReducer((edits: number) => edits + 1, 0);
   const wrapped = readWrappedInput(activity, input);
-  const stored = jsonText(wrapped);
   const authored = hasAuthoredInput(activity, input);
+  const stored = jsonText(wrapped);
   const text = (disabled ? null : drafts.read<string>(activity, input)) ?? (authored ? stored : "");
-  const invalid = text.trim() !== "" && !parseJson(text).ok;
+  // Emptying the field unsets the input. That would also drop its sensitivity mark or conversion, so one that has any
+  // asks for a value instead.
+  const canUnset = !wrapped.argumentExtras && wrapped.conversion == null;
+  const findError = (next: string) => {
+    if (!next.trim()) return canUnset ? null : "Enter a JSON value, or null for none.";
+    const parsed = parseJson(next);
+    return parsed.ok ? null : `Enter a valid JSON value. ${(parsed.error as SyntaxError).message}`;
+  };
 
   useEffect(() => {
     if (initialFocus) fieldRef.current?.focus();
   }, [initialFocus]);
 
   const change = (next: string) => {
-    if (next.trim() && !parseJson(next).ok) {
-      drafts.write(activity, input, next);
-      showDraft();
-      return;
+    if (findError(next)) drafts.write(activity, input, next);
+    else {
+      drafts.clear(activity, input);
+      if (next.trim()) onChange(writeInputValue(activity, input, withExpression(wrapped, "Object", next)));
+      else if (authored) onChange(unsetInput(activity, input));
     }
-    drafts.clear(activity, input);
     showDraft();
-    if (next.trim()) onChange(writeInputValue(activity, input, withExpression(wrapped, "Object", next)));
-    // A mark or a conversion belongs to an authored value, so an emptied input that has one stays authored.
-    else if (wrapped.argumentExtras || wrapped.conversion != null) onChange(writeInputValue(activity, input, withExpression(wrapped, "Literal", "")));
-    else if (authored) onChange(unsetInput(activity, input));
   };
 
   return (
-    <StudioField label={`${input.displayName || input.name} JSON value`} error={invalid ? "Enter a valid JSON value." : undefined} errorRole="alert" disabled={disabled}>
+    <StudioField label={`${input.displayName || input.name} JSON value`} error={findError(text)} errorRole="alert" disabled={disabled}>
       <textarea
         ref={fieldRef}
         className={expanded ? undefined : "studio-growing-text studio-growing-text--multiline"}
@@ -55,6 +58,8 @@ export function JsonInputEditor({ activity, input, disabled, initialFocus, expan
         value={text}
         placeholder={stored || "Enter JSON"}
         spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
         onChange={event => change(event.target.value)}
       />
     </StudioField>
