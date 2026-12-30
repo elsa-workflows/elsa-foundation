@@ -40,9 +40,11 @@ internal static class ShellActivationHost
     public static Task<WebApplication> StartFromConfigurationAsync<TFeature>(
         string environment,
         string featureName,
-        IReadOnlyDictionary<string, string?> settings) where TFeature : class, IShellFeature =>
+        IReadOnlyDictionary<string, string?> settings,
+        Action<IServiceCollection>? configureServices = null) where TFeature : class, IShellFeature =>
         StartAsync(environment, builder =>
         {
+            configureServices?.Invoke(builder.Services);
             builder.Configuration.AddInMemoryCollection(settings.Select(setting =>
                 KeyValuePair.Create($"CShells:Shells:{ShellName}:Features:{featureName}:{setting.Key}", setting.Value)));
             builder.Services.AddCShellsAspNetCore(shells => shells
