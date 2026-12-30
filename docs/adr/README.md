@@ -59,3 +59,4 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0105 | [Actor Foundation is independent of the Workflow Engine](0105-actor-foundation-is-independent-of-the-workflow-engine.md) | Accepted |
 | 0106 | [Backend capabilities work without an HTTP host](0106-backend-capabilities-work-without-an-http-host.md) | Accepted |
 | 0107 | [An activity version fixes its contract, not its wording](0107-an-activity-version-fixes-its-contract-not-its-wording.md) | Accepted |
+| 0108 | [Record feature decisions and evidence on the issue](0108-record-feature-decisions-and-evidence-on-the-issue.md) | Accepted |

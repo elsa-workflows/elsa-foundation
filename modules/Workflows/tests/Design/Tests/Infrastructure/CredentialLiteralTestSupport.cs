@@ -8,8 +8,8 @@ using Elsa.Workflows.Design.Tests.Unit.BaselineValidatorTests;
 namespace Elsa.Workflows.Design.Tests.Infrastructure;
 
 /// <summary>
-/// One cataloged activity with a credential input, a sensitive input that is not a credential, a plain input and a map input with a credential key, and the
-/// bindings the credential-literal rule judges, for the tests of every entry point.
+/// One cataloged activity with a credential input, a sensitive input that is not a credential, a plain input and a map
+/// input with a credential key, and the bindings the credential-literal rule judges, for the tests of every entry point.
 /// </summary>
 /// <remarks>
 /// The Design API test project compiles this file too (a linked <c>Compile</c> item, with
@@ -53,8 +53,8 @@ internal static partial class CredentialLiteralTestSupport
     /// A binding of <paramref name="inputKey"/>: <c>Literal</c> carries <paramref name="literal"/>, or <see cref="Literal"/>
     /// when it is null; <c>Secret</c> is a secret reference; <c>SecretText</c> the literal as the payload of a
     /// <c>Secret</c> binding; <c>SecretWithExtraMember</c> a reference with the literal in a member outside the reference;
-    /// <c>CredentialEntry</c> a map with the literal under a credential key; <c>UnpickedSecret</c> a <c>Secret</c> binding with no payload; <c>EmptyLiteral</c> an empty string; the rest are
-    /// the other authored kinds.
+    /// <c>CredentialEntry</c> a map with the literal under a credential key; <c>UnpickedSecret</c> a <c>Secret</c> binding
+    /// with no payload; <c>EmptyLiteral</c> an empty string; the rest are the other authored kinds.
     /// </summary>
     public static ArgumentState Bind(string inputKey, string binding, string? literal = null) =>
         new(inputKey, binding switch
