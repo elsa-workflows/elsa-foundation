@@ -399,7 +399,9 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
         "/modularity/features/apply",
         JSON.parse(JSON.stringify(snapshot.payload)));
       if (host.key !== currentTargetKey(host.id)) return;
-      const message = `Applied ${response.featureDescriptorCount} descriptor(s); reloaded ${response.reloadedShellCount} shell(s).`;
+      const message = response.reloadedShellCount > 0
+        ? `Applied ${response.featureDescriptorCount} descriptor(s); reloaded ${response.reloadedShellCount} shell(s).`
+        : `Applied ${response.featureDescriptorCount} descriptor(s). The change is saved but not in effect, because the running shell kept its previous settings. The host log says why.`;
       updateHostState(snapshot.hostId, state => ({
         ...state,
         catalog: response.catalog,

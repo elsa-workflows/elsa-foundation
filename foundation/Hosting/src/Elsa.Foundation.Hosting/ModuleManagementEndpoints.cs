@@ -3,9 +3,11 @@ using System.Text;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Api.AspNetCore;
+using Elsa.Modularity.Api.Reloading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nuplane.Abstractions;
@@ -54,16 +56,27 @@ public static class ModuleManagementEndpoints
         group.MapPost("/reconcile", async (CancellationToken ct) =>
             ReconcileResult(await endpoints.ServiceProvider.GetRequiredService<INuplaneAdminOperations>().TriggerReconcileAsync(ct), logger));
 
+        // The host's root configuration, for the reason above: a shell's own IConfiguration is a read-only view.
+        var configuration = (IConfigurationRoot)endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
         group.MapPost("/reload", async (IRuntimeFeatureCatalog runtimeFeatureCatalog, IShellRegistry registry, CancellationToken ct) =>
         {
+            // The file watcher reports an edit late, and on some mounted volumes never.
+            try { configuration.Reload(); }
+            catch (Exception error) when (error is InvalidDataException or IOException)
+            {
+                logger.LogError(error, "The host configuration could not be read, so no shell was reloaded.");
+                return Results.Problem(title: "Configuration not readable", statusCode: StatusCodes.Status500InternalServerError,
+                    detail: "The host configuration could not be read, so no shell was reloaded. The host log names the file.");
+            }
+
             var snapshot = await runtimeFeatureCatalog.RefreshAsync(ct);
-            var results = await registry.ReloadActiveAsync(null, ct);
+            var results = await Task.WhenAll(registry.GetActiveShells().Select(shell => registry.ReloadWhenSettledAsync(shell.Descriptor.Name, logger, ct)));
             // CShells reports a shell that could not activate in its ReloadResult and keeps the previous generation
             // serving, so the count of results is not the count of reloads.
             var failures = ShellReloadFailure.From(results, ShellReloadFailure.HostDirectory);
             return failures.Count == 0
-                ? Results.Ok(new { features = snapshot.FeatureDescriptors.Count, reloaded = results.Count })
-                : FailedReload(snapshot.FeatureDescriptors.Count, results.Count - failures.Count, failures);
+                ? Results.Ok(new { features = snapshot.FeatureDescriptors.Count, reloaded = results.Length })
+                : FailedReload(snapshot.FeatureDescriptors.Count, results.Length - failures.Count, failures);
         });
 
         return endpoints;

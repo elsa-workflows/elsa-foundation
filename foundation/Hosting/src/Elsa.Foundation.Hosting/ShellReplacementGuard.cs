@@ -1,13 +1,14 @@
 using CShells.Lifecycle;
 using Elsa.Modularity.Core.Models;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Foundation.Hosting;
 
-/// <summary>Checks the outgoing generation before CShells configures any of its replacement's features.</summary>
-internal sealed class RestartRequiredShellSettingsPreparer(IServiceProvider host,
-    ILogger<RestartRequiredShellSettingsPreparer> logger, IShellSettingsPreparer? inner) : IShellSettingsPreparer
+/// <summary>Checks whether a shell may be replaced, before CShells configures any feature of its replacement.</summary>
+internal sealed class ShellReplacementGuard(IServiceProvider host,
+    ILogger<ShellReplacementGuard> logger, IShellSettingsPreparer? inner) : IShellSettingsPreparer
 {
     internal static void Register(IServiceCollection services)
     {
@@ -25,8 +26,8 @@ internal sealed class RestartRequiredShellSettingsPreparer(IServiceProvider host
                     : ServiceDescriptor.DescribeKeyed(typeof(IShellSettingsPreparer), key, existing.ImplementationType!, existing.Lifetime);
             services.Add(keyed);
         }
-        services.Add(ServiceDescriptor.Describe(typeof(IShellSettingsPreparer), provider => new RestartRequiredShellSettingsPreparer(
-            provider, provider.GetRequiredService<ILogger<RestartRequiredShellSettingsPreparer>>(),
+        services.Add(ServiceDescriptor.Describe(typeof(IShellSettingsPreparer), provider => new ShellReplacementGuard(
+            provider, provider.GetRequiredService<ILogger<ShellReplacementGuard>>(),
             existing is null ? null : provider.GetRequiredKeyedService<IShellSettingsPreparer>(key)),
             existing?.Lifetime ?? ServiceLifetime.Singleton));
     }
@@ -36,15 +37,29 @@ internal sealed class RestartRequiredShellSettingsPreparer(IServiceProvider host
     {
         cancellationToken.ThrowIfCancellationRequested();
         var registry = host.GetRequiredService<IShellRegistry>();
-        if (registry.GetActive(context.ShellId.Name) is { } active &&
-            active.ServiceProvider.GetService<ShellRestartRequirement>() is { } requirement)
+        var active = registry.GetActive(context.ShellId.Name);
+        if (active?.ServiceProvider.GetService<ShellRestartRequirement>() is { } requirement)
         {
             logger.LogWarning("{Feature} requires a host restart to replace the active shell {ShellName}.",
                 requirement.FeatureName, context.ShellId.Name);
             throw new InvalidOperationException("The active shell requires a host restart before replacement.");
         }
+        if (active is not null)
+            EnsureSettingsFilesReadable();
 
         return inner?.PrepareAsync(context, cancellationToken) ??
             Task.FromResult(ShellSettingsPreparationResult.Unchanged(context));
+    }
+
+    /// <summary>Refuses a file that can't be read now. Its provider has emptied itself, so the new shell would miss all of its settings.</summary>
+    private void EnsureSettingsFilesReadable()
+    {
+        if (host.GetRequiredService<IConfiguration>() is not IConfigurationRoot configuration)
+            return;
+        foreach (var file in configuration.Providers.OfType<FileConfigurationProvider>())
+        {
+            using var current = (FileConfigurationProvider)file.Source.Build(new ConfigurationBuilder());
+            current.Load();
+        }
     }
 }

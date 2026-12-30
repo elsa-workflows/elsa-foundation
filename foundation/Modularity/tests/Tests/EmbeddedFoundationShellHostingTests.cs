@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -52,6 +53,39 @@ public sealed class EmbeddedFoundationShellHostingTests
         finally
         {
             await registry.DrainAsync(first);
+        }
+    }
+
+    [Fact]
+    public async Task A_shell_stays_as_it_is_while_a_settings_file_cannot_be_read()
+    {
+        var settings = Path.Join(Path.GetTempPath(), $"elsa-shells-{Guid.NewGuid():N}.json");
+        const string valid = """{ "CShells": { "Shells": { "guarded": { "Name": "guarded" } } } }""";
+        await File.WriteAllTextAsync(settings, valid);
+        try
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.Configuration.AddJsonFile(settings, optional: false, reloadOnChange: false);
+            // The rest of the shell's settings comes from elsewhere, so an emptied file alone would not stop a reload.
+            builder.Configuration["CShells:Shells:guarded:Name"] = "guarded";
+            builder.AddNuplaneHostIntegration();
+            builder.AddFoundationShellHosting();
+            await using var app = builder.Build();
+            var registry = app.Services.GetRequiredService<IShellRegistry>();
+            var first = await registry.GetOrActivateAsync("guarded");
+
+            await File.WriteAllTextAsync(settings, valid[..20]);
+            var refused = await registry.ReloadAsync("guarded");
+            Assert.Contains(nameof(InvalidDataException), refused.Error?.ToString(), StringComparison.Ordinal);
+            Assert.Same(first, registry.GetActive("guarded"));
+
+            await File.WriteAllTextAsync(settings, valid);
+            Assert.Null((await registry.ReloadAsync("guarded")).Error);
+            await registry.DrainAsync(registry.GetActive("guarded")!);
+        }
+        finally
+        {
+            File.Delete(settings);
         }
     }
 

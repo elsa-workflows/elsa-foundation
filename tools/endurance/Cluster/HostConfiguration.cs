@@ -26,7 +26,8 @@ internal sealed class HostConfiguration
             $"{Feature}FoundationIdentityOpenIddict__SigningKey={SigningKey()}",
             $"{Feature}WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey={RandomKey()}",
             $"{Feature}Secrets__EncryptionKey={RandomKey()}",
-            $"Elsa__ModuleManagement__ApiKey={RandomKey()}",
+            "Elsa__ModuleManagement__Enabled=true",
+            $"Elsa__ModuleManagement__ApiKey={ManagementKey}",
             .. from status in (string[])["Finished", "Cancelled", "Faulted"]
                select $"{Feature}WorkflowsRuntimeHosting__{status}RetentionSeconds={(int)settings.Retention.TotalSeconds}",
             "Logging__LogLevel__Default=Warning",
@@ -38,6 +39,8 @@ internal sealed class HostConfiguration
     }
 
     public string EnvironmentFile { get; }
+
+    public string ManagementKey { get; } = RandomKey();
 
     private static string SigningKey()
     {

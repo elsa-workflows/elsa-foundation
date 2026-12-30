@@ -182,8 +182,8 @@ Add **one** of these to the `elsa-workbench` run command:
 | Survives container recreation       | Yes (state lives in your file)                | Yes (file never changes)                   |
 | Best for                            | Interactive demos, exploring features         | Config-as-code, reviewable/shared setups   |
 
-Every change to the file needs `docker restart elsa-workbench`, because a shell with the workflow engine, as in this image,
-[refuses to reload](host-feeds/updating-packages.md#what-needs-a-restart).
+Every change to the file needs `docker restart elsa-workbench`, because a shell with the workflow engine on SQLite, as in
+this setup, [refuses to reload](host-feeds/updating-packages.md#what-needs-a-restart).
 
 Mode A caveats: the server **rewrites and normalizes** the file on every apply — formatting and
 comments are lost and disabled features are removed, so don't hand-edit it while the server is

@@ -725,18 +725,13 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
     internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant.Tenant);
 }
 
-internal sealed class PrepareEngineShell(IShell shell, IShellRegistry registry, ILogger<PrepareEngineShell> logger) : IShellInitializer
+internal sealed class PrepareEngineShell(IShell shell) : IShellInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken)
     {
         const string defaultShell = "default";
         if (!StringComparer.Ordinal.Equals(shell.Descriptor.Name, defaultShell))
             throw new InvalidOperationException("Engine hosting is available on the default shell only.");
-        if (registry.GetActive(defaultShell) is { } active && active.Descriptor.Generation != shell.Descriptor.Generation)
-        {
-            logger.LogWarning("Engine hosting requires a host restart to replace the active shell {ShellName}.", defaultShell);
-            throw new InvalidOperationException("Engine hosting requires a host restart to replace the active shell.");
-        }
         return Task.CompletedTask;
     }
 }

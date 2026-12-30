@@ -128,7 +128,7 @@ never portable.
 
 `GET /_admin/composition/default-shell/observation` reports the active shell generation; `POST …/reload` reloads it.
 Both need the management API key header. A reload answers `ready`, `reload-failed` or `reload-uncertain`.
-A shell with the workflow engine always answers `reload-failed`: it
+A shell with the workflow engine on SQLite answers `reload-failed`: it
 [needs a restart](../../../../docs/host-feeds/updating-packages.md#what-needs-a-restart).
 `candidateMatch` is always `unverified`: neither call proves that your candidate files are what runs. If the POST
 response is lost, do not retry blindly; read the observation. A changed `processInstanceId` means a new process, which

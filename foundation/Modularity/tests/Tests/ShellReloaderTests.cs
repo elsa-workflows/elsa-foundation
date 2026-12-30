@@ -1,5 +1,5 @@
 using CShells.Lifecycle;
-using Elsa.Modularity.Api.Services;
+using Elsa.Modularity.Api.Reloading;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
