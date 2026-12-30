@@ -14,7 +14,7 @@ import type {
   StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { authSessionEndedEvent, authSessionStartedEvent, useMay, useStudioWorkspaceWhenActive } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioAlert, StudioCollectionFooter, CopyableIdentifier, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioAlert, StudioCollectionFooter, CopyableIdentifier, StudioButton, StudioCollectionPage, type OverflowMenuItem, type StudioCollectionPageColumn } from "@elsa-workflows/studio-ui";
 import {
   isActivityDefinitionEnumValue,
   type ActivityDefinitionCollectionRequest,
@@ -22,7 +22,8 @@ import {
 } from "./activityDefinitionTypes";
 import { newUpgradePath, upgradePlanPath, upgradesPath } from "../activity-upgrades/upgradePaths";
 import { defaultStudioPathNavigation } from "../shared/StudioLink";
-import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
+import { ActivityDefinitionListTimestamp } from "./ActivityDefinitionListTimestamp";
+import { formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
@@ -554,9 +555,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
     {
       id: "updated",
       header: "Updated",
-      render: definition => isActivityDefinitionTimestamp(definition.updatedAt)
-        ? <StudioTimestamp value={definition.updatedAt} fallback="—" />
-        : "—"
+      render: definition => <ActivityDefinitionListTimestamp value={definition.updatedAt} />
     },
     {
       id: "definitionId",

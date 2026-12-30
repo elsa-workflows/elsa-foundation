@@ -97,26 +97,23 @@ public sealed class EventModuleRegistrationTests
             activityRegistry: new EngineActivityRegistry([registration], [], provider));
 
     [Fact]
-    public void Only_the_exact_declaration_refuses_a_required_null()
+    public void A_required_null_is_refused_with_and_without_a_class()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
         var registered = Registered(scope.ServiceProvider);
         var descriptor = registered.Descriptor;
         var prefix = registered.KeyPrefix;
-        var type = typeof(EventActivity);
         static Activities.IActivityImplementation Never(IServiceProvider _) =>
             throw new InvalidOperationException("Mapping must never activate the factory.");
-        Activities.ActivityRegistration[] unbound =
+        Activities.ActivityRegistration[] registrations =
         [
-            new(descriptor, Never, keyPrefix: prefix),
-            new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, Never, keyPrefix: prefix),
+            new(descriptor, (services, _) => Never(services), keyPrefix: prefix),
+            new(typeof(EventActivity), descriptor, Never, keyPrefix: prefix),
         ];
         var executable = Executable(Node("wait", Types.Event, [Literal("EventName", null, "String")]));
-        foreach (var registration in unbound)
-            Assert.Empty(Map(executable, registration, scope.ServiceProvider).Root.Hosted!.RequiredNullRefusals);
-        var exact = new Activities.ActivityRegistration(type, descriptor, Never, keyPrefix: prefix);
-        Assert.Contains("EventName", Map(executable, exact, scope.ServiceProvider).Root.Hosted!.RequiredNullRefusals.Keys);
+        foreach (var registration in registrations)
+            Assert.Contains("EventName", Map(executable, registration, scope.ServiceProvider).Root.Hosted!.RequiredNullRefusals.Keys);
     }
 
     private static ServiceProvider Services()

@@ -230,7 +230,7 @@ internal static class ServerRootRetirementChecks
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
             var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), current.Revision,
                 [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
-                { Command = new DeleteActor(command), FoundationRootOperator = command };
+                { Command = new DeleteActor(command) };
             await using var db = Open();
             foreach (var (label, plant, remove) in new (string, FormattableString, FormattableString)[]
             {
@@ -265,7 +265,7 @@ internal static class ServerRootRetirementChecks
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
             var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), current.Revision,
                 [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
-                { Command = new DeleteActor(command), FoundationRootOperator = command };
+                { Command = new DeleteActor(command) };
 
             try
             {

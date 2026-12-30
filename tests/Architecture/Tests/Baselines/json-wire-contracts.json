@@ -1362,7 +1362,7 @@
   "shape|Elsa.Diagnostics.StructuredLogs.Api.StructuredLogsJsonContext|System.Int64": "d54d1f95616761c1db9650c8841b0bce2e4949d64ee266de9a743e2a04a8884d",
   "shape|Elsa.Diagnostics.StructuredLogs.Api.StructuredLogsJsonContext|System.Nullable\u00601[System.Int32]": "61520fdef035edff4fe3636de4ca3a088674a02eda5dc9356500db298d1e0925",
   "shape|Elsa.Diagnostics.StructuredLogs.Api.StructuredLogsJsonContext|System.String": "3b95e732ea3bb8d19b4275603123bb6be3bbc7d4aafc5b35838deecbc31aec2a",
-  "shape|Elsa.Expressions.Api.ExpressionsJsonContext|Elsa.Expressions.Api.Models.ExpressionDescriptorView": "14e3d144a305c165648c11f6f712fd9f520354596b814db676f1c2b74bf39799",
+  "shape|Elsa.Expressions.Api.ExpressionsJsonContext|Elsa.Expressions.Api.Models.ExpressionDescriptorView": "df7a8e554269812442db5af8b7b5d8e6a083447ef04eb2c3ee2d32138bea6256",
   "shape|Elsa.Expressions.Api.ExpressionsJsonContext|Elsa.Expressions.Api.Models.ExpressionDescriptorsResponse": "853b8f5c5afea42326bad99705298c0f9e42a4856d83fc7d3c5564dfa0f530da",
   "shape|Elsa.Expressions.Api.ExpressionsJsonContext|Elsa.Expressions.Api.Models.ExpressionEditingModeView": "b222be8aa391143f96b7bf77534e848a70ee4c0de1cd1e8c089430271dd7b1cc",
   "shape|Elsa.Expressions.Api.ExpressionsJsonContext|Elsa.Expressions.Api.Models.VariableTypeDescriptorView": "be2354f57d6f1686d6042b25e9b90631a87b48684d8b14d8958a256caa9c4403",

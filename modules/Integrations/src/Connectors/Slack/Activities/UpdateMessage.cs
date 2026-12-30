@@ -22,10 +22,10 @@ public sealed class UpdateMessage(
     [Required]
     public string Ts { get; set; } = "";
 
-    [ActivityInput(Tier = InputTier.Essential)]
+    [ActivityInput(Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
     public string Text { get; set; } = "";
 
-    [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]
+    [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Blocks { get; set; }
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

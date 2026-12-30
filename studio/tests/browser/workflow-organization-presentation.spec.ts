@@ -42,6 +42,16 @@ for (const dark of [false, true]) for (const width of [1280, 320]) {
   });
 }
 
+test("the folder and tags take the same space while they load", async ({ page }) => {
+  await page.goto("/?mode=workflow-library&organization-surface=properties&organization=held");
+  const fields = page.locator(".wf-properties-facts");
+  await expect(fields.getByText("Loading…", { exact: true })).toHaveCount(2);
+  const loading = await fields.boundingBox();
+  await page.evaluate(() => (window as unknown as { releaseOrganization(): void }).releaseOrganization());
+  await expect(page.getByRole("button", { name: "Change tags", exact: true })).toBeVisible();
+  expect(await fields.boundingBox()).toEqual(loading);
+});
+
 for (const width of [1280, 320]) test(`tag suggestions stay bounded with long content at ${width}`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 740 });
   await page.goto("/?mode=workflow-library&tags=many&long-folder=1&theme=dark");

@@ -175,7 +175,7 @@ public sealed class WorkflowReferencePinSourceTests
         [
             new(new ActivityDescriptor(ActivityType, "1.0.0", ActivityKind.Leaf, [new("Target", "String", Required: true, WorkflowReference: true)],
                 [], ["Done"], [], null, IsTrigger: false, SideEffectProfile.External, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
-                new("Launch")), _ => throw new NotSupportedException())
+                new("Launch")), (_, _) => throw new NotSupportedException())
         ];
 
         public ActivityRegistration? Find(string type, string version) =>

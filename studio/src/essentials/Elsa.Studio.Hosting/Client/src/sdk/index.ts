@@ -773,6 +773,8 @@ export type StudioExpressionEditingMode = "literal" | "text" | "structured" | "r
 export interface StudioExpressionDescriptor {
   type: string;
   displayName?: string | null;
+  /** Shown on the button inside a field, where a long display name does not fit. */
+  shortName?: string | null;
   description?: string | null;
   editingMode: StudioExpressionEditingMode;
 }

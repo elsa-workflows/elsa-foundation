@@ -502,7 +502,7 @@ internal static class ServerShippedFormatChecks
             FoundationDispatchHeader = new(tenant, reference, header)
         };
         var turn = new TurnCommit(actor, row, null, [creator.InboxKey], [], [], [], [], "[]")
-            { Header = header, RootCreator = admitted.RootCreator };
+            { Header = header, RootCreator = admitted.RootCreator, Command = new StartActor() };
         var batch = new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
 
         // The birth fingerprint omits the reply route. Drift after the poll must reach the full envelope comparison.

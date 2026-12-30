@@ -130,14 +130,14 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Fact]
-    public void A_secret_on_an_input_that_is_no_credential_is_refused_as_before()
+    public void A_secret_on_an_input_that_is_no_credential_is_refused_with_the_attribute_it_needs()
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("caller", SecretRead("customerId")))));
 
         Assert.Equal("caller", refused.Node);
         Assert.Equal("customerId", refused.Input);
-        Assert.Contains("Secrets are outside release 1", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("[ActivityInput(IsCredential = true)]", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -705,7 +705,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         new Declared.ActivityRegistry([new Declared.ActivityRegistration(
             new Declared.ActivityDescriptor(Alias, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done", "Found"], [], null, false,
                 Declared.SideEffectProfile.External, false, false, background, new(Alias)),
-            _ => throw new InvalidOperationException("Not created while mapping."))]);
+            (_, _) => throw new InvalidOperationException("Not created while mapping."))]);
 
     public sealed class SecretLog
     {

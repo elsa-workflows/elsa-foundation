@@ -51,12 +51,16 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
         });
-        IndexOperatorCommands(modelBuilder);
         modelBuilder.Entity<MessageEntity>(b =>
         {
             // MySQL numbers a column only when the table is created with a key on it.
             b.HasAlternateKey(x => x.Seq);
             b.HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
+
+            // Other databases filter this index by a range of ids. Here only a column of its own keeps the other messages of a workflow out of the search.
+            b.Property<bool>(IsCommand).HasComputedColumnSql("`InboxScope` = -4 AND `Id` >= 'operator/' AND `Id` < 'operator0'");
+            b.HasIndex([IsCommand, nameof(MessageEntity.Done), nameof(MessageEntity.Partition), nameof(MessageEntity.Target), nameof(MessageEntity.Seq),
+                nameof(MessageEntity.Due)], "IX_elsa_engine_message_Pending");
         });
 
         // The filters of these four ask for a value in a column that the index doesn't hold. Only publications with a receipt are unique:
@@ -98,7 +102,7 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
         }
     }
 
-    private const string HasReceipt = "HasReceipt", HasPendingResult = "HasPendingResult";
+    private const string IsCommand = "IsCommand", HasReceipt = "HasReceipt", HasPendingResult = "HasPendingResult";
 
     /// <summary>The model writes its constraints for PostgreSQL and SQLite. MySQL quotes names in its own way, and its <c>length</c> counts bytes.</summary>
     private static string Translate(IMutableEntityType entity, string sql)

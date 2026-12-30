@@ -212,7 +212,7 @@ describe("Object Expression Editor Contribution", () => {
     ]);
   });
 
-  it("keeps invalid JSON visible with diagnostics and preserves the last valid structured value", () => {
+  it("keeps invalid JSON visible with diagnostics and preserves the last valid structured value", async () => {
     const contribution = createObjectExpressionEditorContribution(() => []);
     const Expanded = contribution.surfaces.expanded!;
     const onChange = vi.fn();
@@ -226,7 +226,7 @@ describe("Object Expression Editor Contribution", () => {
         onChange={onChange}
       />
     );
-    const editor = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']")!;
+    const editor = await jsonEditor(container);
 
     change(editor, '{"enabled":');
 
@@ -241,7 +241,7 @@ describe("Object Expression Editor Contribution", () => {
     expect(container.querySelector("[role='status']")).toBeNull();
   });
 
-  it("rejects primitive JSON roots that cannot satisfy the backend Object wire contract", () => {
+  it("rejects primitive JSON roots that cannot satisfy the backend Object wire contract", async () => {
     const contribution = createObjectExpressionEditorContribution(() => []);
     const Expanded = contribution.surfaces.expanded!;
     const onChange = vi.fn();
@@ -255,7 +255,7 @@ describe("Object Expression Editor Contribution", () => {
         onChange={onChange}
       />
     );
-    const editor = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const editor = await jsonEditor(container);
 
     change(editor, '"hello"');
     expect(container.querySelector("[role='status']")?.textContent).toContain("Top-level JSON must be an object or array");
@@ -280,7 +280,7 @@ describe("Object Expression Editor Contribution", () => {
       />
     );
 
-    expect(container.querySelector<HTMLTextAreaElement>("textarea")?.value).toContain('"enabled": true');
+    expect((await jsonEditor(container)).value).toContain('"enabled": true');
 
     flushSync(() => active!.root.render(
       <Expanded
@@ -320,6 +320,15 @@ function render(node: React.ReactNode) {
   flushSync(() => root.render(node));
   active = { root, container };
   return container;
+}
+
+/** The JSON editor loads when it is opened. */
+function jsonEditor(container: HTMLElement) {
+  return vi.waitFor(() => {
+    const editor = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Payload JSON value']");
+    if (!editor) throw new Error("The JSON editor is still loading.");
+    return editor;
+  });
 }
 
 function change(input: HTMLTextAreaElement, value: string) {

@@ -205,6 +205,9 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
+      },
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {

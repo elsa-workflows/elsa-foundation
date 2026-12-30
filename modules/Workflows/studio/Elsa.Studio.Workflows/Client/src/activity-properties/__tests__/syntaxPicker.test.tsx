@@ -13,12 +13,16 @@ afterEach(() => {
 });
 
 describe("SyntaxPicker", () => {
-  it("shows the current mode in words, and names it with the field", () => {
+  it.each([
+    [{ type: "Literal", displayName: "Literal" }, "fx"],
+    [{ type: "JavaScript", displayName: "JavaScript", shortName: "JS" }, "JS"],
+    [{ type: "Liquid", displayName: "Liquid" }, "Liquid"]
+  ])("marks a field that holds %o with %s and keeps the full name", (descriptor, mark) => {
     const host = mount(
       <SyntaxPicker
         label="Text expression syntax"
-        value="JavaScript"
-        descriptors={[{ type: "JavaScript", displayName: "JavaScript", editingMode: "text" }]}
+        value={descriptor.type}
+        descriptors={[{ ...descriptor, editingMode: "text" }]}
         disabled={false}
         variant="inline"
         onChange={() => {}}
@@ -26,8 +30,9 @@ describe("SyntaxPicker", () => {
     );
 
     const trigger = host.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger")!;
-    expect(trigger.textContent).toBe("JavaScript");
-    expect(trigger.getAttribute("aria-label")).toBe("Text expression syntax: JavaScript");
+    expect(trigger.textContent).toBe(mark);
+    expect(trigger.title).toBe(descriptor.displayName);
+    expect(trigger.getAttribute("aria-label")).toBe(`Text expression syntax: ${descriptor.displayName}`);
   });
 
   it("keeps the trigger disabled when the property is read-only", () => {

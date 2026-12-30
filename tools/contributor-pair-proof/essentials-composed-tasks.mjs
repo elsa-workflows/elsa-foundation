@@ -238,15 +238,21 @@ try {
   const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
   const editorTab = name => views.getByRole("tab", { name, exact: true }).click();
   await editorTab("Outputs");
-  await button("Add output").click();
-  await label("Output name").fill(outputName);
-  await page.getByRole("combobox", { name: "Output type", exact: true }).selectOption(json);
+  const addDeclaration = async (noun, name, configure) => {
+    await button(`Add ${noun}`).click();
+    const panel = page.getByRole("region", { name: `New ${noun}`, exact: true });
+    await panel.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await panel.getByRole("button", { name: /^Type / }).click();
+    await page.getByRole("option", { name: "JSON", exact: true }).click();
+    await configure?.(panel);
+    await panel.getByRole("button", { name: `Add ${noun}`, exact: true }).click();
+  };
+  await addDeclaration("output", outputName);
   await editorTab("Variables");
-  await button("Add variable").click();
-  await label("Variable name").fill("Review data");
-  await page.getByRole("combobox", { name: "Variable type", exact: true }).selectOption(json);
-  await label("Variable storage driver").selectOption("elsa.json");
-  await label("Variable default value").fill("{}");
+  await addDeclaration("variable", "Review data", async panel => {
+    await panel.getByRole("combobox", { name: "Storage", exact: true }).selectOption("elsa.json");
+    await panel.getByRole("textbox", { name: "Default", exact: true }).fill("{}");
+  });
   await editorTab("Designer");
   await page.getByRole("combobox", { name: "Output Name", exact: true }).selectOption(outputName);
   const valueRow = page.locator(".wf-property-row").filter({ has: page.locator(".studio-field-label, .wf-property-row-header > span", { hasText: /^Value$/ }) });

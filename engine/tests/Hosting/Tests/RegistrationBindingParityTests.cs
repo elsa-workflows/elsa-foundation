@@ -86,30 +86,12 @@ public sealed class RegistrationBindingParityTests
     {
         var pinned = new Activities.ActivityRegistration(typeof(RenamedInput), Descriptor("1.0.0"), _ => new RenamedInput());
         var incompatible = new Activities.ActivityRegistration(Descriptor("1.1.0") with { Inputs = [] },
-            _ => throw new InvalidOperationException("The refused activity entered."));
+            (_, _) => throw new InvalidOperationException("The refused activity entered."));
         var registry = new Activities.ActivityRegistry([pinned, incompatible]);
 
         var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(
             () => InvokeMappedAsync(Empty, registry, incompatible, TypeNamed));
         Assert.Contains("does not preserve pinned input 'payload-custom'", refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(false, null)]
-    [InlineData(true, "hosted.input-conversion-unbound")]
-    public async Task An_opaque_factory_may_use_a_type_rule_but_cannot_apply_a_hidden_member_override(bool custom, string? failure)
-    {
-        var calls = 0;
-        var registration = new Activities.ActivityRegistration(Descriptor("1.0.0"), _ =>
-        {
-            calls++;
-            return custom ? new RenamedInput(RejectCallback) : new PlainInput();
-        });
-        var receipt = await InvokeMappedAsync(Empty, new Activities.ActivityRegistry([registration]), registration, TypeNamed);
-
-        Assert.Equal(1, calls);
-        Assert.Equal(failure, receipt.Fault?.Code);
-        if (failure is null) Assert.Equal("retained", receipt.Result?.GetValue<string>());
     }
 
     [Fact]

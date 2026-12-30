@@ -293,7 +293,7 @@ internal static class ServerRootTerminateChecks
                 FoundationDispatchHeader = stored.FoundationDispatchHeader! with { Header = change }
             };
             TurnCommit candidate = new(stored.Id, expanded, stored.Revision, [], [command.InboxKey], [], [], [], """["end"]""", Unsubscribe: true)
-                { FoundationRootOperator = command, Header = change };
+                { Command = new ApplyOperatorCommand(command), Header = change };
             var commandWire = Json.Write(await HeldRow(command.InboxKey));
             var heldWire = Json.Write(await HeldRow(held.InboxKey));
             var journal = await cold.ReadJournalOfAsync(fence.Partition, stored.Id, 0, stop);

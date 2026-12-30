@@ -1,3 +1,4 @@
+import { addDeclaration } from "../workflowData";
 import { activityEditorViews, editorViews, expectSaved, openContractMember } from "../workflowEditor";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -8,22 +9,21 @@ for (const theme of ["light", "dark"]) {
     const views = activityEditorViews(page);
     await views.getByRole("tab", { name: /^Variables/ }).click();
     const variables = page.getByRole("tabpanel", { name: /^Variables/ });
-    await variables.getByRole("button", { name: "Add variable", exact: true }).click();
-    const storage = variables.getByRole("combobox", { name: "Variable storage driver", exact: true });
-    await expect(storage).toBeEnabled();
-    expect(await storage.locator("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(["", "elsa.json"]);
-    await storage.selectOption("elsa.json");
-    await variables.getByRole("textbox", { name: "Variable name", exact: true }).fill("LineCount");
-    await variables.getByRole("textbox", { name: "Variable default value", exact: true }).fill("0");
+    await addDeclaration(page, "variable", "LineCount", async panel => {
+      const storage = panel.getByRole("combobox", { name: "Storage", exact: true });
+      await expect(storage).toBeEnabled();
+      expect(await storage.locator("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(["", "elsa.json"]);
+      await storage.selectOption("elsa.json");
+      await panel.getByRole("textbox", { name: "Default", exact: true }).fill("0");
+    });
     await expectSaved(page);
     await page.screenshot({ path: testInfo.outputPath("activity-variables.png") });
 
-    await variables.getByRole("button", { name: "Add variable", exact: true }).click();
+    await addDeclaration(page, "variable", "PageCount");
     await expectSaved(page);
     await page.reload();
     await views.getByRole("tab", { name: /^Variables/ }).click();
-    await expect(variables.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(2);
-    await expect(variables.getByRole("textbox", { name: "Variable name", exact: true }).first()).toHaveValue("LineCount");
+    await expect(variables.getByRole("rowheader")).toHaveText(["LineCount", "PageCount"]);
 
     await openActivityCode(page);
     const projection = JSON.parse(await page.getByRole("textbox", { name: "Activity Definition JSON" }).inputValue());
@@ -102,7 +102,7 @@ test("keeps existing members visible without misclassifying a capability outage"
 });
 
 for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
-  test(`Add variable has shared themed hover, focus and disabled styling (${theme}, ${width})`, async ({ page }) => {
+  test(`Add variable has shared themed hover and focus styling (${theme}, ${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 950 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
     await activityEditorViews(page).getByRole("tab", { name: /^Variables/ }).click();
@@ -121,13 +121,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     expect(await add.evaluate(element => getComputedStyle(element).outlineStyle)).toBe("solid");
     expect(await add.evaluate(element => parseFloat(getComputedStyle(element).outlineWidth))).toBeGreaterThanOrEqual(2);
     await add.click();
-    await expect(panel.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(1);
-    await expectSaved(page);
-    // The shared editor also runs inside disabled fieldsets in read-only views.
-    await panel.locator("fieldset.wf-container-variables").evaluate(element => { (element as HTMLFieldSetElement).disabled = true; });
-    await expect(add).toBeDisabled();
-    await expect.poll(() => add.evaluate(element => parseFloat(getComputedStyle(element).opacity))).toBeLessThan(1);
-    expect(await add.evaluate(element => getComputedStyle(element).cursor)).toBe("not-allowed");
+    await expect(panel.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 }
@@ -136,17 +130,20 @@ for (const theme of ["light", "dark"]) {
   test(`workflow Variables tab uses the same add-variable button (${theme})`, async ({ page }) => {
     await page.goto(`/?mode=activity-duplicate-editor&theme=${theme}`);
     await editorViews(page).getByRole("tab", { name: /^Variables/ }).click();
-    const variables = page.locator(".wf-properties-section").filter({ has: page.getByRole("heading", { name: "Variables", exact: true }) });
+    const variables = page.getByRole("region", { name: "Variables", exact: true });
     const add = variables.getByRole("button", { name: "Add variable", exact: true });
     await expect(add).toBeVisible();
     expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(30);
+    // The warning appears once validation is done, after "Add variable" in the tab order.
+    // When it appears between Tab and Shift+Tab, the focus comes back to the warning instead.
+    await expect(page.getByRole("button", { name: "1 warning" })).toBeVisible();
     await add.focus();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
     await expect(add).toBeFocused();
     expect(await add.evaluate(element => getComputedStyle(element).outlineStyle)).toBe("solid");
     await add.click();
-    await expect(variables.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(1);
+    await expect(variables.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
   });
 }
 

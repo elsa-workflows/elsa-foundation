@@ -43,7 +43,7 @@ Modules should stay opt-in. A shell composes only the capabilities it needs, and
 
 ## Start here
 
-- [Embed Elsa in a .NET app](hosts/src/Hosting/Elsa.Hosting/README.md), with the [HelloElsa sample](samples/HelloElsa)
+- [Embed Elsa in a .NET app](hosts/src/Hosting/Elsa.Hosting/README.md), with the [HelloElsa sample](samples/HelloElsa), or [make activities from an API description](samples/ApiActivities)
 - The process entry point is [`hosts/src/Elsa.Workbench.Host/Program.cs`](hosts/src/Elsa.Workbench.Host/Program.cs); which features it composes is decided by [`hosts/src/Elsa.Workbench.Host/shells.json`](hosts/src/Elsa.Workbench.Host/shells.json).
 - Use `Elsa.Workbench.Host` for local development. Deployment [Docker profiles](docker/profiles/README.md) derive from `Elsa.Foundation.Host`.
 - Follow [a workflow from API request to commit](docs/how-a-workflow-executes.md). If a run seems stuck, [compare the tests for activity waits, workflow suspension, and faults](docs/contributing/validation-matrix.md#where-can-i-find-a-focused-test).

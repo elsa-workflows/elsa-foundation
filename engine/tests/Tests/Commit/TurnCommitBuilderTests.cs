@@ -325,7 +325,7 @@ public sealed class TurnCommitBuilderTests
         var commit = Build(turn, promotion: witness);
 
         Assert.Same(witness, commit.RootCreator);
-        Assert.Null(commit.Command);
+        Assert.IsType<StartActor>(commit.Command);
     }
 
     [Fact]
@@ -519,38 +519,12 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_command_to_a_run_with_a_dispatch_header_is_passed_on()
-    {
-        var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) });
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [command] };
-
-        Assert.Same(command.Message, Build(turn).FoundationRootOperator);
-    }
-
-    [Fact]
-    public void A_command_whose_reply_the_store_holds_is_passed_on_even_without_a_run()
-    {
-        var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) { RootHeldReply = true } });
-        var turn = new TurnOutcome(Workflow) { Consumed = [command] };
-
-        Assert.Same(command.Message, Build(turn).FoundationRootOperator);
-    }
-
-    [Fact]
     public void A_command_that_ends_with_the_deletion_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
     {
         var command = Row("terminate", message => message with { Kind = Kinds.Terminate, Operator = new(Selection: null) { RootThenDelete = true } });
 
-        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).FoundationRootOperator);
-        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [command] }).FoundationRootOperator);
-    }
-
-    [Fact]
-    public void A_command_that_names_the_end_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
-    {
-        var command = Row("delete", message => message with { Kind = Kinds.Delete, Operator = new(Selection: null) { QualifiedTerminal = new(Revision: 7, At: 100) } });
-
-        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).FoundationRootOperator);
+        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).Command!.Operator);
+        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [command] }).Command!.Operator);
     }
 
     [Fact]
@@ -558,24 +532,44 @@ public sealed class TurnCommitBuilderTests
     {
         var command = Row("delete", message => message with { Kind = Kinds.Delete, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
 
-        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).FoundationRootOperator);
+        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).Command!.Operator);
     }
 
     [Fact]
-    public void A_command_with_nothing_for_the_store_to_settle_is_not_passed_on()
+    public void The_first_turn_of_an_actor_is_committed_as_the_command_to_start_it()
     {
-        var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) });
-        var turn = new TurnOutcome(Workflow) { Row = Stored(), Consumed = [command] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Row("start")] };
 
-        Assert.Null(Build(turn).FoundationRootOperator);
+        Assert.IsType<StartActor>(Build(turn).Command);
     }
 
     [Fact]
-    public void An_ordinary_message_to_a_run_with_a_dispatch_header_is_not_passed_on_as_a_command()
+    public void A_later_turn_of_an_actor_is_committed_as_the_command_to_continue_it()
     {
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Row("paid")] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [Row("paid")] };
 
-        Assert.Null(Build(turn).FoundationRootOperator);
+        Assert.IsType<ContinueActor>(Build(turn).Command);
+    }
+
+    [Theory]
+    [InlineData(Kinds.Suspend)]
+    [InlineData(Kinds.Resume)]
+    [InlineData(Kinds.Terminate)]
+    public void An_operators_command_to_an_actor_that_is_not_parked_is_committed_as_the_command_to_apply_it(string kind)
+    {
+        var asked = Row("asked", message => message with { Kind = kind, Operator = new(Selection: null) });
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked] };
+
+        Assert.Same(asked.Message, Assert.IsType<ApplyOperatorCommand>(Build(turn).Command).Operator);
+    }
+
+    [Fact]
+    public void An_operators_command_with_nothing_for_the_store_to_settle_is_committed_as_a_continuation()
+    {
+        var asked = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) });
+        var turn = new TurnOutcome(Workflow) { Row = Stored(), Expected = 7, Consumed = [asked] };
+
+        Assert.IsType<ContinueActor>(Build(turn).Command);
     }
 
     [Fact]
@@ -667,16 +661,34 @@ public sealed class TurnCommitBuilderTests
         var input = Row("paid", message => message with { TargetCreation = 1 });
         var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
 
-        Assert.Equal([input.Message], Assert.IsType<ParkActor>(Build(turn).Command).Inputs);
+        var command = Assert.IsType<ParkActor>(Build(turn).Command);
+
+        Assert.Equal([input.Message], command.Inputs);
+        Assert.Null(command.Operator);
+    }
+
+    [Fact]
+    public void An_operators_command_whose_turn_failed_is_named_by_the_command_to_park()
+    {
+        var asked = Row("suspend", message => message with { Kind = Kinds.Suspend, TargetCreation = 1, Operator = new(Selection: null) });
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Consumed = [asked], OpensPark = true, FoundationKeep = ParkKeepReason.Consumed
+        };
+
+        Assert.Same(asked.Message, Assert.IsType<ParkActor>(Build(turn).Command).Operator);
     }
 
     [Fact]
     public void A_parked_actor_that_keeps_none_of_the_messages_of_its_turn_is_not_parked_again()
     {
         var notForThisRun = Row("late");
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [notForThisRun], FoundationKeep = ParkKeepReason.Consumed };
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Expected = 7, Consumed = [notForThisRun], FoundationKeep = ParkKeepReason.Consumed
+        };
 
-        Assert.Null(Build(turn).Command);
+        Assert.IsType<ContinueActor>(Build(turn).Command);
     }
 
     [Fact]

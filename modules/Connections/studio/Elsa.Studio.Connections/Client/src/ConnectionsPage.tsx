@@ -163,7 +163,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
         { id: "status", header: "Status", kind: "status", render: item => <ConnectionStatusBadge status={item.status} /> },
         { id: "service", header: "Service", render: item => connectionTypeLabel(visibleDescriptors, item.typeName) },
         { id: "authentication", header: "Authentication", render: item => connectionSchemeLabel(visibleDescriptors, item.authScheme) },
-        { id: "lastTested", header: "Last tested", priority: "low", render: item => <StudioTimestamp value={item.lastTestedAt} format="date-time" fallback="Not tested yet" invalidFallback="Unavailable" /> }
+        { id: "lastTested", header: "Last tested", priority: "low", render: item => <StudioTimestamp value={item.lastTestedAt} format="short" fallback="Not tested yet" invalidFallback="Unavailable" /> }
       ]} />
     {selected ? <ConnectionDetailDialog key={selected.name} connection={selected} descriptors={visibleDescriptors} busy={busy} notification={notification} onClose={() => setSelected(null)} onAction={action => void runAction(action, selected)} /> : null}
     {creating && visibleDescriptors ? <ConnectionCreateDialog context={context} dialogs={dialogs} descriptors={visibleDescriptors} onCancel={() => setCreating(false)} onCreated={(created, canNotify) => {

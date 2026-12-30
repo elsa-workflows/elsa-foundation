@@ -30,7 +30,7 @@ public sealed class MappedRunTests
         const string key = "Elsa.WriteLine";
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
             [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Write Line"));
-        var registration = new Activities.ActivityRegistration(descriptor, _ => new Elsa.Activities.Primitives.Activities.WriteLine());
+        var registration = new Activities.ActivityRegistration(typeof(Elsa.Activities.Primitives.Activities.WriteLine), descriptor, _ => new Elsa.Activities.Primitives.Activities.WriteLine());
         var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
@@ -63,7 +63,7 @@ public sealed class MappedRunTests
             [new("Customer", "Object", "customer")], ["Done", "Found"], [], null, false,
             Activities.SideEffectProfile.External, false, false, null, new("Get Customer")) { Result = new("Object") };
         var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
+            (_, _) => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null, activityRegistry: registry));
@@ -84,7 +84,7 @@ public sealed class MappedRunTests
             [new("customerId", "String", false) { IsNullable = true }], [new("Customer", "Object", "customer")],
             ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping must not activate the installed activity."));
+            (_, _) => throw new InvalidOperationException("Mapping must not activate the installed activity."));
         var registry = new Activities.ActivityRegistry([registration]);
         var executable = Executable(node);
 
@@ -127,7 +127,7 @@ public sealed class MappedRunTests
             ValueOutcomes = new("statusCodes", "Unmatched")
         };
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping cannot activate a class."));
+            (_, _) => throw new InvalidOperationException("Mapping cannot activate a class."));
         var registry = new Activities.ActivityRegistry([registration]);
 
         if (!literal)
@@ -223,7 +223,7 @@ public sealed class MappedRunTests
         var executable = Executable(Sequence("root", leaf, SetOutput("store", "observed", Result("Value", "contact", "Customer"))));
 
         var activations = 0;
-        var registration = new Activities.ActivityRegistration(Describe("1.1.0", installedPath), _ =>
+        var registration = new Activities.ActivityRegistration(Describe("1.1.0", installedPath), (_, _) =>
         {
             activations++;
             return new ContactResultLeaf();
@@ -279,7 +279,7 @@ public sealed class MappedRunTests
             outputCaptures: isCaptured ? new Dictionary<string, RuntimeOutputCapture> { [projection] = Capture(projection, "kept") } : null);
         var read = isCaptured ? VariableRead("Value", "kept")
             : member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
-        var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, _ => new ContactResultLeaf())], [], InstalledServices());
+        var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, (_, _) => new ContactResultLeaf())], [], InstalledServices());
 
         var error = Record.Exception(() => NativeExecutableMapper.Map(
             Executable(Sequence("root", leaf, SetOutput("store", "observed", read)), Variable("kept", "kept")),
@@ -341,7 +341,7 @@ public sealed class MappedRunTests
             _ => installed
         };
         var calls = 0;
-        var registration = new Activities.ActivityRegistration(installed, _ =>
+        var registration = new Activities.ActivityRegistration(installed, (_, _) =>
         {
             calls++;
             return new NotifyLeaf();
@@ -381,7 +381,7 @@ public sealed class MappedRunTests
     {
         var installed = new Activities.ActivityDescriptor("Acme.Notify", "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
             Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
-        var registry = new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]);
+        var registry = new Activities.ActivityRegistry([new(installed, (_, _) => new NotifyLeaf())]);
         var executable = Executable(Node("notify", "Acme.Notify", captures: [Capture("$result", "missing")], version: pinned, displayName: "Notify"));
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
@@ -427,7 +427,7 @@ public sealed class MappedRunTests
         if (used is not null) bindings[used] = used == "urgent" ? Literal(used, true, "Boolean") : Literal(used, 7, "Int32");
         var executable = Executable(new ExecutableNode("notify", "notify", key, later.Version, consumer, payload, bindings,
             new Dictionary<string, string>(), activityContract: contract));
-        var older = new Activities.ActivityRegistry([new(later with { Version = "1.0.0", Inputs = [text] }, _ => new NotifyLeaf())]);
+        var older = new Activities.ActivityRegistry([new(later with { Version = "1.0.0", Inputs = [text] }, (_, _) => new NotifyLeaf())]);
         Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: older);
 
         if (expectedRefusal is null)
@@ -458,7 +458,7 @@ public sealed class MappedRunTests
         var executable = Executable(new ExecutableNode("notify", "notify", key, newer.Version, consumer, payload,
             new Dictionary<string, RuntimeInputBinding> { ["priority"] = Literal("priority", 3, "Int32") }, new Dictionary<string, string>(), activityContract: contract));
         Native.Workflow MapOn(Activities.ActivityDescriptor installed) => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
-            activityRegistry: new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]));
+            activityRegistry: new Activities.ActivityRegistry([new(installed, (_, _) => new NotifyLeaf())]));
         var onNewer = MapOn(newer);
         var onOlder = MapOn(newer with { Version = "1.0.0", Inputs = [], Outcomes = ["Sent"] });
         var run = await NativeTurn.StartAsync(onNewer, new FixtureNativeOptions());
@@ -499,7 +499,7 @@ public sealed class MappedRunTests
         var node = new ExecutableNode("switch", "switch", Types.Switch, "1.0.0", new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding> { [value.InputKey] = value }, new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract, structure: structure);
-        var newer = new Activities.ActivityRegistration(installed.Descriptor with { Version = "1.1.0" }, installed.Create);
+        var newer = new Activities.ActivityRegistration(installed.ImplementationType!, installed.Descriptor with { Version = "1.1.0" }, services => installed.Create(services));
         var workflow = NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null,
             activityRegistry: new EngineActivityRegistry([newer], [], InstalledServices()));
 
@@ -515,7 +515,7 @@ public sealed class MappedRunTests
         var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
             [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
         var registration = new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
+            (_, _) => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
         var registry = new EngineActivityRegistry([registration], []);
         var entry = Assert.Single(registry.All);
         Assert.Equal(unavailable, entry.Unavailable);

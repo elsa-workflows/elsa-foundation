@@ -881,6 +881,7 @@
     <Project Path="modules/Workflows/tests/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/ApiActivities/ApiActivities.csproj" />
     <Project Path="samples/HelloElsa/HelloElsa.csproj" />
   </Folder>
   <Folder Name="/solution/">

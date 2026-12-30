@@ -4,6 +4,7 @@ import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
 import { editorViews } from "../workflowEditor";
+import { declarationRow, openDeclaration } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Stored = { referenceKey: string; storageDriverType?: string | null };
@@ -47,22 +48,22 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
     (await api<{ state: Record<typeof members, Stored[]> }>(`/design/workflows/drafts/${draft.id}`)).state[members].map(member => member.storageDriverType ?? null);
 
   const memoryOnly = { label: "Memory only" };
-  const storage = (noun: "Variable" | "Output") => page.getByRole("combobox", { name: `${noun} storage driver`, exact: true }).first();
+  const storage = async (name: "Scratch" | "Temporary") => (await openDeclaration(page, name)).getByRole("combobox", { name: "Storage", exact: true });
   async function show(view: "Variables" | "Outputs") {
     await editorViews(page).getByRole("tab", { name: view, exact: true }).click();
   }
   const editor = studioBackendLink(page, `/workflows/definitions?definition=${definition.id}`);
   await page.goto(editor);
   await show("Variables");
-  await expect(storage("Variable").locator("option:checked")).toHaveText("Default");
-  await storage("Variable").selectOption(memoryOnly);
+  await expect((await storage("Scratch")).locator("option:checked")).toHaveText("Default");
+  await (await storage("Scratch")).selectOption(memoryOnly);
   await expect.poll(() => savedStorage("variables"), { timeout: 30_000 }).toEqual(["elsa.memory"]);
   const variableNote = page.getByText("Not saved. After the workflow waits, the value starts from its default again.", { exact: true });
   await variableNote.scrollIntoViewIfNeeded();
   await expect(variableNote).toBeVisible();
   await capture(page, info, "memory-only-variable");
   await show("Outputs");
-  await storage("Output").selectOption(memoryOnly);
+  await (await storage("Temporary")).selectOption(memoryOnly);
   await expect.poll(() => savedStorage("outputs"), { timeout: 30_000 }).toEqual(["elsa.memory", null]);
   const outputNote = page.getByText("Not saved. The value is lost when the workflow waits.", { exact: true });
   await outputNote.scrollIntoViewIfNeeded();
@@ -71,9 +72,9 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
 
   await page.goto(editor);
   await show("Variables");
-  await expect(storage("Variable")).toHaveValue("elsa.memory");
+  await expect(declarationRow(page, "Scratch")).toContainText("Memory only");
   await show("Outputs");
-  await expect(storage("Output")).toHaveValue("elsa.memory");
+  await expect(declarationRow(page, "Temporary")).toContainText("Memory only");
 
   const version = await api<{ id: string }>(`/design/workflows/drafts/${draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
   const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});

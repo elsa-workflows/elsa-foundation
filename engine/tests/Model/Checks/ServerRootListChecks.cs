@@ -135,7 +135,7 @@ internal static class ServerRootListChecks
             FoundationDispatchHeader = current.FoundationDispatchHeader! with { Header = change }
         };
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
-            [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change }], [], []), ct)).Landed,
+            [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change, Command = new ContinueActor() }], [], []), ct)).Landed,
             "the fenced writer accepts ordinal labels that PostgreSQL text cannot hold");
         Check(await db.Database.SqlQuery<bool>($"""
             SELECT "DefinitionKey" IS NULL AND "CorrelationKey" IS NULL AS "Value" FROM "elsa_engine_actor_list"

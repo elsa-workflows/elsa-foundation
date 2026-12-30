@@ -4,6 +4,7 @@ import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runRow } from "./runRow";
 import { editorViews, expectSaved, reviewPublication } from "../workflowEditor";
+import { declarationPanel, declarationRow, openDeclaration, typeField } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Binding = { expressionType: string; value: unknown };
@@ -77,30 +78,30 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   };
 
   const views = editorViews(page);
-  const payloadRow = page.locator('tr[data-variable-index="0"]');
-  const referenceRow = page.locator('tr[data-variable-index="1"]');
-  const field = payloadRow.getByRole("textbox", { name: "Variable default value", exact: true });
-  const referenceField = referenceRow.getByRole("textbox", { name: "Variable default value", exact: true });
+  const payloadPanel = declarationPanel(page, "Payload");
+  const field = payloadPanel.getByRole("textbox", { name: "Default", exact: true });
+  const referenceField = declarationPanel(page, "Reference").getByRole("textbox", { name: "Default", exact: true });
   async function openVariables() {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     await expect(page.locator('.wf-sequence-step[data-id="observed"]').first()).toBeAttached();
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
-    await expect(payloadRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
-    await expect(referenceRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
-    await expect(field).toBeVisible();
+    await expect(declarationRow(page, "Payload")).toContainText("JSON");
+    await expect(declarationRow(page, "Reference")).toContainText("JSON");
   }
 
   await openVariables();
   // The JSON editor is a multi-line text area, the same one the JSON row has; Object used to get a single-line input.
-  expect(await field.evaluate(element => element.tagName)).toBe("TEXTAREA");
+  await openDeclaration(page, "Reference");
   expect(await referenceField.evaluate(element => element.tagName)).toBe("TEXTAREA");
   await expect(referenceField).toHaveValue(referenceJson);
-  // Keyboard order runs from the row's collection kind straight into its default.
-  await payloadRow.getByRole("combobox", { name: "Variable collection kind", exact: true }).focus();
+  await openDeclaration(page, "Payload");
+  expect(await field.evaluate(element => element.tagName)).toBe("TEXTAREA");
+  // Keyboard order runs from the type straight into the default.
+  await typeField(payloadPanel).focus();
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
   await field.fill('{"customer":{"id":42');
-  const invalid = payloadRow.getByRole("alert").filter({ hasText: "Enter a valid JSON value." });
+  const invalid = payloadPanel.getByRole("alert").filter({ hasText: "Enter a valid JSON value." });
   await expect(invalid).toBeVisible();
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(/Enter a valid JSON value\./);
@@ -119,13 +120,15 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   await capture(page, info, "object-default-json");
 
   await openVariables();
+  await openDeclaration(page, "Payload");
   await expect(field).toHaveValue(json);
   await expect(invalid).toHaveCount(0);
   await capture(page, info, "object-default-reopened");
 
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Default for Order", exact: true }).check();
-  const inputField = page.getByRole("textbox", { name: "Input default value", exact: true });
+  const order = await openDeclaration(page, "Order");
+  await order.getByRole("checkbox", { name: "Has a default", exact: true }).check();
+  const inputField = order.getByRole("textbox", { name: "Default", exact: true });
   expect(await inputField.evaluate(element => element.tagName)).toBe("TEXTAREA");
   await expect(inputField).toHaveValue("{}");
   const orderJson = '{ "id": "A-17", "lines": [{ "sku": "X", "qty": 2 }] }';

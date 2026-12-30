@@ -67,7 +67,8 @@ internal static class ServerAtomicAdmissionChecks
         {
             offers.TryAdd(offer.Actor.Id, offer);
             await using var pins = Open();
-            await using var transaction = await pins.Database.BeginTransactionAsync(token);
+            // Match AdmissionRowLock on the servers. MySQL's default can deadlock concurrent inserts of the same receipt.
+            await using var transaction = await pins.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
             await pins.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO "elsa_engine_pin_fixture" VALUES ({offer.Actor.Id})""", token);
             if (!await write(new(transaction.GetDbTransaction()), token) || abort) return false;
             await transaction.CommitAsync(commit);

@@ -36,7 +36,7 @@ Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync.CanReadAsyn
 Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync.GetAuthorizationProfileAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 Elsa.Activities.Design.Api.Contracts.IActivityDependencyContextAsync.TenantId.get -> string?
 Elsa.Activities.Design.Api.Contracts.IActivityFeatureAttributionResolver
-Elsa.Activities.Design.Api.Contracts.IActivityFeatureAttributionResolver.ResolveProvidingFeatureAsync(System.Type! activityType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Elsa.Activities.Design.Api.Contracts.IActivityFeatureAttributionResolver.ResolveProvidingFeatureAsync(System.Type! provider, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 Elsa.Activities.Design.Api.Contracts.IBuiltInAuthoringDescriptorProvider
 Elsa.Activities.Design.Api.Contracts.IBuiltInAuthoringDescriptorProvider.GetDescriptors() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView!>!
 Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView

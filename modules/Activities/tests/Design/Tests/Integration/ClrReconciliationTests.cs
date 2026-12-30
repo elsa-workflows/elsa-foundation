@@ -119,7 +119,7 @@ public sealed class ClrReconciliationTests
     private sealed class TestActivitySource(ActivityDescriptor descriptor) : IActivitySource
     {
         public IEnumerable<ActivityRegistration> Activities() =>
-            [new(descriptor, _ => throw new InvalidOperationException("Reconciliation cannot execute an activity."))];
+            [new(descriptor, (_, _) => throw new InvalidOperationException("Reconciliation cannot execute an activity."))];
     }
 
     private static string[] CatalogIds(InMemoryReconcilerHarness.CatalogStore store) =>
