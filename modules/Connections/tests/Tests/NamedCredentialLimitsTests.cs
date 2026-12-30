@@ -94,7 +94,7 @@ public sealed class NamedCredentialLimitsTests : IAsyncDisposable
 
         var refusal = await Record.ExceptionAsync(() => CreateAsync("orders.example"));
 
-        Assert.Equal(allowed, refusal is null);
+        Assert.Equal(allowed ? null : typeof(ArgumentException), refusal?.GetType());
     }
 
     [Fact]

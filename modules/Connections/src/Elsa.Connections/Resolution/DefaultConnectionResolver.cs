@@ -63,7 +63,6 @@ internal sealed class DefaultConnectionResolver(
                 ConnectionFaultCodes.Unavailable,
                 $"Connection '{name}' type '{document.Definition.TypeName}' is not registered.");
 
-        var hosts = type.ResolveHosts(new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase));
-        return new ResolvedConnection(document, hosts, schemes.Find(document.Definition.AuthScheme), credentials);
+        return new ResolvedConnection(document, type, schemes.Find(document.Definition.AuthScheme), credentials);
     }
 }
