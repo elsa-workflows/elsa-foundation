@@ -84,7 +84,7 @@ public sealed class ParkRecoveryTests
     [Fact]
     public void A_recovery_is_refused_when_the_actor_waits_for_a_timer_that_it_never_set() =>
         Assert.Equal(OperatorRefusal.Plan,
-            Decide(Facts with { Timers = [] }, ParkRecoveryMode.Resume, new TimerSpec("unknown", "remind", null, Due: 500)).OperatorRefusal);
+            Decide(Facts with { Timers = [] }, ParkRecoveryMode.Resume, new TimerSpec("~" + new string('A', 64), "remind", null, Due: 500)).OperatorRefusal);
 
     [Fact]
     public void A_recovery_covers_a_turn_that_settles_its_command_and_nothing_else()
