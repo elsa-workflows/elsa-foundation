@@ -1,14 +1,15 @@
-import { lazy, Suspense } from "react";
-import type {
-  StudioContributionRegistry,
-  StudioExpressionEditorContribution,
-  StudioExpressionEditorProps
+import { Suspense } from "react";
+import {
+  lazyComponent,
+  type StudioContributionRegistry,
+  type StudioExpressionEditorContribution,
+  type StudioExpressionEditorProps
 } from "@elsa-workflows/studio-sdk";
 
 const variableSyntax = "Variable";
 
-// Registered when Studio starts; the editor itself loads with the first variable field.
-const VariableReferenceEditor = lazy(() => import("./VariableReferenceEditor").then(module => ({ default: module.VariableReferenceEditor })));
+// Registered when Studio starts; the editor itself loads later.
+export const VariableReferenceEditor = lazyComponent(() => import("./VariableReferenceEditor").then(module => ({ default: module.VariableReferenceEditor })));
 
 export const variableReferenceContribution: StudioExpressionEditorContribution = {
   id: "studio.workflows.variable-reference",

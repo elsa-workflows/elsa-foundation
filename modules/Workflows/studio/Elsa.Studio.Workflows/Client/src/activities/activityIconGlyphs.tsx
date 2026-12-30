@@ -36,8 +36,8 @@ import {
 
 /**
  * Lazy glyph registry for activity icons. Keep this module off the Workflows entry and landing
- * paths — load it through `loadActivityIconRegistry` / `renderActivityIcon`. Extension modules
- * register React icons with `registerActivityIcons`; unmapped lucide names load on demand.
+ * paths — load it through `renderActivityIcon`. Extension modules register React icons
+ * with `registerActivityIcons`; unmapped lucide names load on demand.
  */
 
 export type ActivityIconGlyphResolver = (icon: string) => LucideIcon | undefined;

@@ -1,4 +1,4 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { getNotifications } from "../shared/notifications";
 import {
   activityExecutionSummaryFromInspection,
@@ -28,7 +28,7 @@ import { browseActivityExecutions, supportsActivityExecutionBrowsing, type Activ
 import type { PreparedAttachedExecution } from "../test-runs/prepareAttachedExecution";
 import { runtimeValueContextId } from "./activities/RuntimeValueEvidence";
 import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioActivityInputDescriptor, StudioAssistantRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
@@ -128,11 +128,11 @@ function hasExplicitHistoryIntent(location: RunTimelineLocation): boolean {
 
 type WorkflowRunFlowInstance = ReactFlowInstance<Node<WorkflowNodeData>, Edge<WorkflowEdgeData>>;
 
-const ActivityExecutionInspectionPanel = lazy(async () => ({ default: (await import("./activities/ActivityExecutionBrowser")).ActivityExecutionInspectionPanel }));
-const ExecutionScopeNavigator = lazy(async () => ({ default: (await import("./activities/ActivityExecutionBrowser")).ExecutionScopeNavigator }));
-const RunHistoryTimeline = lazy(async () => ({ default: (await import("./history/RunHistoryTimeline")).RunHistoryTimeline }));
-const RunHistorySummary = lazy(async () => ({ default: (await import("./history/RunHistorySummary")).RunHistorySummary }));
-const HistoryInspection = lazy(async () => ({ default: (await import("./history/HistoryInspection")).HistoryInspection }));
+const ActivityExecutionInspectionPanel = lazyComponent(async () => ({ default: (await import("./activities/ActivityExecutionBrowser")).ActivityExecutionInspectionPanel }));
+const ExecutionScopeNavigator = lazyComponent(async () => ({ default: (await import("./activities/ActivityExecutionBrowser")).ExecutionScopeNavigator }));
+const RunHistoryTimeline = lazyComponent(async () => ({ default: (await import("./history/RunHistoryTimeline")).RunHistoryTimeline }));
+const RunHistorySummary = lazyComponent(async () => ({ default: (await import("./history/RunHistorySummary")).RunHistorySummary }));
+const HistoryInspection = lazyComponent(async () => ({ default: (await import("./history/HistoryInspection")).HistoryInspection }));
 
 interface WorkflowInstanceWorkbenchData extends WorkflowInstanceInspectionData {
   definitionName?: string | null;
@@ -195,6 +195,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
   }, []);
   const [focusInputKey, setFocusInputKey] = useState<string | null>(null);
   const [incidentAssociationMessage, setIncidentAssociationMessage] = useState<string | null>(null);
+  useEffect(() => preloadWhenIdle(ActivityExecutionInspectionPanel, ExecutionScopeNavigator, RunHistoryTimeline, RunHistorySummary, HistoryInspection), []);
   const [frames, setFrames] = useState<ScopeFrame[]>([]);
   const appliedInitialInspectorTab = useRef<InstanceInspectorTab | null>(null);
   const appliedInitialActivityExecutionId = useRef<string | null>(null);

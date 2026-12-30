@@ -1,8 +1,8 @@
-import React, { lazy, Suspense } from "react";
+import React, { Suspense } from "react";
 import { House } from "lucide-react";
-import type { ElsaStudioModuleApi, StudioRouteComponentProps } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type ElsaStudioModuleApi, type StudioRouteComponentProps } from "@elsa-workflows/studio-sdk";
 
-const HomePage = lazy(() => import("./HomePage").then(module => ({ default: module.HomePage })));
+const HomePage = lazyComponent(() => import("./HomePage").then(module => ({ default: module.HomePage })));
 
 /** The paths the shell serves Home at. `/` is the landing page; the others keep older links working. */
 export const homePaths = ["/", "/dashboard", "/overview"] as const;
@@ -19,4 +19,5 @@ export function registerHome(api: ElsaStudioModuleApi) {
   );
   api.navigation.add({ id: "home", label: "Home", path: "/dashboard", order: 10, icon: House, placement: "home" });
   for (const path of homePaths) api.routes.add({ id: `home:${path}`, label: "Home", path, component });
+  preloadWhenIdle(HomePage);
 }

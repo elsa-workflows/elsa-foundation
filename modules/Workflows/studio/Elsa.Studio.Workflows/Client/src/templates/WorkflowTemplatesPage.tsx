@@ -1,10 +1,11 @@
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
-import { useMay, useStudioListError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, useMay, useStudioListError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { LayoutTemplate } from "lucide-react";
 import { listActivities } from "../activity-definitions/activityDesignApi";
+import { LazyDialog } from "../shared/LazyDialog";
 import { createDefinition } from "../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { deleteWorkflowTemplate, listWorkflowTemplates, saveWorkflowTemplate, templateAvailabilityReason, type WorkflowTemplate } from "./workflowTemplates";
@@ -20,8 +21,8 @@ import { StudioLink } from "../shared/StudioLink";
 import { workflowPermissions } from "../shared/workflowPermissions";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
-const WorkflowEditor = lazy(() => import("../editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
-const CreateWorkflowDialog = lazy(() => import("../definitions/create/CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
+const WorkflowEditor = lazyComponent(() => import("../editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
+const CreateWorkflowDialog = lazyComponent(() => import("../definitions/create/CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
 type EditorProps = ComponentProps<typeof import("../editor/WorkflowEditor")["WorkflowEditor"]>;
 type Props = Pick<EditorProps, "context" | "ai" | "assistant" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels" | "storageScope"> & { navigate(path: string): void };
 
@@ -54,6 +55,7 @@ export function WorkflowTemplatesPage(props: Props) {
   });
   const { denied, message: loadError } = useStudioListError(queryKey, library.error);
   const loaded = denied ? undefined : library.data;
+  useEffect(() => preloadWhenIdle(CreateWorkflowDialog, WorkflowEditor), []);
   const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();
   const filteredTemplates = useMemo(() => templates.filter(item => matchesSearch(item, query)), [query, templates]);
@@ -186,7 +188,7 @@ export function WorkflowTemplatesPage(props: Props) {
           ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> },
         { id: "modified", header: "Modified", priority: "low", render: template => <StudioTimestamp value={template.lastModifiedAt} format="short" /> }
       ]} />}
-    {dialog ? <Suspense fallback={<p role="status">Loading template dialog…</p>}><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} hiddenStarters={hiddenStarters} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></Suspense> : null}
+    {dialog ? <LazyDialog label="template dialog"><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} hiddenStarters={hiddenStarters} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></LazyDialog> : null}
   </>;
 }
 

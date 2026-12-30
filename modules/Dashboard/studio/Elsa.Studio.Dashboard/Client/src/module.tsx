@@ -1,11 +1,11 @@
-import React, { lazy, Suspense } from "react";
+import React, { Suspense } from "react";
 import { ChartColumn, LayoutDashboard } from "lucide-react";
-import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { createDashboardAuthoringController } from "./native/authoring";
 import { registerDashboardAssistant } from "./native/assistantAuthoring";
 export type { DashboardAuthoringController, DashboardAuthoringSnapshot, DashboardAuthoringProposal, DashboardAuthoringApplyResult } from "./native/authoring";
 
-const NamedDashboardsRoute = lazy(() => import("./native/NamedDashboards").then(module => ({ default: module.NamedDashboardsRoute })));
+const NamedDashboardsRoute = lazyComponent(() => import("./native/NamedDashboards").then(module => ({ default: module.NamedDashboardsRoute })));
 
 export function register(api: ElsaStudioModuleApi) {
   const dashboardAuthoring = createDashboardAuthoringController(api.assistant?.clientId ?? crypto.randomUUID());
@@ -24,4 +24,5 @@ export function register(api: ElsaStudioModuleApi) {
       });
     }
   }
+  preloadWhenIdle(NamedDashboardsRoute);
 }

@@ -865,6 +865,9 @@ importers:
       '@codemirror/view':
         specifier: 6.43.6
         version: 6.43.6
+      '@elsa-workflows/studio-sdk':
+        specifier: workspace:*
+        version: link:../../Elsa.Studio.Hosting/StudioSdk
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5

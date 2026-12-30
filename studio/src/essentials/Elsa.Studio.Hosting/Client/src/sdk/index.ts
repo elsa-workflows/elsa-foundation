@@ -15,6 +15,7 @@ export * from "../auth";
 export * from "./hosts";
 export * from "./activityIcons";
 export * from "./useDialogFocus";
+export * from "./lazyComponent";
 export * from "./workspaceTabs";
 export * from "./unsavedChanges";
 import type { StudioRouteWorkspaceOptions } from "./workspaceTabs";
