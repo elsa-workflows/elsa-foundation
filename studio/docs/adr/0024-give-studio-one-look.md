@@ -2,7 +2,7 @@
 
 Studio has one visual design: one layout, one spacing and one set of components. A user chooses how bright it is (System, Light, Dark or High contrast) and picks a theme. A theme is only a set of token values: colors, corners, shadows and the label font, for light and for dark, plus an optional logo. There are no workspace styles, layouts or navigation placements to choose from, and no Theme Builder or Theme Store.
 
-A company that ships Studio in its own style adds a theme in the host's configuration, and can leave out the built-in ones ([branding](../branding.md)). The built-in themes have the same definition. Most of them are an accent color on Rose, so there are only three sets of neutral colors to keep readable: Workbench, Rose and Graphite.
+A company that ships Studio in its own style adds a theme in the host's configuration, and can leave out the built-in ones ([how to](../themes.md)). The built-in themes have the same definition. Most of them are an accent color on Rose, so there are only three sets of neutral colors to keep readable: Workbench, Rose and Graphite.
 
 The earlier decisions multiplied: eight built-in themes, five workspace styles, four layouts, four modes, two navigation placements and a sidebar tone, plus themes made by users. Nobody can review a screen in all of those combinations, so screens were built and checked in one or two and drifted apart in the rest. Modules had to know about layouts, materials and workspace styles to look right, which is more than a module author can be asked to learn. The project owner chose one design language that modules share over the freedom to restyle Studio (24 December 2026).
 

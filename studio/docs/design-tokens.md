@@ -5,7 +5,7 @@ Every Studio screen and every module styles against one set of CSS variables, `-
 and high contrast, every theme and the host's brand color, without rules of its own.
 
 A user picks the mode and the theme. A theme is a set of values for these tokens and changes nothing else
-([ADR 0024](adr/0024-give-studio-one-look.md)). A host can [add its own](branding.md#add-your-own-theme).
+([ADR 0024](adr/0024-give-studio-one-look.md)). A host can [add its own](themes.md).
 
 ## Rules for module CSS
 
