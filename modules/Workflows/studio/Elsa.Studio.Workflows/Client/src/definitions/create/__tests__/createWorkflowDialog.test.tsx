@@ -35,6 +35,7 @@ function renderDialog(creating = false) {
   flushSync(() => root.render(<CreateWorkflowDialog
     draft={{ name: "QA workflow", description: "", rootActivityVersionId: null }}
     catalog={[flowchartActivity()]}
+    hiddenStarters={new Set()}
     creating={creating}
     ai={testApi().assistant}
     onChange={vi.fn()}
@@ -99,7 +100,7 @@ const templates: WorkflowTemplate[] = [
   { id: "no-description", name: "No description", description: null, revision: "r1", createdAt: "", lastModifiedAt: "", content: { state: { rootActivity: catalog[0].authoringTemplate! }, layout: [] } }
 ];
 
-async function editableDialog(initial: CreateWorkflowDraft = { name: "", description: "", rootActivityVersionId: null }) {
+async function editableDialog(initial: CreateWorkflowDraft = { name: "", description: "", rootActivityVersionId: null }, hiddenStarters: ReadonlySet<string> | null = new Set()) {
   vi.spyOn(templateApi, "listWorkflowTemplates").mockResolvedValue(templates);
   const ai = testApi().assistant;
   const onSubmit = vi.fn();
@@ -110,7 +111,7 @@ async function editableDialog(initial: CreateWorkflowDraft = { name: "", descrip
     const [draft, setDraft] = React.useState(initial);
     current = draft;
     replace = next => flushSync(() => setDraft(next));
-    return <CreateWorkflowDialog context={context} draft={draft} catalog={catalog} creating={false} ai={ai}
+    return <CreateWorkflowDialog context={context} draft={draft} catalog={catalog} hiddenStarters={hiddenStarters} creating={false} ai={ai}
       suggestMetadataAction={{ id: "suggest", label: "Suggest", contextKind: "workflow", placement: "toolbar", createPrompt: () => ({ message: "Suggest metadata" }) }}
       onChange={setDraft} onClose={vi.fn()} onSubmit={() => onSubmit(draft)} />;
   }
@@ -178,7 +179,7 @@ describe("template metadata defaults", () => {
   it("uses HTTP workflow defaults and clears inherited metadata when returning to Blank", async () => {
     const dialog = await editableDialog();
     dialog.select("http");
-    expect(dialog.current()).toMatchObject({ name: "HTTP request and response", description: "An HTTP endpoint connected to an HTTP response.", starter: "http" });
+    expect(dialog.current()).toMatchObject({ name: "HTTP request and response", description: "An HTTP endpoint followed by an HTTP response.", starter: "http" });
     dialog.select("blank");
     expect(dialog.current()).toMatchObject({ name: "", description: "", starter: undefined });
   });
@@ -213,5 +214,31 @@ describe("template metadata defaults", () => {
     if (!autoApply) click("Apply");
     dialog.select("two");
     expect(dialog.current()).toMatchObject({ name: "Hello World", description: "My AI description" });
+  });
+});
+
+describe("built-in starters", () => {
+  const options = () => [...modal().querySelectorAll<HTMLOptionElement>('[aria-label="Starting point"] option')].map(option => option.value);
+  const roots = () => [...modal().querySelectorAll<HTMLElement>('[role="radio"]')].map(radio => modal().querySelector(`#${radio.getAttribute("aria-labelledby")}`)?.textContent?.trim());
+  const blank = { name: "", description: "", rootActivityVersionId: null };
+
+  it("leaves out the ones that an administrator has hidden, and never the blank workflow", async () => {
+    await editableDialog(blank, new Set(["http"]));
+    expect(options()).toEqual(expect.arrayContaining(["blank", "hello-world"]));
+    expect(options()).not.toContain("http");
+  });
+
+  it("offers none of them while it is unknown which ones are hidden", async () => {
+    await editableDialog(blank, null);
+    expect(options()).toEqual(["blank", ...templates.map(template => template.id)]);
+    expect(modal().querySelector('[aria-label="Starting point"]')!.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("lets the user pick a flowchart or a sequence for one, and nothing for a saved template", async () => {
+    const dialog = await editableDialog();
+    dialog.select("hello-world");
+    expect(roots()).toEqual(["Flowchart", "Sequence"]);
+    dialog.select("one");
+    expect(roots()).toEqual([]);
   });
 });

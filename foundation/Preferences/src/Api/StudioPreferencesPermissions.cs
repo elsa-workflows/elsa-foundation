@@ -27,6 +27,6 @@ internal sealed class StudioPreferencesPermissionContributor : IPermissionContri
             StudioPreferencesPermissions.ManageDefaults,
             "Manage Studio preference defaults",
             "Studio",
-            "Read and write the admin default Home layout for a tenant and host.")
+            "Change the Studio preferences that apply to every user of a tenant and host, such as the default Home layout.")
     ];
 }

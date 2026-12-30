@@ -12,7 +12,8 @@ export interface CreateWorkflowDraft {
   name: string;
   description: string;
   rootActivityVersionId: string | null;
-  starter?: "http";
+  /** The id of a built-in starter (workflowStarters.ts). */
+  starter?: string;
   templateId?: string;
   templateContent?: WorkflowTemplateContent;
   /** Local form intent; retained by assistant prefill/revert and never sent in creation requests. */

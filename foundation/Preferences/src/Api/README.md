@@ -14,19 +14,23 @@ Enable `StudioPreferences` for the core store, namespaces, service, and permissi
 |---|---|---|---|
 | GET | `/_elsa/studio/preferences/{namespace}` | `studio/preferences:read` or `*` | Read one scoped preference document. |
 | PUT | `/_elsa/studio/preferences/{namespace}` | `studio/preferences:write` or `*` | Create or conditionally update one scoped preference document. |
+| GET | `/_elsa/studio/preferences/{namespace}/default` | `studio/preferences:read` or `*` | Read the document that applies to every user of the tenant and Studio host. |
+| PUT | `/_elsa/studio/preferences/{namespace}/default` | `studio/preferences/defaults:manage` or `*` | Create or conditionally update that document. |
 | GET | `/_elsa/studio/home-layout` | `studio/preferences:read` or `*` | Read the current user's Home layout. Falls back to the admin default, then the built-in layout. |
 | PUT | `/_elsa/studio/home-layout` | `studio/preferences:write` or `*` | Create or update the current user's Home layout. |
 | DELETE | `/_elsa/studio/home-layout` | `studio/preferences:write` or `*` | Reset: delete the user's layout so the admin default (or built-in) applies. |
 | GET | `/_elsa/studio/home-layout/default` | `studio/preferences/defaults:manage` or `*` | Read the admin default Home layout. |
 | PUT | `/_elsa/studio/home-layout/default` | `studio/preferences/defaults:manage` or `*` | Save the admin default Home layout. |
 
-Both routes use the Foundation Identity policy provider and evaluator. `studio/preferences:write` does not imply `studio/preferences:read`; a user who edits their layout needs both. `studio/preferences/defaults:manage` is a separate Studio-preferences permission (wildcard still grants it); it is not `module-management`. The authenticated subject and tenant plus `X-Elsa-Studio-Host-Id` form the scope; the reserved subject `__admin_default__` is rejected on the per-user route. PUT requires either `If-None-Match: *` for creation or one quoted `If-Match` revision for update.
+All routes use the Foundation Identity policy provider and evaluator. `studio/preferences:write` does not imply `studio/preferences:read`; a user who edits their layout needs both. `studio/preferences/defaults:manage` is a separate Studio-preferences permission (wildcard still grants it); it is not `module-management`. The authenticated subject and tenant plus `X-Elsa-Studio-Host-Id` form the scope; the reserved subject `__admin_default__` is rejected on the per-user route. PUT requires either `If-None-Match: *` for creation or one quoted `If-Match` revision for update.
+
+GET `/preferences/{namespace}` doesn't fall back to the default document: a client that uses one asks for it. Studio keeps the hidden built-in workflow starting points in the default document of `workflow-starters`.
 
 GET `/home-layout` returns the fallback document's `ETag` when the source is `default`. That ETag identifies the admin default, not a user revision: the first user PUT must still send `If-None-Match: *`. A builtin fallback has no ETag. PUT rejects malformed values, duplicate ids, more than 50 widgets, and widget ids that do not match `^[a-z0-9][a-z0-9._-]{0,63}(:[a-z0-9._-]{1,64})?$` with 422. Extension `registerHomeWidget` ids that match the pattern are stored; the client skips widgets that are not registered (for example when the module is disabled) and keeps them in the saved layout.
 
 ## Registered services and contributors
 
-The core feature registers the built-in dashboard, attention, and home-layout namespaces, namespace registry, in-memory store, time provider, scoped preference service, and `StudioPreferencesPermissionContributor`. The API feature adds the scoped `StudioPreferenceScopeResolver` and the Home layout routes.
+The core feature registers the built-in dashboard, attention, home-layout, workflow-authoring, and workflow-starters namespaces, namespace registry, in-memory store, time provider, scoped preference service, and `StudioPreferencesPermissionContributor`. The API feature adds the scoped `StudioPreferenceScopeResolver` and the Home layout routes.
 
 Anonymous or demo Studio sessions (sign-in off) never reach this surface. The Studio client falls back to `localStorage` or the built-in default; see [Home in the Studio shell](../../../../studio/src/essentials/Elsa.Studio.Hosting/README.md#home).
 

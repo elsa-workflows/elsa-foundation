@@ -3,6 +3,7 @@ import { Blocks, CircleArrowUp, CirclePlay, LayoutTemplate, SlidersHorizontal, W
 import { authSessionEndedEvent, evaluateBackendRequirements, type ElsaStudioModuleApi, type StudioRouteWorkspaceOptions } from "@elsa-workflows/studio-sdk";
 import { setDialogs } from "./shared/dialogs";
 import { setNotifications } from "./shared/notifications";
+import { setStudioRuntime } from "./shared/studioRuntime";
 import { startActivityClipboardTabs } from "./editor/clipboard/activityClipboardTab";
 import { createObjectExpressionEditorContribution } from "./expressions/objectExpressionEditor";
 import "./styles.css";
@@ -88,6 +89,7 @@ function activityDefinitionCollectionTools(api: ElsaStudioModuleApi) {
 export function register(api: ElsaStudioModuleApi) {
   setDialogs(api.dialogs);
   setNotifications(api.notifications);
+  setStudioRuntime(api.runtime);
   const assistant = registerWorkflowAssistant(api.assistant);
   const operationAvailability = () => ({
     publishing: evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.publishing",contractVersion:"1",relations:["publication-snapshot-preflight","workflow-publish"]}]),

@@ -4,7 +4,7 @@
 **Issue**: #3456
 **Program**: none/free-flow
 
-**Built-in starters amendment (2026-11-22)**: This in-place amendment is made at the user's request to let server modules contribute built-in workflow starters and let integrators remove them by id. Built-ins are listed through a separate read-only Design capability; custom template CRUD remains unchanged. This amendment describes proposed behavior and does not change the already-shipped baseline requirements below. The implementation PR that ships this amendment must restore the status to `Implemented`. The earlier description of a built-in as code-owned graph construction is superseded by the version-independent starter recipe requirements below.
+**Built-in starters amendment (2026-11-22)**: This in-place amendment is made at the user's request to let server modules contribute built-in workflow starters and let integrators remove them by id. Built-ins are listed through a separate read-only Design capability; custom template CRUD remains unchanged. This amendment describes proposed behavior and does not change the already-shipped baseline requirements below. The implementation PR that ships this amendment must restore the status to `Implemented`. Until then Studio itself holds the built-in starters, **Hello world** and **HTTP request and response**, each as a flowchart or a sequence. The earlier description of a built-in as code-owned graph construction is superseded by the version-independent starter recipe requirements below.
 
 ## User Scenarios & Testing
 1. An author saves the current workflow as a named template, finds it under Workflows → Templates, and edits it with the familiar designer. Graph, variables, inputs/outputs, layout and activity labels survive reload/restart.
@@ -32,11 +32,12 @@
 - FR-009: The server provides a read-only list of built-in starters and advertises it through its own Design capability link. Each listed starter includes a stable id, name, description, owning module, required activity types and expression languages, availability state, and an actionable reason when unavailable.
 - FR-010: Enabled server modules contribute their built-in starters. A starter whose owning module is not enabled is absent from the list; it is not shown as unavailable.
 - FR-011: Integrators can remove built-in starters by id through host-level configuration at `Workflows:Design:Templates:RemovedStarters`. Removed starters are absent from the server list and from Studio's Templates and Starting point views. Unknown ids are ignored and reported once as a startup diagnostic. If all built-in starters are removed, Blank workflow remains available.
+- FR-011a *(shipped)*: An administrator with `studio/preferences/defaults:manage` hides built-in starters for every user of the tenant, one by one or all at once, in Templates → Built-in. Starting point leaves hidden starters out. Templates still lists them, so that they can be shown again. Blank workflow can't be hidden.
 - FR-012: Starter recipes reference activity types rather than pinned activity versions. Each use resolves the newest available version for each required activity and assigns fresh node ids. The resulting workflow is an independent authored workflow as required by FR-007.
 - FR-013: If a required activity or expression language is unavailable, the starter is listed as unavailable with an actionable explanation and cannot be used to create an incomplete workflow. A missing owning module is handled as specified by FR-010.
 - FR-014: Built-in starters cannot be updated or deleted through the template API. Authors can still copy a built-in into an editable custom template as specified by FR-003.
 - FR-015: Blank workflow remains a client-side starting point with the existing root-activity choice. Server configuration cannot remove it.
-- FR-016: If a server does not advertise the built-in starter list capability, Studio uses the current client-side HTTP starter, preserving the older-host behavior in FR-008.
+- FR-016: If a server does not advertise the built-in starter list capability, Studio uses its own client-side starters, preserving the older-host behavior in FR-008.
 - FR-017: The initial built-in catalog meets these acceptance criteria:
   - **Hello World Console**: a Sequence containing a WriteLine activity that writes `Hello World` to the host application's console.
   - **Hello World HTTP**: a Sequence triggered by HttpEndpoint at `/hello-world`, followed by WriteHttpResponse returning a valid JSON response.

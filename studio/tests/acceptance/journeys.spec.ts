@@ -24,6 +24,7 @@ import { installedActivityTestRunJourney } from "./installedActivityTestRunJourn
 import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
+import { builtInTemplatesJourney } from "./builtInTemplatesJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
 import { workflowFoldersJourney } from "./workflowFoldersJourney";
 import { runCancellationJourney } from "./runCancellationJourney";
@@ -777,6 +778,10 @@ test("publication blockers explain how to correct agent settings", async ({ page
 
 test("save template toast", async ({ page }, info) => {
   await templateToastJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("start from the built-in templates and hide them", async ({ page }, info) => {
+  await builtInTemplatesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("workflow toolbar retains publication and draft status", async ({ page }, info) => {

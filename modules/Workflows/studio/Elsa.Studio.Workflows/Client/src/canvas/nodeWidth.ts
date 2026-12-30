@@ -7,6 +7,12 @@ export const minNodeWidth = defaultNodeWidth;
 export const maxNodeWidth = 640;
 
 /**
+ * The free space between two flowchart columns. The outcome port pill (rendered 10px outside the node's right edge) and the
+ * label at the edge midpoint both fit in it without overlapping, for typical outcome names.
+ */
+export const flowchartColumnGap = 194;
+
+/**
  * A saved layout width the canvas can apply, or undefined for the default width. Clamped to the range
  * the resize handle allows, since other writers (imports, JSON edits) can store any width.
  */

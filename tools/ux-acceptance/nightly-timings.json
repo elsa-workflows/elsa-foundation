@@ -79,6 +79,7 @@
     "saved dashboard period comparison and membership": {"maxTraceSeconds": 3.221, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "set output assigns reusable activity output": {"maxTraceSeconds": 29.711, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "settings tabs and preserved edits": {"maxTraceSeconds": 15.538, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "start from the built-in templates and hide them": {"maxTraceSeconds": 40.0, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "start trigger placement and recovery": {"maxTraceSeconds": 7.602, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "structured logs readability and recovery": {"maxTraceSeconds": 8.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "structured logs table accessibility": {"maxTraceSeconds": 5.978, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},

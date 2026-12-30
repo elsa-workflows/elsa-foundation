@@ -61,6 +61,7 @@ CAPTURES = {
     'area navigation and page search': ['reference', 'area-pages', 'executables-list', 'tags-list', 'tags-create', 'tags-edit', 'library', 'workflow-authoring-settings', 'bookmarked-settings', 'diagnostic-views', 'search', 'features-navigation', 'completed', 'retired-extension-builder-search', 'retired-extension-builder-bookmark', 'high-contrast'],
     'publication blockers explain how to correct agent settings': ['reference', 'blocked', 'instructions-focused', 'model-blocked', 'completed'],
     'save template toast': ['reference', 'save-form', 'saved-toast', 'template-list', 'reopened-template'],
+    'start from the built-in templates and hide them': ['reference', 'starting-point-hello-world', 'hello-world-flowchart', 'hello-world-test-run', 'starting-point-http-sequence', 'http-sequence', 'templates-one-hidden', 'starting-point-all-hidden'],
     'workflow template metadata defaults': ['reference', 'create-focused-description', 'template-defaults', 'template-edits', 'template-catalog-entry', 'template-persisted'],
     'open the user task inbox and publish a reusable form': ['reference', 'task-inbox', 'form-authoring', 'published-form'],
     'user tasks inbox and response': ['reference', 'tasks-empty', 'tasks-list', 'task-detail', 'task-actions', 'task-history', 'task-forms', 'task-form-versions', 'completed', 'tasks-return', 'task-not-found', 'task-tab-return'],

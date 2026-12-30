@@ -44,7 +44,7 @@ describe("workflows module", () => {
     });
 
     expect(result.map(node => node.id)).toEqual(["a", "b", "new", "c"]);
-    expect(result.map(node => node.position.x)).toEqual([40, 320, 600, 880]);
+    expect(result.map(node => node.position.x)).toEqual([40, 320, 760, 1040]);
     expect(nodes[2].position.x).toBe(600);
   });
 });

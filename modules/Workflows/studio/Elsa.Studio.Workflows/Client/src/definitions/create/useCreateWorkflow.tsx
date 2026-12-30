@@ -5,6 +5,7 @@ import { SkeletonRows } from "@elsa-workflows/studio-ui";
 import type { CreateWorkflowDraft } from "../../editor/editorTypes";
 import { useAiAction } from "../../shared/editorListHelpers";
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
+import { useHiddenStarters } from "../../templates/hiddenStarters";
 import { useWorkflowPageAssistant } from "../../assistant/useWorkflowLibraryAssistant";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind } from "../../assistant/workflowLibraryAssistant";
 import type { WorkflowAssistantController } from "../../assistant/workflowAssistant";
@@ -38,6 +39,7 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
     }
   });
   const activities = catalog.data ?? noActivities;
+  const { hidden: hiddenStarters } = useHiddenStarters(context, isOpen);
 
   const open = useCallback(() => { setError(""); setDraft({ name: "", description: "", rootActivityVersionId: null }); }, []);
   useEffect(() => { if (!isOpen) setTemplates(null); }, [isOpen]);
@@ -75,7 +77,7 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
   return {
     open,
     dialog: draft ? <Suspense fallback={<SkeletonRows rows={3} label="Loading create dialog" />}>
-      <CreateWorkflowDialog context={context} draft={draft} catalog={activities}
+      <CreateWorkflowDialog context={context} draft={draft} catalog={activities} hiddenStarters={hiddenStarters}
         catalogState={catalog.data ? "ready" : catalog.isFetching ? "loading" : "failed"} catalogError={catalog.error?.message}
         creating={creating} submitError={error} ai={ai} suggestMetadataAction={suggestMetadataAction}
         onChange={setDraft} onClose={() => setDraft(null)} onTemplates={setTemplates} onRetryCatalog={() => void catalog.refetch()} onSubmit={() => void submit()} />

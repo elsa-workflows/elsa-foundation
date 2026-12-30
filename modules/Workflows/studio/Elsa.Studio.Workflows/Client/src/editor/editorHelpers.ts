@@ -6,6 +6,7 @@ import type { ChildSlot } from "../workflow-model/workflowAdapter";
 import { flowchartEdges, getActivityDesignerSupport, getActivityDisplay, getChildSlots, resolveScope } from "../workflow-model/workflowAdapter";
 import { shortTypeName } from "../shared/workflowFormatting";
 import { groupByCategory } from "../activities/categoryGrouping";
+import { defaultNodeWidth, flowchartColumnGap, readSavedNodeWidth } from "../canvas/nodeWidth";
 import { workflowSidePanelMaximizedStorageKey } from "./constants";
 import type { ActivityPaletteGroup, CreateWorkflowKind, WorkflowEditorError, WorkflowErrorInput, WorkflowGraphConnection, WorkflowMetadataSuggestion, WorkflowSidePanel } from "./editorTypes";
 import { resolveActivityLabel } from "../activities/activityPresentation";
@@ -445,7 +446,7 @@ export function createNodeId(activity: ActivityCatalogItem) {
 }
 
 export function rightOf(node: Node) {
-  return { x: node.position.x + 280, y: node.position.y };
+  return { x: node.position.x + (readSavedNodeWidth(node.width) ?? defaultNodeWidth) + flowchartColumnGap, y: node.position.y };
 }
 
 export function insertSequenceNodeAfter<T extends Record<string, unknown>>(nodes: Node<T>[], sourceNodeId: string, node: Node<T>) {
