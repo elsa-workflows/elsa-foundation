@@ -18,12 +18,12 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     /// One <see cref="TurnCommit"/> per outcome, in the same order.
     /// </summary>
     /// <param name="units">The finished turns of one batch.</param>
-    /// <param name="promotionOf">The witness of a start that was handed over in memory and that this turn writes for the first time, if it is one.</param>
+    /// <param name="inMemoryStartOf">The start of an actor that was started in memory and that this turn writes for the first time, if it is one.</param>
     /// <param name="held">Every message the worker holds, by id: tells a row from a message that exists in memory only.</param>
-    public List<TurnCommit> Build(IReadOnlyList<TurnOutcome> units, Func<TurnOutcome, InlineRootCreatorWitness?> promotionOf,
+    public List<TurnCommit> Build(IReadOnlyList<TurnOutcome> units, Func<TurnOutcome, InMemoryStart?> inMemoryStartOf,
         IReadOnlyDictionary<InboxKey, Delivery> held)
     {
-        var turns = units.Select(unit => Build(unit, promotionOf, held)).ToList();
+        var turns = units.Select(unit => Build(unit, inMemoryStartOf, held)).ToList();
         if (turns.Exists(turn => turn.FoundationReleasedHolds is { Count: > 0 }))
         {
             // A held message that a turn of this batch deletes or marks done is not released as well.
@@ -35,7 +35,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         return turns;
     }
 
-    private TurnCommit Build(TurnOutcome unit, Func<TurnOutcome, InlineRootCreatorWitness?> promotionOf, IReadOnlyDictionary<InboxKey, Delivery> held)
+    private TurnCommit Build(TurnOutcome unit, Func<TurnOutcome, InMemoryStart?> inMemoryStartOf, IReadOnlyDictionary<InboxKey, Delivery> held)
     {
         var conversions = unit.HeldJobResults;
         var kept = KeptInputs(unit);
@@ -57,18 +57,16 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             type.RevisitsHeld(row.Model, row, stimulus)
             ? unit.Slot!.Inbox.Where(i => i.Held && i.Durable && !i.Taken && i.InboxOrder < stimulus.InboxOrder).Select(i => i.Message.InboxKey).ToArray()
             : null;
-        var promotion = promotionOf(unit);
-        var inMemoryStart = InlinePark(unit, promotion, held);
+        var command = CommandOf(unit, kept, inMemoryStartOf(unit), held);
         return new TurnCommit(unit.Instance, unit.Row, unit.Expected,
             Has(Flaw.KeepConsumedMessages) ? [] : [.. consumed, .. settled, .. cancelled],
             Has(Flaw.KeepConsumedMessages) ? [] : done.ToList(),
-            inMemoryStart is null ? unit.Sent.Where(m => !unit.Volatile.Contains(m.InboxKey)).ToList() : [],
+            command is StoreInMemoryActor { Park: not null } ? [] : unit.Sent.Where(m => !unit.Volatile.Contains(m.InboxKey)).ToList(),
             unit.Subscribed, unit.Unsubscribed, unit.Journal, unit.Unsubscribe,
             unit.Held.Where(i => i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey).ToList(), unit.Delete)
         {
             Header = unit.Header,
-            RootCreator = promotion,
-            Command = CommandOf(unit, kept, inMemoryStart, promotion),
+            Command = command,
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
@@ -97,8 +95,8 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     /// What kind of turn this was. The order matters: a turn that deletes, parks or answers an operator is that before it is a
     /// start or a continuation. Only a step that the in-memory store alone runs answers null.
     /// </summary>
-    private static TurnCommand? CommandOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart,
-        InlineRootCreatorWitness? promotion)
+    private static TurnCommand? CommandOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InMemoryStart? inMemoryStart,
+        IReadOnlyDictionary<InboxKey, Delivery> held)
     {
         if (unit.Command is { } decided) return decided;
         var publication = PublicationOf(unit);
@@ -113,15 +111,15 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             var catchesUp = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null;
             return catchesUp ? null : new SettleWithoutTurn(asked?.Operator!.RootHeldReply == true ? asked : null);
         }
-        if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, inMemoryStart, publication);
+        if (inMemoryStart is not null) return new StoreInMemoryActor(inMemoryStart) { Park = InMemoryParkOf(unit, inMemoryStart.Creator, held) };
+        if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, publication);
         if (asked is not null && unit.Row.FoundationDispatchHeader is not null) return new ApplyOperatorCommand(asked, unit.Expected!.Value) { CommandsOnly = unit.CommandsOnly };
         if (unit.Expected is not null) return new ContinueActor([.. unit.Consumed.Where(item => item.Durable).Select(item => item.Message)]) { CommandsOnly = unit.CommandsOnly };
         // Only the in-memory store writes an actor whose start it no longer has. It reads no command for that.
-        return (promotion?.Creator ?? unit.Consumed.FirstOrDefault(item => item.Message.Start is not null)?.Message) is { } start ? new StartActor(start) : null;
+        return unit.Consumed.FirstOrDefault(item => item.Message.Start is not null)?.Message is { } start ? new StartActor(start) : null;
     }
 
-    private static ParkActor ParkOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart,
-        PublicationAttempt? publication)
+    private static ParkActor ParkOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, PublicationAttempt? publication)
     {
         var messages = unit.Consumed.Select(item => item.Message).Where(message => kept?.ContainsKey(message.InboxKey) == true).ToArray();
         bool IsReturned(Message message) => unit.OpensPark && OperatorEnvelope.IsOccurrence(message.InboxKey);
@@ -130,8 +128,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             Opens = unit.OpensPark,
             Reason = unit.FoundationKeep ?? ParkKeepReason.Consumed,
             Returned = [.. messages.Where(IsReturned)],
-            Unpublished = publication is null ? null : new(unit.Consumed.Single(item => item.Message.InboxKey == publication.Key).Message, publication),
-            InMemoryStart = inMemoryStart
+            Unpublished = publication is null ? null : new(unit.Consumed.Single(item => item.Message.InboxKey == publication.Key).Message, publication)
         };
     }
 
@@ -140,16 +137,19 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         : unit.FoundationCatchUpFailed is { } failed ? new(failed.Key, sequence, failed.Attempts)
         : new(unit.FoundationCatchUpStep!.Value, sequence, unit.FoundationCatchUpExpected!.Value);
 
-    private static InlineParkWitness? InlinePark(TurnOutcome unit, InlineRootCreatorWitness? promotion, IReadOnlyDictionary<InboxKey, Delivery> held)
+    /// <summary>
+    /// What the actor keeps if this turn failed. Null also for a failure that can't be kept, for example one on the result of a job. A store refuses that commit.
+    /// </summary>
+    private static InMemoryPark? InMemoryParkOf(TurnOutcome unit, Message creator, IReadOnlyDictionary<InboxKey, Delivery> held)
     {
-        if (promotion is not { Creator: var creator } || !unit.OpensPark || unit.Slot is not { } parked ||
+        if (!unit.OpensPark || unit.Slot is not { } parked ||
             unit.Consumed.Count == 0 || unit.Consumed.Exists(delivery => delivery.Durable || delivery.Original is not null)) return null;
         if (parked.Row is null && unit.Consumed is [var initial] && unit.Sent.Count == 0 && ReferenceEquals(initial.Message, creator))
             return new(null, [new(initial.Message, Failed: true)]);
         if (!parked.Unwritten || parked.Row is null) return null;
 
-        var inputs = new List<(long Order, InlineParkInput Input)>();
-        inputs.AddRange(unit.Consumed.Select(delivery => (delivery.InboxOrder, new InlineParkInput(delivery.Message, Failed: true))));
+        var inputs = new List<(long Order, InMemoryParkInput Input)>();
+        inputs.AddRange(unit.Consumed.Select(delivery => (delivery.InboxOrder, new InMemoryParkInput(delivery.Message, Failed: true))));
         foreach (var message in unit.Sent)
         {
             if (held.GetValueOrDefault(message.InboxKey) is not { Durable: false, Original: null } delivery ||

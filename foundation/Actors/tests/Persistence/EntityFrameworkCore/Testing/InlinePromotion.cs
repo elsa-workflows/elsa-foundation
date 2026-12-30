@@ -14,9 +14,16 @@ public static class InlinePromotion
 
     public static Task<ActorIssuer> ReadIssuerAsync(ActorDb db, CancellationToken token) => StoreIssuer.ReadAsync(db, token);
 
-    public static ValueTask<Committed> PromoteInlineRootAsync(this StoreProbe store, ActorCore.BoundScope scope, Message creator,
-        TurnCommit turn, PartitionFence fence, TimeSpan lease, TimeSpan receiptWindow, ProtectRootStartAsync protect, CancellationToken token) =>
-        store.Physical.PromoteInlineRootAsync(scope, creator, turn, fence, lease, receiptWindow, protect, token);
+    /// <summary>Commits <paramref name="turn"/> as the owner of its partition, through <paramref name="store"/>, which must be new. False when nothing of it is stored.</summary>
+    public static async Task<bool> CommitAsync(StoreProbe store, ActorCore.BoundScope scope, TurnCommit turn, PartitionFence fence, TimeSpan lease,
+        ProtectRootStartAsync protect, CancellationToken token)
+    {
+        await store.PrepareOwnerAsync(token);
+        await store.Physical.EnableInlinePromotionAsync(scope, (_, _) => true, protect, receiptWindow: TimeSpan.FromHours(1), token);
+        store.BindWorkerNode();
+        var result = await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, lease, HandOver: false, [turn], [], []), token);
+        return result is { Landed: true, InlineRefusals: null };
+    }
 
     public static IEnumerable<(TurnCommit Turn, string Description)> InvalidStartCommands(TurnCommit turn)
     {
@@ -25,7 +32,7 @@ public static class InlinePromotion
     }
 
     public static (Message Creator, TurnCommit Turn) Sealed(ActorIssuer issuer, ActorCore.BoundScope scope, string actorType,
-        string operation, long revision)
+        string operation, long revision, TimeSpan lease)
     {
         var address = InstanceRef.In(0, scope.Tenant + "_" + Guid.NewGuid().ToString("N"));
         var reference = FoundationRootCreator.ReferenceFor(issuer.Key, scope.Tenant, new(address.Id, 1));
@@ -44,7 +51,7 @@ public static class InlinePromotion
         };
         var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { Tenant = scope.Tenant };
         return (creator, new(address.Id, row, null, [], [], [], [wait], [], """["start","waiting"]""")
-            { Header = header, Command = new StartActor(creator) });
+            { Header = header, Command = new StoreInMemoryActor(new(creator, () => lease)) });
     }
 
     public static Task PrepareAsync(this InlineRootRequests requests, StoreProbe store, CancellationToken token) =>
@@ -83,7 +90,7 @@ public static class InlinePromotion
     }
 
     public static (string Actor, string Tenant, string Reference)? Binding(this Message creator) => creator.FoundationRootBinding;
-    public static bool HasInlineCreator(this TurnCommit turn) => turn.RootCreator is not null;
+    public static bool StoresInMemoryActor(this TurnCommit turn) => turn.Command is StoreInMemoryActor;
     public static IReadOnlyList<Message>? ChildSends(this TurnCommit turn) => turn.FoundationRootChildSends;
     public static long? AuthoredRevision(Message sent) => FoundationSelfSend.AuthoredRevision(sent);
     public static IReadOnlyList<CreationAddress> Children(string children) => ChildRegistry.Read(children);

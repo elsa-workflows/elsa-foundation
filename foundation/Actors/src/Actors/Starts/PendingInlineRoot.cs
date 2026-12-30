@@ -7,7 +7,7 @@ namespace Elsa.Actors.Starts;
 /// receipt it awaits, and the bytes that count against the worker's limit for such starts.
 /// </summary>
 internal sealed record PendingInlineRoot(int Partition, TaskCompletionSource<InlineRootResult> Receipt,
-    InlineRootCreatorWitness? Witness, long Bytes)
+    InMemoryStart? Start, long Bytes)
 {
     /// <summary>The start ended Faulted, and only the save of that fault is still under way (<see cref="TurnOutcome.SavesOnlyFault"/>).</summary>
     public bool SavingFault { get; set; }

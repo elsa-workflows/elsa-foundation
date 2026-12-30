@@ -316,53 +316,51 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_start_handed_over_in_memory_carries_its_witness_with_the_first_write_of_its_workflow()
+    public void The_first_write_of_a_workflow_started_in_memory_carries_that_start()
     {
-        var start = Send("start");
-        var witness = Witness(start);
-        var turn = new TurnOutcome(Workflow) { Row = Born(start), Slot = new Slot(), Consumed = [new Delivery(start, 1)] };
+        var start = InMemoryStart();
+        var turn = new TurnOutcome(Workflow) { Row = Born(start.Creator), Slot = new Slot(), Consumed = [new Delivery(start.Creator, 1)] };
 
-        var commit = Build(turn, promotion: witness);
+        var command = Assert.IsType<StoreInMemoryActor>(Build(turn, inMemoryStart: start).Command);
 
-        Assert.Same(witness, commit.RootCreator);
-        Assert.Same(start, Assert.IsType<StartActor>(commit.Command).Start);
+        Assert.Same(start, command.Origin);
+        Assert.Null(command.Park);
     }
 
     [Fact]
     public void A_start_handed_over_in_memory_whose_first_turn_parks_writes_its_start_message_as_a_failed_input()
     {
-        var start = Send("start");
-        var witness = Witness(start);
-        var turn = new TurnOutcome(Workflow) { Row = Parked(Born(start)), Slot = new Slot(), Consumed = [new Delivery(start, 1)], OpensPark = true };
+        var start = InMemoryStart();
+        var turn = new TurnOutcome(Workflow) { Row = Parked(Born(start.Creator)), Slot = new Slot(), Consumed = [new Delivery(start.Creator, 1)], OpensPark = true };
 
-        var commit = Build(turn, promotion: witness);
+        var command = Assert.IsType<StoreInMemoryActor>(Build(turn, inMemoryStart: start).Command);
 
-        Assert.Same(witness, commit.RootCreator);
-        Assert.Null(InMemoryStart(commit)!.Checkpoint);
-        Assert.Equal([new InlineParkInput(start, Failed: true)], InMemoryStart(commit)!.Inputs);
+        Assert.Same(start, command.Origin);
+        Assert.Null(command.Park!.Before);
+        Assert.Equal([new InMemoryParkInput(start.Creator, Failed: true)], command.Park.Inputs);
     }
 
     [Fact]
-    public void A_first_turn_that_parks_while_another_message_waits_in_memory_is_written_the_ordinary_way()
+    public void A_first_turn_that_parks_while_another_message_waits_in_memory_has_no_park_that_a_store_can_write()
     {
-        var start = Send("start");
+        var start = InMemoryStart();
         var waiting = InMemory("timer");
         var turn = new TurnOutcome(Workflow)
         {
-            Row = Parked(Born(start)), Slot = new Slot(), Consumed = [new Delivery(start, 1)], Sent = [waiting.Message], OpensPark = true
+            Row = Parked(Born(start.Creator)), Slot = new Slot(), Consumed = [new Delivery(start.Creator, 1)], Sent = [waiting.Message], OpensPark = true
         };
 
-        var commit = Build(turn, promotion: Witness(start));
+        var commit = Build(turn, inMemoryStart: start);
 
-        Assert.Null(Assert.IsType<ParkActor>(commit.Command).InMemoryStart);
+        Assert.Null(Assert.IsType<StoreInMemoryActor>(commit.Command).Park);
         Assert.Equal([waiting.Message], commit.Sent);
     }
 
     [Fact]
     public void A_workflow_kept_in_memory_that_parks_writes_its_last_checkpoint_and_its_messages_in_inbox_order_instead_of_sending()
     {
-        var start = Send("start");
-        var checkpoint = Born(start);
+        var start = InMemoryStart();
+        var checkpoint = Born(start.Creator);
         var waiting = InMemory("timer", seq: 1);
         var failed = InMemory("reply", seq: 2);
         var turn = new TurnOutcome(Workflow)
@@ -370,43 +368,41 @@ public sealed class TurnCommitBuilderTests
             Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [failed], Sent = [waiting.Message], OpensPark = true
         };
 
-        var commit = Build(turn, promotion: Witness(start));
+        var commit = Build(turn, inMemoryStart: start);
 
-        Assert.Same(checkpoint, InMemoryStart(commit)!.Checkpoint);
-        Assert.Equal([new InlineParkInput(waiting.Message, Failed: false), new InlineParkInput(failed.Message, Failed: true)], InMemoryStart(commit)!.Inputs);
+        var park = Assert.IsType<StoreInMemoryActor>(commit.Command).Park!;
+        Assert.Same(checkpoint, park.Before);
+        Assert.Equal([new InMemoryParkInput(waiting.Message, Failed: false), new InMemoryParkInput(failed.Message, Failed: true)], park.Inputs);
         Assert.Empty(commit.Sent);
     }
 
     [Fact]
-    public void A_park_that_consumed_the_result_of_a_job_is_written_the_ordinary_way()
+    public void A_workflow_kept_in_memory_that_fails_on_the_result_of_a_job_has_no_park_that_a_store_can_write()
     {
-        var start = Send("start");
-        var checkpoint = Born(start);
+        var start = InMemoryStart();
+        var checkpoint = Born(start.Creator);
         var turn = new TurnOutcome(Workflow)
         {
             Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [Completed("job-1", durable: false)], OpensPark = true
         };
 
-        var park = Assert.IsType<ParkActor>(Build(turn, promotion: Witness(start)).Command);
-
-        Assert.Null(park.InMemoryStart);
-        Assert.Empty(park.Inputs);
+        Assert.Null(Assert.IsType<StoreInMemoryActor>(Build(turn, inMemoryStart: start).Command).Park);
     }
 
     [Fact]
-    public void A_park_that_consumed_nothing_is_written_the_ordinary_way()
+    public void A_workflow_kept_in_memory_that_fails_on_no_message_has_no_park_that_a_store_can_write()
     {
-        var start = Send("start");
-        var checkpoint = Born(start);
+        var start = InMemoryStart();
+        var checkpoint = Born(start.Creator);
         var waiting = InMemory("timer");
         var turn = new TurnOutcome(Workflow)
         {
             Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [], Sent = [waiting.Message], OpensPark = true
         };
 
-        var commit = Build(turn, promotion: Witness(start));
+        var commit = Build(turn, inMemoryStart: start);
 
-        Assert.Null(Assert.IsType<ParkActor>(commit.Command).InMemoryStart);
+        Assert.Null(Assert.IsType<StoreInMemoryActor>(commit.Command).Park);
         Assert.Equal([waiting.Message], commit.Sent);
     }
 
@@ -564,7 +560,6 @@ public sealed class TurnCommitBuilderTests
 
         Assert.Equal([input.Message], command.Inputs);
         Assert.Equal((true, ParkKeepReason.Consumed), (command.Opens, command.Reason));
-        Assert.Null(command.InMemoryStart);
     }
 
     [Fact]
@@ -705,11 +700,8 @@ public sealed class TurnCommitBuilderTests
         AssertCovered(Build(turn));
     }
 
-    private TurnCommit Build(TurnOutcome turn, IActorType? type = null, InlineRootCreatorWitness? promotion = null) =>
-        Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => promotion, _held));
-
-    /// <summary>What the command to park carries for an actor that was started in memory, or null.</summary>
-    private static InlineParkWitness? InMemoryStart(TurnCommit commit) => (commit.Command as ParkActor)?.InMemoryStart;
+    private TurnCommit Build(TurnOutcome turn, IActorType? type = null, InMemoryStart? inMemoryStart = null) =>
+        Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => inMemoryStart, _held));
 
     /// <summary>A message to the run that the tests of parks use.</summary>
     private Delivery Input(string id) => Row(id, message => message with { TargetCreation = 1 });
@@ -757,7 +749,7 @@ public sealed class TurnCommitBuilderTests
     private static Slot InMemoryWorkflow(InstanceRow checkpoint) => new() { Row = checkpoint, Unwritten = true };
 
     /// <summary>What the worker keeps for a start that was handed over in memory until the workflow's first write.</summary>
-    private static InlineRootCreatorWitness Witness(Message start) => new(new object(), start, () => TimeSpan.FromSeconds(5));
+    private static InMemoryStart InMemoryStart() => new(Send("start"), () => TimeSpan.FromSeconds(5));
 
     /// <summary>A message that is a row in the inbox table and that the worker holds.</summary>
     private Delivery Row(string id, Func<Message, Message>? change = null, long seq = 1) => Hold(id, durable: true, change, seq);

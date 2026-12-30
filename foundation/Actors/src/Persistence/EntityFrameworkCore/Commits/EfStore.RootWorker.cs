@@ -257,16 +257,13 @@ internal sealed partial class EfStore
             fences[0] != new PartitionFence(batch.Partition, batch.Epoch, batch.Position) || batch.ClearJobTrials.Count != 0 ||
             batch.PublicationReservation is not null ||
             batch.Turns.Select(t => t.Instance).Distinct().Count() != batch.Turns.Count) throw RootShape();
-
-        if (batch.Seen.Concat(batch.Trial).Any(key =>
-            key.Scope == -1 && DeadlineActor(key) is null && RootSelfIssuer is null)) throw RootShape();
         StoreBatchRules.RequireDistinct(fences);
         if (batch.Turns.Count == 0 &&
             batch.Seen.Count + batch.Trial.Count > 0)
             return await CommitAsync(batch with { Seen = [], Trial = [] }, new MarkPreparation(batch), sentAt, cancellationToken);
 
         // The queue spends each tenant's rate permit. Promotion reserves one node slot for the entire write batch.
-        using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is not null)
+        using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.Command is StoreInMemoryActor)
             ? AdmissionPressure?.Begin(inline.Scope.Tenant, RootAdmissionKind.Start) : null;
         (CommitBatch Batch, RootCheckpoints Checkpoints, IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals) prepared;
         try
@@ -301,10 +298,9 @@ internal sealed partial class EfStore
             [.. batch.Turns.Select(turn => turn.Instance)], sentAt, cancellationToken);
     }
 
-    // A start that must commit with its first turn rides a shared commit when its turn ended or waits on one timer of
-    // its own. That is decided per turn.
-    private bool SharesCommit(TurnCommit turn) => _inlineStarts?.AtomicPrimary is not null && IsAtomicInline(turn) &&
-        turn.RootCreator is { Creator.Start.RequiresInlineCommit: true };
+    // Only the starts of the host's own scope share a commit: the write that goes with it is about that scope.
+    private bool SharesCommit(TurnCommit turn) => turn.Command is StoreInMemoryActor { MustShareCommit: true } start && start.CanShareCommit(turn) &&
+        _inlineStarts is { AtomicPrimary: not null, Scope: var scope } && RootOf(turn)?.Tenant == scope.Tenant;
 
     private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)> PrepareWorkerBatchAsync(
         CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken)
@@ -313,32 +309,34 @@ internal sealed partial class EfStore
         PartitionFence FenceFor(WorkerRoot root) =>
             byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw RootShape();
         // A turn that writes its actor knows whose it is. Marks and settlements name only the actor or its messages.
-        var roots = await ResolveWorkerRootsAsync(batch.Turns.Where(turn => turn.RootCreator is null && RootOf(turn) is null).Select(turn => turn.Instance),
+        var roots = await ResolveWorkerRootsAsync(batch.Turns.Where(turn => RootOf(turn) is null).Select(turn => turn.Instance),
             batch.Seen.Concat(batch.Trial), cancellationToken);
         var commands = PrepareWorkerMarks(roots, batch, byPartition);
         var turns = new List<TurnCommit>();
         var revisions = new Dictionary<string, long>(StringComparer.Ordinal);
-        List<AuthoredRootPublication>? publications = null;
+        var publications = new List<AuthoredRootPublication>();
         var positions = batch.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
         var deferred = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, InlineRootResult>? inlineRefusals = null;
         // The shared commits follow the rest of the batch, so their turns are prepared last, ordered by publication.
-        bool Shares(TurnCommit turn) => SharesCommit(turn);
-        static (string, string) Publication(TurnCommit turn) =>
-            turn.RootCreator is { Creator.Start: { } start } ? (start.Model, start.Definition) : default;
-        var ordered = batch.Turns.Any(Shares)
-            ? [.. batch.Turns.Where(turn => !Shares(turn)), .. batch.Turns.Where(Shares).GroupBy(Publication).SelectMany(group => group)]
-            : batch.Turns;
+        var shared = batch.Turns.Where(SharesCommit).ToHashSet();
+        var ordered = shared.Count == 0 ? batch.Turns
+            : [.. batch.Turns.Where(turn => !shared.Contains(turn)), .. shared.GroupBy(turn => (turn.Row!.Model, turn.Row.Definition)).SelectMany(group => group)];
         foreach (var submitted in ordered)
         {
-            var turn = submitted.RootCreator is null ? submitted : submitted with { RootCreator = null };
-            if (submitted.RootCreator is { } inline)
+            var turn = submitted;
+            var root = RootOf(turn) ?? roots.ForActor(turn.Instance);
+            var fence = FenceFor(root);
+            // Kept apart until the turn is prepared: a start that is refused publishes nothing.
+            List<AuthoredRootPublication> authored = [];
+            if (turn.FoundationRootPublications is { } tickets)
             {
-                if (submitted.FoundationRetainedResponse is not null) throw RootShape();
-                if (_inlineStarts is not { } installed || !ReferenceEquals(installed, inline.Issuer) ||
-                    inline.Creator.FoundationRootBinding is not { } identity || installed.ScopeFor(identity.Tenant) is not { } scope ||
-                    identity.Actor != turn.Instance || !byPartition.TryGetValue(inline.Creator.Target.Partition, out var fence))
-                    throw RootShape();
+                RootEventWaits.CollectPublications(root, turn, tickets, RootSelfIssuer ?? throw RootShape(), authored);
+                turn = turn with { FoundationRootPublications = null };
+            }
+            PreparedRoot prepared;
+            if (turn.Command is StoreInMemoryActor start)
+            {
                 try { promotions?.RequireInlinePromotion(fence.Partition); }
                 catch (RootAdmissionRefused refusal)
                 {
@@ -348,35 +346,19 @@ internal sealed partial class EfStore
                 }
                 TimeSpan Remaining()
                 {
-                    var worker = inline.LeaseRemaining();
+                    var worker = start.Origin.LeaseRemaining();
                     var commit = batch.Lease - System.Diagnostics.Stopwatch.GetElapsedTime(sentAt);
                     return worker < commit ? worker : commit;
                 }
-                var promotion = await PrepareInlineCheckpointAsync(scope, inline.Creator, turn, fence,
-                    installed.ReceiptWindow, installed.Protect, installed, inline, Remaining, cancellationToken, atomic: Shares(submitted));
-                if (promotion is null)
+                if (await PrepareInMemoryActorAsync(root, turn, start, fence, shared.Contains(submitted), Remaining, cancellationToken) is not { } first)
                 {
                     (inlineRefusals ??= new(StringComparer.Ordinal)).Add(turn.Instance, new(InlineRootDisposition.Refused));
                     continue;
                 }
-                positions[fence.Partition]++;
-                var initial = (InlineRootCheckpoint)promotion.Checkpoint;
-                if (initial.Publications.Count != 0)
-                    (publications ??= []).AddRange(initial.Publications);
-                turns.Add(promotion.JournalTurn!);
-                revisions.Add(turn.Instance, initial.JournalRevision);
-                commands.Add(initial);
-                continue;
+                prepared = first;
             }
-            var root = RootOf(turn) ?? roots.ForActor(turn.Instance);
-            if (turn.FoundationRootPublications is { } authored)
-            {
-                if (RootSelfIssuer is not { } issuer)
-                    throw RootShape();
-                RootEventWaits.CollectPublications(root, turn, authored, issuer, publications ??= []);
-                turn = turn with { FoundationRootPublications = null };
-            }
-            var prepared = PrepareWorkerTurn(root, turn, FenceFor(root));
+            else prepared = PrepareWorkerTurn(root, turn, fence);
+            publications.AddRange(authored);
             var checkpoint = prepared.Checkpoint;
             if (prepared.JournalTurn is { } journal)
             {
@@ -399,7 +381,7 @@ internal sealed partial class EfStore
                 commands.Add(new RetainedRootResponseCheckpoint(root.Reference, response));
         }
         return (batch with { Turns = turns, Seen = [], Trial = [] },
-            new RootCheckpoints(commands) { Revisions = revisions, DeferredJournal = deferred, Publications = publications ?? [] }, inlineRefusals);
+            new RootCheckpoints(commands) { Revisions = revisions, DeferredJournal = deferred, Publications = publications }, inlineRefusals);
     }
 
     /// <summary>The actor that <paramref name="turn"/> writes, as its owner knows it. The writer finds the stored actor, or its start, only with the same tenant, reference and partition.</summary>
@@ -441,8 +423,7 @@ internal sealed partial class EfStore
         {
             case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
             case SettlementCommand settlement: return PrepareSettlement(root, turn, settlement);
-            // The park of an actor that was started in memory is written together with that start, before this method is reached.
-            case ParkActor { InMemoryStart: null } park when park.Covers(turn): return PreparePark(root, turn, park, fence);
+            case ParkActor park when park.Covers(turn): return PreparePark(root, turn, park, fence);
             case ContinueActor next when next.Covers(turn): return PrepareLaterTurn(root, turn, next.Inputs, next.CommandsOnly, fence);
             case ApplyOperatorCommand apply when apply.Covers(turn): return PrepareLaterTurn(root, turn, [apply.Operator], apply.CommandsOnly, fence);
             case OperatorDecision decision: return PrepareOperatorDecision(root, turn, decision);
@@ -461,7 +442,7 @@ internal sealed partial class EfStore
             header.Header.TypeData, header.Header.Labels, turn.Journal);
         var image = new InstanceRow(row.Id, "", "", row.Status, "null", row.Revision, null).WithFoundationState(stored);
         var relatives = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
-        return new(new TurnCommit(row.Id, null, null, [], [], EncodeRootSends(root, row, turn.Sent), [], [], turn.Journal),
+        return new(new TurnCommit(row.Id, null, null, [], [], EncodeRootSends(root, turn.Sent), [], [], turn.Journal),
             new RootTurnCheckpoint(root, row, StoredState.Encode(image), content, state is null ? null : RootSelfContent.Encode(state),
                 header.TerminalGrowth, inputs, commandsOnly, [.. turn.FoundationSelfRecalls?.Select(key => key.Id) ?? []], RootSelfIssuer)
             {
@@ -476,6 +457,6 @@ internal sealed partial class EfStore
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw RootShape();
         var relatives = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
         var prepared = PrepareFirstRoot(root, start, fence, row, turn.Journal!);
-        return WithRootChildEffects(prepared with { JournalTurn = prepared.JournalTurn! with { Sent = EncodeRootSends(root, row, turn.Sent) } }, relatives, row.Parent);
+        return WithRootChildEffects(prepared with { JournalTurn = prepared.JournalTurn! with { Sent = EncodeRootSends(root, turn.Sent) } }, relatives, row.Parent);
     }
 }
