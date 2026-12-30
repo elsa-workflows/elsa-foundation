@@ -1,6 +1,6 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Elsa.Foundation.Identity.Core.Security;
+using Elsa.Serialization.Core;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Foundation.Identity.Security;
@@ -34,8 +34,6 @@ internal sealed class LoggingAuditEventSink(ILoggerFactory loggers) : IAuditEven
     private sealed class Entry : List<KeyValuePair<string, object?>>
     {
         // Quoted and escaped: an id from the address of a request must not be able to add a line or a part to a plain text log.
-        private static readonly JsonSerializerOptions Quoting = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-        public override string ToString() => string.Join(' ', this.Select(part => $"{part.Key}={JsonSerializer.Serialize(part.Value, Quoting)}"));
+        public override string ToString() => string.Join(' ', this.Select(part => $"{part.Key}={JsonSerializer.Serialize(part.Value, JsonBaseline.Options)}"));
     }
 }
