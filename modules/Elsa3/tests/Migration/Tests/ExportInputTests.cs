@@ -192,6 +192,20 @@ public sealed class ExportInputTests : IDisposable
     }
 
     [Theory]
+    [InlineData("id")]
+    [InlineData("definitionId")]
+    public void A_definition_whose_identity_is_no_text_is_not_a_definition(string member)
+    {
+        Write("a.json", Definition("a", 1));
+        Write("b.json", Definition("b", 1).Replace($"\"{member}\":\"", $"\"{member}\":\"\\ud800", StringComparison.Ordinal));
+
+        var (input, refusal) = ExportInputReader.Read(_root);
+
+        Assert.Null(refusal);
+        Assert.Equal("b.json", Assert.Single(input!.InputFindings).File);
+    }
+
+    [Theory]
     // Half of a two-part character cannot be read as text; neither can a version that is no number be read as one.
     [InlineData("\"version\":\"1\"")]
     [InlineData("\"version\":null")]

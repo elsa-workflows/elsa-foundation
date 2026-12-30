@@ -153,10 +153,9 @@ internal static class ExportInputReader
     /// <summary>An Elsa 3 definition export carries a version id, a definition id and a root activity.</summary>
     private static bool IsDefinition(JsonElement element) =>
         element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(id.GetString())
-        && element.TryGetProperty("definitionId", out var definitionId) && definitionId.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(definitionId.GetString())
-        && element.TryGetProperty("root", out var root) && root.ValueKind == JsonValueKind.Object;
+        && !string.IsNullOrWhiteSpace(LenientJson.Text(element, "id"))
+        && !string.IsNullOrWhiteSpace(LenientJson.Text(element, "definitionId"))
+        && LenientJson.Member(element, "root") is { ValueKind: JsonValueKind.Object };
 
     private static CollectedFinding InputFinding(string code, string? path = null) =>
         // The text comes from the code table's fixed text; nothing of the file's content is kept.

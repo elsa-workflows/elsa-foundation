@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Elsa3.Migration.Tooling.Report;
+using static Elsa3.Migration.Tooling.LenientJson;
 
 namespace Elsa3.Migration.Tooling.SuspectedSecrets;
 
@@ -134,34 +135,6 @@ internal static partial class SuspectedSecretScanner
     private static bool IsActivity(JsonElement value) =>
         Text(value, "type") is not null && Text(value, "id") is not null && Member(value, "version") is { ValueKind: JsonValueKind.Number };
 
-    private static string? Text(JsonElement value, string member) => Member(value, member) is { ValueKind: JsonValueKind.String } text ? Text(text) : null;
-
-    private static JsonElement? Member(JsonElement value, string name)
-    {
-        foreach (var member in Members(value))
-            if (member.Name == name)
-                return member.Value;
-        return null;
-    }
-
-    private static IEnumerable<(string Name, JsonElement Value)> Members(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Object ? value.EnumerateObject().Select(member => (Readable(() => member.Name), member.Value)) : [];
-
-    private static string Text(JsonElement value) => Readable(() => value.GetString()!);
-
-    // Valid JSON can write half of a surrogate pair, which is no text. The import reports that; the rest is still searched.
-    private static string Readable(Func<string> read)
-    {
-        try
-        {
-            return read();
-        }
-        catch (InvalidOperationException)
-        {
-            return string.Empty;
-        }
-    }
-
     /// <summary>The object, array or quoted text that <paramref name="text"/> writes as JSON, or null when it is plain text.</summary>
     private static JsonElement? Parse(string text)
     {
@@ -177,8 +150,8 @@ internal static partial class SuspectedSecretScanner
         }
     }
 
-    // A script such as "return 'text';", or a bare word: a value typed as a script by mistake.
-    [GeneratedRegex("""^(?:return\s+)?(?:(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)\k<quote>|(?<value>\w+))\s*;?$""", RegexOptions.Singleline)]
+    // A script such as "return 'text';", or a value typed as a script by mistake: without the space, quote, bracket or dot of code.
+    [GeneratedRegex("""^(?:return\s+)?(?:(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)\k<quote>|(?<value>[^\s"'`()\[\]{}.;]+))\s*;?$""", RegexOptions.Singleline)]
     private static partial Regex OnlyAValue();
 
     private sealed record Activity(string? Type, string? NodeId);

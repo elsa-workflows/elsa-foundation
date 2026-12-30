@@ -30,7 +30,7 @@ public sealed class SuspectedSecretRunTests
         Write(export, "wrong-cron", "Elsa.Cron", "cronExpression", "Literal", $"password={Secret}");
         Write(export, "wrong-path", "Elsa.HttpEndpoint", "path", "Literal", $"{{x?password={Secret}");
         Write(export, "wrong-flag", "Elsa.BulkDispatchWorkflows", "waitForCompletion", "Literal", $"password={Secret}");
-        Write(export, "unquoted", "Elsa.SendHttpRequest", "authorization", "JavaScript", Secret);
+        Write(export, "unquoted", "Acme.Call", "password", "JavaScript", $"pa$-{Secret}");
         Write(export, "unknown-member", "Elsa.WriteLine", "password", "Literal", Secret);
         var output = Path.Combine(host.Root, "out");
         using var console = new StringWriter();
@@ -47,7 +47,7 @@ public sealed class SuspectedSecretRunTests
         Assert.Equal(
             [
                 "broken-headers.requestHeaders", "broken-liquid.text", "broken-script.text", "converts.text", "csharp.text", "header.requestHeaders",
-                "unknown-function.text", "unknown-member.password", "unquoted.authorization", "wrong-cron.cronExpression", "wrong-date.dateTime", "wrong-flag.waitForCompletion",
+                "unknown-function.text", "unknown-member.password", "unquoted.password", "wrong-cron.cronExpression", "wrong-date.dateTime", "wrong-flag.waitForCompletion",
                 "wrong-path.path", "wrong-type.statusCode"
             ],
             fields);

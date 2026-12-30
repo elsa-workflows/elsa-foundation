@@ -72,9 +72,9 @@ never holds the value, a part of it or a hash of it.
 A password in a variable called `x`, one put together from pieces, one that is encoded, or one in a sentence is not
 found. Review scripts, URLs and request bodies by hand too. A finding can also be a false alarm.
 
-**The report still prints names**: of workflows, activities and variables, workflow definition ids, and the names of
-functions and variables that scripts use. A secret that someone used as a name is printed with them, so read the
-report before you share it.
+**The report still prints names**: of workflows, activities, activity types, variables and expression languages, workflow
+definition ids, and the names of functions and variables that scripts use. A secret that is used as a name, or typed
+into a script without quotes, can be printed with them, so read the report before you share it.
 
 - It searches every version in the export, also those the run does not convert, and a definition that cannot be
   converted. A file that is not valid JSON or holds no workflow definition is not searched; `inputFindings` lists it.
@@ -137,7 +137,8 @@ finding (below):
   Where a data reference refusal names a reusable activity by its Elsa 4 definition id, the finding names the Elsa 3
   reusable workflow it was imported from instead (`reusable workflow 'AcmeBuilder' (definition 'acme-builder')`);
 - on a definition with a [suspected secret](#suspected-secrets) that message is left out too, because it can quote a part of
-  a script;
+  a script. So is the converter's message about an undeclared name in a script that sits in a field for a credential, where
+  that name can be the credential itself;
 - skips and run-level refusals are reported by their codes, never by their cause or exception message;
 - `run.settingKeys` lists the keys under the host's shell section and `ConnectionStrings`, never their values.
 
@@ -149,6 +150,7 @@ finding (below):
 | `MigrationComposition.cs` | The host's composition in process, with the run-override layer. |
 | `Elsa3MigrationImportRunFeature.cs` | The shell feature the addition list enables: the shared import run, the catalog writers, and the recording decoration of the compiler registry. |
 | `GraphPublishDiagnostics.cs` | Keeps the graph provider's own diagnostics of a refused reusable body, so the report locates the step, and their guidance. |
+| `LenientJson.cs` | Reads an export's JSON where the text in it can be malformed. |
 | `Elsa3NodePaths.cs` | The Elsa 3 JSON path of each node, for a finding that names a node and no path. |
 | `ExportInputReader.cs`, `VersionSelection.cs`, `MissingTargetDetector.cs` | Input, version selection and missing dispatch targets. |
 | `MigratedExporter.cs` | Writes `migrated/` from the published versions. |
