@@ -48,7 +48,17 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("grant_type=client_credentials&client_secret=made-up-value")]
     [InlineData("https://api.example.com/orders?page=1&api_key=made-up-value")]
     [InlineData("Server=db.example.com;User Id=app;Password=made-up-value;Encrypt=true")]
+    [InlineData("https://app.example.com/callback#access_token=made-up-value")]
+    [InlineData("host=db.example.com user=app password=made-up-value")]
+    [InlineData("Server=db.example.com; Password = made-up-value;")]
+    [InlineData("USER=app\r\nPASSWORD=made-up-value")]
+    [InlineData("Accept: text/plain\r\nX-Api-Key: made-up-value")]
+    [InlineData("curl -H 'X-Api-Key: made-up-value' https://api.example.com")]
+    [InlineData("""[{"Name":"ApiKey","Value":"made-up-value"}]""")]
+    [InlineData("""[{"key":"X-Api-Key","value":["made-up-value"]}]""")]
     [InlineData("<login><user>a</user><ns:password>made-up-value</ns:password></login>")]
+    [InlineData("<password><![CDATA[made-up-value]]></password>")]
+    [InlineData("""<add key="ApiKey" value="made-up-value"/>""")]
     public void A_credential_in_a_body_or_url_is_reported(string text) =>
         Assert.Equal(SuspectedSecretKinds.NamedValue, Assert.Single(ScanInput("content", "Literal", text)).Kind);
 
@@ -58,15 +68,25 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("JavaScript", "headers['X-Api-Key'] = \"made-up-value\";")]
     [InlineData("JavaScript", "setVariable('ClientSecret', 'made-up-value');")]
     [InlineData("JavaScript", "return token === 'made-up-value';")]
+    [InlineData("JavaScript", "return \"{\\\"password\\\":\\\"made-up-value\\\"}\";")]
+    [InlineData("JavaScript", "return 'https://api.example.com?page=1&api_key=made-up-value&size=' + size;")]
     [InlineData("CSharp", "var secrets = new Dictionary<string, string> { { \"password\", \"made-up-value\" } };")]
+    [InlineData("CSharp", "var secrets = new Dictionary<string, string> {{\"password\",\"made-up-value\"}};")]
+    [InlineData("CSharp", "var body = @\"{\"\"password\"\":\"\"made-up-value\"\"}\";")]
+    [InlineData("CSharp", "var password = @\"made-up-value\";")]
     [InlineData("Python", "password = 'made-up-value'")]
     [InlineData("Liquid", "{% assign password = 'made-up-value' %}")]
     public void A_credential_in_a_script_is_reported(string language, string script) =>
         Assert.Equal(SuspectedSecretKinds.NamedValue, Assert.Single(ScanInput("content", language, script)).Kind);
 
-    [Fact]
-    public void A_script_that_only_returns_a_fixed_text_counts_as_that_text() =>
-        Assert.Single(ScanInput("password", "JavaScript", " return 'made-up-value'; "));
+    [Theory]
+    [InlineData("JavaScript", " return 'made-up-value'; ")]
+    // Typed as a script by mistake: Elsa 3 has no variable that a script reads by its bare name.
+    [InlineData("JavaScript", "madeUpValue")]
+    [InlineData("Liquid", "made-up-value")]
+    [InlineData("Liquid", "Bearer made-up-value")]
+    public void A_script_that_only_gives_a_fixed_text_counts_as_that_text(string language, string script) =>
+        Assert.Single(ScanInput("password", language, script));
 
     [Fact]
     public void Credentials_are_recognised_by_their_form_wherever_they_are()
@@ -93,6 +113,9 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("passwordFieldName", "Literal", "made-up-value")]
     [InlineData("tokenUrl", "Literal", "https://login.example.com/token")]
     [InlineData("maxTokens", "Literal", "1000")]
+    [InlineData("tokenCount", "Literal", "3")]
+    [InlineData("continuationToken", "Literal", "page-2")]
+    [InlineData("cancellationToken", "Literal", "none")]
     [InlineData("password", "Literal", " ")]
     [InlineData("password", "Literal", "null")]
     [InlineData("requirePassword", "Literal", "true")]
@@ -103,6 +126,12 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("password", "Secret", "orders-api")]
     [InlineData("authorization", "Liquid", "Bearer {{ Variables.Token }}")]
     [InlineData("content", "JavaScript", "const password = getPassword(); return { password: `${password}`, fields: ['password', 'email'] };")]
+    [InlineData("content", "JavaScript", "if (typeof token === 'string') { use(token); }")]
+    [InlineData("content", "JavaScript", "const page = 2;token=getToken();\npassword = variables.Password;")]
+    [InlineData("content", "JavaScript", "return `https://api.example.com?token=${read({ page: 1 })}`;")]
+    [InlineData("content", "CSharp", "return $\"https://api.example.com?token={Variables.Get(\"Token\")}\";")]
+    [InlineData("content", "Liquid", "{% assign password = Variables.Password %}{{ password }}")]
+    [InlineData("content", "Liquid", """{"password":"{{ Variables["Password"] }}"}""")]
     [InlineData("content", "Literal", """{"password":"{{ Variables.Password }}","token":null,"secretRequired":true}""")]
     [InlineData("content", "Literal", "https://api.example.com/orders?api_key={{ Variables.Key }}&page=1")]
     [InlineData("content", "Literal", "Basic authentication and a Bearer token are supported. Forgot your password? Reset it.")]
@@ -138,6 +167,20 @@ public sealed class SuspectedSecretScannerTests
         var found = Assert.Single(Scan(definition));
 
         Assert.Equal(("Acme.Inner", "Workflow1:Inner", "password", "$.root.activities[0].body.password"), (found.ActivityType, found.NodeId, found.Field, found.Path));
+    }
+
+    [Fact]
+    public void Repetitive_text_does_not_make_the_search_slow()
+    {
+        var spaces = new string(' ', 200_000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        foreach (var text in new[] { $"\"a\"{spaces}x", $"'a'{spaces}x", string.Concat(Enumerable.Repeat("eyJ-", 50_000)), new string('{', 200_000), string.Concat(Enumerable.Repeat(".azurewebsites.net/", 20_000)) })
+            foreach (var language in new[] { "Literal", "JavaScript" })
+                ScanInput("password", language, text);
+
+        // About a second; a pattern whose cost grows with the square of the length takes minutes.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), watch.Elapsed.ToString());
     }
 
     [Fact]

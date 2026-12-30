@@ -20,7 +20,7 @@ namespace Elsa3.Migration.Tooling;
 /// <param name="ExitCode">0 or 1 with a report, 2 when refused.</param>
 /// <param name="OutputPath">The output folder as it was given.</param>
 /// <param name="Refusal">The refusal, on exit 2.</param>
-/// <param name="SuspectedSecrets">How many fields the report names under <c>suspectedSecrets</c>.</param>
+/// <param name="SuspectedSecrets">How many findings the report lists under <c>suspectedSecrets</c>.</param>
 internal sealed record MigrationRunResult(int ExitCode, string OutputPath, MigrationRefusal? Refusal, int SuspectedSecrets = 0);
 
 /// <summary>

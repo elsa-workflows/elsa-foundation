@@ -14,37 +14,43 @@ internal static partial class SuspectedSecretScanner
 {
     // The value of these expressions names something that is read at run time; an Elsa 3 secret is one of them.
     private static readonly HashSet<string> ReferenceExpressions = new(["Variable", "Input", "Output", "Secret"], StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> FixedExpressions = new(["Literal", "Object"], StringComparer.OrdinalIgnoreCase);
+    // A Liquid template is text with expressions in it.
+    private static readonly HashSet<string> TextExpressions = new(["Literal", "Object", "Liquid"], StringComparer.OrdinalIgnoreCase);
 
     public static IReadOnlyList<ReportSuspectedSecret> Scan(JsonElement definition)
     {
         var secrets = new List<ReportSuspectedSecret>();
         var fields = new Queue<Field>();
-        foreach (var member in definition.EnumerateObject())
+        foreach (var (name, value) in Members(definition))
         {
-            var path = "/" + member.Name;
-            if (member.Name == "root")
-                AddActivity(member.Value, path);
-            else if (member.Value.ValueKind == JsonValueKind.Array)
-                foreach (var (index, item) in member.Value.EnumerateArray().Index())
-                    fields.Enqueue(new(null, Text(item, "name") ?? member.Name, $"{path}/{index}", item));
+            var path = "$" + Elsa3NodePaths.Member(name);
+            if (name == "root")
+                AddActivity(value, path);
+            else if (value.ValueKind == JsonValueKind.Array)
+                foreach (var (index, item) in value.EnumerateArray().Index())
+                    fields.Enqueue(new(null, Text(item, "name") ?? name, $"{path}[{index}]", item));
             else
-                fields.Enqueue(new(null, member.Name, path, member.Value));
+                fields.Enqueue(new(null, name, path, value));
         }
+
+        var definitionId = Text(definition, "definitionId")!;
+        var definitionName = Text(definition, "name");
+        var sourceVersionId = Text(definition, "id")!;
+        int? version = Member(definition, "version") is { ValueKind: JsonValueKind.Number } json && json.TryGetInt32(out var number) ? number : null;
 
         while (fields.TryDequeue(out var field))
         {
             var kinds = new SortedSet<string>(StringComparer.Ordinal);
             Search(field.Value, field.Name, field.Path, kinds);
             secrets.AddRange(kinds.Select(kind => new ReportSuspectedSecret(
-                Text(definition, "definitionId")!,
-                Text(definition, "name"),
-                definition.TryGetProperty("version", out var version) && version.TryGetInt32(out var number) ? number : null,
-                Text(definition, "id")!,
+                definitionId,
+                definitionName,
+                version,
+                sourceVersionId,
                 field.Activity?.Type,
                 field.Activity?.NodeId,
                 field.Name,
-                Elsa3NodePaths.JsonPath(field.Path),
+                field.Path,
                 kind)));
         }
 
@@ -55,13 +61,13 @@ internal static partial class SuspectedSecretScanner
             if (json.ValueKind != JsonValueKind.Object)
                 return;
             var activity = new Activity(Text(json, "type"), Text(json, "nodeId") ?? Text(json, "id"));
-            foreach (var member in json.EnumerateObject())
+            foreach (var (name, value) in Members(json))
             {
-                if (member is { Name: "activities", Value.ValueKind: JsonValueKind.Array })
-                    foreach (var (index, child) in member.Value.EnumerateArray().Index())
-                        AddActivity(child, $"{path}/activities/{index}");
+                if (name == "activities" && value.ValueKind == JsonValueKind.Array)
+                    foreach (var (index, child) in value.EnumerateArray().Index())
+                        AddActivity(child, $"{path}.activities[{index}]");
                 else
-                    fields.Enqueue(new(activity, member.Name, $"{path}/{member.Name}", member.Value));
+                    fields.Enqueue(new(activity, name, path + Elsa3NodePaths.Member(name), value));
             }
         }
 
@@ -73,21 +79,21 @@ internal static partial class SuspectedSecretScanner
                 case JsonValueKind.Object when path is not null && IsActivity(value):
                     AddActivity(value, path);
                     break;
-                case JsonValueKind.Object when value.TryGetProperty("expression", out var expression) && expression.ValueKind == JsonValueKind.Object:
+                case JsonValueKind.Object when Member(value, "expression") is { ValueKind: JsonValueKind.Object } expression:
                     SearchExpression(expression, name, kinds);
                     break;
                 case JsonValueKind.Object:
                     // { "name": "ApiKey", "value": "..." }: a variable, an argument or a header is named by its sibling.
-                    var named = Text(value, "name") ?? Text(value, "key") ?? name;
-                    foreach (var member in value.EnumerateObject())
-                        Search(member.Value, member.Name is "value" or "defaultValue" ? named : member.Name, path is null ? null : $"{path}/{member.Name}", kinds);
+                    var named = Text(value, "name") ?? Text(value, "Name") ?? Text(value, "key") ?? Text(value, "Key") ?? name;
+                    foreach (var (member, item) in Members(value))
+                        Search(item, member is "value" or "Value" or "defaultValue" ? named : member, path is null ? null : path + Elsa3NodePaths.Member(member), kinds);
                     break;
                 case JsonValueKind.Array:
                     foreach (var (index, item) in value.EnumerateArray().Index())
-                        Search(item, name, path is null ? null : $"{path}/{index}", kinds);
+                        Search(item, name, path is null ? null : $"{path}[{index}]", kinds);
                     break;
                 case JsonValueKind.String:
-                    SearchFixedText(value.GetString()!, name, kinds);
+                    SearchText(Text(value), name, kinds);
                     break;
                 case JsonValueKind.Number when CredentialText.IsCredentialName(name):
                     kinds.Add(SuspectedSecretKinds.NamedValue);
@@ -97,22 +103,21 @@ internal static partial class SuspectedSecretScanner
 
         void SearchExpression(JsonElement expression, string? name, SortedSet<string> kinds)
         {
-            if (!expression.TryGetProperty("value", out var value))
+            if (Member(expression, "value") is not { } value)
                 return;
             var type = Text(expression, "type") ?? "Literal";
-            if (ReferenceExpressions.Contains(type))
+            var isReference = ReferenceExpressions.Contains(type);
+            if (isReference)
                 name = null;
-            if (value.ValueKind != JsonValueKind.String)
+            if (value.ValueKind != JsonValueKind.String || isReference || TextExpressions.Contains(type))
                 Search(value, name, null, kinds);
-            else if (FixedExpressions.Contains(type) || ReferenceExpressions.Contains(type))
-                SearchFixedText(value.GetString()!, name, kinds);
-            else if (OnlyAString().Match(value.GetString()!) is { Success: true } returned)
-                SearchFixedText(returned.Groups["value"].Value, name, kinds);
+            else if (OnlyAValue().Match(Text(value).Trim()) is { Success: true } returned)
+                SearchText(returned.Groups["value"].Value, name, kinds);
             else
-                kinds.UnionWith(CredentialText.Find(value.GetString()!));
+                kinds.UnionWith(CredentialText.FindInScript(Text(value)));
         }
 
-        void SearchFixedText(string text, string? name, SortedSet<string> kinds)
+        void SearchText(string text, string? name, SortedSet<string> kinds)
         {
             if (Parse(text) is { } json)
             {
@@ -122,15 +127,40 @@ internal static partial class SuspectedSecretScanner
 
             if (CredentialText.IsCredentialName(name) && CredentialText.IsFixed(text))
                 kinds.Add(SuspectedSecretKinds.NamedValue);
-            kinds.UnionWith(CredentialText.Find(text));
+            kinds.UnionWith(CredentialText.FindInText(text));
         }
     }
 
     private static bool IsActivity(JsonElement value) =>
-        Text(value, "type") is not null && Text(value, "id") is not null && value.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number;
+        Text(value, "type") is not null && Text(value, "id") is not null && Member(value, "version") is { ValueKind: JsonValueKind.Number };
 
-    private static string? Text(JsonElement value, string member) =>
-        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(member, out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null;
+    private static string? Text(JsonElement value, string member) => Member(value, member) is { ValueKind: JsonValueKind.String } text ? Text(text) : null;
+
+    private static JsonElement? Member(JsonElement value, string name)
+    {
+        foreach (var member in Members(value))
+            if (member.Name == name)
+                return member.Value;
+        return null;
+    }
+
+    private static IEnumerable<(string Name, JsonElement Value)> Members(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object ? value.EnumerateObject().Select(member => (Readable(() => member.Name), member.Value)) : [];
+
+    private static string Text(JsonElement value) => Readable(() => value.GetString()!);
+
+    // Valid JSON can write half of a surrogate pair, which is no text. The import reports that; the rest is still searched.
+    private static string Readable(Func<string> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidOperationException)
+        {
+            return string.Empty;
+        }
+    }
 
     /// <summary>The object, array or quoted text that <paramref name="text"/> writes as JSON, or null when it is plain text.</summary>
     private static JsonElement? Parse(string text)
@@ -147,9 +177,9 @@ internal static partial class SuspectedSecretScanner
         }
     }
 
-    // A script such as "return 'text';".
-    [GeneratedRegex("""^\s*(?:return\s+)?(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)\k<quote>\s*;?\s*$""", RegexOptions.Singleline)]
-    private static partial Regex OnlyAString();
+    // A script such as "return 'text';", or a bare word: a value typed as a script by mistake.
+    [GeneratedRegex("""^(?:return\s+)?(?:(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)\k<quote>|(?<value>\w+))\s*;?$""", RegexOptions.Singleline)]
+    private static partial Regex OnlyAValue();
 
     private sealed record Activity(string? Type, string? NodeId);
 

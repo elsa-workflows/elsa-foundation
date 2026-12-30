@@ -191,6 +191,24 @@ public sealed class ExportInputTests : IDisposable
             input.SuspectedSecrets.Select(secret => (secret.DefinitionId, secret.Version ?? 0, secret.Path)));
     }
 
+    [Theory]
+    // Half of a two-part character cannot be read as text; neither can a version that is no number be read as one.
+    [InlineData("\"version\":\"1\"")]
+    [InlineData("\"version\":null")]
+    [InlineData("\"version\":1,\"description\":\"\\ud800\"")]
+    [InlineData("\"version\":1,\"customProperties\":{\"\\ud800\":\"\\ud800\"}")]
+    [InlineData("\"version\":1,\"description\":\"{\\\"a\\\":\\\"\\\\ud800\\\"}\"")]
+    public void A_malformed_member_does_not_stop_the_search_for_secrets(string version)
+    {
+        const string call = """{"id":"call","type":"Acme.Call","version":1,"password":{"expression":{"type":"Literal","value":"SENTINEL-1237"}}}""";
+        Write("a.json", Definition("a", 1, rootActivities: call).Replace("\"version\":1,\n", version + ",\n", StringComparison.Ordinal));
+        Write("b.json", Definition("b", 1));
+
+        var (input, _) = ExportInputReader.Read(_root);
+
+        Assert.Equal("$.root.activities[0].password", Assert.Single(input!.SuspectedSecrets).Path);
+    }
+
     internal static string Definition(string definitionId, int version, bool published = true, string? versionId = null, string rootActivities = "", bool reusable = false)
     {
         var options = reusable ? "{\"usableAsActivity\":true}" : "{}";

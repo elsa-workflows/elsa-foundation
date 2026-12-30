@@ -16,7 +16,8 @@ elsa3-migration workflows inventory <export> --out converted
 
 `converted/report.html` lists what to fix and which fields
 [appear to hold a secret](../../../modules/Elsa3/src/Migration/Tooling/README.md#suspected-secrets), and
-`converted/migrated/` holds what the image loads. The [tool's page](../../../modules/Elsa3/src/Migration/Tooling/README.md) explains the options and the exit codes.
+`converted/migrated/` holds what the image loads. The [tool's page](../../../modules/Elsa3/src/Migration/Tooling/README.md)
+explains the options and the exit codes.
 
 A converted workflow names each activity as `<type>@<version>`, and runs on any image of that major version that has
 the activity in that version or a later one. A workflow that needs an activity the image lacks is loaded but not
