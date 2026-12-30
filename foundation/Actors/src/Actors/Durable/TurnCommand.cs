@@ -49,7 +49,18 @@ internal abstract class OperatorDecision : TurnCommand
 }
 
 /// <summary>Writes an actor for the first time, with what its turns so far made of it.</summary>
-internal sealed class StartActor : TurnCommand;
+/// <param name="start">The message that started the actor, as it was delivered.</param>
+internal sealed class StartActor(Message start) : TurnCommand
+{
+    public Message Start { get; } = start;
+
+    /// <summary>Whether <paramref name="turn"/> takes only the start and does nothing that a first turn can't do. A store refuses any other turn.</summary>
+    public bool Covers(TurnCommit turn) => turn.Expected is null && turn.Journal is not null && turn.Done.Count == 0 &&
+        turn.Consumed.SequenceEqual([Start.InboxKey]) && turn.FoundationSelfRecalls is null && turn.FoundationCascade is null &&
+        turn.Row is { Suspended: false } row && Start.Start is { } spec &&
+        (row.Model, row.Definition, row.History, row.Parent) == (spec.Model, spec.Definition, spec.History, spec.Parent) &&
+        (row.Status == InstanceStatus.Running || turn.Sent.Count == 0 && row.Jobs is null) && OrdinaryTurn.Covers(turn, this);
+}
 
 /// <summary>A later turn of an actor: the messages it took, the state it has now, and what it sent, started and waits for.</summary>
 /// <param name="inputs">The messages as they were delivered, in the order in which the actor took them.</param>
@@ -62,9 +73,9 @@ internal sealed class ContinueActor(IReadOnlyList<Message> inputs) : TurnCommand
     public bool CommandsOnly { get; init; }
 
     /// <summary>Whether <paramref name="turn"/> takes these messages and does nothing that a later turn can't do. A store refuses any other turn.</summary>
-    public bool Covers(TurnCommit turn) =>
+    public bool Covers(TurnCommit turn) => turn.Expected is not null &&
         Inputs.Count > 0 && (Inputs.Count == 1 || !Inputs.Any(input => input.FoundationJobResult)) && !Inputs.Any(input => input.Operator is not null) &&
-        Inputs.Select(input => input.InboxKey).ToHashSet().SetEquals([.. turn.Consumed, .. turn.Done]) && LaterTurn.Covers(turn, this);
+        Inputs.Select(input => input.InboxKey).ToHashSet().SetEquals([.. turn.Consumed, .. turn.Done]) && OrdinaryTurn.Covers(turn, this);
 }
 
 /// <summary>Applies an operator's command to an actor that is not parked: suspends it, resumes it or ends it.</summary>
@@ -74,7 +85,7 @@ internal sealed class ApplyOperatorCommand(Message @operator, long revision) : O
     public bool CommandsOnly { get; init; }
 
     public override bool Covers(TurnCommit turn) => turn.Expected == Revision && turn.Consumed.Concat(turn.Done).SequenceEqual([Operator.InboxKey]) &&
-        turn.Journal is not null == (Operator.Kind == Kinds.Terminate) && turn.Sent.Count == 0 && LaterTurn.Covers(turn, this) && Operator.Kind switch
+        turn.Journal is not null == (Operator.Kind == Kinds.Terminate) && turn.Sent.Count == 0 && OrdinaryTurn.Covers(turn, this) && Operator.Kind switch
         {
             Kinds.Terminate => turn.Row?.Status == InstanceStatus.Cancelled,
             Kinds.Suspend or Kinds.Resume => turn.Row?.Status == InstanceStatus.Running && turn.Row.Suspended == (Operator.Kind == Kinds.Suspend),
@@ -82,11 +93,11 @@ internal sealed class ApplyOperatorCommand(Message @operator, long revision) : O
         };
 }
 
-/// <summary>What a store writes of a later turn. It refuses a turn that did more, so that no effect is lost without a trace.</summary>
-file static class LaterTurn
+/// <summary>What a store writes of a turn that leaves the actor running or ended. It refuses a turn that did more, so that no effect is lost without a trace.</summary>
+file static class OrdinaryTurn
 {
     public static bool Covers(TurnCommit turn, TurnCommand command) => turn.Row?.Id == turn.Instance &&
-        turn.Row.Revision == turn.Expected + 1 && (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
+        turn.Row.Revision == (turn.Expected ?? 0) + 1 && (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
 
     private static TurnCommit Written(TurnCommit turn, TurnCommand command) => new(turn.Instance, turn.Row is { } row ? Written(row) : null, turn.Expected,
         turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: turn.Row?.Status != InstanceStatus.Running,
@@ -231,11 +242,11 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
         return messages.Count > 0 && messages.Count == settled.Count && messages.SetEquals(settled);
     }
 
-    // A park that opens also tells the parent that the actor has failed.
+    // A park that opens also tells the parent that the actor has failed. One of a first turn writes the header of the new actor.
     private TurnCommit Written(TurnCommit turn) => new(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
         turn.Unsubscribed, turn.Journal, Unsubscribe: Reason == ParkKeepReason.Consumed, Held: turn.Held)
     {
-        Command = this, OpensPark = Opens, FoundationKept = turn.FoundationKept,
+        Command = this, OpensPark = Opens, FoundationKept = turn.FoundationKept, Header = turn.Expected is null ? turn.Header : null,
         FoundationRootChildSends = Opens ? turn.FoundationRootChildSends : null,
         FoundationPublicationSequence = Unpublished is null ? null : turn.FoundationPublicationSequence,
         FoundationCatchUpFailed = Unpublished is null ? null : turn.FoundationCatchUpFailed

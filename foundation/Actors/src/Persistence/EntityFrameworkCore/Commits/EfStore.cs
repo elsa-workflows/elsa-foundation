@@ -76,8 +76,7 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
             : CommitAsync(batch, null, sentAt, cancellationToken);
     }
 
-    private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken,
-        PinnedCommit? pinned = null)
+    private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken)
     {
         if (batch.Seen.Concat(batch.Trial)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
@@ -95,7 +94,7 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
         StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsDueBacklog: SupportsDueBacklog);
         CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
-        try { return await CommitAndReleaseAsync(batch, root, sentAt, pinned, cancellationToken); }
+        try { return await CommitOwnedAsync(batch, Waits(batch), sentAt, root, cancellationToken); }
         catch (RootPreflightFailure error)
         {
             return await HoldsAfterFailureAsync(batch, cancellationToken) ? throw error.StoreFailure : new Committed(false, 0, []);
@@ -133,23 +132,6 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
                 return new Committed(false, 0, []);
             }
             throw failure;
-        }
-    }
-
-    // The handling of a commit that did not land reads the fence on another connection, so the locks must be gone by then.
-    private async Task<Committed> CommitAndReleaseAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, PinnedCommit? pinned,
-        CancellationToken cancellationToken)
-    {
-        var landed = false;
-        try
-        {
-            var committed = await CommitOwnedAsync(batch, Waits(batch), sentAt, root, cancellationToken, pinned: pinned);
-            landed = committed.Landed;
-            return committed;
-        }
-        finally
-        {
-            if (!landed && pinned is not null) await pinned.Release();
         }
     }
 

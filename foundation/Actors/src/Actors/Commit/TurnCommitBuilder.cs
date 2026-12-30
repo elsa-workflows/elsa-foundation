@@ -20,7 +20,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     /// <param name="units">The finished turns of one batch.</param>
     /// <param name="promotionOf">The witness of a start that was handed over in memory and that this turn writes for the first time, if it is one.</param>
     /// <param name="held">Every message the worker holds, by id: tells a row from a message that exists in memory only.</param>
-    public List<TurnCommit> Build(IReadOnlyList<TurnOutcome> units, Func<TurnOutcome, RootCreatorWitness?> promotionOf,
+    public List<TurnCommit> Build(IReadOnlyList<TurnOutcome> units, Func<TurnOutcome, InlineRootCreatorWitness?> promotionOf,
         IReadOnlyDictionary<InboxKey, Delivery> held)
     {
         var turns = units.Select(unit => Build(unit, promotionOf, held)).ToList();
@@ -35,7 +35,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         return turns;
     }
 
-    private TurnCommit Build(TurnOutcome unit, Func<TurnOutcome, RootCreatorWitness?> promotionOf, IReadOnlyDictionary<InboxKey, Delivery> held)
+    private TurnCommit Build(TurnOutcome unit, Func<TurnOutcome, InlineRootCreatorWitness?> promotionOf, IReadOnlyDictionary<InboxKey, Delivery> held)
     {
         var conversions = unit.HeldJobResults;
         var kept = KeptInputs(unit);
@@ -67,10 +67,8 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             unit.Held.Where(i => i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey).ToList(), unit.Delete)
         {
             Header = unit.Header,
-            RootCreator = promotion ?? (unit is { Expected: null, OpensPark: false } &&
-                unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
-                ? witness : null),
-            Command = CommandOf(unit, kept, inMemoryStart),
+            RootCreator = promotion,
+            Command = CommandOf(unit, kept, inMemoryStart, promotion),
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
@@ -99,7 +97,8 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     /// What kind of turn this was. The order matters: a turn that deletes, parks or answers an operator is that before it is a
     /// start or a continuation. Only a step that the in-memory store alone runs answers null.
     /// </summary>
-    private static TurnCommand? CommandOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart)
+    private static TurnCommand? CommandOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart,
+        InlineRootCreatorWitness? promotion)
     {
         if (unit.Command is { } decided) return decided;
         var publication = PublicationOf(unit);
@@ -116,8 +115,9 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         }
         if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, inMemoryStart, publication);
         if (asked is not null && unit.Row.FoundationDispatchHeader is not null) return new ApplyOperatorCommand(asked, unit.Expected!.Value) { CommandsOnly = unit.CommandsOnly };
-        return unit.Expected is null ? new StartActor()
-            : new ContinueActor([.. unit.Consumed.Where(item => item.Durable).Select(item => item.Message)]) { CommandsOnly = unit.CommandsOnly };
+        if (unit.Expected is not null) return new ContinueActor([.. unit.Consumed.Where(item => item.Durable).Select(item => item.Message)]) { CommandsOnly = unit.CommandsOnly };
+        // Only the in-memory store writes an actor whose start it no longer has. It reads no command for that.
+        return (promotion?.Creator ?? unit.Consumed.FirstOrDefault(item => item.Message.Start is not null)?.Message) is { } start ? new StartActor(start) : null;
     }
 
     private static ParkActor ParkOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart,
@@ -140,11 +140,11 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         : unit.FoundationCatchUpFailed is { } failed ? new(failed.Key, sequence, failed.Attempts)
         : new(unit.FoundationCatchUpStep!.Value, sequence, unit.FoundationCatchUpExpected!.Value);
 
-    private static InlineParkWitness? InlinePark(TurnOutcome unit, RootCreatorWitness? promotion, IReadOnlyDictionary<InboxKey, Delivery> held)
+    private static InlineParkWitness? InlinePark(TurnOutcome unit, InlineRootCreatorWitness? promotion, IReadOnlyDictionary<InboxKey, Delivery> held)
     {
-        if (promotion is not InlineRootCreatorWitness creator || !unit.OpensPark || unit.Slot is not { } parked ||
+        if (promotion is not { Creator: var creator } || !unit.OpensPark || unit.Slot is not { } parked ||
             unit.Consumed.Count == 0 || unit.Consumed.Exists(delivery => delivery.Durable || delivery.Original is not null)) return null;
-        if (parked.Row is null && unit.Consumed is [var initial] && unit.Sent.Count == 0 && ReferenceEquals(initial.Message, creator.Creator))
+        if (parked.Row is null && unit.Consumed is [var initial] && unit.Sent.Count == 0 && ReferenceEquals(initial.Message, creator))
             return new(null, [new(initial.Message, Failed: true)]);
         if (!parked.Unwritten || parked.Row is null) return null;
 

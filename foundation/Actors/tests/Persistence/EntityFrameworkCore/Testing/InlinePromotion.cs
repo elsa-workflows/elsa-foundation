@@ -44,7 +44,7 @@ public static class InlinePromotion
         };
         var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { Tenant = scope.Tenant };
         return (creator, new(address.Id, row, null, [], [], [], [wait], [], """["start","waiting"]""")
-            { Header = header, Command = new StartActor() });
+            { Header = header, Command = new StartActor(creator) });
     }
 
     public static Task PrepareAsync(this InlineRootRequests requests, StoreProbe store, CancellationToken token) =>
@@ -83,7 +83,7 @@ public static class InlinePromotion
     }
 
     public static (string Actor, string Tenant, string Reference)? Binding(this Message creator) => creator.FoundationRootBinding;
-    public static bool HasInlineCreator(this TurnCommit turn) => turn.RootCreator is InlineRootCreatorWitness;
+    public static bool HasInlineCreator(this TurnCommit turn) => turn.RootCreator is not null;
     public static IReadOnlyList<Message>? ChildSends(this TurnCommit turn) => turn.FoundationRootChildSends;
     public static long? AuthoredRevision(Message sent) => FoundationSelfSend.AuthoredRevision(sent);
     public static IReadOnlyList<CreationAddress> Children(string children) => ChildRegistry.Read(children);

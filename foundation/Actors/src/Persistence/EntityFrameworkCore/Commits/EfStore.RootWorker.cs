@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
@@ -8,7 +7,6 @@ internal sealed partial class EfStore
 {
     private OwnerBinding? _owner;
     private readonly object _workerBinding = new();
-    private readonly object _creatorWitnessIssuer = new();
 
     /// <summary>A workflow that an owner serves: its tenant, its public reference and the row and partition of its actor.</summary>
     internal sealed record WorkerRoot(string Tenant, string Reference, string Actor, int Partition, string Fingerprint)
@@ -23,8 +21,6 @@ internal sealed partial class EfStore
             _ => false
         };
     }
-
-    private sealed record StoredCreatorWitness(object Issuer, WorkerRoot Root, Message Creator) : RootCreatorWitness(Creator);
 
     /// <summary>What the node that this store is bound to decides about its workflows.</summary>
     internal sealed class OwnerBinding
@@ -111,7 +107,7 @@ internal sealed partial class EfStore
 
     // Every lookup is bounded by the requested actor IDs and input keys. The host retains no index of the partition's birth history.
     private async Task<WorkerRoots> ResolveWorkerRootsAsync(IEnumerable<string> actors, IEnumerable<InboxKey> inputs,
-        CancellationToken token, ActorDb? pinnedDb = null)
+        CancellationToken token)
     {
         var actorIds = actors.ToHashSet(StringComparer.Ordinal);
         HashSet<string> references = new(StringComparer.Ordinal);
@@ -124,8 +120,7 @@ internal sealed partial class EfStore
         var ids = actorIds.ToArray();
         var refs = references.ToArray();
         // A stored birth never changes, so this needs no snapshot. The commit that follows refuses a store of another format.
-        await using var own = pinnedDb is null ? create() : null;
-        var db = pinnedDb ?? own!;
+        await using var db = create();
         await using var engine = EngineDialect.For(db).Open(db);
         var found = await OwnedWorkflows.FindAsync(engine, ids, refs, token);
         foreach (var root in found) RequireHome(root);
@@ -271,114 +266,55 @@ internal sealed partial class EfStore
             return await CommitAsync(batch with { Seen = [], Trial = [] }, new MarkPreparation(batch), sentAt, cancellationToken);
 
         // The queue spends each tenant's rate permit. Promotion reserves one node slot for the entire write batch.
-        using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is InlineRootCreatorWitness)
+        using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is not null)
             ? AdmissionPressure?.Begin(inline.Scope.Tenant, RootAdmissionKind.Start) : null;
-        (CommitBatch Batch, RootCheckpoints Checkpoints, IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals)? prepared;
-        // Ordinary preparation only reads. When every turn that needs it is ordinary, those reads run in the commit's
-        // own transaction: it is opened and pinned here, read from during preparation, and then written and committed.
-        // The fence rows are locked by the first write, after the reads.
-        ActorDb? scope = null;
-        IDbContextTransaction? opened = null;
-        // Disposing an open transaction rolls it back. A failure of this cleanup must not replace the failure that led
-        // to it, and a broken connection has already ended the transaction.
-        async ValueTask ReleaseAsync()
-        {
-            var (transaction, context) = (opened, scope);
-            (opened, scope) = (null, null);
-            try
-            {
-                if (transaction is not null) await transaction.DisposeAsync();
-                if (context is not null) await context.DisposeAsync();
-            }
-            catch (Exception error) when (error is System.Data.Common.DbException or InvalidOperationException or IOException) { }
-        }
+        (CommitBatch Batch, RootCheckpoints Checkpoints, IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals) prepared;
         try
         {
-            PinnedCommit? pinned = null;
-            try
-            {
-                if (PreparesInCommit(batch))
-                {
-                    scope = create();
-                    opened = await Database.BeginHoldingFormatAsync(scope, readOnly: false, cancellationToken);
-                    pinned = new(opened.GetDbTransaction(), ReleaseAsync);
-                }
-                prepared = await PrepareWorkerBatchAsync(batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
-                if (prepared is { } pending && !await ProtectPreparedChildBirthsAsync(pending.Checkpoints, cancellationToken))
-                    return new(false, 0, []);
-            }
-            catch (RootShapeRefusal refusal)
-            {
-                // The writer refused the batch before any of its rows was written (an inline start's prepared record is
-                // reused when the start is offered again), and the fence held. The owner rereads, and parks a turn it
-                // refuses again, as it parks a turn its dispatch refuses (#6923).
-                await ReleaseAsync();
-                if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
-                throw new StoreShapeRefusal(refusal.Message, refusal);
-            }
-            catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
-                Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
-            {
-                // Preparation reads inputs before the commit tests the fence. The fence is read on another
-                // connection, so this one is given back first.
-                await ReleaseAsync();
-                if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
-                if (ReferenceEquals(error, failure)) throw;
-                throw failure;
-            }
-            if (prepared is not { } work) return new(false, 0, []);
-            var shared = work.Checkpoints.Commands.OfType<InlineRootCheckpoint>().Where(command => command.SharedStart is not null).ToArray();
-            if (shared.Length == 0)
-            {
-                var committed = await CommitAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken, pinned);
-                return committed.Landed && work.InlineRefusals is { Count: > 0 }
-                    ? committed with { InlineRefusals = work.InlineRefusals } : committed;
-            }
-            return await CommitWithSharedStartsAsync(work.Batch, work.Checkpoints, shared, work.InlineRefusals,
-                [.. batch.Turns.Select(turn => turn.Instance)], sentAt, cancellationToken, pinned);
+            prepared = await PrepareWorkerBatchAsync(batch, promotions, sentAt, cancellationToken);
+            if (!await ProtectPreparedChildBirthsAsync(prepared.Checkpoints, cancellationToken)) return new(false, 0, []);
         }
-        finally
+        catch (RootShapeRefusal refusal)
         {
-            // Committed by the commit that joined it, or rolled back here.
-            await ReleaseAsync();
+            // The writer refused the batch before any of its rows was written (an inline start's prepared record is
+            // reused when the start is offered again), and the fence held. The owner rereads, and parks a turn it
+            // refuses again, as it parks a turn its dispatch refuses (#6923).
+            if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
+            throw new StoreShapeRefusal(refusal.Message, refusal);
         }
+        catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
+            Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
+        {
+            // Preparation comes before the commit tests the fence.
+            if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
+            if (ReferenceEquals(error, failure)) throw;
+            throw failure;
+        }
+        var shared = prepared.Checkpoints.Commands.OfType<InlineRootCheckpoint>().Where(command => command.SharedStart is not null).ToArray();
+        if (shared.Length == 0)
+        {
+            var committed = await CommitAsync(prepared.Batch, prepared.Checkpoints, sentAt, cancellationToken);
+            return committed.Landed && prepared.InlineRefusals is { Count: > 0 }
+                ? committed with { InlineRefusals = prepared.InlineRefusals } : committed;
+        }
+        return await CommitWithSharedStartsAsync(prepared.Batch, prepared.Checkpoints, shared, prepared.InlineRefusals,
+            [.. batch.Turns.Select(turn => turn.Instance)], sentAt, cancellationToken);
     }
 
     // A start that must commit with its first turn rides a shared commit when its turn ended or waits on one timer of
     // its own. That is decided per turn.
     private bool SharesCommit(TurnCommit turn) => _inlineStarts?.AtomicPrimary is not null && IsAtomicInline(turn) &&
-        turn.RootCreator is InlineRootCreatorWitness { Creator.Start.RequiresInlineCommit: true };
+        turn.RootCreator is { Creator.Start.RequiresInlineCommit: true };
 
-    // Whether the batch's preparation is reads of births and of the messages that start workflows and nothing else: every turn is
-    // an ordinary first turn, a later turn, or a start of a shared commit, which reads nothing.
-    private bool PreparesByReading(CommitBatch batch) =>
-        RootsFromCreatorWitnesses(batch) is null &&
-        batch.Turns.Any(turn => !SharesCommit(turn)) &&
-        batch.Turns.All(turn => SharesCommit(turn) || IsOrdinaryFirstTurn(turn) || turn.Command is ContinueActor or ApplyOperatorCommand);
-
-    // The same, and no turn starts a child. A child's birth is protected by a host callback between preparation and the
-    // commit, and no Foundation transaction may be open across that callback.
-    private bool PreparesInCommit(CommitBatch batch) =>
-        PreparesByReading(batch) && batch.Turns.All(turn => turn.FoundationRootChildSends is null or { Count: 0 });
-
-    private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)?> PrepareWorkerBatchAsync(
-        CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken,
-        ActorDb? commitScope = null)
+    private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)> PrepareWorkerBatchAsync(
+        CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken)
     {
         var byPartition = batch.Fenced.ToDictionary(f => f.Partition);
         PartitionFence FenceFor(WorkerRoot root) =>
             byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw RootShape();
-        var observed = RootsFromCreatorWitnesses(batch);
-        // Ordinary preparation only reads. One transaction serves the births and the starting messages of the
-        // whole batch: the commit's own transaction when the caller opened it ("commitScope"), otherwise a read transaction
-        // that ends with the preparation. The commit checks and locks what it writes either way.
-        var sharePreparation = commitScope is null && observed is null && PreparesByReading(batch);
-        await using var reading = sharePreparation ? create() : null;
-        await using var pinned = reading is not null ? await Database.BeginHoldingFormatAsync(reading, readOnly: true, cancellationToken) : null;
-        var db = commitScope ?? reading;
-        var shares = commitScope is not null || pinned is not null;
-        var roots = observed ?? await ResolveWorkerRootsAsync(batch.Turns.Where(t => t.RootCreator is not InlineRootCreatorWitness)
-            .Select(t => t.Instance), batch.Seen.Concat(batch.Trial), cancellationToken, db);
+        // A turn that writes its actor knows whose it is. Marks and settlements name only the actor or its messages.
+        var roots = await ResolveWorkerRootsAsync(batch.Turns.Where(turn => turn.RootCreator is null && RootOf(turn) is null).Select(turn => turn.Instance),
+            batch.Seen.Concat(batch.Trial), cancellationToken);
         var commands = PrepareWorkerMarks(roots, batch, byPartition);
         var turns = new List<TurnCommit>();
         var revisions = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -389,15 +325,14 @@ internal sealed partial class EfStore
         // The shared commits follow the rest of the batch, so their turns are prepared last, ordered by publication.
         bool Shares(TurnCommit turn) => SharesCommit(turn);
         static (string, string) Publication(TurnCommit turn) =>
-            turn.RootCreator is InlineRootCreatorWitness { Creator.Start: { } start } ? (start.Model, start.Definition) : default;
+            turn.RootCreator is { Creator.Start: { } start } ? (start.Model, start.Definition) : default;
         var ordered = batch.Turns.Any(Shares)
             ? [.. batch.Turns.Where(turn => !Shares(turn)), .. batch.Turns.Where(Shares).GroupBy(Publication).SelectMany(group => group)]
             : batch.Turns;
         foreach (var submitted in ordered)
         {
-            var creator = observed is not null ? (StoredCreatorWitness)submitted.RootCreator! : null;
             var turn = submitted.RootCreator is null ? submitted : submitted with { RootCreator = null };
-            if (submitted.RootCreator is InlineRootCreatorWitness inline)
+            if (submitted.RootCreator is { } inline)
             {
                 if (submitted.FoundationRetainedResponse is not null) throw RootShape();
                 if (_inlineStarts is not { } installed || !ReferenceEquals(installed, inline.Issuer) ||
@@ -433,7 +368,7 @@ internal sealed partial class EfStore
                 commands.Add(initial);
                 continue;
             }
-            var root = roots.ForActor(turn.Instance);
+            var root = RootOf(turn) ?? roots.ForActor(turn.Instance);
             if (turn.FoundationRootPublications is { } authored)
             {
                 if (RootSelfIssuer is not { } issuer)
@@ -441,9 +376,7 @@ internal sealed partial class EfStore
                 RootEventWaits.CollectPublications(root, turn, authored, issuer, publications ??= []);
                 turn = turn with { FoundationRootPublications = null };
             }
-            var preparationScope = shares || IsOrdinaryFirstTurn(turn) ? db : null;
-            var prepared = await PrepareWorkerTurnAsync(root, turn, FenceFor(root), cancellationToken, preparationScope, creator);
-            if (prepared is null) return null;
+            var prepared = PrepareWorkerTurn(root, turn, FenceFor(root));
             var checkpoint = prepared.Checkpoint;
             if (prepared.JournalTurn is { } journal)
             {
@@ -469,22 +402,11 @@ internal sealed partial class EfStore
             new RootCheckpoints(commands) { Revisions = revisions, DeferredJournal = deferred, Publications = publications ?? [] }, inlineRefusals);
     }
 
-    private static bool IsOrdinaryFirstTurn(TurnCommit turn) =>
-        turn is { Expected: null, Row: not null, Command.Operator: null, OpensPark: false, Delete: false } &&
-        turn.RootCreator is not InlineRootCreatorWitness && turn.FoundationKept is null or { Count: 0 };
-
-    private WorkerRoots? RootsFromCreatorWitnesses(CommitBatch batch)
+    /// <summary>The actor that <paramref name="turn"/> writes, as its owner knows it. The writer checks it against the stored one.</summary>
+    private static WorkerRoot? RootOf(TurnCommit turn)
     {
-        if (batch.Turns.Count == 0 || batch.Seen.Count != 0 || batch.Trial.Count != 0) return null;
-        var found = new List<WorkerRoot>(batch.Turns.Count);
-        foreach (var turn in batch.Turns)
-        {
-            if (!IsOrdinaryFirstTurn(turn) || turn.RootCreator is not StoredCreatorWitness witness ||
-                !ReferenceEquals(_creatorWitnessIssuer, witness.Issuer) || witness.Root.Actor != turn.Instance ||
-                turn.Consumed is not [var creator] || creator != witness.Creator.InboxKey) return null;
-            found.Add(witness.Root);
-        }
-        return new(found);
+        if (turn.Row is not { FoundationDispatchHeader: { } header, StartIntent: { } fingerprint }) return null;
+        return new(header.Tenant, header.Reference, turn.Instance, new InstanceRef(turn.Instance).Partition, fingerprint);
     }
 
     private static List<QualifiedRootCheckpoint> PrepareWorkerMarks(WorkerRoots roots, CommitBatch batch,
@@ -510,8 +432,7 @@ internal sealed partial class EfStore
             keys.GroupBy(k => k.Scope).All(group => group.SequenceEqual(expected.Where(key => key.Scope == group.Key)));
     }
 
-    private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
-        CancellationToken cancellationToken, ActorDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
+    private PreparedRoot PrepareWorkerTurn(WorkerRoot root, TurnCommit turn, PartitionFence fence)
     {
         // An operator's outcome entry without its command would wedge the root.
         if (turn.Command?.Operator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
@@ -521,15 +442,11 @@ internal sealed partial class EfStore
             case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
             case SettlementCommand settlement: return PrepareSettlement(root, turn, settlement);
             // The park of an actor that was started in memory is written together with that start, before this method is reached.
-            case ParkActor { InMemoryStart: null } park:
-                return turn.Expected is null
-                    ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
-                    : PrepareRootPark(root, turn, park);
+            case ParkActor { InMemoryStart: null } park when park.Covers(turn): return PreparePark(root, turn, park, fence);
             case ContinueActor next when next.Covers(turn): return PrepareLaterTurn(root, turn, next.Inputs, next.CommandsOnly, fence);
             case ApplyOperatorCommand apply when apply.Covers(turn): return PrepareLaterTurn(root, turn, [apply.Operator], apply.CommandsOnly, fence);
             case OperatorDecision decision: return PrepareOperatorDecision(root, turn, decision);
-            case StartActor when turn.Expected is null:
-                return await PrepareStartAsync(root, turn, fence, cancellationToken, pinnedScope, observedCreator);
+            case StartActor first when first.Covers(turn): return PrepareStart(root, turn, first.Start, fence);
             default: throw RootShape(); // Also a commit without a command, and one that does more than its command covers.
         }
     }
@@ -552,48 +469,13 @@ internal sealed partial class EfStore
             });
     }
 
-    private async Task<PreparedRoot?> PrepareStartAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
-        CancellationToken cancellationToken, ActorDb? pinnedScope, StoredCreatorWitness? observedCreator)
+    /// <summary>The first turn of an actor. The writer settles <paramref name="start"/>, if it still is the message that is stored.</summary>
+    private PreparedRoot PrepareStart(WorkerRoot root, TurnCommit turn, Message start, PartitionFence fence)
     {
-        // A park, a deletion, a settlement without a turn and a command on a parked actor have kinds of their own.
-        if (turn.OpensPark || turn.FoundationKept is { Count: > 0 } || turn.Delete || turn.Row is not { } row) throw RootShape();
-        if (turn.FoundationRetainedResponse is not null && row.Parent is not null) throw RootShape();
-        if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
-            throw RootShape();
-        var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
-        var ends = row.Status != InstanceStatus.Running;
-        if (row.Id != root.Actor || row.Creation != 1 || row.StartIntent != root.Fingerprint || row.Revision != 1 ||
-            row.FoundationDispatchHeader is not { } header || header.Tenant != root.Tenant || header.Reference != root.Reference ||
-            turn.Unsubscribe != ends || turn.Held is { Count: > 0 }) throw RootShape();
-
-        // Record equality checks the full shape, including extension fields. Adding a new durable effect
-        // fails closed here until the qualified SQL writer can represent it.
-        var supported = new TurnCommit(turn.Instance, row, turn.Expected, turn.Consumed, turn.Done, turn.Sent,
-            turn.Subscribed, turn.Unsubscribed, turn.Journal, turn.Unsubscribe, turn.Held)
-        {
-            Header = turn.Header, Command = turn.Command,
-            FoundationRootChildSends = turn.FoundationRootChildSends,
-            Contributions = turn.Contributions,
-            FoundationRetainedResponse = turn.FoundationRetainedResponse
-        };
-        var supportedRow = new InstanceRow(row.Id, row.Model, row.Definition, row.Status, row.State, row.Revision,
-            row.Parent,
-            History: row.History, StateVersion: row.StateVersion, Creation: 1, StartIntent: root.Fingerprint,
-            Jobs: row.Jobs, Children: childEffects?.Children,
-            ParentCreation: row.Parent is not null ? 1 : 0)
-            { NextJobGeneration = row.NextJobGeneration, FoundationNullState = row.FoundationNullState, FoundationDispatchHeader = header };
-        if (turn != supported || row != supportedRow) throw RootShape();
-        if (turn.Header is not { } change || change.TypeData != header.Header.TypeData || change.Labels.Count != header.Header.Labels.Count ||
-            change.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value)) throw RootShape();
-        if (turn.Journal is null || turn.Consumed is not [var key] || key != new InboxKey("root:" + root.Actor) ||
-            turn.Done.Count != 0 || ends && (turn.Sent.Count != 0 || row.Jobs is not null)) throw RootShape();
-        var creator = observedCreator?.Creator ?? await ReadPendingCreatorAsync(root, pinnedScope, cancellationToken);
-        if (creator is null) return null;
-        if (row.Model != creator.Start!.Model || row.Definition != creator.Start.Definition || row.History != creator.Start.History || row.Parent != creator.Start.Parent) throw RootShape();
-        var prepared = PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, row.FoundationNullState ? null : row.State, row.StateVersion,
-            change.TypeData, change.Labels, turn.Journal, new(row.Jobs, row.NextJobGeneration), row.Status, header.TerminalGrowth);
-        var sends = EncodeRootFirstSends(root, row, turn);
-        if (sends.Length != 0) prepared = prepared with { JournalTurn = prepared.JournalTurn! with { Sent = sends } };
-        return WithRootChildEffects(prepared, childEffects, row.Parent);
+        var row = turn.Row!;
+        if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw RootShape();
+        var relatives = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
+        var prepared = PrepareFirstRoot(root, start, fence, row, turn.Journal!);
+        return WithRootChildEffects(prepared with { JournalTurn = prepared.JournalTurn! with { Sent = EncodeRootSends(root, row, turn.Sent) } }, relatives, row.Parent);
     }
 }

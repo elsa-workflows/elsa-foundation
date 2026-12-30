@@ -70,7 +70,7 @@ public static class ParkedOperatorCommands
                     }, "as the park of a start in memory"));
                     break;
                 case StartActor: wrong.Add((new ContinueActor([.. turn.Consumed.Select(key => new Message(key.Id, new(turn.Instance), Kinds.Start))]), "as a later turn")); break;
-                case ContinueActor: wrong.Add((new StartActor(), "as a first turn")); break;
+                case ContinueActor next: wrong.Add((new StartActor(next.Inputs[0]), "as a first turn")); break;
                 case ApplyOperatorCommand apply: wrong.Add((new ContinueActor([apply.Operator]), "as a turn that no operator asked for")); break;
             }
             foreach (var (command, described) in wrong)

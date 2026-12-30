@@ -1,9 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
 using static Elsa.Actors.Admissions.RootAdmissionWire;
-using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
@@ -11,17 +8,6 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 internal static class CreatorRows
 {
     internal static bool IsCreator(string? start) => start?.StartsWith(CreatorPrefix, StringComparison.Ordinal) == true;
-
-    /// <summary>The first message of a workflow that has not taken its first turn, or null.</summary>
-    internal static async Task<Message?> ReadPendingAsync(DbContext engine, string tenant, string reference, CancellationToken token)
-    {
-        var row = await (
-            from birth in engine.Set<RootBirthEntity>()
-            join message in engine.Set<StoredMessage>() on birth.Creator equals message.Id
-            where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == 0 && message.Target == birth.Actor && !message.Done
-            select message).AsNoTracking().SingleOrDefaultAsync(token);
-        return row is null ? null : Decode(WorkflowInbox.ToEngine(row));
-    }
 
     internal static PendingRootStartHeader Header(string reference, string? start)
     {

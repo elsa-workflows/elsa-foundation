@@ -57,7 +57,6 @@ internal sealed partial class EfStore
         if (!root.Owns(message.InboxKey)) throw RootShape();
         return Read(message) with
         {
-            RootCreator = row.InboxScope == 0 ? new StoredCreatorWitness(_creatorWitnessIssuer, root, message) : null,
             ReplyTenant = message.ReplyTo is null ? null : root.Tenant
         };
 
