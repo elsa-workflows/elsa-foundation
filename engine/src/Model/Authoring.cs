@@ -45,6 +45,7 @@ internal sealed record InstanceBinding(InstanceField Field) : Binding;
 /// The instance's id, or the correlation id Set Correlation Id last set (null until then). A correlation id given when the
 /// instance starts is K10's start path's to carry.
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<InstanceField>))]
 internal enum InstanceField { Id, CorrelationId }
 
 /// <summary>

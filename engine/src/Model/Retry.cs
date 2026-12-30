@@ -20,7 +20,7 @@ internal sealed partial class Frame
 {
     /// <summary>The <see cref="Workflow.DescriptionHash"/> of the workflow this step was saved for, the only one it can be retried on.</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? WorkflowHash { get; set; }
+    internal string? WorkflowDescriptionHash { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? RetrySource { get; set; }
 }
@@ -29,7 +29,7 @@ internal sealed partial class Work
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal JsonObject? RecoveryInputs { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? WorkflowHash { get; set; }
+    internal string? WorkflowDescriptionHash { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? OperationKey { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -38,8 +38,8 @@ internal sealed partial class Work
 
 internal static class NativeRetries
 {
-    internal static bool Present(NativeState s) => s.Retries is not null || s.Frames.Values.Any(f => f.WorkflowHash is not null || f.RetrySource is not null) ||
-        s.Agenda.Any(w => w.RecoveryInputs is not null || w.WorkflowHash is not null || w.OperationKey is not null || w.RetrySource is not null);
+    internal static bool Present(NativeState s) => s.Retries is not null || s.Frames.Values.Any(f => f.WorkflowDescriptionHash is not null || f.RetrySource is not null) ||
+        s.Agenda.Any(w => w.RecoveryInputs is not null || w.WorkflowDescriptionHash is not null || w.OperationKey is not null || w.RetrySource is not null);
     internal static void Validate(NativeState s)
     {
         var successors = new HashSet<string>(StringComparer.Ordinal); var sources = new HashSet<string>(StringComparer.Ordinal);
@@ -47,7 +47,7 @@ internal static class NativeRetries
         {
             if (r is null || r.Request is null || string.IsNullOrEmpty(id) || id != r.Request.Id || r.Source is null || r.Source.Id != r.Request.Source ||
                 r.Source.Intervention?.Id != r.Request.Incident || r.Source.RecoveryInputs is null && r.Source.InputEvaluation is null ||
-                r.Source.WorkflowHash is null || string.IsNullOrEmpty(r.Source.OperationKey) ||
+                r.Source.WorkflowDescriptionHash is null || string.IsNullOrEmpty(r.Source.OperationKey) ||
                 r.Resolution != "Retried" || string.IsNullOrEmpty(r.Successor) || r.Successor == r.Source.Id || !successors.Add(r.Successor) || !sources.Add(r.Source.Id) || s.Frames.ContainsKey(r.Source.Id))
                 throw new InvalidOperationException("Invalid native retry lineage.");
             NativeInterventions.ValidateIncident(r.Source.Intervention);
@@ -58,7 +58,7 @@ internal static class NativeRetries
             ?? throw new InvalidOperationException("Missing native retry lineage.");
         foreach (var f in s.Frames.Values)
         {
-            if (f.WorkflowHash is not null && f.RecoveryInputs is null && f.InputEvaluation is null)
+            if (f.WorkflowDescriptionHash is not null && f.RecoveryInputs is null && f.InputEvaluation is null)
                 throw new InvalidOperationException("Invalid native recovery material ownership.");
             if (f.RetrySource is { } source)
             {
@@ -66,7 +66,7 @@ internal static class NativeRetries
                 if (f.SelectiveRetry != old.SelectiveRetry ||
                     f.Node != old.Node || f.Parent != old.Parent || f.Tag != old.Tag || f.OperationKey != old.OperationKey || f.LexicalScope != old.LexicalScope ||
                     !JsonNode.DeepEquals(Values.From(f.Scope), Values.From(old.Scope)) ||
-                    !SameInputLineage(f, old) || f.WorkflowHash != old.WorkflowHash)
+                    !SameInputLineage(f, old) || f.WorkflowDescriptionHash != old.WorkflowDescriptionHash)
                     throw new InvalidOperationException("Invalid native successor frame provenance.");
             }
         }
@@ -74,14 +74,14 @@ internal static class NativeRetries
         {
             if (w.RetrySource is null)
             {
-                if (w.RecoveryInputs is not null || w.WorkflowHash is not null || w.OperationKey is not null) throw new InvalidOperationException("Invalid native successor work provenance.");
+                if (w.RecoveryInputs is not null || w.WorkflowDescriptionHash is not null || w.OperationKey is not null) throw new InvalidOperationException("Invalid native successor work provenance.");
                 continue;
             }
             var old = Lineage(w.RetrySource, w.Frame).Source;
             if (w.Resume || w.SelectiveRetry != old.SelectiveRetry || w.Node != old.Node || w.Parent != old.Parent || w.Tag != old.Tag ||
                 w.OperationKey != old.OperationKey || w.Attempt is < 0 or > 1 || w.LexicalScope != old.LexicalScope ||
                 !JsonNode.DeepEquals(Values.From(w.Scope), Values.From(old.Scope)) ||
-                !JsonNode.DeepEquals(w.RecoveryInputs, old.RecoveryInputs) || w.WorkflowHash != old.WorkflowHash)
+                !JsonNode.DeepEquals(w.RecoveryInputs, old.RecoveryInputs) || w.WorkflowDescriptionHash != old.WorkflowDescriptionHash)
                 throw new InvalidOperationException("Invalid native successor work provenance.");
         }
     }
@@ -125,7 +125,7 @@ internal sealed partial class Burst
             return Result("UnsupportedBoundary");
         // Refuse before preparing the parent or copying any pinned inputs from the incident.
         if (node.PreExecutionRefusal is not null) return Result("NotEligible");
-        if (source.WorkflowHash != _wf.DescriptionHash?.Value) return Result("MaterialUnavailable");
+        if (source.WorkflowDescriptionHash != _wf.DescriptionHash?.Value) return Result("MaterialUnavailable");
         if (!InterventionParent(source)) return Result("UnsupportedBoundary");
         if (source.RecoveryInputs is null &&
             (source.InputEvaluation is not { Completed: false } || !CanRetryInputEvaluation(source, node)))
@@ -146,7 +146,7 @@ internal sealed partial class Burst
         var work = new Work { Frame = successor, Node = source.Node, Parent = source.Parent, Tag = source.Tag, LexicalScope = source.LexicalScope,
             SelectiveRetry = source.SelectiveRetry,
             Scope = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal), RetrySource = source.Id,
-            RecoveryInputs = (JsonObject?)source.RecoveryInputs?.DeepClone(), WorkflowHash = source.WorkflowHash, OperationKey = source.OperationKey };
+            RecoveryInputs = (JsonObject?)source.RecoveryInputs?.DeepClone(), WorkflowDescriptionHash = source.WorkflowDescriptionHash, OperationKey = source.OperationKey };
         // All preparation completed. One normal checkpoint owns resolution, parent rebind and the owed successor.
         (_s.Retries ??= new(StringComparer.Ordinal)).Add(request.Id, new(request, archived, successor));
         _s.Frames.Remove(source.Id); parent.State = prepared; _s.Next++; _s.Agenda.Add(work); _retryAccepted = true;

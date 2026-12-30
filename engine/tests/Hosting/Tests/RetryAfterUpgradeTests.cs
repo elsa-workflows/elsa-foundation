@@ -52,7 +52,7 @@ public sealed class RetryAfterUpgradeTests
               "State": null,
               "Scope": {"@iteration:6974656D73:item": "item"},
               "Attempt": 0,
-              "WorkflowHash": "01fc7f837e4ad31bb75d596ca2e98f9fd36698c0716dc6a10d041479f4c6884e"
+              "WorkflowDescriptionHash": "01fc7f837e4ad31bb75d596ca2e98f9fd36698c0716dc6a10d041479f4c6884e"
             }
           },
           "Agenda": [],
@@ -100,8 +100,8 @@ public sealed class RetryAfterUpgradeTests
     }
 
     /// <summary>
-    /// The hash in a saved run covers the names of the engine's node types and kinds of binding, and is compared on a retry.
-    /// After 4.0, renaming one refuses the retries of the runs that wait for one.
+    /// A saved run holds the names of the engine's node types, and a step that can be retried holds a hash that covers them and the kinds of binding.
+    /// After 4.0, renaming a node type ends the runs that are in flight, and renaming a kind of binding refuses their retries.
     /// </summary>
     [Fact]
     public void The_type_names_in_a_saved_run_are_fixed()

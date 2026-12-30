@@ -28,7 +28,7 @@ internal sealed record NativeInputEvaluation(int Version, string Id, bool Comple
             throw new NotSupportedException("Unsupported native input evaluation version.");
         if (!frame.SelectiveRetry || frame.Parent is null ||
             string.IsNullOrEmpty(frame.OperationKey) || evaluation.Id != EvaluationId(frame.OperationKey) ||
-            frame.WorkflowHash is null || !evaluation.Completed && frame.Intervention is null ||
+            frame.WorkflowDescriptionHash is null || !evaluation.Completed && frame.Intervention is null ||
             (evaluation.Version == 1
                 ? evaluation.Composite is not null || evaluation.Completed != (frame.RecoveryInputs is not null)
                 : !ValidComposite(frame, evaluation)))

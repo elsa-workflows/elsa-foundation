@@ -77,7 +77,7 @@ public sealed class SavedRetryStateTests
             "Invalid native intervention ownership."),
         ["operation key"] = (s => s.Agenda[0].OperationKey = "different", ChangedWork),
         ["input"] = (s => s.Agenda[0].RecoveryInputs!["value"] = 99, ChangedWork),
-        ["workflow"] = (s => s.Agenda[0].WorkflowHash = "different", ChangedWork),
+        ["workflow"] = (s => s.Agenda[0].WorkflowDescriptionHash = "different", ChangedWork),
         ["loop item"] = (s => s.Agenda[0].Scope!["currentItem"] = 99, ChangedWork),
         ["no scope"] = (s => s.Agenda[0].LexicalScope = null, ChangedWork),
         ["another scope"] = (s => s.Agenda[0].LexicalScope = "other", ChangedWork),
@@ -106,7 +106,7 @@ public sealed class SavedRetryStateTests
         state.Frames.Add("f", new()
         {
             Id = "f", Node = "leaf", Parent = "p", OperationKey = "operation", SelectiveRetry = true,
-            RecoveryInputs = new() { ["value"] = 17 }, WorkflowHash = "hash",
+            RecoveryInputs = new() { ["value"] = 17 }, WorkflowDescriptionHash = "hash",
             Scope = new() { ["currentItem"] = 7 }, LexicalScope = "borrowed",
             Intervention = new("incident", new("dependency", "unavailable"))
         });
@@ -122,7 +122,7 @@ public sealed class SavedRetryStateTests
         state.Agenda.Add(new()
         {
             Frame = "fresh", Node = "leaf", Parent = "p", RetrySource = "f", OperationKey = source!.OperationKey, SelectiveRetry = true,
-            RecoveryInputs = (JsonObject)source.RecoveryInputs!.DeepClone(), WorkflowHash = "hash",
+            RecoveryInputs = (JsonObject)source.RecoveryInputs!.DeepClone(), WorkflowDescriptionHash = "hash",
             Scope = new() { ["currentItem"] = 7 }, LexicalScope = "borrowed"
         });
         return state;
@@ -136,7 +136,7 @@ public sealed class SavedRetryStateTests
         state.Frames.Add("fresh", new()
         {
             Id = "fresh", Node = work.Node!, Parent = work.Parent, RetrySource = work.RetrySource, OperationKey = work.OperationKey, SelectiveRetry = true,
-            RecoveryInputs = work.RecoveryInputs, WorkflowHash = work.WorkflowHash, Scope = work.Scope, LexicalScope = work.LexicalScope
+            RecoveryInputs = work.RecoveryInputs, WorkflowDescriptionHash = work.WorkflowDescriptionHash, Scope = work.Scope, LexicalScope = work.LexicalScope
         });
         return state;
     }

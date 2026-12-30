@@ -14,7 +14,7 @@ state (workflow run)
   $.Agenda[].SelectiveRetry: boolean
   $.Agenda[].Tag: string
   $.Agenda[].Wait: string
-  $.Agenda[].WorkflowHash: string
+  $.Agenda[].WorkflowDescriptionHash: string
   $.ChildIncidents.IncidentCount: integer
   $.ChildIncidents.IncidentCount: required
   $.ChildIncidents.IncidentIds: required
@@ -65,7 +65,7 @@ state (workflow run)
   $.Frames.*.Tag: string
   $.Frames.*.VariableReadValues.*: any
   $.Frames.*.VariableReads.*: integer
-  $.Frames.*.WorkflowHash: string
+  $.Frames.*.WorkflowDescriptionHash: string
   $.InstanceName: string
   $.InterventionEnabled: boolean
   $.JobQueueWait.Due: integer
@@ -133,7 +133,7 @@ state (workflow run)
   $.Retries.*.Source.Tag: string
   $.Retries.*.Source.VariableReadValues.*: any
   $.Retries.*.Source.VariableReads.*: integer
-  $.Retries.*.Source.WorkflowHash: string
+  $.Retries.*.Source.WorkflowDescriptionHash: string
   $.Retries.*.Successor: string
   $.Started: boolean
   $.StoredValues.*.Driver: string
