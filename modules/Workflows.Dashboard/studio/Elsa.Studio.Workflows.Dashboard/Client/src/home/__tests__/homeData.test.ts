@@ -35,11 +35,8 @@ describe("home dashboard data", () => {
         {
           id: "definition-1",
           name: "Orders",
-          draftId: "draft-orders",
-          description: "Processes new orders.",
           createdAt: "2026-10-17T10:00:00Z",
           lastModifiedAt: "2026-10-18T11:30:00Z",
-          latestVersion: "3",
           publicationState: "published"
         },
         { id: "", name: "Missing identifier" }
@@ -50,33 +47,12 @@ describe("home dashboard data", () => {
     expect(workflows.map(item => item.id)).toEqual(["definition-1", "created-fallback", "older", "untimed"]);
     expect(workflows[0]).toMatchObject({
       name: "Orders",
-      description: "Processes new orders.",
       createdAt: "2026-10-17T10:00:00Z",
       lastModifiedAt: "2026-10-18T11:30:00Z",
-      latestVersion: "3",
-      publicationState: "published",
-      draftId: "draft-orders"
+      publicationState: "published"
     });
     expect(getJson).toHaveBeenCalledTimes(1);
     expect(getJson).toHaveBeenCalledWith(definitionsPath, { signal });
-  });
-
-  it("retains draft identity for every returned definition, including candidates beyond the recent preview", async () => {
-    const api = stubApi();
-    const definitions = Array.from({ length: 9 }, (_, index) => ({
-      id: `definition-${index + 1}`,
-      name: `Workflow ${index + 1}`,
-      draftId: index === 8 ? "draft-ninth" : index === 7 ? "  " : `draft-${index + 1}`,
-      publicationState: "published"
-    }));
-    mockGetJson(api, () => ({ items: definitions }));
-
-    const workflows = await loadRecentWorkflows(api, new AbortController().signal);
-
-    expect(workflows).toHaveLength(9);
-    expect(workflows.map(item => item.draftId)).toEqual([
-      "draft-1", "draft-2", "draft-3", "draft-4", "draft-5", "draft-6", "draft-7", undefined, "draft-ninth"
-    ]);
   });
 
   it("uses one bulk definition lookup to label runs and preserves explicit run names", async () => {
@@ -92,8 +68,7 @@ describe("home dashboard data", () => {
             status: "Running",
             createdAt: "2026-10-18T11:00:00Z",
             startedAt: "2026-10-18T11:00:02Z",
-            updatedAt: "2026-10-18T11:02:00Z"
-          },
+              },
           {
             workflowExecutionId: "run-2",
             definitionId: "definition-1",
@@ -123,14 +98,11 @@ describe("home dashboard data", () => {
       {
         id: "run-1",
         name: "Orders",
-        definitionId: "definition-1",
-        definitionVersion: "3",
         status: "Running",
         createdAt: "2026-10-18T11:00:00Z",
-        startedAt: "2026-10-18T11:00:02Z",
-        updatedAt: "2026-10-18T11:02:00Z"
+        startedAt: "2026-10-18T11:00:02Z"
       },
-      { id: "run-2", name: "Explicit run name", definitionVersion: "2", status: "Completed" },
+      { id: "run-2", name: "Explicit run name", status: "Completed" },
       { id: "run-3", name: "Explicit definition label", status: "Suspended" },
       { id: "run-missing", name: "run-missing" },
       { id: "run-deleted", name: "run-deleted" }
@@ -161,9 +133,10 @@ describe("home dashboard data", () => {
       ? { items: [{ workflowExecutionId: "run-1", definitionId: "definition-1", status: "Faulted" }] }
       : { items: [{ id: "definition-1", name: "Orders" }] });
 
-    await expect(loadNeedsAttention(api, signal)).resolves.toMatchObject([
-      { id: "run-1", name: "Orders", status: "Faulted" }
-    ]);
+    await expect(loadNeedsAttention(api, signal)).resolves.toMatchObject({
+      hasRuns: true,
+      runs: [{ id: "run-1", name: "Orders", status: "Faulted" }]
+    });
     expect(getJson).toHaveBeenCalledTimes(2);
     expect(getJson).toHaveBeenCalledWith(attentionRunsPath, { signal });
     expect(getJson).toHaveBeenCalledWith(definitionsPath, { signal });
@@ -180,14 +153,11 @@ describe("home dashboard data", () => {
     expect(getJson).toHaveBeenCalledWith(attentionRunsPath, { signal });
   });
 
-  it("reports an all-clear only after a successful empty attention page", async () => {
+  it.each([[true, [{ workflowExecutionId: "run-1" }]], [false, []]])("tells an all-clear from an installation without runs: %s", async (hasRuns, items) => {
     const api = stubApi();
-    const signal = new AbortController().signal;
-    const getJson = mockGetJson(api, () => ({ items: [], nextCursor: null, hasNext: false, count: 0 }));
+    mockGetJson(api, url => ({ items: url === recentRunsPath ? items : [] }));
 
-    await expect(loadNeedsAttention(api, signal)).resolves.toEqual([]);
-    expect(getJson).toHaveBeenCalledTimes(1);
-    expect(getJson).toHaveBeenCalledWith(attentionRunsPath, { signal });
+    await expect(loadNeedsAttention(api, new AbortController().signal)).resolves.toEqual({ runs: [], hasRuns });
   });
 
   it("preserves aborts from both the runtime page and the definition lookup", async () => {

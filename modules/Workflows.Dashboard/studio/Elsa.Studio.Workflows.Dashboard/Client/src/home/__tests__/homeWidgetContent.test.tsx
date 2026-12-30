@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
-import { NeedsAttentionWidget, QuickActionsWidget, RecentRunsWidget, RecentWorkflowsWidget } from "../HomeListWidget";
+import { NeedsAttentionWidget, RecentRunsWidget, RecentWorkflowsWidget } from "../HomeListWidget";
 import { navigateStudioPath } from "../homeData";
 
 vi.mock("../homeData", async importOriginal => ({
@@ -34,65 +34,51 @@ const props = { settings: undefined, size: "medium" as const };
 
 describe("Home widget content", () => {
   it("opens a recent definition through the supported query route", () => {
-    const host = render(<RecentWorkflowsWidget {...props} snapshot={[{ id: "definition / 1", name: "Order intake", description: "Receive and acknowledge an order", lastModifiedAt: "2026-10-17T12:00:00Z" }]} />);
-    const link = host.querySelector<HTMLAnchorElement>(".home-record")!;
+    const host = render(<RecentWorkflowsWidget {...props} snapshot={[{ id: "definition / 1", name: "Order intake", lastModifiedAt: "2026-10-17T12:00:00Z" }]} />);
+    const link = host.querySelector("a")!;
     expect(link.getAttribute("href")).toBe("/workflows/definitions?definition=definition%20%2F%201");
-    expect(link.textContent).toContain("Order intake");
-    expect(link.textContent).toContain("Receive and acknowledge an order");
     expect(link.querySelector("time")?.dateTime).toBe("2026-10-17T12:00:00Z");
     link.click();
     expect(navigateStudioPath).toHaveBeenCalledWith(link.getAttribute("href"));
   });
 
-  it("keeps unknown metadata out of a workflow row and bounds the preview list", () => {
-    const host = render(<RecentWorkflowsWidget {...props} snapshot={Array.from({ length: 12 }, (_, index) => ({ id: String(index), name: `Workflow ${index}`, createdAt: "invalid date" }))} />);
-    expect(host.querySelectorAll(".home-record")).toHaveLength(4);
-    expect(host.querySelector("time")).toBeNull();
-    expect(host.querySelector(".home-browse-link")?.getAttribute("href")).toBe("/workflows/definitions");
-    expect(host.textContent).not.toContain("Invalid Date");
+  it("names a workflow's state only when it isn't published, and leaves an unreadable time out", () => {
+    const host = render(<RecentWorkflowsWidget {...props} snapshot={[
+      { id: "1", name: "Orders", publicationState: "Published", createdAt: "invalid date" },
+      { id: "2", name: "Invoices", publicationState: "Draft" }
+    ]} />);
+    expect([...host.querySelectorAll("a")].map(link => link.textContent)).toEqual(["Orders", "InvoicesDraft"]);
   });
 
   it("separates technical run identity from its name and retains the run link and status", () => {
     const host = render(<RecentRunsWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Completed", startedAt: "2026-10-17T12:00:00Z" }, { id: "run-2", name: "run-2", status: "Running" }]} />);
-    expect(host.querySelectorAll(".home-record-title")[0]?.textContent).toBe("Order intake");
-    expect(host.querySelectorAll(".home-record-title")[1]?.textContent).toBe("Workflow run");
-    expect(host.querySelector(".home-record-id")?.textContent).toBe("run-1");
-    expect(host.querySelector(".home-record")?.getAttribute("href")).toBe("/workflows/instances/run-1");
-    expect(host.querySelector('[data-tone="success"]')).not.toBeNull();
-    expect(host.textContent).toContain("Completed");
+    expect([...host.querySelectorAll("strong")].map(name => name.textContent)).toEqual(["Order intake", "Workflow run"]);
+    expect(host.querySelector("code")?.textContent).toBe("run-1");
+    expect(host.querySelector("a")?.getAttribute("href")).toBe("/workflows/instances/run-1");
+    expect(host.querySelector('[data-tone="success"]')?.textContent).toBe("Completed");
   });
 
-  it("says what a run that is still running needs", () => {
-    const host = render(<NeedsAttentionWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Running" }]} />);
-    expect(host.textContent).toContain("Retry needed");
-    expect(host.textContent).toContain("Running");
-    expect(host.textContent).not.toContain("All clear");
+  it("counts the runs that need attention, says what each needs and leads to all of them", () => {
+    const runs = [{ id: "run-1", name: "Order intake", status: "Running" }, ...Array.from({ length: 4 }, (_, index) => ({ id: `failed-${index}`, name: "Invoices", status: "Faulted" }))];
+    const host = render(<NeedsAttentionWidget {...props} snapshot={{ hasRuns: true, runs }} />);
+    expect(host.querySelector("h3")?.textContent).toBe("5 runs need attention");
+    expect([...host.querySelectorAll("li .studio-status-chip")].map(chip => chip.textContent)).toEqual(["Retry needed", "Faulted", "Faulted"]);
+    expect(host.querySelector("header a")?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");
   });
 
-  it("leads to every run that needs attention", () => {
-    const host = render(<NeedsAttentionWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Faulted", completedAt: "2026-10-17T12:00:00Z" }]} />);
-    expect(host.querySelector(".home-browse-link")?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");
-    expect(host.querySelector("time")?.textContent).toMatch(/^Ended /);
+  it.each([[1, "1 run needs attention"], [8, "8 or more runs need attention"]])("words the number of runs that need attention: %i", (count, title) => {
+    const runs = Array.from({ length: count }, (_, index) => ({ id: String(index), name: "Orders", status: "Faulted" }));
+    expect(render(<NeedsAttentionWidget {...props} snapshot={{ hasRuns: true, runs }} />).querySelector("h3")?.textContent).toBe(title);
   });
 
-  it("offers a clear empty state and actionable shortcuts", () => {
-    const host = render(<><NeedsAttentionWidget {...props} snapshot={[]} /><QuickActionsWidget /></>);
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("All clear");
-    expect(host.querySelectorAll(".home-action")).toHaveLength(2);
-    expect(host.querySelector(".home-action-shortcut")?.getAttribute("href")).toBe("/workflows/instances");
-  });
-  it("omits the runtime shortcut when only authoring is supported",() => {
-    const host=render(<QuickActionsWidget runtimeAvailable={false} />);
-    expect(host.querySelectorAll(".home-action")).toHaveLength(2);expect(host.querySelector(".home-action-shortcut")).toBeNull();
-  });
-  it("omits the activities card when the server has no reusable activities", () => {
-    const host = render(<QuickActionsWidget activitiesAvailable={false} />);
-    expect([...host.querySelectorAll(".home-action")].map(card => card.getAttribute("href"))).toEqual(["/workflows/definitions"]);
-  });
-  it("qualifies resource hrefs for copy and modified-click navigation",() => {
-    window.history.replaceState({},"","/?backend=runtime");
-    const host=render(<RecentRunsWidget {...props} snapshot={[{id:"shared-id",name:"Runtime only",status:"Running"}]} />);
-    expect(host.querySelector(".home-record")?.getAttribute("href")).toBe("/workflows/instances/shared-id?backend=runtime");
+  it("is one line when no run needs attention, and nothing before the first run", () => {
+    expect(render(<NeedsAttentionWidget {...props} snapshot={{ hasRuns: true, runs: [] }} />).textContent).toBe("No runs need attention");
+    expect(render(<NeedsAttentionWidget {...props} snapshot={{ hasRuns: false, runs: [] }} />).childElementCount).toBe(0);
   });
 
+  it("qualifies resource hrefs for copy and modified-click navigation", () => {
+    window.history.replaceState({}, "", "/?backend=runtime");
+    const host = render(<RecentRunsWidget {...props} snapshot={[{ id: "shared-id", name: "Runtime only", status: "Running" }]} />);
+    expect(host.querySelector("a")?.getAttribute("href")).toBe("/workflows/instances/shared-id?backend=runtime");
+  });
 });

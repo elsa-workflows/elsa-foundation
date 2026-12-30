@@ -3,51 +3,22 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
 import { AnonymousAuthProvider, AuthProvider, homeWidgetIds } from "@elsa-workflows/studio-sdk";
-import { GetStartedWidget, homeDocsLinks } from "../GetStartedWidget";
-import { QuickActionsWidget, RecentRunsWidget, RecentWorkflowsWidget, TasksWidget } from "../HomeListWidget";
+import { GetStartedWidget } from "../GetStartedWidget";
+import type { GetStartedSnapshot } from "../getStartedSteps";
 import { runStatusTone } from "../homeData";
 import { registerWorkflowHome } from "../registerWorkflowHome";
-import { register } from "../../module";
 import { authenticatedManager, stubApi } from "./testSupport";
 
-describe("Home default landing", () => {
-  it("registers the workflow task group and the core workflow widgets with the module", () => {
-    const api = stubApi();
-    register(api);
-    expect(api.homeSections.list().map(section => [section.id, section.moduleId, section.requiresFeature])).toEqual([
-      ["workflows.tasks", "Elsa.Studio.Workflows.Dashboard", "workflows"]
-    ]);
-    expect(api.homeWidgets.list().map(widget => widget.id)).toEqual([
-      homeWidgetIds.getStarted,
-      homeWidgetIds.quickActions,
-      homeWidgetIds.recentWorkflows,
-      homeWidgetIds.recentRuns,
-      homeWidgetIds.needsAttention,
-      homeWidgetIds.tasks,
-      "workflows.portfolio",
-      "workflows.run-health"
-    ]);
-    expect(api.homeWidgets.list().every(widget => widget.moduleId === "Elsa.Studio.Workflows.Dashboard")).toBe(true);
-  });
+const newInstallation = { definitionExists: false, runExists: false };
 
-  it("marks Get started complete only when every step is done", () => {
+describe("Workflow Home", () => {
+  it("completes Get started with a workflow and a run", () => {
     const api = stubApi();
     registerWorkflowHome(api);
     const getStarted = api.homeWidgets.list().find(widget => widget.id === homeWidgetIds.getStarted)!;
-    expect(getStarted.isComplete?.({ definitionExists: true, runExists: true, runDetailOpened: false })).toBe(false);
-    expect(getStarted.isComplete?.({ definitionExists: true, runExists: true, runDetailOpened: true })).toBe(true);
+    expect(getStarted.isComplete?.({ definitionExists: true, runExists: false })).toBe(false);
+    expect(getStarted.isComplete?.({ definitionExists: true, runExists: true })).toBe(true);
     expect(getStarted.isComplete?.(undefined)).toBe(false);
-  });
-
-  it("registers Tasks as a user-tasks inbox entry point without a data loader", () => {
-    const api = stubApi();
-    registerWorkflowHome(api);
-    const tasks = api.homeWidgets.list().find(widget => widget.id === "home.tasks");
-    expect(tasks?.requiresFeature).toBe("user-tasks");
-    expect(tasks?.load).toBeUndefined();
-    expect(tasks?.description).toMatch(/tasks inbox/i);
-    expect(tasks?.description).not.toMatch(/when user tasks are enabled/i);
-    expect(tasks?.description).not.toMatch(/assigned tasks appear here/i);
   });
 
   it("maps run status to semantic tones", () => {
@@ -58,59 +29,33 @@ describe("Home default landing", () => {
     expect(runStatusTone(undefined)).toBe("neutral");
   });
 
-  it("renders Get started docs links and the next step", () => {
-    const host = mount(<GetStartedWidget snapshot={{ definitionExists: false, runExists: false, runDetailOpened: false }} settings={undefined} size="full" />);
-    expect(host.textContent).toContain("Create a workflow");
-    expect(host.textContent).toContain("Documentation");
-    expect(host.textContent).toContain("New to Elsa?");
-    expect(homeDocsLinks.map(link => link.href)).toEqual([
-      "https://v4.elsaworkflows.io/essentials/quickstart",
-      "https://v4.elsaworkflows.io/essentials/first-workflow",
-      "https://v4.elsaworkflows.io/studio"
-    ]);
-    for (const link of homeDocsLinks) {
-      expect(host.querySelector(`a[href="${link.href}"]`)).not.toBeNull();
-    }
-    host.unmount();
-  });
+  it("puts the button of Get started on the first open step", () => {
+    const fresh = mount(<GetStarted snapshot={newInstallation} />);
+    expect(fresh.querySelector('[aria-current="step"]')?.textContent).toContain("Create a workflow");
+    expect(fresh.querySelector("a.studio-button")?.getAttribute("href")).toBe("/workflows/definitions?homeAction=create");
+    fresh.unmount();
 
-  it("renders quick actions, empty states, run status, and the Tasks empty state", () => {
-    const host = mount(
-      <div>
-        <QuickActionsWidget />
-        <RecentWorkflowsWidget snapshot={[]} settings={undefined} size="medium" />
-        <RecentRunsWidget snapshot={[{ id: "run-1", name: "Orders", status: "Completed" }]} settings={undefined} size="medium" />
-        <TasksWidget />
-      </div>
-    );
-    expect(host.textContent).toContain("Create a workflow");
-    expect(host.textContent).toContain("Open the designer");
-    expect(host.textContent).toContain("No workflows yet");
-    expect(host.textContent).toContain("Orders");
-    expect(host.textContent).toContain("Completed");
-    expect(host.querySelector('.home-record-trailing [data-tone="success"]')?.textContent).toBe("Completed");
-    expect(host.textContent).toContain("Your assigned work is on the User tasks page.");
-    expect(host.textContent).toContain("Open tasks");
-    host.unmount();
+    const created = mount(<GetStarted snapshot={{ definitionExists: true, runExists: false }} />);
+    expect(created.querySelector('[aria-current="step"]')?.textContent).toContain("Run it");
+    expect(created.querySelector("a.studio-button")?.getAttribute("href")).toBe("/workflows/definitions");
+    expect(created.linkTexts).toContain("Create another");
+    created.unmount();
   });
 
   it.each([
     [["*:read"], false],
     [["workflows/design:*"], true]
   ])("offers creating a workflow with %j only when that allows it: %s", (permissions, offered) => {
-    const host = mount(
-      <AuthProvider manager={authenticatedManager({ permissions })}>
-        <GetStartedWidget snapshot={{ definitionExists: false, runExists: false, runDetailOpened: false }} settings={undefined} size="full" />
-        <QuickActionsWidget />
-        <RecentWorkflowsWidget snapshot={[]} settings={undefined} size="medium" />
-      </AuthProvider>
-    );
-    expect(host.linkTexts.filter(text => text.startsWith("Create a workflow"))).toHaveLength(offered ? 2 : 0);
+    const host = mount(<AuthProvider manager={authenticatedManager({ permissions })}><GetStarted snapshot={newInstallation} /></AuthProvider>);
+    expect(host.querySelector("a.studio-button") !== null).toBe(offered);
     expect(host.textContent?.includes("Creating a workflow requires workflow design access.")).toBe(!offered);
-    expect(host.textContent).toContain("Open the designer");
     host.unmount();
   });
 });
+
+function GetStarted({ snapshot }: { snapshot: GetStartedSnapshot }) {
+  return <GetStartedWidget snapshot={snapshot} settings={undefined} size="full" />;
+}
 
 function mount(node: React.ReactElement) {
   const container = document.createElement("div");

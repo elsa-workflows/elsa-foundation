@@ -3,7 +3,12 @@ import { attachDashboardJson, dashboardBackend, observeNativeAssistantBoundary, 
 import { captureDashboardAppearances } from "./nativeDashboardsJourney";
 
 type Layout = { source: string; revision?: string; schemaVersion: number; value: { widgets: { id: string; size: string; visible: boolean; options?: unknown }[] } };
-const canonicalAuthenticatedHome = ["home.get-started", "home.quick-actions", "home.recent-workflows", "home.recent-runs", "home.needs-attention", "home.tasks"];
+const builtInHome = [
+  { id: "home.get-started", size: "full", visible: true },
+  { id: "home.needs-attention", size: "full", visible: true },
+  { id: "home.recent-runs", size: "wide", visible: true },
+  { id: "home.recent-workflows", size: "small", visible: true }
+];
 const homeOwners = {
   authenticatedDefault: "foundation/Preferences/src/Core/StudioHomeLayout.cs",
   page: "studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage.tsx",
@@ -35,12 +40,14 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     await expect(homeWidgets.locator(".dashboard-widget-body").getByRole("alert")).toHaveCount(0);
   }
   try {
-    await waitForSettledHome(original.value);
-    const widgetIds = await homeWidgets.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-widget-id")));
-    expect(widgetIds).toEqual(canonicalAuthenticatedHome);
-    const expectedBuiltIn = canonicalAuthenticatedHome.map((id, index) => ({ id, size: index === 0 ? "full" : "medium", visible: true }));
-    expect(original.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(expectedBuiltIn);
-    expect(previousDefault.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(expectedBuiltIn);
+    expect(original.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(builtInHome);
+    expect(previousDefault.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(builtInHome);
+    // Get started leaves by itself once the backend has a workflow and a run, which other journeys may have made.
+    await expect(homeWidgets.last()).toHaveAttribute("data-widget-id", "home.recent-workflows", { timeout: 30_000 });
+    await expect(page.locator('.dashboard-grid > .dashboard-widget[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+    const checklistShown = await page.locator('[data-widget-id="home.get-started"]').count() > 0;
+    const shown = { widgets: original.value.widgets.map(widget => widget.id === "home.get-started" ? { ...widget, visible: checklistShown } : widget) };
+    await waitForSettledHome(shown);
     await attachDashboardJson(info, "home-default-baseline.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", owners: homeOwners, documentation: "studio/src/essentials/Elsa.Studio.Hosting/README.md#home", authenticatedDefault: original.value, anonymousFallback: "The client fallback is a separate source and is not exercised by this authenticated server-default journey. Main-source comparison belongs to the review evidence, not this runtime result." });
     await capture(page, info, "home-widgets");
     await page.getByRole("button", { name: "Refresh Home: refresh interval", exact: true }).click();
@@ -94,9 +101,9 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     const write = page.waitForResponse(response => response.request().method() === "PUT" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
     await move.press("Enter"); expect((await write).ok()).toBe(true);
     await expect(page.locator(`[data-widget-id="${firstId}"]`).getByRole("button", { name: `Move ${title} later`, exact: true })).toBeFocused();
-    const resized = page.locator(`[data-widget-id="${firstId}"]`); const size = resized.getByRole("combobox", { name: `Size of ${title}`, exact: true });
+    const resized = page.locator(`[data-widget-id="${firstId}"]`); const size = resized.getByRole("combobox", { name: "Size", exact: true });
     const sizes = await size.locator("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value));
-    const chosen = sizes.find(value => normalizeSize(value) !== original.value.widgets.find(widget => widget.id === firstId)?.size) ?? sizes[0];
+    const chosen = sizes.find(value => normalizeSize(value) !== original.value.widgets.find(widget => widget.id === firstId)?.size)!;
     const chosenSize = normalizeSize(chosen);
     const sizeWrite = page.waitForResponse(response => response.request().method() === "PUT" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
     await size.selectOption(chosen); expect((await sizeWrite).ok()).toBe(true); await expect(resized).toHaveAttribute("data-size", chosenSize);

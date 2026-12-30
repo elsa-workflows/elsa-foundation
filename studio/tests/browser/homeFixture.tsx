@@ -1,60 +1,64 @@
-import React, { useEffect } from "react";
-import { AnonymousAuthProvider, AuthProvider, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioDashboardWidgetContribution, type StudioSettingEditorContribution } from "@elsa-workflows/studio-sdk";
-import { StatusChip } from "@elsa-workflows/studio-ui";
+import React, { useMemo } from "react";
+import {
+  AuthProvider,
+  type AuthCapabilities,
+  type AuthProviderManager,
+  type AuthSession,
+  createContributionRegistry,
+  studioSlots,
+  type ElsaStudioModuleApi,
+  type StudioDashboardWidgetContribution,
+  type StudioNavigationContribution,
+  type StudioSettingDescriptor,
+  type StudioSettingEditorContribution
+} from "@elsa-workflows/studio-sdk";
+import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
 import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
-import { homeLayoutLocalStoragePrefix } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
-import { HomeTaskGroup } from "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
-import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
+import { builtInHomeLayout, createHomeLayoutScope, homeLayoutLocalStoragePrefix, homeLayoutRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
+import { register as registerWorkflowDashboard } from "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/module";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/home.css";
-import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+import { navigateStudioPath } from "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/homeData";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
-const searchParams = new URLSearchParams(window.location.search);
-const edit = searchParams.get("edit") === "1";
-const requestedTheme = searchParams.get("theme");
-const dark = requestedTheme === "dark";
-const themeId = dark ? "classic" : requestedTheme ?? "classic";
-const requestedAppearance = searchParams.get("appearance");
-const appearance = dark ? "dark" : isAppearanceMode(requestedAppearance) ? requestedAppearance : "light";
-const runtimeAccess = searchParams.get("runtimeAccess");
-const fixtureSession: AuthSession = {
-  status: "authenticated", subject: "home-access-fixture", tenantId: "fixture", roles: [],
-  permissions: ["workflows/design:manage", ...(runtimeAccess === "allowed" ? ["workflows/runtime:read"] : [])]
-};
-const fixtureManager: AuthProviderManager = {
-  getSession: () => fixtureSession,
-  subscribe: () => () => undefined,
-  getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
-  initialize: async () => fixtureSession,
-  login: async () => undefined,
-  handleCallback: async () => fixtureSession,
-  logout: async () => undefined,
-  getAccessToken: async () => null,
-  refresh: async () => fixtureSession
-};
+declare global {
+  interface Window {
+    __homeRequests?: string[];
+    __homeLayouts?: unknown[];
+  }
+}
 
+const params = new URLSearchParams(window.location.search);
+/** `new` is an installation without a workflow or a run, `clear` one without a run that needs attention. */
+const state = params.get("state") ?? "ready";
+/** The user added the statistics widgets, which the default layout leaves out. */
+const statistics = params.has("statistics");
+const dark = params.get("theme") === "dark";
+const appearance = dark ? "dark" : "light";
 const moduleNavigation: StudioNavigationContribution[] = [
   { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
   { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
   { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "operate" }
 ];
 
-function widget(overrides: Partial<StudioDashboardWidgetContribution>): StudioDashboardWidgetContribution {
-  return {
-    id: "widget",
-    moduleId: "Elsa.Studio.Workflows.Dashboard",
-    title: "Widget",
-    defaultVisible: true,
-    defaultSize: "medium",
-    supportedSizes: ["medium", "full"],
-    component: () => null,
-    ...overrides
-  };
+export function HomeFixture() {
+  const permissions = useMemo(() => state === "denied" ? [] : ["workflows/design:manage", "workflows/runtime:read", "workflows/dashboard:read"], []);
+  const manager = useMemo(() => createManager(permissions), [permissions]);
+  const api = useMemo(() => createHomeApi(state, permissions), [permissions]);
+  setAppearanceMode(appearance);
+  const navigation = getStudioNavigation(moduleNavigation);
+
+  return (
+    <AuthProvider manager={manager}>
+      <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" enabledFeatures={api.runtime.enabledFeatures} onNavigate={() => undefined}>
+        <HomePage api={api} navigate={navigateStudioPath} />
+      </ShellFrame>
+    </AuthProvider>
+  );
 }
 
-export function createWidgetHost() {
+function createHost() {
   const items: StudioDashboardWidgetContribution[] = [];
   const widgets = {
     add: (item: StudioDashboardWidgetContribution) => { items.push(item); },
@@ -82,182 +86,205 @@ export function createWidgetHost() {
     routes: { add() {}, list: () => [], compose: () => [], slot: widgets.slot },
     dashboardWidgets: widgets,
     homeWidgets: widgets,
-    homeSections: { add() {}, list: () => sections, compose: () => [], slot: widgets.slot },
+    homeActions: createContributionRegistry({ slot: studioSlots.homeActions }),
     settingEditors
   } as unknown as ElsaStudioModuleApi;
-  // The workflow dashboard module contributes the workflow task group above the widget grid.
-  const sections = [{ id: "workflows.tasks", moduleId: "Elsa.Studio.Workflows.Dashboard", requiresFeature: "workflows", component: () => <HomeTaskGroup api={api} /> }];
-  return { api, widgets };
+  return api;
 }
 
-function seedLayout(api: ElsaStudioModuleApi, widgetIds: string[]) {
-  const scope = {
-    studioHostId: api.runtime.hostId ?? "default",
-    backendBaseUrl: api.backend.baseUrl,
-    subjectId: "anonymous",
-    tenantId: "default"
+function createHomeApi(responseState: string, permissions: string[]): ElsaStudioModuleApi {
+  const api = createHost();
+  const session = createSession(permissions);
+  api.runtime.identity = { subject: session.subject, tenantId: session.tenantId };
+  const scope = createHomeLayoutScope(api, session);
+  window.localStorage.removeItem(`${homeLayoutLocalStoragePrefix}${encodeURIComponent(JSON.stringify(scope))}`);
+  window.__homeRequests = [];
+  window.__homeLayouts = [];
+
+  const http = api.backend.http;
+  http.getJson = async <T,>(url: string): Promise<T> => {
+    window.__homeRequests?.push(url);
+    const request = new URL(url, api.backend.baseUrl);
+    const path = request.pathname;
+
+    if (path === homeLayoutRoute && statistics) return {
+      source: "user", namespace: "home-layout", schemaVersion: 1,
+      value: { widgets: [...builtInHomeLayout.widgets, { id: "workflows.run-health", size: "wide", visible: true }, { id: "workflows.portfolio", size: "small", visible: true }] }
+    } as T;
+    if (path === "/design/workflows/definitions") return (responseState === "new" ? [] : workflowDefinitions) as T;
+    if (path === "/runtime/workflows/instances/page") {
+      if (responseState === "new" || responseState === "clear" && request.searchParams.has("needsAttention")) return [] as T;
+      return (request.searchParams.has("needsAttention") ? attentionRuns : recentRuns) as T;
+    }
+    if (path === "/_elsa/workflows/dashboard/definitions") return portfolioSnapshot(responseState) as T;
+    if (path === "/_elsa/workflows/dashboard/runs") return runHealthSnapshot(request.searchParams, responseState) as T;
+
+    const definitionMatch = path.match(/^\/design\/workflows\/definitions\/([^/]+)$/);
+    if (definitionMatch) {
+      const id = decodeURIComponent(definitionMatch[1]);
+      const name = definitionNames.get(id);
+      if (name) return { id, name } as T;
+    }
+    throw httpNotFound();
   };
+  http.putJson = async <T,>(_url: string, body: unknown): Promise<T> => {
+    const value = (body as { value?: unknown }).value;
+    window.__homeLayouts?.push(value);
+    return {
+      source: "user",
+      namespace: "home-layout",
+      schemaVersion: 1,
+      revision: `browser-rev-${window.__homeLayouts?.length ?? 1}`,
+      value
+    } as T;
+  };
+
+  registerBuiltInSettingEditors(api);
+  registerWorkflowDashboard(api);
+  if (responseState === "settings") registerSettingsFixture(api, scope);
+  return api;
+}
+
+function registerSettingsFixture(api: ElsaStudioModuleApi, scope: ReturnType<typeof createHomeLayoutScope>) {
+  const descriptor: StudioSettingDescriptor = {
+    name: "message", displayName: "Message", jsonType: "string", required: true,
+    secret: false, sensitive: false, restartRequired: false, advanced: false, experimental: false, options: []
+  };
+  api.dashboardWidgets.add({
+    id: "fixture.settings",
+    moduleId: "HomeFixture",
+    title: "Fixture settings",
+    defaultVisible: true,
+    defaultSize: "wide",
+    supportedSizes: ["wide"],
+    settings: {
+      schemaVersion: 1,
+      defaults: { message: "not-ready" },
+      descriptors: [descriptor],
+      validate: value => {
+        const message = (value as { message?: unknown } | null)?.message;
+        return message === "ready" ? { message } : null;
+      }
+    },
+    isEmpty: () => true,
+    emptyState: { title: "This widget needs configuration.", description: "Set the message to make the widget ready." },
+    component: () => null
+  });
+
   window.localStorage.setItem(`${homeLayoutLocalStoragePrefix}${encodeURIComponent(JSON.stringify(scope))}`, JSON.stringify({
     source: "local",
     namespace: "home-layout",
     schemaVersion: 1,
-    value: {
-      widgets: widgetIds.map(id => ({ id, size: id === "home.get-started" ? "full" : "medium", visible: true }))
-    }
+    value: { widgets: [{ id: "fixture.settings", size: "wide", visible: true, options: { message: "not-ready" } }] }
   }));
 }
 
-function createHomeApi(): ElsaStudioModuleApi {
-  const { api } = createWidgetHost();
-
-  api.dashboardWidgets.add(widget({
-    id: "home.get-started",
-    title: "Get started",
-    description: "Create a workflow, run it, and see what happened.",
-    defaultSize: "full",
-    supportedSizes: ["full"],
-    core: true,
-    component: () => (
-      <div className="home-get-started">
-        <p className="home-get-started-progress">2 of 3 done</p>
-        <ol className="home-get-started-steps">
-          <li data-done="true">Create a workflow</li>
-          <li data-done="true">Run it</li>
-          <li data-done="false">See what happened</li>
-        </ol>
-        <a className="home-get-started-cta" href="/workflows/instances">See what happened</a>
-        <section className="home-docs" aria-labelledby="home-docs-title">
-          <h4 id="home-docs-title">Documentation</h4>
-          <p>Guides for Studio and your next workflow.</p>
-          <ul>
-            <li><a href="https://v4.elsaworkflows.io/essentials/quickstart" target="_blank" rel="noreferrer">Try Elsa locally</a></li>
-            <li><a href="https://v4.elsaworkflows.io/essentials/first-workflow" target="_blank" rel="noreferrer">Your first workflow</a></li>
-            <li><a href="https://v4.elsaworkflows.io/studio" target="_blank" rel="noreferrer">Elsa Studio</a></li>
-          </ul>
-        </section>
-      </div>
-    )
-  }));
-  api.dashboardWidgets.add(widget({
-    id: "home.quick-actions",
-    title: "Quick actions",
-    description: "Shortcuts for your workflows.",
-    core: true,
-    requiresFeature: "workflows",
-    component: () => (
-      <ul className="home-quick-actions">
-        <li><a href="/workflows/definitions">Create a workflow</a></li>
-        <li><a href="/workflows/definitions">Open the designer</a></li>
-      </ul>
-    )
-  }));
-  api.dashboardWidgets.add(widget({
-    id: "home.recent-workflows",
-    title: "Recent workflows",
-    description: "The latest workflow definitions.",
-    core: true,
-    requiresFeature: "workflows",
-    component: () => <ul className="home-widget-list"><li><a href="/workflows/definitions/orders"><span>Orders</span></a></li></ul>
-  }));
-  api.dashboardWidgets.add(widget({
-    id: "home.recent-runs",
-    title: "Recent runs",
-    description: "The latest workflow executions and their status.",
-    core: true,
-    requiresFeature: "workflows",
-    component: () => (
-      <ul className="home-widget-list">
-        <li>
-          <a href="/workflows/instances/run-1">
-            <span>Orders</span>
-            <StatusChip tone="success">Completed</StatusChip>
-          </a>
-        </li>
-      </ul>
-    )
-  }));
-  api.dashboardWidgets.add(widget({
-    id: "home.needs-attention",
-    title: "Needs attention",
-    description: "Failed, faulted, incident-bearing and long-waiting runs.",
-    core: true,
-    requiresFeature: "workflows",
-    component: () => (
-      <div className="home-empty" role="status">
-        <strong>All clear</strong>
-        <span>Nothing needs attention.</span>
-      </div>
-    )
-  }));
-  api.dashboardWidgets.add(widget({
-    id: "home.tasks",
-    title: "Tasks",
-    requiresFeature: "user-tasks",
-    core: true,
-    component: () => <span>Task inbox</span>
-  }));
-
-  seedLayout(api, [
-    "home.get-started",
-    "home.quick-actions",
-    "home.recent-workflows",
-    "home.recent-runs",
-    "home.needs-attention",
-    "home.tasks"
-  ]);
-  return api;
+function createManager(permissions: string[]): AuthProviderManager {
+  const session = createSession(permissions);
+  const capabilities: AuthCapabilities = { ownershipMode: "foundation-owned", providers: [] };
+  return {
+    getSession: () => session,
+    subscribe: () => () => undefined,
+    getCapabilities: async () => capabilities,
+    initialize: async () => session,
+    login: async () => undefined,
+    handleCallback: async () => session,
+    logout: async () => undefined,
+    getAccessToken: async () => "browser-home-token",
+    refresh: async () => session
+  };
 }
 
-function installCurrentDraftFixture(api: ElsaStudioModuleApi, scenario: string) {
-  const items = scenario === "multiple-long-names"
-    ? [
-        { id: "definition-long-name", name: `Home3063-long-${"x".repeat(89)}`, draftId: "draft-long-name" },
-        { id: "definition-another", name: "Home3063-draft-a", draftId: "draft-a" },
-        { id: "definition-published-current", name: "Home3063-published-current", draftId: "draft-published", publicationState: "published" }
-      ]
-    : scenario === "multiple"
-    ? [
-        { id: "definition-a", name: "Duplicate workflow", draftId: "draft-a" },
-        { id: "definition-b", name: "Duplicate workflow", draftId: "draft-b" }
-      ]
-    : scenario === "one"
-      ? [{ id: "definition-only", name: "Only workflow", draftId: "draft-only" }]
-      : [];
-  Object.defineProperty(api.backend.http, "getJson", {
-    configurable: true,
-    value: async (url: string) => {
-      if (url.startsWith("/design/workflows/definitions")) return { items };
-      const error = new Error("missing") as Error & { status: number };
-      error.status = 404;
-      throw error;
-    }
+function createSession(permissions: string[]): AuthSession {
+  return {
+    status: "authenticated",
+    subject: "browser-operator",
+    displayName: "Browser Operator",
+    tenantId: "browser-tenant",
+    roles: ["operator"],
+    permissions,
+    provider: { id: "browser", kind: "fixture" }
+  };
+}
+
+const workflowDefinitions = [
+  { id: "orders", name: "Orders", publicationState: "Published", lastModifiedAt: "2026-10-18T12:00:00Z" },
+  { id: "invoices", name: "Invoices", publicationState: "Draft", lastModifiedAt: "2026-10-17T09:00:00Z" }
+];
+const recentRuns = [
+  { workflowExecutionId: "run-orders", definitionId: "orders", status: "Completed", startedAt: "2026-10-19T08:00:00Z", createdAt: "2026-10-19T08:00:00Z" },
+  { workflowExecutionId: "run-invoices", definitionId: "invoices", status: "Faulted", startedAt: "2026-10-19T07:00:00Z", createdAt: "2026-10-19T07:00:00Z" }
+];
+const attentionRuns = [recentRuns[1]];
+const definitionNames = new Map(workflowDefinitions.map(definition => [definition.id, definition.name]));
+
+function portfolioSnapshot(responseState: string) {
+  if (responseState === "unavailable") return { status: "unavailable", generatedAt: "", errorCode: "DASHBOARD_NOT_INSTALLED" };
+  const empty = responseState === "empty";
+  return {
+    status: "ready",
+    generatedAt: new Date().toISOString(),
+    activeDefinitionCount: empty ? 0 : 12,
+    publishedDefinitionCount: empty ? 0 : 9,
+    unpublishedDraftCount: empty ? 0 : 4,
+    invalidDraftCount: empty ? 0 : 2
+  };
+}
+
+function runHealthSnapshot(query: URLSearchParams, responseState: string) {
+  if (responseState === "unavailable") return { status: "unavailable", generatedAt: "", errorCode: "DASHBOARD_NOT_INSTALLED" };
+  const from = query.get("from") ?? new Date().toISOString();
+  const to = query.get("to") ?? new Date().toISOString();
+  const bucket = query.get("bucket") === "day" ? "day" : "hour";
+  const count = bucket === "hour" ? 24 : Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000));
+  const empty = responseState === "empty";
+  const buckets = Array.from({ length: count }, (_, index) => {
+    const start = Date.parse(from) + index * (bucket === "hour" ? 3_600_000 : 86_400_000);
+    const startedCount = empty ? 0 : bucket === "hour"
+      ? (index % 6 === 2 ? 2 : index % 4 === 0 ? 1 : 0)
+      : index % 2 === 0 ? 3 : 1;
+    const failedCount = startedCount > 0 && index % 6 === 2 ? 1 : 0;
+    return {
+      from: new Date(start).toISOString(),
+      to: new Date(start + (bucket === "hour" ? 3_600_000 : 86_400_000)).toISOString(),
+      startedCount,
+      failedCount,
+      incidentBearingRunCount: failedCount
+    };
   });
+  const startedCount = buckets.reduce((total, item) => total + item.startedCount, 0);
+  const failedCount = buckets.reduce((total, item) => total + item.failedCount, 0);
+  const incidentBearingRunCount = buckets.reduce((total, item) => total + item.incidentBearingRunCount, 0);
+  const cancelledCount = startedCount > 0 ? 1 : 0;
+  const incompleteCount = startedCount > 0 ? 1 : 0;
+  return {
+    status: "ready",
+    generatedAt: to,
+    from,
+    to,
+    timeZone: query.get("timeZone") || "UTC",
+    bucket,
+    includeTestRuns: query.get("includeTestRuns") === "true",
+    startedCount,
+    succeededCount: Math.max(0, startedCount - failedCount - cancelledCount - incompleteCount),
+    failedCount,
+    cancelledCount,
+    incompleteCount,
+    incidentBearingRunCount,
+    incidentCount: failedCount ? failedCount + 1 : 0,
+    runningCount: 2,
+    failurePercentage: startedCount ? failedCount / startedCount * 100 : 0,
+    incidentBearingPercentage: startedCount ? incidentBearingRunCount / startedCount * 100 : 0,
+    buckets,
+    highestFailureDefinitions: failedCount
+      ? [
+          { definitionId: "orders", failedCount: Math.max(1, failedCount - 1) },
+          ...(failedCount > 1 ? [{ definitionId: "invoices", failedCount: 1 }] : [])
+        ]
+      : []
+  };
 }
 
-export function HomeFixture() {
-  setAppearanceMode(appearance);
-  const navigation = getStudioNavigation(moduleNavigation);
-  const api = createHomeApi();
-  const draftScenario = searchParams.get("drafts");
-  if (draftScenario) installCurrentDraftFixture(api, draftScenario);
-
-  useEffect(() => {
-    if (edit) {
-      const editButton = [...document.querySelectorAll("button")].find(item => item.textContent?.includes("Edit home"));
-      editButton?.click();
-    }
-  }, []);
-
-  const content = (
-    <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" onNavigate={() => undefined}>
-      <HomePage api={api} />
-    </ShellFrame>
-  );
-  return (
-    <>
-      {runtimeAccess === "allowed" || runtimeAccess === "denied"
-        ? <AuthProvider manager={fixtureManager}>{content}</AuthProvider>
-        : <AnonymousAuthProvider>{content}</AnonymousAuthProvider>}
-    </>
-  );
+function httpNotFound() {
+  return Object.assign(new Error("Not found"), { status: 404 });
 }

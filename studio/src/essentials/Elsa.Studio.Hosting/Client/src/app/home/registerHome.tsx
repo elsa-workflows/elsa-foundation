@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { House } from "lucide-react";
-import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import type { ElsaStudioModuleApi, StudioRouteComponentProps } from "@elsa-workflows/studio-sdk";
 
 const HomePage = lazy(() => import("./HomePage").then(module => ({ default: module.HomePage })));
 
@@ -9,12 +9,12 @@ export const homePaths = ["/", "/dashboard", "/overview"] as const;
 
 /**
  * Registers the shell's Home: the main navigation entry and its routes. Every Studio flavor has it; modules add
- * content through `api.homeWidgets` (via `registerHomeWidget`) and `api.homeSections`.
+ * content through `api.homeWidgets` (via `registerHomeWidget`) and `api.homeActions`.
  */
 export function registerHome(api: ElsaStudioModuleApi) {
-  const component = () => (
-    <Suspense fallback={<section className="dashboard-page home-page"><div role="status">Loading Home…</div></section>}>
-      <HomePage api={api} />
+  const component = ({ navigate }: StudioRouteComponentProps) => (
+    <Suspense fallback={<section className="studio-page home-page"><div role="status">Loading Home…</div></section>}>
+      <HomePage api={api} navigate={navigate} />
     </Suspense>
   );
   api.navigation.add({ id: "home", label: "Home", path: "/dashboard", order: 10, icon: House, placement: "home" });

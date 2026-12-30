@@ -5,7 +5,7 @@ import axe from "axe-core";
 async function expectNoSeriousAxeViolations(page: import("@playwright/test").Page) {
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(async () => {
-    const root = document.querySelector(".home-page") ?? document.querySelector(".dashboard-page");
+    const root = document.querySelector(".home-page");
     if (!root) return [{ id: "missing-home-page", impact: "critical", help: "Home page root was not in the document.", nodes: [] }];
     const result = await (window as Window & {
       axe: { run: (context: Element, options: object) => Promise<{ violations: Array<{ id: string; impact: string | null; help: string; nodes: unknown[] }> }> };
@@ -25,239 +25,96 @@ test.describe("customizable Home", () => {
     deviceScaleFactor: 2
   });
 
-  test("renders the default Home landing and passes keyboard plus axe checks", async ({ page }) => {
-    page.on("pageerror", error => console.error(error));
-    await page.goto("/?mode=home");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Recent workflows" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Recent runs" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Create a workflow" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "New workflow" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Continue editing/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Needs attention" })).toHaveAttribute("href", /\/workflows\/instances\?.*needsAttention=true/);
-    await expect(page.getByRole("link", { name: "Open the designer" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Try Elsa locally" })).toBeVisible();
-    await expect(page.getByText("Completed")).toBeVisible();
-    await expect(page.getByText("All clear")).toBeVisible();
-    await expect(areaEntry(page, "Home")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
+  test("shows what needs attention first and fits a laptop screen", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await page.goto(`/?mode=home&theme=${theme}`);
+      await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "1 run needs attention" })).toBeVisible();
+      await expect(page.getByRole("article")).toHaveCount(3);
+      await expect(page.getByRole("link", { name: "Review all" })).toHaveAttribute("href", /\/workflows\/instances\?.*needsAttention=true/);
+      await expect(page.getByRole("list", { name: "Recent runs" }).getByText("Completed")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Recent workflows" }).getByText("Draft")).toBeVisible();
+      await expect(areaEntry(page, "Home")).toBeVisible();
+      const [attention, runs, workflows] = await page.getByRole("article").evaluateAll(articles => articles.map(article => article.getBoundingClientRect().toJSON()));
+      expect(attention.bottom).toBeLessThan(runs.top);
+      expect(workflows.top).toBe(runs.top);
+      expect(workflows.left).toBeGreaterThan(runs.right);
+      expect(await page.locator(".content").evaluate(content => content.scrollHeight - content.clientHeight)).toBe(0);
+      await expectNoSeriousAxeViolations(page);
+    }
+  });
 
+  test("is one quiet line when no run needs attention", async ({ page }) => {
+    await page.goto("/?mode=home&state=clear");
+    await expect(page.getByText("No runs need attention")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Review all" })).toHaveCount(0);
+    expect((await page.getByRole("article", { name: "Needs attention" }).boundingBox())!.height).toBeLessThan(40);
+  });
+
+  test("starts a new installation with the first step", async ({ page }) => {
+    await page.goto("/?mode=home&state=new&keep=one#home-anchor");
+    await expect(page.getByRole("heading", { name: "Create your first workflow" })).toBeVisible();
+    await expect(page.getByRole("article", { name: "Needs attention" })).toBeHidden();
+    await expect(page.getByText("Runs appear here once a workflow has run.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Try Elsa locally" })).toBeVisible();
+    await expectNoSeriousAxeViolations(page);
+
+    // The step has the button, so the header does not repeat it.
+    await page.getByRole("link", { name: "New workflow" }).click();
+    const location = new URL(page.url());
+    expect(location.pathname).toBe("/workflows/definitions");
+    expect(location.searchParams.get("homeAction")).toBe("create");
+  });
+
+  test("creates a workflow from the header and opens Edit home with the keyboard", async ({ page }) => {
+    await page.goto("/?mode=home");
     await page.getByRole("button", { name: "Edit home" }).focus();
-    await expect(page.getByRole("button", { name: "Edit home" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "Add widget" }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Reset to default" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "New workflow" })).toHaveCount(0);
     const addWidget = page.getByRole("button", { name: "Add widget" }).first();
     await addWidget.focus();
-    await expect(addWidget).toBeFocused();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add widget" });
-    await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("Search widgets")).toBeFocused();
-    await expect(dialog.getByRole("button", { name: "Tasks" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Workflow run health" })).toHaveAccessibleDescription("Run outcomes, start activity and workflow failures.");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(addWidget).toBeFocused();
-
+    await expectNoSeriousAxeViolations(page);
     await page.getByRole("button", { name: "Done" }).click();
 
-    await expectNoSeriousAxeViolations(page);
+    await page.getByRole("link", { name: "New workflow" }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("homeAction")).toBe("create");
   });
 
-  test("keeps the workflow task group before configurable widgets at both laptop sizes and themes", async ({ page }) => {
-    for (const theme of ["light", "dark"] as const) {
-      for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
-        await page.setViewportSize(viewport);
-        await page.goto(`/?mode=home&theme=${theme}`);
-        await expect(page.getByRole("heading", { name: "Workflow tasks" })).toBeVisible();
-        await expect(page.getByRole("link", { name: "New workflow" })).toBeVisible();
-        await expect(page.getByRole("button", { name: /Continue editing/ })).toBeVisible();
-        await expect(page.getByRole("link", { name: "Needs attention" })).toBeVisible();
-        await expect(page.locator(".dashboard-grid")).toBeVisible();
-        const ordering = await page.evaluate(() => {
-          const tasks = document.querySelector(".home-task-group");
-          const grid = document.querySelector(".dashboard-grid");
-          return Boolean(tasks && grid && (tasks.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING));
-        });
-        expect(ordering).toBe(true);
-        await expect(page.locator("html")).toHaveAttribute("data-theme-mode", theme);
-        const widths = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
-        expect(widths.scroll).toBeLessThanOrEqual(widths.client + 1);
+  test("stays within a phone's width while viewing and editing", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    for (const state of ["ready", "new"]) {
+      await page.goto(`/?mode=home&state=${state}`);
+      await expect(page.getByRole("article", { name: "Recent runs" })).toHaveAttribute("aria-busy", "false");
+      for (const editing of [false, true]) {
+        if (editing) await page.getByRole("button", { name: "Edit home" }).click();
+        expect(await page.locator(".content").evaluate(content => content.scrollWidth - content.clientWidth)).toBe(0);
+        const overflowing = await page.getByRole("article").evaluateAll(articles => articles.filter(article => article.scrollWidth > article.clientWidth).map(article => article.getAttribute("aria-label")));
+        expect(overflowing).toEqual([]);
       }
     }
   });
 
-  test("gates only Needs attention by authenticated runtime read and preserves design actions", async ({ page }) => {
-    await page.goto("/?mode=home&runtimeAccess=denied&drafts=multiple&keep=one#home-anchor");
-    const tasks = page.getByRole("region", { name: "Workflow tasks" });
-    await expect(tasks.getByRole("link", { name: "New workflow" })).toBeVisible();
-    await expect(tasks.getByRole("link", { name: "Needs attention" })).toHaveCount(0);
-    await expect(tasks.locator(".home-task-card[aria-disabled='true']")).toContainText("Requires access to read workflow runs.");
-    const continueButton = tasks.getByRole("button", { name: /Continue editing/ });
-    await expect(continueButton).toBeEnabled();
-    await continueButton.focus();
-    await page.keyboard.press("Enter");
-    const chooser = page.getByRole("dialog", { name: "Continue editing" });
-    await expect(chooser).toContainText("2 current drafts.");
-    await expect(chooser.getByRole("list", { name: "Current workflow drafts" }).getByRole("link")).toHaveCount(2);
-    await page.keyboard.press("Escape");
-    await expect(continueButton).toBeFocused();
-    await expectNoSeriousAxeViolations(page);
-
-    await page.goto("/?mode=home&runtimeAccess=allowed&keep=one#home-anchor");
-    const attention = page.getByRole("region", { name: "Workflow tasks" }).getByRole("link", { name: "Needs attention" });
-    await expect(attention).toHaveAttribute("href", "/workflows/instances?mode=home&runtimeAccess=allowed&keep=one&needsAttention=true#home-anchor");
-    await attention.focus();
-    await page.keyboard.press("Enter");
-    const location = new URL(page.url());
-    expect(location.pathname).toBe("/workflows/instances");
-    expect(location.searchParams.get("needsAttention")).toBe("true");
-    expect(location.searchParams.get("keep")).toBe("one");
-    expect(location.hash).toBe("#home-anchor");
-  });
-
-  test("navigates Create once and keeps Browse as the ordinary definitions route", async ({ page }) => {
-    await page.goto("/?mode=home&keep=one#home-anchor");
-    await page.getByRole("link", { name: "New workflow" }).click();
-
-    let location = new URL(page.url());
-    expect(location.pathname).toBe("/workflows/definitions");
-    expect(location.searchParams.get("mode")).toBe("home");
-    expect(location.searchParams.get("keep")).toBe("one");
-    expect(location.searchParams.get("homeAction")).toBe("create");
-    expect(location.hash).toBe("#home-anchor");
-
-    await page.goBack();
-    await expect(page.getByRole("heading", { name: "Workflow tasks" })).toBeVisible();
-    await page.getByRole("link", { name: "Browse workflows" }).click();
-
-    location = new URL(page.url());
-    expect(location.pathname).toBe("/workflows/definitions");
-    expect(location.searchParams.get("mode")).toBe("home");
-    expect(location.searchParams.get("keep")).toBe("one");
-    expect(location.searchParams.has("homeAction")).toBe(false);
-    expect(location.hash).toBe("#home-anchor");
-  });
-
-  test("continues to an exact draft, restores chooser focus, and remains usable at narrow zoom", async ({ page }) => {
-    await page.goto("/?mode=home&drafts=multiple");
-    const opener = page.getByRole("button", { name: /Continue editing/ });
-    await opener.focus();
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Continue editing" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("list", { name: "Current workflow drafts" }).getByRole("link")).toHaveCount(2);
-    await expect(dialog).toContainText("definition-a");
-    await expect(dialog).toContainText("definition-b");
-    await expectNoSeriousAxeViolations(page);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(opener).toBeFocused();
-
-    await opener.click();
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("link", { name: /definition-b/ }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("definition")).toBe("definition-b");
-
-    await page.goto("/?mode=home&drafts=one&keep=one#home-anchor");
-    await page.getByRole("button", { name: /Continue editing/ }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("definition")).toBe("definition-only");
-    expect(new URL(page.url()).searchParams.get("keep")).toBe("one");
-    expect(new URL(page.url()).hash).toBe("#home-anchor");
-
-    await page.goto("/?mode=home&drafts=multiple&theme=dark");
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.evaluate(() => { document.documentElement.style.zoom = "200%"; });
-    const narrowOpener = page.getByRole("button", { name: /Continue editing/ });
-    await narrowOpener.scrollIntoViewIfNeeded();
-    await narrowOpener.focus();
-    await page.keyboard.press("Enter");
-    const narrowDialog = page.getByRole("dialog", { name: "Continue editing" });
-    await expect(narrowDialog).toBeVisible();
-    await expect(narrowDialog.getByRole("link", { name: /definition-a/ })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(narrowDialog).toHaveCount(0);
-    await expect(narrowOpener).toBeFocused();
-  });
-
-  test("wraps a long current-draft name within the narrow chooser and keeps exact selection usable", async ({ page }) => {
-    const longWorkflowName = `Home3063-long-${"x".repeat(89)}`;
-    expect(longWorkflowName).toHaveLength(103);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/?mode=home&drafts=multiple-long-names");
-
-    const opener = page.getByRole("button", { name: /Continue editing/ });
-    await opener.focus();
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Continue editing" });
-    const list = dialog.getByRole("list", { name: "Current workflow drafts" });
-    await expect(dialog).toBeVisible();
-    await expect(list.getByRole("link")).toHaveCount(3);
-    const longCandidate = list.locator("li").filter({ hasText: "definition-long-name" }).getByRole("link");
-    await expect(longCandidate).toBeFocused();
-    await expect(list.getByText(longWorkflowName, { exact: true })).toBeVisible();
-    await expect(list.getByText("definition-another", { exact: true })).toBeVisible();
-    await expect(list.getByText("definition-published-current", { exact: true })).toBeVisible();
-
-    const metrics = await list.evaluate(element => {
-      const bounds = element.getBoundingClientRect();
-      const rows = [...element.querySelectorAll("li")].map(row => {
-        const name = row.querySelector("strong")!;
-        const id = row.querySelector("code")!;
-        const nameBounds = name.getBoundingClientRect();
-        return {
-          id: id.textContent,
-          rowClientWidth: row.clientWidth,
-          rowScrollWidth: row.scrollWidth,
-          nameClientWidth: name.clientWidth,
-          nameScrollWidth: name.scrollWidth,
-          nameInsideList: nameBounds.left >= bounds.left - 1 && nameBounds.right <= bounds.right + 1,
-          nameText: name.textContent
-        };
-      });
-      return { listClientWidth: element.clientWidth, listScrollWidth: element.scrollWidth, rows };
-    });
-    await test.info().attach("current-draft-list-layout.json", {
-      body: JSON.stringify(metrics, null, 2),
-      contentType: "application/json"
-    });
-    expect(metrics.rows.map(row => row.id)).toEqual([
-      "definition-long-name",
-      "definition-another",
-      "definition-published-current"
-    ]);
-    expect(metrics.listScrollWidth, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.listClientWidth);
-    for (const row of metrics.rows) {
-      expect(row.rowScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.rowClientWidth);
-      // The browser rounds the two widths separately, so they can differ by one pixel when every line fits.
-      expect(row.nameScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.nameClientWidth + 1);
-      expect(row.nameInsideList).toBe(true);
-    }
-    expect(metrics.rows[0].nameText).toBe(longWorkflowName);
-
-    await page.keyboard.press("Enter");
-    await expect.poll(() => new URL(page.url()).searchParams.get("definition")).toBe("definition-long-name");
-  });
-
   test("renders run trends, exact buckets, definition names, and portfolio counts from the real widgets", async ({ page }) => {
-    await page.goto("/?mode=home-dashboard&state=ready");
+    await page.goto("/?mode=home&statistics&state=ready");
     await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Workflow run health" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Workflow portfolio" })).toBeVisible();
     expect(await page.locator(".dashboard-grid > article.dashboard-widget").evaluateAll(articles =>
       articles.map(article => article.getAttribute("data-widget-id"))
     )).toEqual([
-      "home.get-started",
-      "workflows.run-health",
-      "workflows.portfolio",
-      "home.quick-actions",
       "home.needs-attention",
       "home.recent-runs",
-      "home.recent-workflows"
+      "home.recent-workflows",
+      "workflows.run-health",
+      "workflows.portfolio"
     ]);
     await expect(page.locator('[data-widget-id="workflows.run-health"] [role="img"]')).toHaveAttribute("aria-label", /Run starts by hour: 12 starts/);
     await expect(page.locator('[data-widget-id="workflows.portfolio"] [data-metric="Active definitions"] .studio-stat-tile-value')).toHaveText("12");
@@ -265,7 +122,7 @@ test.describe("customizable Home", () => {
 
     await page.getByText("View exact bucket counts").click();
     await expect(page.locator('[data-widget-id="workflows.run-health"] tbody tr')).toHaveCount(24);
-    const request = await page.evaluate(() => (window.__homeDashboardRequests ?? []).find(value => value.startsWith("/_elsa/workflows/dashboard/runs?")) ?? "");
+    const request = await page.evaluate(() => (window.__homeRequests ?? []).find(value => value.startsWith("/_elsa/workflows/dashboard/runs?")) ?? "");
     const query = new URL(request, "https://backend.example").searchParams;
     expect(query.get("bucket")).toBe("hour");
     expect(query.get("includeTestRuns")).toBe("false");
@@ -281,7 +138,7 @@ test.describe("customizable Home", () => {
   });
 
   test("distinguishes an empty start window from unavailable aggregate data", async ({ page }) => {
-    await page.goto("/?mode=home-dashboard&state=empty");
+    await page.goto("/?mode=home&statistics&state=empty");
     const health = page.locator('[data-widget-id="workflows.run-health"]');
     await expect(health.getByText("No workflow starts in this window.")).toBeVisible();
     await expect(health.locator('[data-metric="Started"] .studio-stat-tile-value')).toHaveText("0");
@@ -289,7 +146,7 @@ test.describe("customizable Home", () => {
     await expect(health.getByRole("img")).toHaveCount(0);
     await expect(page.locator('[data-widget-id="workflows.portfolio"] [data-metric="Active definitions"] .studio-stat-tile-value')).toHaveText("0");
 
-    await page.goto("/?mode=home-dashboard&state=unavailable");
+    await page.goto("/?mode=home&statistics&state=unavailable");
     await expect(page.getByText("Run statistics are unavailable.")).toBeVisible();
     await expect(page.getByText("Portfolio statistics are unavailable.")).toBeVisible();
     await expect(page.getByText("Try refreshing the widget.").first()).toBeVisible();
@@ -298,17 +155,17 @@ test.describe("customizable Home", () => {
   });
 
   test("does not request aggregate widgets without dashboard read permission", async ({ page }) => {
-    await page.goto("/?mode=home-dashboard&state=denied");
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toBeVisible();
+    await page.goto("/?mode=home&statistics&state=denied");
+    await expect(page.getByRole("heading", { name: "Recent runs" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Workflow run health" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Workflow portfolio" })).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => (window.__homeDashboardRequests ?? []).some(value => value === "/design/workflows/definitions?take=8"))).toBe(true);
-    const aggregateRequests = await page.evaluate(() => (window.__homeDashboardRequests ?? []).filter(value => value.startsWith("/_elsa/workflows/dashboard/")));
+    await expect.poll(() => page.evaluate(() => (window.__homeRequests ?? []).some(value => value === "/design/workflows/definitions?take=8"))).toBe(true);
+    const aggregateRequests = await page.evaluate(() => (window.__homeRequests ?? []).filter(value => value.startsWith("/_elsa/workflows/dashboard/")));
     expect(aggregateRequests).toEqual([]);
   });
 
   test("keeps edited run-health options when the widget is removed and added again", async ({ page }) => {
-    await page.goto("/?mode=home-dashboard&state=ready");
+    await page.goto("/?mode=home&statistics&state=ready");
     const health = page.locator('[data-widget-id="workflows.run-health"]');
     await expect(health).toBeVisible();
     await page.getByRole("button", { name: "Edit home" }).click();
@@ -317,7 +174,7 @@ test.describe("customizable Home", () => {
     await dialog.getByLabel("Date range").selectOption({ label: "7 days" });
     await dialog.getByLabel("Include test runs").check();
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect.poll(() => page.evaluate(() => (window.__homeDashboardRequests ?? []).some(value => {
+    await expect.poll(() => page.evaluate(() => (window.__homeRequests ?? []).some(value => {
       if (!value.startsWith("/_elsa/workflows/dashboard/runs?")) return false;
       const query = new URL(value, "https://backend.example").searchParams;
       return query.get("bucket") === "day" && query.get("includeTestRuns") === "true";
@@ -329,9 +186,9 @@ test.describe("customizable Home", () => {
     const picker = page.getByRole("dialog", { name: "Add widget" });
     await picker.getByRole("button", { name: "Workflow run health" }).click();
     await expect(page.locator('[data-widget-id="workflows.run-health"]')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => (window.__homeDashboardLayouts ?? []).length)).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => page.evaluate(() => (window.__homeLayouts ?? []).length)).toBeGreaterThanOrEqual(3);
     const savedOptions = await page.evaluate(() => {
-      const layouts = window.__homeDashboardLayouts ?? [];
+      const layouts = window.__homeLayouts ?? [];
       const layout = layouts.at(-1) as { widgets?: Array<{ id: string; options?: unknown }> } | undefined;
       return layout?.widgets?.find(entry => entry.id === "workflows.run-health")?.options;
     });
@@ -343,7 +200,7 @@ test.describe("customizable Home", () => {
   });
 
   test("contains widget settings focus and keeps an invalid draft until a valid save", async ({ page }) => {
-    await page.goto("/?mode=home-dashboard&state=settings");
+    await page.goto("/?mode=home&state=settings");
     const widget = page.locator('[data-widget-id="fixture.settings"]');
     await expect(widget.getByText("This widget needs configuration.")).toBeVisible();
 
@@ -393,14 +250,14 @@ test.describe("customizable Home", () => {
     await saveDialog.getByRole("button", { name: "Save" }).click();
     await expect(saveDialog.getByRole("alert")).toHaveText("Review the settings and try again.");
     await expect(saveDialog.getByLabel("Message")).toHaveValue("not ready");
-    expect(await page.evaluate(() => window.__homeDashboardLayouts?.length ?? 0)).toBe(0);
+    expect(await page.evaluate(() => window.__homeLayouts?.length ?? 0)).toBe(0);
 
     await saveDialog.getByLabel("Message").fill("ready");
     await saveDialog.getByRole("button", { name: "Save" }).click();
     await expect(saveDialog).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => window.__homeDashboardLayouts?.length ?? 0)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__homeLayouts?.length ?? 0)).toBe(1);
     const options = await page.evaluate(() => {
-      const layouts = window.__homeDashboardLayouts ?? [];
+      const layouts = window.__homeLayouts ?? [];
       const layout = layouts.at(-1) as { widgets?: Array<{ id: string; options?: unknown }> } | undefined;
       return layout?.widgets?.find(entry => entry.id === "fixture.settings")?.options;
     });

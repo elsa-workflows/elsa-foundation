@@ -1,14 +1,16 @@
-import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
-import { requestStudioNavigation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath, requestStudioNavigation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+
+/** How many records a Home list loads and shows. */
+export const homePageSize = 8;
+
+/** Opens the workflow list with the dialog that creates a workflow. */
+export const createWorkflowPath = "/workflows/definitions?homeAction=create";
 
 export interface HomeWorkflowSummary {
   id: string;
-  draftId?: string;
   name: string;
-  description?: string;
   createdAt?: string;
   lastModifiedAt?: string;
-  latestVersion?: string;
   publicationState?: string;
 }
 
@@ -16,12 +18,15 @@ export interface HomeRunSummary {
   id: string;
   name: string;
   status?: string;
-  definitionId?: string;
-  definitionVersion?: string;
   createdAt?: string;
   startedAt?: string;
-  updatedAt?: string;
   completedAt?: string;
+}
+
+export interface NeedsAttentionSnapshot {
+  runs: HomeRunSummary[];
+  /** False on a new installation, where "nothing needs attention" says nothing. */
+  hasRuns: boolean;
 }
 
 function asArray(value: unknown): unknown[] {
@@ -48,19 +53,12 @@ function optionalString(value: unknown) {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function optionalIdentifier(value: unknown) {
-  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
-}
-
 function toWorkflowSummary(record: Record<string, unknown>): HomeWorkflowSummary {
   return {
     id: String(record.id ?? record.definitionId ?? ""),
-    draftId: optionalIdentifier(record.draftId),
     name: workflowName(record),
-    description: optionalString(record.description),
     createdAt: optionalString(record.createdAt),
     lastModifiedAt: optionalString(record.lastModifiedAt),
-    latestVersion: optionalString(record.latestVersion),
     publicationState: optionalString(record.publicationState)
   };
 }
@@ -74,11 +72,8 @@ function toRunSummary(
     id: runId(record),
     name: runName(record, definitionId ? definitionNames?.get(definitionId) : undefined),
     status: optionalString(record.status),
-    definitionId,
-    definitionVersion: optionalString(record.artifactVersion),
     createdAt: optionalString(record.createdAt),
     startedAt: optionalString(record.startedAt),
-    updatedAt: optionalString(record.updatedAt),
     completedAt: optionalString(record.completedAt)
   };
 }
@@ -91,7 +86,7 @@ function workflowTimestamp(item: HomeWorkflowSummary) {
 }
 
 export async function loadRecentWorkflows(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeWorkflowSummary[]> {
-  const payload = await api.backend.http.getJson<unknown>("/design/workflows/definitions?take=8", { signal });
+  const payload = await api.backend.http.getJson<unknown>(`/design/workflows/definitions?take=${homePageSize}`, { signal });
   return asArray(payload)
     .filter(item => item && typeof item === "object")
     .map(item => toWorkflowSummary(item as Record<string, unknown>))
@@ -106,11 +101,12 @@ export async function loadRecentWorkflows(api: ElsaStudioModuleApi, signal: Abor
 }
 
 export async function loadRecentRuns(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
-  return loadRuns(api, signal, "/runtime/workflows/instances/page?take=8");
+  return loadRuns(api, signal, `/runtime/workflows/instances/page?take=${homePageSize}`);
 }
 
-export async function loadNeedsAttention(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
-  return loadRuns(api, signal, "/runtime/workflows/instances/page?needsAttention=true&take=8");
+export async function loadNeedsAttention(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<NeedsAttentionSnapshot> {
+  const runs = await loadRuns(api, signal, `/runtime/workflows/instances/page?needsAttention=true&take=${homePageSize}`);
+  return { runs, hasRuns: runs.length > 0 || await homeHasRun(api, signal) };
 }
 
 async function loadRuns(
