@@ -121,6 +121,13 @@
     <!-- Isolated tools/hosting Orleans composition probe; no shipping runtime dependency. -->
     <PackageVersion Include="Microsoft.Orleans.Clustering.AdoNet" Version="10.4.0" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.0" />
+    <!--
+      The OTLP metrics export of Elsa.Foundation.Hosting; the two version together. 1.20 is the last line on the .NET 10
+      System.Diagnostics.DiagnosticSource: from 1.21 on, its version 11 would replace the shared framework's copy in the host
+      and in every package the host loads. Move past it together with the target framework.
+    -->
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="MySql.Data" Version="26.7.0" />
     <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.9" />
