@@ -53,6 +53,23 @@ previous match). A result control (`api.assistant.resultControls`) is the resour
 a result type, such as a designer-history Undo of a change it applied; the host renders every matching control after
 the renderer, so a renderer from another package never needs the owning module's internals.
 
+## Dialogs and screens that load later
+
+Keep large dialogs and screens out of `module.js` with `lazyComponent`, and load them before the user opens them:
+
+```tsx
+const OrderDialog = lazyComponent(() => import("./OrderDialog").then(module => ({ default: module.OrderDialog })));
+
+function OrdersPage() {
+  useEffect(() => preloadWhenIdle(OrderDialog), []);
+  // … open && <Suspense fallback={<span className="orders-visually-hidden" role="status">Loading…</span>}><OrderDialog /></Suspense>
+}
+```
+
+Preload one step ahead: `register()` preloads the module's screens, and a screen preloads what can be opened from it.
+Name every component, also when several share a file. With plain `React.lazy` the first opening always shows the
+fallback for at least 300 ms, even when the code is already there.
+
 ## Activity icons
 
 Third-party activity packages can supply a designer icon without growing the Workflows

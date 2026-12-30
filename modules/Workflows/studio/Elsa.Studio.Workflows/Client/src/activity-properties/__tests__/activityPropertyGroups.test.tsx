@@ -256,7 +256,7 @@ it("leaves an emptied JSON input unset, so that its default applies again", () =
   expect(editor.value).toBe("");
 });
 
-it("asks for a value instead of dropping the sensitivity mark of an emptied JSON input", () => {
+it("keeps the sensitivity mark of an emptied JSON input", () => {
   const onChange = vi.fn();
   const container = renderPanel([jsonInput()], {
     activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "Object", value: "{}" }, argumentExtras: { isSensitive: true } } }),
@@ -265,8 +265,20 @@ it("asks for a value instead of dropping the sensitivity mark of an emptied JSON
   });
   changeTextArea(container.querySelector("textarea")!, "");
   expect(container.querySelector("textarea")!.value).toBe("");
-  expect(container.querySelector("[role='alert']")?.textContent).toBe("Enter a JSON value, or null for none.");
-  expect(onChange).not.toHaveBeenCalled();
+  expect(onChange.mock.lastCall?.[0].arguments).toMatchObject({ expression: { type: "Literal", value: null }, argumentExtras: { isSensitive: true } });
+});
+
+it("leaves a JSON input without a value when an empty expression is switched to Literal", () => {
+  const onChange = vi.fn();
+  const container = renderPanel([jsonInput()], {
+    activity: activity({ arguments: { typeName: jsonInput().typeName, expression: { type: "JavaScript", value: "" }, argumentExtras: { isSensitive: null, storageDriverType: null } } }),
+    editors: builtInPropertyEditors,
+    onChange
+  });
+  flushSync(() => container.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger")!.click());
+  flushSync(() => [...document.querySelectorAll<HTMLElement>("[role='option']")].find(option => option.textContent === "Literal")!.click());
+  expect(onChange.mock.lastCall?.[0]).not.toHaveProperty("arguments");
+  expect(container.querySelector("textarea")!.placeholder).toBe("Enter JSON");
 });
 
 it("carries text that isn't JSON into an expression", () => {

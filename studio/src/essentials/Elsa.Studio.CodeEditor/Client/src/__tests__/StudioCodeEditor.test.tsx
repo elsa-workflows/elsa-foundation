@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Component, useMemo, useState, type ReactNode } from "react";
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import { forEachDiagnostic, type Diagnostic } from "@codemirror/lint";
@@ -7,7 +7,7 @@ import { EditorView } from "@codemirror/view";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StudioCodeEditor } from "../StudioCodeEditor";
+import { StudioCodeEditor, studioCodeEditorCode } from "../StudioCodeEditor";
 import { CodeMirrorStudioCodeEditor } from "../engines/CodeMirrorStudioCodeEditor";
 import { FallbackCodeEditor } from "../engines/FallbackCodeEditor";
 import * as codeMirrorLanguages from "../engines/codeMirrorLanguages";
@@ -384,7 +384,8 @@ describe("StudioCodeEditor", () => {
   it("lazy-loads the rich editor for JavaScript documents", async () => {
     const { container, unmount } = renderEditor({
       document: codeDocument({ language: "javascript", value: "return total;" }),
-      languageAdapter: javaScriptLanguageAdapter,
+      // A loader of its own: the shared one can have loaded for an earlier test.
+      languageAdapter: { ...javaScriptLanguageAdapter, loadEditor: () => javaScriptLanguageAdapter.loadEditor!() },
       theme: "dark"
     });
 
@@ -399,6 +400,51 @@ describe("StudioCodeEditor", () => {
     expect(container.querySelector(".studio-code-editor")?.getAttribute("data-studio-code-editor-ready")).toBe("true");
     expect(container.querySelector(".cm-gutters")).toBeTruthy();
     unmount();
+  }, 20000);
+
+  it("opens the second editor of a language at once", async () => {
+    const editor = { document: codeDocument({ value: "return total;" }), languageAdapter: javaScriptLanguageAdapter };
+    const first = renderEditor(editor);
+    await waitFor(() => !!first.container.querySelector(".cm-editor"));
+
+    const second = renderEditor(editor);
+
+    expect(second.container.querySelector(".cm-editor")).toBeTruthy();
+    first.unmount();
+    second.unmount();
+  }, 20000);
+
+  it("opens the first editor at once when its code was loaded before", async () => {
+    const languageAdapter = { ...javaScriptLanguageAdapter, loadEditor: () => javaScriptLanguageAdapter.loadEditor!() };
+    await studioCodeEditorCode(languageAdapter).preload();
+
+    const { container, unmount } = renderEditor({ document: codeDocument({ value: "return total;" }), languageAdapter });
+
+    expect(container.querySelector(".cm-editor")).toBeTruthy();
+    unmount();
+  }, 20000);
+
+  it("loads the code again for the next editor when the first load failed", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false };
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? <p>Failed</p> : this.props.children; }
+    }
+    const loadEditor = vi.fn(() => javaScriptLanguageAdapter.loadEditor!()).mockRejectedValue(new Error("offline"));
+    const editor = <StudioCodeEditor ariaLabel="Code" document={codeDocument({ value: "return total;" })} languageAdapter={{ ...javaScriptLanguageAdapter, loadEditor }} onChange={() => {}} />;
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    flushSync(() => root.render(<Boundary key="offline">{editor}</Boundary>));
+    await waitFor(() => container.textContent === "Failed");
+
+    loadEditor.mockImplementation(() => javaScriptLanguageAdapter.loadEditor!());
+    consoleError.mockRestore();
+    flushSync(() => root.render(<Boundary key="online">{editor}</Boundary>));
+
+    await waitFor(() => !!container.querySelector(".cm-editor"));
+    flushSync(() => root.unmount());
+    container.remove();
   }, 20000);
 
   it("shows keyboard-accessible signature help in the rich editor", async () => {

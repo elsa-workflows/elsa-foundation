@@ -572,11 +572,10 @@ internal sealed partial class EfStore
             case DeleteActor delete: return await PrepareRootRetirementAsync(root, turn, delete, cancellationToken);
             case SettleWithoutTurn settle: return await PrepareSettlementWithoutTurnAsync(root, turn, settle, cancellationToken);
             // The park of an actor that was started in memory is written together with that start, before this method is reached.
-            // The recovery of a parked actor never parks, so a park that names a recovery command is refused.
-            case ParkActor { InMemoryStart: null, Operator: not { Kind: Kinds.Recover } } park:
+            case ParkActor { InMemoryStart: null } park:
                 return turn.Expected is null
                     ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
-                    : await PrepareRootParkOpeningAsync(root, turn, park, cancellationToken);
+                    : PrepareRootPark(root, turn, park);
             case OperatorDecision decision: return PrepareOperatorDecision(root, turn, decision);
             case StartActor when turn.Expected is null:
             case ContinueActor or ApplyOperatorCommand when turn.Expected is not null:

@@ -253,12 +253,14 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
           {catalogError || "Couldn't load starting activities."}{" "}
           <StudioButton size="sm" onClick={onRetryCatalog}>Retry</StudioButton>
         </StudioAlert>
-      ) : catalogState !== "ready" ? (
-        <p className="wf-muted" id="wf-activity-catalog-loading" role="status">Loading available starting activities…</p>
       ) : null}
       {templateError ? <p role="status" className="wf-muted">{templateError}</p> : null}
       {!draft.templateId ? <div className="wf-form-field">
-        <span className="studio-field-label">Root activity</span>
+        <span className="studio-field-label">Root activity
+          {/* Beside the label, so that the dialog keeps its height when the activities arrive. */}
+          {catalogState === "idle" || catalogState === "loading"
+            ? <span className="wf-muted" id="wf-activity-catalog-loading" role="status"> Loading available starting activities…</span> : null}
+        </span>
         <WorkflowRootRadioCards
           catalog={catalog}
           value={rootActivity?.activityVersionId ?? draft.rootActivityVersionId}

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Settings, Star, Workflow } from "lucide-react";
-import { qualifyStudioBackendPath, useMay, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, qualifyStudioBackendPath, useMay, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioIconButton, StudioOrganizeSection, StudioOrganizeSidebar, StudioTimestamp, StudioToolbarSelect, type OverflowMenuItem, type StudioActiveFilterChip, type StudioCollectionPageColumn, type StudioCollectionPageFilter, type StudioOrganizeItem } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { dispatchAiAction, useAiAction } from "../shared/editorListHelpers";
@@ -24,10 +24,10 @@ import { updateWorkflowDefinitionIdInUrl } from "./workflowDefinitionUrl";
 import { listWorkflowTags, type WorkflowLibraryQuery, type WorkflowTag, type WorkflowTagFilter, type WorkflowTagPage } from "./workflowOrganizationApi";
 import "./workflowDefinitions.css";
 
-const WorkflowDefinitionRunAction = lazy(() => import("./WorkflowDefinitionRunAction").then(module => ({ default: module.WorkflowDefinitionRunAction })));
-const MoveWorkflowDefinitionsDialog = lazy(() => import("./folders/MoveWorkflowDefinitionsDialog").then(module => ({ default: module.MoveWorkflowDefinitionsDialog })));
-const WorkflowTagsDialog = lazy(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowTagsDialog })));
-const WorkflowBulkTagsDialog = lazy(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowBulkTagsDialog })));
+const WorkflowDefinitionRunAction = lazyComponent(() => import("./WorkflowDefinitionRunAction").then(module => ({ default: module.WorkflowDefinitionRunAction })));
+const MoveWorkflowDefinitionsDialog = lazyComponent(() => import("./folders/MoveWorkflowDefinitionsDialog").then(module => ({ default: module.MoveWorkflowDefinitionsDialog })));
+const WorkflowTagsDialog = lazyComponent(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowTagsDialog })));
+const WorkflowBulkTagsDialog = lazyComponent(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowBulkTagsDialog })));
 
 const partSize = 50;
 /** The server moves or tags at most this many workflows at once. */
@@ -120,6 +120,7 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
   });
   const create = useCreateWorkflow({ context, ai, assistant, folderId, onOpen });
   const { open: openCreate } = create;
+  useEffect(() => preloadWhenIdle(WorkflowDefinitionRunAction, MoveWorkflowDefinitionsDialog, WorkflowTagsDialog, WorkflowBulkTagsDialog), []);
   useEffect(() => {
     if (!createRequested) return;
     onCreateRequestHandled?.();

@@ -3,7 +3,7 @@ import { StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioActivityInputDescriptor } from "@elsa-workflows/studio-sdk";
 import { parseJson } from "../expressions/jsonValue";
 import type { ActivityNode } from "../workflow-model/workflowTypes";
-import { hasAuthoredInput, readWrappedInput, unsetInput, withExpression, writeInputValue, type WrappedActivityInputValue } from "./activityProperties";
+import { clearInputValue, hasAuthoredInput, readWrappedInput, withExpression, writeInputValue, type WrappedActivityInputValue } from "./activityProperties";
 import { useInputDrafts } from "./inputDrafts";
 
 /**
@@ -24,33 +24,25 @@ export function JsonInputEditor({ activity, input, disabled, initialFocus, expan
   const [, showDraft] = useReducer((edits: number) => edits + 1, 0);
   const wrapped = readWrappedInput(activity, input);
   const authored = hasAuthoredInput(activity, input);
-  const stored = jsonText(wrapped);
+  const stored = authored || input.defaultValue != null ? jsonText(wrapped) : "";
   const text = (disabled ? null : drafts.read<string>(activity, input)) ?? (authored ? stored : "");
-  // Emptying the field unsets the input. That would also drop its sensitivity mark or conversion, so one that has any
-  // asks for a value instead.
-  const canUnset = !wrapped.argumentExtras && wrapped.conversion == null;
-  const findError = (next: string) => {
-    if (!next.trim()) return canUnset ? null : "Enter a JSON value, or null for none.";
-    const parsed = parseJson(next);
-    return parsed.ok ? null : `Enter a valid JSON value. ${(parsed.error as SyntaxError).message}`;
-  };
 
   useEffect(() => {
     if (initialFocus) fieldRef.current?.focus();
   }, [initialFocus]);
 
   const change = (next: string) => {
-    if (findError(next)) drafts.write(activity, input, next);
+    if (findJsonError(next)) drafts.write(activity, input, next);
     else {
       drafts.clear(activity, input);
       if (next.trim()) onChange(writeInputValue(activity, input, withExpression(wrapped, "Object", next)));
-      else if (authored) onChange(unsetInput(activity, input));
+      else if (authored) onChange(clearInputValue(activity, input));
     }
     showDraft();
   };
 
   return (
-    <StudioField label={`${input.displayName || input.name} JSON value`} error={findError(text)} errorRole="alert" disabled={disabled}>
+    <StudioField label={`${input.displayName || input.name} JSON value`} error={findJsonError(text)} errorRole="alert" disabled={disabled}>
       <textarea
         ref={fieldRef}
         className={expanded ? undefined : "studio-growing-text studio-growing-text--multiline"}
@@ -66,8 +58,14 @@ export function JsonInputEditor({ activity, input, disabled, initialFocus, expan
   );
 }
 
-/** An Object value is JSON text already; a Literal is the value itself, which is empty after a switch from an expression. */
+function findJsonError(text: string): string | null {
+  if (!text.trim()) return null;
+  const parsed = parseJson(text);
+  return parsed.ok ? null : `Enter a valid JSON value. ${(parsed.error as SyntaxError).message}`;
+}
+
+/** An Object value is JSON text already; a Literal is the value itself. */
 function jsonText({ expression: { type, value } }: WrappedActivityInputValue): string {
-  if (value == null || value === "") return "";
+  if (value == null) return "";
   return type === "Object" && typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }

@@ -1,14 +1,13 @@
-import { lazy } from "react";
-import { homeWidgetIds, registerHomeWidget, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { homeWidgetIds, lazyComponent, preloadWhenIdle, registerHomeWidget, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { createWorkflowPath, homeHasRun, homeHasWorkflow, loadNeedsAttention, loadRecentRuns, loadRecentWorkflows, type HomeRunSummary, type HomeWorkflowSummary, type NeedsAttentionSnapshot } from "./homeData";
 import { getStartedSteps, type GetStartedSnapshot } from "./getStartedSteps";
 import { createWorkflowsPermission } from "./useMayCreateWorkflows";
 import "./home.css";
 
-const GetStartedWidget = lazy(() => import("./GetStartedWidget").then(module => ({ default: module.GetStartedWidget })));
-const RecentWorkflowsWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.RecentWorkflowsWidget })));
-const RecentRunsWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.RecentRunsWidget })));
-const NeedsAttentionWidget = lazy(() => import("./HomeListWidget").then(module => ({ default: module.NeedsAttentionWidget })));
+const GetStartedWidget = lazyComponent(() => import("./GetStartedWidget").then(module => ({ default: module.GetStartedWidget })));
+const RecentWorkflowsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.RecentWorkflowsWidget })));
+const RecentRunsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.RecentRunsWidget })));
+const NeedsAttentionWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.NeedsAttentionWidget })));
 
 const moduleId = "Elsa.Studio.Workflows.Dashboard";
 const designApi = { id: "elsa.api.workflow-design", contractVersion: "1" };
@@ -94,6 +93,7 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     emptyState: { description: "Workflows you create appear here." },
     component: RecentWorkflowsWidget
   });
+  preloadWhenIdle(GetStartedWidget, RecentWorkflowsWidget, RecentRunsWidget, NeedsAttentionWidget);
 }
 
 async function unlessForbidden<T>(request: Promise<T>): Promise<T | undefined> {

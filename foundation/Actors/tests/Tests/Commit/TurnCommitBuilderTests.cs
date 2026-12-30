@@ -642,7 +642,7 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void A_turn_that_failed_is_committed_as_the_command_to_park_the_actor_with_the_messages_it_keeps()
     {
-        var input = Row("paid", message => message with { TargetCreation = 1 });
+        var input = Input("paid");
         var notForThisRun = Row("late");
         var turn = new TurnOutcome(Workflow)
         {
@@ -652,31 +652,32 @@ public sealed class TurnCommitBuilderTests
         var command = Assert.IsType<ParkActor>(Build(turn).Command);
 
         Assert.Equal([input.Message], command.Inputs);
+        Assert.Equal((true, ParkKeepReason.Consumed), (command.Opens, command.Reason));
         Assert.Null(command.InMemoryStart);
     }
 
     [Fact]
     public void A_message_that_reaches_a_parked_actor_is_committed_as_the_command_to_park_it_with_that_message()
     {
-        var input = Row("paid", message => message with { TargetCreation = 1 });
+        var input = Input("paid");
         var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
 
         var command = Assert.IsType<ParkActor>(Build(turn).Command);
 
         Assert.Equal([input.Message], command.Inputs);
-        Assert.Null(command.Operator);
+        Assert.Equal((false, ParkKeepReason.Arrived), (command.Opens, command.Reason));
+        AssertCovered(Build(turn));
     }
 
     [Fact]
-    public void An_operators_command_whose_turn_failed_is_named_by_the_command_to_park()
+    public void A_park_keeps_the_messages_of_the_turn_that_failed_and_gives_the_operators_commands_back()
     {
-        var asked = Row("suspend", message => message with { Kind = Kinds.Suspend, TargetCreation = 1, Operator = new(Selection: null) });
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(RootRun()), Consumed = [asked], OpensPark = true, FoundationKeep = ParkKeepReason.Consumed
-        };
+        var (input, asked) = (Input("paid"), ParkCommand(Kinds.Suspend));
 
-        Assert.Same(asked.Message, Assert.IsType<ParkActor>(Build(turn).Command).Operator);
+        var command = Assert.IsType<ParkActor>(Build(Failed(input, asked)).Command);
+
+        Assert.Equal([input.Message], command.Inputs);
+        Assert.Equal([asked.Message], command.Returned);
     }
 
     [Fact]
@@ -702,12 +703,52 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_recovery_whose_turn_failed_does_not_recover_the_actor()
+    public void A_park_covers_the_turn_that_failed_and_nothing_more()
     {
-        var asked = ParkCommand(Kinds.Recover);
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [asked], FoundationKeep = ParkKeepReason.Consumed };
+        var input = Input("paid");
 
-        Assert.Same(asked.Message, Assert.IsType<ParkActor>(Build(turn).Command).Operator);
+        var commit = Build(Failed(input, ParkCommand(Kinds.Suspend)));
+
+        AssertCovered(commit);
+        AssertNotCovered(commit with { Done = [input.Message.InboxKey] });
+        AssertNotCovered(commit with { Sent = [Send("sent")] });
+        AssertNotCovered(commit with { Delete = true });
+    }
+
+    [Fact]
+    public void An_actor_that_ended_as_failed_does_not_park()
+    {
+        var turn = FailedAgain(Input("late"));
+        var header = turn.Row!.FoundationDispatchHeader!;
+
+        AssertCovered(Build(turn));
+        AssertNotCovered(Build(turn) with { Row = turn.Row with { FoundationDispatchHeader = header with { Terminal = new(Revision: 1, At: 100) } } });
+    }
+
+    [Fact]
+    public void A_parked_actor_does_not_keep_an_operators_command_whose_turn_failed()
+    {
+        AssertCovered(Build(FailedAgain(Input("paid"))));
+        AssertNotCovered(Build(FailedAgain(ParkCommand(Kinds.Recover))));
+    }
+
+    [Fact]
+    public void Only_a_park_that_opens_tells_the_parent()
+    {
+        Message[] notices = [new("notice", new("0/parent-1"), Kinds.ChildFinished)];
+
+        AssertCovered(Build(Failed(Input("paid"))) with { FoundationRootChildSends = notices });
+        AssertNotCovered(Build(FailedAgain(Input("paid"))) with { FoundationRootChildSends = notices });
+    }
+
+    [Fact]
+    public void A_park_keeps_the_result_of_a_job_only_when_it_is_the_one_message_that_failed()
+    {
+        var result = Row("job-1", message => message with { Kind = Kinds.JobFinished, TargetCreation = 1, FoundationJobResult = true });
+
+        AssertCovered(Build(Failed(result)));
+        AssertNotCovered(Build(Failed(result, Input("paid"))));
+        AssertNotCovered(Build(FailedAgain(result)));
     }
 
     [Fact]
@@ -741,14 +782,15 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void An_actor_that_parks_because_its_event_could_not_be_delivered_names_the_last_attempt()
     {
-        var ticket = Row("publish", message => message with { TargetCreation = 1 });
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(RootRun()), Consumed = [ticket], OpensPark = true, FoundationKeep = ParkKeepReason.Consumed,
-            FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(ticket.Message.InboxKey, Attempts: 3, Limit: 3)
-        };
+        var ticket = Input("publish");
+        var turn = Failed(ticket);
+        (turn.FoundationPublicationSequence, turn.FoundationCatchUpFailed) = (7, new(ticket.Message.InboxKey, Attempts: 3, Limit: 3));
 
-        Assert.Equal(new PublicationAttempt(ticket.Message.InboxKey, Sequence: 7, Attempts: 3), Assert.IsType<ParkActor>(Build(turn).Command).FailedPublication);
+        var command = Assert.IsType<ParkActor>(Build(turn).Command);
+
+        Assert.Equal(new UnpublishedEvent(ticket.Message, new(ticket.Message.InboxKey, Sequence: 7, Attempts: 3)), command.Unpublished);
+        Assert.Empty(command.Inputs);
+        AssertCovered(Build(turn));
     }
 
     private TurnCommit Build(TurnOutcome turn, IActorType? type = null, RootCreatorWitness? promotion = null) =>
@@ -757,9 +799,32 @@ public sealed class TurnCommitBuilderTests
     /// <summary>What the command to park carries for an actor that was started in memory, or null.</summary>
     private static InlineParkWitness? InMemoryStart(TurnCommit commit) => (commit.Command as ParkActor)?.InMemoryStart;
 
+    /// <summary>A message to the run that the tests of parks use.</summary>
+    private Delivery Input(string id) => Row(id, message => message with { TargetCreation = 1 });
+
+    /// <summary>What the Worker makes of a turn that failed on <paramref name="taken"/>: the run parks.</summary>
+    private static TurnOutcome Failed(params Delivery[] taken)
+    {
+        var turn = FailedAgain(taken);
+        turn.OpensPark = true;
+        return turn;
+    }
+
+    /// <summary>What the Worker makes of a turn that failed on <paramref name="taken"/> when the run is parked already.</summary>
+    private static TurnOutcome FailedAgain(params Delivery[] taken) => new(Workflow)
+    {
+        Row = Parked(RootRun()), Consumed = [.. taken], FoundationKeep = ParkKeepReason.Consumed, Journal = """["parked"]""", Unsubscribe = true
+    };
+
+    private static void AssertCovered(TurnCommit commit) => Assert.True(Assert.IsType<ParkActor>(commit.Command).Covers(commit));
+
+    private static void AssertNotCovered(TurnCommit commit) => Assert.False(Assert.IsType<ParkActor>(commit.Command).Covers(commit));
+
     /// <summary>An operator's command that names the park of the workflow.</summary>
-    private Delivery ParkCommand(string kind) =>
-        Row("command", message => message with { Kind = kind, TargetCreation = 1, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
+    private Delivery ParkCommand(string kind) => Row("command", message => message.WithInboxScope(InboxKey.OccurrenceScope) with
+    {
+        Kind = kind, TargetCreation = 1, StorageId = "operator/run-1/command", Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) }
+    });
 
     private static Message Send(string id) => new(id, new InstanceRef(Workflow), "note");
 

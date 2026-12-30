@@ -33,6 +33,12 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const untyped = { referenceKey: "plain", name: "plain", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: null };
   const consumer = s.line(); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: "" } }];
   const created = await s.seed("typed completion", s.root([consumer]), [], [typed, untyped]);
+  // Hold the rich editor chunk back from the page load on, because Studio loads it before the editor opens. The first
+  // text then lands in the fallback textarea and is carried across the promotion to CodeMirror (#5886).
+  const richEditorChunk = /\/CodeMirrorStudioCodeEditor-[^/]*\.js(\?|$)/;
+  let releaseRichEditor!: () => void;
+  const richEditorHeld = new Promise<void>(resolve => { releaseRichEditor = resolve; });
+  await page.route(richEditorChunk, async route => { await richEditorHeld; await route.continue(); });
   // Open on the backend this session is signed in to.
   const backend = new URL(page.url()).searchParams.get("backend");
   await page.goto(`/workflows/definitions?definition=${created.definition.id}${backend ? `&backend=${encodeURIComponent(backend)}` : ""}`);
@@ -131,12 +137,6 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   }
 
   // Compact editor: the typed variable's members, each with its type and the declared-type note.
-  // Hold the rich editor chunk back, so the first text lands in the fallback textarea and is carried across the
-  // promotion to CodeMirror (#5886).
-  const richEditorChunk = /\/CodeMirrorStudioCodeEditor-[^/]*\.js(\?|$)/;
-  let releaseRichEditor!: () => void;
-  const richEditorHeld = new Promise<void>(resolve => { releaseRichEditor = resolve; });
-  await page.route(richEditorChunk, async route => { await richEditorHeld; await route.continue(); });
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   const compact = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
   await expect(compact).toBeFocused();

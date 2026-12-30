@@ -3,7 +3,7 @@ import type {
   StudioExpressionDescriptor
 } from "@elsa-workflows/studio-sdk";
 import type { ActivityNode } from "../workflow-model/workflowTypes";
-import { isJsonTypeName } from "../workflow-model/jsonType";
+import { isJsonElementTypeName, isJsonTypeName } from "../workflow-model/jsonType";
 
 export interface ActivityExpression {
   type: string;
@@ -188,6 +188,8 @@ export function getLiteralDefaultValue(descriptor: StudioActivityInputDescriptor
   // alias, so parsing it would hand back a scalar "" instead of [] when switching into Literal mode.
   if (describeDictionaryForInput(descriptor)) return {};
   if (describeCollectionForInput(descriptor)) return [];
+  // An empty text is a JSON value of its own, so an input that takes any JSON value has nothing to start with.
+  if (isJsonElementTypeName(descriptor.typeName)) return null;
   const typeName = descriptor.typeName.trim().toLowerCase();
   return typeName === "system.boolean" || typeName === "boolean" || typeName === "bool" ? false : "";
 }
@@ -212,6 +214,16 @@ export function writeInputValue(activity: ActivityNode, descriptor: StudioActivi
 export function unsetInput(activity: ActivityNode, descriptor: StudioActivityInputDescriptor): ActivityNode {
   const { [getInputPropertyName(descriptor)]: _unset, ...rest } = activity;
   return rest as ActivityNode;
+}
+
+/** Takes the value away. An input whose sensitivity mark or conversion would go with it stays authored, with its default. */
+export function clearInputValue(activity: ActivityNode, descriptor: StudioActivityInputDescriptor): ActivityNode {
+  const wrapped = readWrappedInput(activity, descriptor);
+  // The server sends the fields it has no value for as null.
+  const hasSettings = wrapped.conversion != null || Object.values(wrapped.argumentExtras ?? {}).some(extra => extra != null);
+  return hasSettings
+    ? writeInputValue(activity, descriptor, withExpression(wrapped, "Literal", getLiteralDefaultValue(descriptor)))
+    : unsetInput(activity, descriptor);
 }
 
 export function getLiteralEditorValue(activity: ActivityNode, descriptor: StudioActivityInputDescriptor) {

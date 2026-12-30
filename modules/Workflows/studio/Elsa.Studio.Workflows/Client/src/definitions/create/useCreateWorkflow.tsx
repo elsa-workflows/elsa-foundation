@@ -1,8 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry } from "@elsa-workflows/studio-sdk";
-import { SkeletonRows } from "@elsa-workflows/studio-ui";
+import { lazyComponent, preloadWhenIdle, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry } from "@elsa-workflows/studio-sdk";
 import type { CreateWorkflowDraft } from "../../editor/editorTypes";
+import { LazyDialog } from "../../shared/LazyDialog";
 import { useAiAction } from "../../shared/editorListHelpers";
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
 import { useHiddenStarters } from "../../templates/hiddenStarters";
@@ -12,7 +12,7 @@ import type { WorkflowAssistantController } from "../../assistant/workflowAssist
 import { createDefinition } from "../../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
 
-const CreateWorkflowDialog = lazy(() => import("./CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
+const CreateWorkflowDialog = lazyComponent(() => import("./CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
 const noActivities: ActivityCatalogItem[] = [];
 
 /** The New workflow dialog. A workflow is created in the given folder and then opened. */
@@ -31,6 +31,7 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
   // The new workflow opens in this screen's workspace tab, so it waits while that tab is in the background.
   const whenActive = useStudioWorkspaceWhenActive();
   const isOpen = draft !== null;
+  useEffect(() => preloadWhenIdle(CreateWorkflowDialog), []);
   const catalog = useQuery({
     queryKey: ["workflow-create-activities", context.baseUrl], enabled: isOpen, staleTime: 0, retry: false,
     queryFn: async () => {
@@ -76,11 +77,11 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
 
   return {
     open,
-    dialog: draft ? <Suspense fallback={<SkeletonRows rows={3} label="Loading create dialog" />}>
+    dialog: draft ? <LazyDialog label="new workflow dialog">
       <CreateWorkflowDialog context={context} draft={draft} catalog={activities} hiddenStarters={hiddenStarters}
         catalogState={catalog.data ? "ready" : catalog.isFetching ? "loading" : "failed"} catalogError={catalog.error?.message}
         creating={creating} submitError={error} ai={ai} suggestMetadataAction={suggestMetadataAction}
         onChange={setDraft} onClose={() => setDraft(null)} onTemplates={setTemplates} onRetryCatalog={() => void catalog.refetch()} onSubmit={() => void submit()} />
-    </Suspense> : null
+    </LazyDialog> : null
   };
 }
