@@ -1,9 +1,11 @@
-import React, { lazy, useCallback, useEffect, useState } from "react";
-import type { StudioAssistantRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import React, { useCallback, useEffect, useState } from "react";
+import { lazyComponent, preloadWhenIdle, type StudioAssistantRegistry, type StudioEndpointContext, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
-const WorkflowExecutableInspectorWorkbench = lazy(() => import("./WorkflowExecutableInspector").then(module => ({ default: module.WorkflowExecutableInspectorWorkbench })));
+const WorkflowExecutableInspectorWorkbench = lazyComponent(() => import("./WorkflowExecutableInspector").then(module => ({ default: module.WorkflowExecutableInspectorWorkbench })));
+
+preloadWhenIdle(WorkflowExecutableInspectorWorkbench);
 
 export function WorkflowExecutableInspectorPage({ context, ai, assistant, runInputEditors }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; assistant?: WorkflowAssistantController; runInputEditors: StudioWorkflowRunInputEditorContribution[] }) {
   const [location, setLocation] = useState(readExecutableInspectorLocation);

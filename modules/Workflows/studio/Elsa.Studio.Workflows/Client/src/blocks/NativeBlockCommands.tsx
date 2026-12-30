@@ -191,7 +191,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
       {bpmnScope && props.endpoint ? <Suspense fallback={<span role="status">Loading BPMN interchange…</span>}><BpmnInterchangeCommands {...props} endpoint={props.endpoint} /></Suspense> : null}
     </div>
     {promotionStatus ? <p className="wf-block-command-notice" role="status">{promotionStatus.message}</p> : null}
-    {promoting && props.promotion && props.endpoint ? <Suspense fallback={null}>
+    {promoting && props.promotion && props.endpoint ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading reusable activity promotion…</span>}>
       <BlockPromotionDialog endpoint={props.endpoint} context={props.context} createPosition={props.createPosition} host={props.promotion} blockNodeId={promoting}
         onClose={() => setPromoting(null)} onReplaced={(message, versionId) => { setPromotionStatus({ message, nodeId: promoting, versionId }); setPromoting(null); }} />
     </Suspense> : null}

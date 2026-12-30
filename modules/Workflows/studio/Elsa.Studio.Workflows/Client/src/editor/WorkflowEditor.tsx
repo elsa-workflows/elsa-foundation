@@ -1998,7 +1998,7 @@ export function WorkflowEditor({
         />
       ) : null}
 
-      {saveTemplateOpen ? <React.Suspense fallback={null}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
+      {saveTemplateOpen ? <React.Suspense fallback={<span className="wf-visually-hidden" role="status">Loading template dialog…</span>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
       {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
         inputs={publishedRun.pending.inputs}
         requiresCorrelationId={publishedRun.pending.requiresCorrelationId}
@@ -2010,7 +2010,7 @@ export function WorkflowEditor({
       /> : null}
 
       {versionChange ? (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<span className="wf-visually-hidden" role="status">Loading exact version review…</span>}>
           <ActivityVersionChangeDialog
             context={context}
             draft={draft}
@@ -2038,7 +2038,7 @@ export function WorkflowEditor({
       ) : null}
 
       {httpTestRequestActivityId ? (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<span className="wf-visually-hidden" role="status">Loading HTTP request tool…</span>}>
           <HttpTestRequestDialog
             context={context}
             open

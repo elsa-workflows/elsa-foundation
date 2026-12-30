@@ -15,7 +15,7 @@ const WorkflowExecutables = lazyComponent(() => import("./executables/WorkflowEx
 const WorkflowRuns = lazyComponent(() => import("./runs/WorkflowRuns").then(module => ({ default: module.WorkflowRuns })));
 const WorkflowInstanceDetailsWorkbench = lazyComponent(() => import("./runs/WorkflowInstances").then(module => ({ default: module.WorkflowInstanceDetailsWorkbench })));
 
-preloadWhenIdle(WorkflowDefinitions, WorkflowRuns, WorkflowExecutables);
+preloadWhenIdle(WorkflowDefinitions, WorkflowRuns, WorkflowExecutables, WorkflowInstanceDetailsWorkbench);
 
 export function WorkflowManagementPage({
   context,

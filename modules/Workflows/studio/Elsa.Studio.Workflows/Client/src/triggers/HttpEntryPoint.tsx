@@ -71,7 +71,7 @@ export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange
     {!canTry && address ? <p className="wf-trigger-muted">{isTemplate ? "This URL is a template. Replace route placeholders with actual values before use." : "Try it is available when the configured route is enabled and reserved on this backend."}</p> : null}
     <p>{http.mode === "WorkflowResponse" ? "One workflow owns the response" : "Acknowledge and start subscribers"}</p>
     {http.mode === "AsyncFanOut" ? <p className="wf-trigger-muted">{http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}</p> : null}
-    {trying && canTry && address ? <Suspense fallback={null}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
+    {trying && canTry && address ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading request editor…</span>}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
       standalone={requestSource}
       onClose={() => changeTrying(false)} /></Suspense> : null}
   </section>;

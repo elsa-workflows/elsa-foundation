@@ -62,7 +62,7 @@ const OrderDialog = lazyComponent(() => import("./OrderDialog").then(module => (
 
 function OrdersPage() {
   useEffect(() => preloadWhenIdle(OrderDialog), []);
-  // … open && <Suspense fallback={null}><OrderDialog /></Suspense>
+  // … open && <Suspense fallback={<span className="orders-visually-hidden" role="status">Loading…</span>}><OrderDialog /></Suspense>
 }
 ```
 

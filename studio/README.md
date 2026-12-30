@@ -143,8 +143,9 @@ npm install @elsa-workflows/studio-ui @elsa-workflows/studio-code-editor \
 | `@elsa-workflows/studio-code-editor` | `StudioCodeEditor` component + `javaScriptLanguageAdapter`. |
 | `@elsa-workflows/studio-workflows` | The workflows module: `register(api)` + helpers, plus `style.css`. |
 
-**Peer dependencies:** `react` & `react-dom` (`^18`/`^19`) for all; `@tanstack/react-query` (`^5`)
-and `@xyflow/react` (`^12`) additionally for `@elsa-workflows/studio-workflows`.
+**Peer dependencies:** `react` & `react-dom` (`^18`/`^19`) and `@tanstack/react-query` (`^5`)
+for all, because they use `@elsa-workflows/studio-sdk`; `@xyflow/react` (`^12`) additionally for
+`@elsa-workflows/studio-workflows`.
 
 **Styles:** the same public CSS imports work in the workspace and in a consuming application.
 

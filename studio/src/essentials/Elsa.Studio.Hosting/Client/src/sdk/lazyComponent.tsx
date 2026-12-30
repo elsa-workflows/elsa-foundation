@@ -37,7 +37,7 @@ export function lazyComponent<T extends AnyComponent>(load: () => Promise<{ defa
   });
 }
 
-/** Loads the code of what the user can open next, one after the other, while the browser has nothing else to do. */
+/** Loads the code of what the user can open next, one after the other, whenever the browser is not busy rendering. */
 export function preloadWhenIdle(...components: Preloadable[]): void {
   void (async () => {
     for (const component of components) {

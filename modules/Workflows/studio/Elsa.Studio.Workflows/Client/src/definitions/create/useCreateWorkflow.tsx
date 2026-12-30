@@ -74,7 +74,7 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
 
   return {
     open,
-    dialog: draft ? <Suspense fallback={null}>
+    dialog: draft ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading create dialog…</span>}>
       <CreateWorkflowDialog context={context} draft={draft} catalog={activities}
         catalogState={catalog.data ? "ready" : catalog.isFetching ? "loading" : "failed"} catalogError={catalog.error?.message}
         creating={creating} submitError={error} ai={ai} suggestMetadataAction={suggestMetadataAction}

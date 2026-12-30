@@ -16,9 +16,7 @@ export function ActivityIconPlaceholder(_props?: { icon?: WorkflowNodeIcon }) {
 }
 
 export const ActivityIconGlyph = lazyComponent(() =>
-  loadActivityIconGlyphs()
-    .then(module => ({ default: module.ActivityIconGlyph }))
-    .catch(() => ({ default: ActivityIconPlaceholder }))
+  loadActivityIconGlyphs().then(module => ({ default: module.ActivityIconGlyph }))
 );
 
 class ActivityIconErrorBoundaryInner extends Component<{ children: ReactNode }, { failed: boolean }> {
