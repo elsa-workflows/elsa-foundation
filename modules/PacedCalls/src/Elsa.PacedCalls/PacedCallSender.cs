@@ -58,8 +58,8 @@ internal sealed class PacedCallSender(IServiceScopeFactory scopes, PersistenceSc
             return CallResult.Unavailable($"This host could not send the call. {Describe(error)}");
         }
 
-        using var timeout = new CancellationTokenSource(endpoint.Endpoint.CallTimeout, time);
         var beganAt = time.GetTimestamp();
+        using var timeout = new CancellationTokenSource(endpoint.Endpoint.CallTimeout, time);
         try
         {
             // A handler that ignores the token, or blocks its thread, still loses its turn.

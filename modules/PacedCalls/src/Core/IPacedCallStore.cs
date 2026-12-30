@@ -28,7 +28,7 @@ public interface IPacedCallStore
     /// </summary>
     Task<DateTimeOffset?> StartHealthCheckAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default);
 
-    /// <summary>Records what a health check found, unless the turn went to another caller since.</summary>
+    /// <summary>Records what a health check found, unless the turn is over.</summary>
     /// <param name="turn">What <see cref="StartHealthCheckAsync"/> returned.</param>
     Task SettleHealthCheckAsync(PacedEndpoint endpoint, DateTimeOffset turn, bool isUp, CancellationToken cancellationToken = default);
 

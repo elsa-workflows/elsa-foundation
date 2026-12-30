@@ -84,7 +84,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
     public Task SettleHealthCheckAsync(PacedEndpoint endpoint, DateTimeOffset turn, bool isUp, CancellationToken cancellationToken = default) =>
         RunAsync(db => WithGateAsync(db, endpoint.Name, (gate, now) =>
         {
-            var hasTurn = gate.IsClosed && gate.NextStartAt == turn;
+            var hasTurn = gate.IsClosed && gate.NextStartAt == turn && now < turn;
             if (hasTurn) Update(db, gate, pacing.SettleHealthCheck(gate, isUp, endpoint, now));
             return Task.FromResult(hasTurn);
         }, cancellationToken), cancellationToken);
