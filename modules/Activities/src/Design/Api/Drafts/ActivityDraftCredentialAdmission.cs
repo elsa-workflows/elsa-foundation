@@ -3,6 +3,7 @@ using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Primitives.Diagnostics;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
@@ -33,7 +34,8 @@ internal sealed class ActivityDraftCredentialAdmission(
                 refusals = await validator.Validate(new([], root, [], [], null), cancellationToken);
             }
             // What structure handlers throw for a nested activity they can't read. The message can quote the draft.
-            catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
+            catch (Exception exception) when (
+                exception is JsonException or ArgumentException or InvalidOperationException && !DatabaseFailures.IsTemporary(exception))
             {
                 throw Refused("An activity inside the draft can't be read, so it can't be checked for credentials.", []);
             }
