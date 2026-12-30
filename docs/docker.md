@@ -206,14 +206,16 @@ server outside Docker; the compose file adds the Studio container origin.
 
 ### Data Protection keys
 
-ASP.NET Core Data Protection signs and encrypts the sign-in cookie and the antiforgery tokens. Its key ring is the
-host's, composed once on the host container and shared with every shell. Without configuration ASP.NET Core keeps it
-in the runtime user's home directory inside the container, which no volume covers. Two things then fail:
+ASP.NET Core Data Protection signs and encrypts the sign-in cookie, the antiforgery tokens, the sessions of an external
+identity provider and the continuation tokens of paged run history. Its key ring is the host's, composed once on the
+host container and shared with every shell. Without configuration ASP.NET Core keeps it in the runtime user's home
+directory inside the container, which no volume covers. Two things then fail:
 
 - **A recreated container signs everyone out.** It starts with an empty key ring, so every cookie the old one issued is
   refused.
 - **Two containers behind one load balancer refuse each other's cookies.** Without sticky sessions, a sign-in on one
-  container fails on the next request that reaches the other, and so does a form post's antiforgery check.
+  container fails on the next request that reaches the other, and so do a form post's antiforgery check and the next page
+  of a run's history.
 
 The reference stack keeps the key ring in its PostgreSQL database instead (`Elsa__DataProtection__EntityFrameworkCore__Enabled`
 in `docker-compose.yml`), in the `elsa_data_protection_keys` table of the `DataProtection.Keys` EF module. Every container
@@ -236,8 +238,7 @@ Elsa__DataProtection__Certificate__Password: "…"                     # a secre
 - **Half a configuration is refused.** Settings under `Elsa__DataProtection__EntityFrameworkCore__` without `Enabled`, and
   a certificate without the key store, stop the container at startup, naming the key.
 - **A cluster without it is warned about.** A host that enables durable cluster membership but keeps its key ring to
-  itself logs a warning as it starts, naming the switch to set. It still starts: a cluster whose features sign nobody in
-  has nothing to share.
+  itself logs a warning as it starts, naming the switch to set. It still starts.
 - **Separate deployments need separate names or separate stores.** The key table records no application, so two
   deployments that share a database, or containers that share a mounted home directory without the key store, read each
   other's cookies when their application names match. Give a deployment that must stay apart, staging beside
