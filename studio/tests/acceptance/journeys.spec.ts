@@ -57,6 +57,7 @@ import { phoneContentJourney } from "./phoneContentJourney";
 import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
 import { timeZoneJourney } from "./timeZoneJourney";
 import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
+import { comboBoxInputJourney } from "./comboBoxInputJourney";
 import { logStepJourney } from "./logStepJourney";
 import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
@@ -1093,6 +1094,10 @@ test("Home counts workflow runs", async ({ page }, info) => {
 
 test("run error names the step as authored", async ({ page }, info) => {
   await runErrorStepNamesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("combo box input takes a listed or another value", async ({ page }, info) => {
+  await comboBoxInputJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id));
 });
 
 test("Log step authored in Studio writes to the host log", async ({ page }, info) => {

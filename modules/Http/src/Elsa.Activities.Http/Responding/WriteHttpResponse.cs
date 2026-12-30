@@ -32,7 +32,10 @@ public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
     /// The response content type (media type) to return. When blank, it is inferred from the body: <c>text/plain</c> for
     /// text, <c>application/json</c> for any other value.
     /// </summary>
-    [ActivityInput(Key = nameof(ContentType))]
+    [ActivityInput(
+        Key = nameof(ContentType),
+        UIHint = ActivityInputUIHints.ComboBox,
+        Options = ["application/json", "application/problem+json", "text/plain", "text/html", "text/csv", "application/xml"])]
     public string? ContentType { get; set; }
 
     /// <summary>

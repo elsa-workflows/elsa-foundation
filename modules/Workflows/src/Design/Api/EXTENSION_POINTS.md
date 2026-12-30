@@ -291,7 +291,7 @@ The Draft-validation contributor (`IDraftValidator`) lives in [`Elsa.Workflows.D
 - **Registration:** Register the provider as `IActivityInputOptionsProvider` from a design-side module. Runtime activity libraries declare only the stable key through `ActivityInputAttribute.OptionsProvider`, preserving the Runtime → Design boundary.
 - **Authoring contract:** [`docs/reference/activity-input-authoring.md`](../../../../../docs/reference/activity-input-authoring.md).
 
-Known implementations: none in the foundation host; feature modules opt in by registering providers.
+Known implementation: `WorkflowDefinitionOptionsProvider` (`Elsa.Activities.DispatchWorkflow.Design`), which lists the published workflows.
 
 ### `IActivityStructureHandler` *(Core — `Elsa.Workflows.Design.Core`)*
 

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { StudioButton, StudioDialog, StudioDialogFooter, StudioResultState, StudioField } from "@elsa-workflows/studio-ui";
-import { EditableCombobox } from "../../shared/EditableCombobox";
+import { StudioButton, StudioCombobox, StudioDialog, StudioDialogFooter, StudioResultState, StudioField } from "@elsa-workflows/studio-ui";
 import { HttpRequestHeadersEditor } from "./HttpRequestHeadersEditor";
 import { makeHttpTestRequestHeaders, type HttpTestRequestHeader } from "./httpTestRequestHeaders";
 import { HttpMessageBodyEditor } from "./HttpMessageBodyEditor";
@@ -23,12 +22,7 @@ import "./HttpTestRequestDialog.css";
 type HttpTestLoadFailure = "missing-literals" | "publish-required" | "error" | "";
 
 // Suggestions only: an HTTP Endpoint reads JSON, text and multipart form bodies and refuses any other with 415.
-const contentTypeSuggestions = [
-  "application/json",
-  "text/plain",
-  "text/html",
-  "text/xml"
-];
+const contentTypes = ["application/json", "text/plain", "text/html", "text/xml"].map(value => ({ value }));
 
 const exampleJson = `{
   "name": "Ada Lovelace"
@@ -251,7 +245,7 @@ export function HttpTestRequestDialog({
     <StudioDialog open title={standalone ? "Try HTTP trigger" : "Send an HTTP test request"} closeLabel="Close test request" size="wide" className="wf-http-test-dialog"
       description={standalone ? "This sends a live request to the enabled trigger and can start workflows. Review the request before sending." : "Uses the published endpoint’s methods and settings. Publish draft changes before testing them."} onClose={close}
       onEscapeKeyDown={event => {
-        if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"], .cm-content')) event.preventDefault();
+        if (event.target instanceof Element && event.target.closest(".cm-content")) event.preventDefault();
       }}
       footer={endpoint ? <StudioDialogFooter onCancel={close} cancelLabel="Close"
         confirmLabel={isSending ? "Sending request…" : "Send request"} confirmDisabled={!currentRequestPath || isSending}
@@ -308,11 +302,10 @@ export function HttpTestRequestDialog({
             <HttpRequestHeadersEditor rows={requestHeaders} disabled={isSending} onChange={setRequestHeaders} />
 
             {standalone && bodyDisabled ? <p className="wf-http-test-hint">GET and HEAD requests do not send a body.</p> : <>
-            <EditableCombobox
-                className="wf-form-field wf-http-test-content-type"
+            <StudioCombobox
                 label="Request content type"
                 value={contentType}
-                suggestions={contentTypeSuggestions}
+                options={contentTypes}
                 disabled={bodyDisabled || isSending}
                 onChange={setContentType}
                 spellCheck={false}
