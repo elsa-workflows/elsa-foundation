@@ -52,6 +52,7 @@ public sealed class UsesEfModuleGuardTests
         ("FoundationIdentityExternalAuthenticationEntityFrameworkCore", ["Identity.ExternalAuthentication"], true),
         ("IdentityIamEntityFrameworkCore", ["Identity.Iam"], true),
         ("IdentityProviderConfigurationEntityFrameworkCore", ["Identity.ProviderConfiguration"], true),
+        ("PacedCallsEntityFrameworkCore", ["PacedCalls"], true),
         ("SecretsEntityFrameworkCore", ["Secrets"], true),
         ("StudioDashboardEntityFrameworkCore", ["Studio.Dashboard"], true),
         ("StudioPreferencesEntityFrameworkCore", ["Studio.Preferences"], true),

@@ -749,6 +749,22 @@
   <Folder Name="/modules/Integrations/tests/Connectors/Slack/">
     <Project Path="modules/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj" />
   </Folder>
+  <Folder Name="/modules/PacedCalls/" />
+  <Folder Name="/modules/PacedCalls/src/">
+    <Project Path="modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/src/Persistence/">
+    <Project Path="modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/" />
+  <Folder Name="/modules/PacedCalls/tests/Core/">
+    <Project Path="modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Persistence/" />
+  <Folder Name="/modules/PacedCalls/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/PacedCalls/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/PacedCalls/tests/Persistence/EntityFrameworkCore/Tests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
   <Folder Name="/modules/Secrets/" />
   <Folder Name="/modules/Secrets/src/">
     <Project Path="modules/Secrets/src/Core/Elsa.Secrets.Core.csproj" />

@@ -58,6 +58,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "foundation/Persistence/src/EntityFrameworkCore/EfPostgresConnectionDefaults.cs",
         "foundation/Persistence/src/EntityFrameworkCore/EfPostgreSqlDataSourceInterceptor.cs",
         "foundation/Persistence/src/EntityFrameworkCore/EfPostgresSearchPath.cs",
+        "foundation/Persistence/src/EntityFrameworkCore/EfDatabaseClock.cs",
         "foundation/Persistence/src/EntityFrameworkCore/EfDatabaseMigrator.cs",
         "foundation/Persistence/src/EntityFrameworkCore/EfHostConfigurationReader.cs",
         "foundation/Persistence/src/EntityFrameworkCore/EfHostProvider.cs",

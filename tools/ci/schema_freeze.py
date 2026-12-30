@@ -17,12 +17,14 @@ MIGRATION = re.compile(r"/src/(?:.+/)?Migrations/.+\.cs$")
 NAMES = re.compile(
     r"^\s*(?:using [\w.]+;|namespace [\w.]+;?|\[DbContext\(typeof\(\w+\)\)\]|(?:public )?partial class \w+(?: : \w+)?)[ \r]*\n",
     re.MULTILINE)
+# Preview packages that no released database contains yet, so their tables may still change.
+PREVIEW_MODULES = ("modules/PacedCalls/",)
 FROZEN = ("The database schema is frozen for 4.0, so this file can't be added, changed or deleted. After a rename, leave the "
           "entity names in it as they are. See tools/ef/README.md.")
 
 
 def is_migration(path: str) -> bool:
-    return bool(MIGRATION.search(path)) and "/tests/" not in path
+    return bool(MIGRATION.search(path)) and "/tests/" not in path and not path.startswith(PREVIEW_MODULES)
 
 
 def find_changes(base: dict[str, str], head: dict[str, str]) -> list[tuple[str, str]]:

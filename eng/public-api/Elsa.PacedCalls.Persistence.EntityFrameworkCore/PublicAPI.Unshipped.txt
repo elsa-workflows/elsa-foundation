@@ -1,0 +1,50 @@
+#nullable enable
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial.Initial() -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial.Initial() -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial.Initial() -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial.Initial() -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.PacedCallsDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEfModule
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.PacedCallsEntityFrameworkCoreFeature() -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreServiceCollectionExtensions
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsMySqlDbContext
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsMySqlDbContext.PacedCallsMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsMySqlDbContext!>! options) -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsPostgreSqlDbContext
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsPostgreSqlDbContext.PacedCallsPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsPostgreSqlDbContext!>! options) -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsSqlServerDbContext
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsSqlServerDbContext.PacedCallsSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsSqlServerDbContext!>! options) -> void
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsSqliteDbContext
+Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsSqliteDbContext.PacedCallsSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsSqliteDbContext!>! options) -> void
+const Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEfModule.HistoryModuleName = "ElsaPacedCalls" -> string!
+const Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEfModule.SchemaFamily = "PacedCalls" -> string!
+const Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEfModule.SchemaVersion = "1.0.0" -> string!
+override Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.ConfigureConventions(Microsoft.EntityFrameworkCore.ModelConfigurationBuilder! configuration) -> void
+override Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.OnConfiguring(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! options) -> void
+override Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+override Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.SaveChangesAsync(bool acceptAllChangesOnSuccess, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+static Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEfModule.HistoryTableName.get -> string!
+static Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreServiceCollectionExtensions.AddPacedCallsEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! provider, string? connectionString = null, string? connectionName = null, string? schema = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+virtual Elsa.PacedCalls.Persistence.EntityFrameworkCore.PacedCallsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

@@ -1,0 +1,132 @@
+using System.Data;
+using Elsa.PacedCalls.Core;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore;
+
+/// <summary>
+/// Locks the row of the endpoint's gate for every step that starts or settles a call. That makes the hosts take turns, so
+/// the limits hold however many hosts there are. All times come from the database clock, read after the lock is held.
+/// </summary>
+internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> contexts, IPersistenceAccessContextAccessor access,
+    IPacingRule pacing, IRetryRule retries) : IPacedCallStore where TContext : PacedCallsDbContext
+{
+    private const int CleanUpBatch = 100;
+
+    private static readonly EfWriteRetry Retry = new(EfWriteRetry.DefaultMaxAttempts, EfWriteConflict.UniqueKey | EfWriteConflict.Transient,
+        attempt => TimeSpan.FromMilliseconds(Random.Shared.Next(5, 25) * attempt));
+
+    private readonly string _tenant = access.Current.RequireScope().Value;
+
+    public Task<bool> AddAsync(string id, PacedEndpoint endpoint, string request, CancellationToken cancellationToken = default) =>
+        RunAsync(async db =>
+        {
+            if (await FindCallAsync(db, id, cancellationToken) is not null) return false;
+            var now = await EfDatabaseClock.NowAsync(db, cancellationToken);
+            if (await db.Gates.FindAsync([_tenant, endpoint.Name], cancellationToken) is null)
+                Insert(db, EndpointGate.Open(endpoint, now));
+            Insert(db, new PacedCall { Id = id, Endpoint = endpoint.Name, Request = request, CreatedAt = now, DueAt = now });
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+
+    public Task<PacedCall?> StartNextAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        RunAsync(async db =>
+        {
+            // Hosts ask all the time, mostly for nothing, so the lock waits until there is something to start.
+            if (!await Due(await EfDatabaseClock.NowAsync(db, cancellationToken)).AnyAsync(cancellationToken)) return null;
+            return await WithGateAsync(db, endpoint, async (gate, now) =>
+            {
+                var underWay = await Calls(db, endpoint).CountAsync(call => call.Status == PacedCallStatus.UnderWay, cancellationToken);
+                if (pacing.TryStart(gate, underWay, endpoint, now) is not { } nextGate) return null;
+                if (await Due(now).OrderBy(call => call.DueAt).ThenBy(call => call.Id).FirstOrDefaultAsync(cancellationToken) is not { } next)
+                    return null;
+                var started = next.Start(endpoint, gate.IsClosed, now);
+                Update(db, gate, nextGate);
+                Update(db, next, started);
+                return started;
+            }, cancellationToken);
+
+            // A call that is too old is left to the clean-up, so it isn't sent after all.
+            IQueryable<PacedCall> Due(DateTimeOffset now)
+            {
+                var oldest = now - endpoint.MaxAge;
+                return Calls(db, endpoint).Where(call => call.Status == PacedCallStatus.Waiting && call.DueAt <= now && call.CreatedAt > oldest);
+            }
+        }, cancellationToken);
+
+    public Task<bool> SettleAsync(PacedCall started, CallResult result, PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        RunAsync(db => WithGateAsync(db, endpoint, async (gate, now) =>
+        {
+            if (await FindCallAsync(db, started.Id, cancellationToken) is not { } call || !call.CanSettle(started.Attempt, result)) return false;
+            Update(db, call, call.Settle(result, endpoint, retries, now));
+            Update(db, gate, pacing.Settle(gate, result, started.IsTest, endpoint, now));
+            return true;
+        }, cancellationToken), cancellationToken);
+
+    public Task<int> CleanUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        RunAsync(async db =>
+        {
+            if (!await Overdue(await EfDatabaseClock.NowAsync(db, cancellationToken)).AnyAsync(cancellationToken)) return 0;
+            return await WithGateAsync(db, endpoint, async (_, now) =>
+            {
+                var overdue = await Overdue(now).OrderBy(call => call.CreatedAt).Take(CleanUpBatch).ToListAsync(cancellationToken);
+                foreach (var call in overdue)
+                    Update(db, call, call.Status == PacedCallStatus.UnderWay
+                        ? call.Settle(CallResult.Unknown("The host stopped before it could report a result."), endpoint, retries, now)
+                        : call.GiveUpOnAge(endpoint));
+                return overdue.Count;
+            }, cancellationToken);
+
+            IQueryable<PacedCall> Overdue(DateTimeOffset now)
+            {
+                var oldest = now - endpoint.MaxAge;
+                return Calls(db, endpoint).Where(call =>
+                    call.Status == PacedCallStatus.UnderWay && call.SlotUntil <= now ||
+                    call.Status == PacedCallStatus.Waiting && call.CreatedAt <= oldest);
+            }
+        }, cancellationToken);
+
+    public Task<PacedCall?> FindAsync(string id, CancellationToken cancellationToken = default) =>
+        RunAsync(db => FindCallAsync(db, id, cancellationToken), cancellationToken);
+
+    /// <summary>Runs one step while no other host can start or settle a call to this endpoint.</summary>
+    private async Task<T?> WithGateAsync<T>(TContext db, PacedEndpoint endpoint, Func<EndpointGate, DateTimeOffset, Task<T>> step,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        // An update that changes nothing locks the row on every database, without SQL of our own.
+        await db.Gates.Where(gate => EF.Property<string>(gate, PacedCallsDbContext.TenantId) == _tenant && gate.Endpoint == endpoint.Name)
+            .ExecuteUpdateAsync(set => set.SetProperty(gate => gate.FailedTests, gate => gate.FailedTests), cancellationToken);
+        if (await db.Gates.FindAsync([_tenant, endpoint.Name], cancellationToken) is not { } gate) return default;
+
+        var result = await step(gate, await EfDatabaseClock.NowAsync(db, cancellationToken));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<T> RunAsync<T>(Func<TContext, Task<T>> operation, CancellationToken cancellationToken) =>
+        await Retry.RunAsync(null, async () =>
+        {
+            await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+            return await operation(db);
+        }, conflict => ValueTask.FromException<T>(conflict!), cancellationToken);
+
+    private IQueryable<PacedCall> Calls(TContext db, PacedEndpoint endpoint) =>
+        db.Calls.Where(call => EF.Property<string>(call, PacedCallsDbContext.TenantId) == _tenant && call.Endpoint == endpoint.Name);
+
+    private async Task<PacedCall?> FindCallAsync(TContext db, string id, CancellationToken cancellationToken) =>
+        await db.Calls.FindAsync([_tenant, id], cancellationToken);
+
+    private void Insert<T>(TContext db, T row) where T : class
+    {
+        var entry = db.Entry(row);
+        entry.Property(PacedCallsDbContext.TenantId).CurrentValue = _tenant;
+        entry.State = EntityState.Added;
+    }
+
+    private static void Update<T>(TContext db, T current, T updated) where T : class => db.Entry(current).CurrentValues.SetValues(updated);
+}

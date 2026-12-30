@@ -78,6 +78,15 @@ public sealed class FolderBoundaryTests
     }
 
     [Fact]
+    public void Nothing_depends_on_paced_calls()
+    {
+        var wrong = References().Where(reference => reference.To.Module == "PacedCalls" && reference.From.Module != "PacedCalls")
+            .Select(reference => $"{reference.From.Name} -> {reference.To.Name}");
+
+        AssertNone("A host chooses this preview module itself, so nothing may bring it along:", wrong);
+    }
+
+    [Fact]
     public void Every_reviewed_reference_still_exists() =>
         AssertNone("Remove these from ReviewedReferences:", ReviewedReferences.Except(ModuleReferences()).Select(reference => $"{reference.From} -> {reference.To}"));
 

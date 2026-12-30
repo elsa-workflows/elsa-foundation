@@ -42,6 +42,8 @@ model no longer matches its migration. So a model change that needs another tabl
   `ci.yml` and regenerates the context on the providers whose schema changes, `bash tools/ef/generate-module-migrations.sh
   'EngineMySqlDbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
   an earlier build on such a provider has to be created again.
+- Paced Calls is a preview module that 4.0 doesn't ship, so it isn't frozen: `PREVIEW_MODULES` in the check names it.
+  Take it out there when the module becomes stable.
 - The OpenIddict contexts of Identity are frozen too. The generator doesn't know them: run `dotnet ef` with their own
   design-time factories. `OpenIddictStoreEnginesTests` compares their models with their migrations, also after an update
   of the OpenIddict packages.
