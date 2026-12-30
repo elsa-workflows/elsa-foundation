@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Component, useMemo, useState, type ReactNode } from "react";
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import { forEachDiagnostic, type Diagnostic } from "@codemirror/lint";
@@ -422,6 +422,29 @@ describe("StudioCodeEditor", () => {
 
     expect(container.querySelector(".cm-editor")).toBeTruthy();
     unmount();
+  }, 20000);
+
+  it("loads the code again for the next editor when the first load failed", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false };
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? <p>Failed</p> : this.props.children; }
+    }
+    const loadEditor = vi.fn(() => javaScriptLanguageAdapter.loadEditor!()).mockRejectedValue(new Error("offline"));
+    const editor = <StudioCodeEditor ariaLabel="Code" document={codeDocument({ value: "return total;" })} languageAdapter={{ ...javaScriptLanguageAdapter, loadEditor }} onChange={() => {}} />;
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    flushSync(() => root.render(<Boundary key="offline">{editor}</Boundary>));
+    await waitFor(() => container.textContent === "Failed");
+
+    loadEditor.mockImplementation(() => javaScriptLanguageAdapter.loadEditor!());
+    consoleError.mockRestore();
+    flushSync(() => root.render(<Boundary key="online">{editor}</Boundary>));
+
+    await waitFor(() => !!container.querySelector(".cm-editor"));
+    flushSync(() => root.unmount());
+    container.remove();
   }, 20000);
 
   it("shows keyboard-accessible signature help in the rich editor", async () => {

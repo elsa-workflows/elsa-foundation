@@ -14,7 +14,11 @@ const richEditors = new WeakMap<StudioCodeEditorLoader, LazyComponent<ComponentT
 function richEditorFor(loadEditor: StudioCodeEditorLoader) {
   const existing = richEditors.get(loadEditor);
   if (existing) return existing;
-  const editor = lazyComponent(loadEditor);
+  const editor = lazyComponent(() => loadEditor().catch(error => {
+    // React remembers a failed load, so the next editor needs a new component to try again.
+    richEditors.delete(loadEditor);
+    throw error;
+  }));
   richEditors.set(loadEditor, editor);
   return editor;
 }
