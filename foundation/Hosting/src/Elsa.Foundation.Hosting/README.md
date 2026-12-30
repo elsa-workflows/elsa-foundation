@@ -49,8 +49,6 @@ as the host starts:
 builder.Services.AddHostPreparation(services => services.AddConfiguredClusterMembership(builder.Configuration));
 ```
 
-`builder.AddMetricsExport()` sends the metrics of the host to a monitoring tool once `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [Monitor an Elsa host](../../../../docs/monitoring.md). An application that already uses OpenTelemetry adds the meters `Elsa.*` to its own setup instead.
-
 The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualReconcileCoordinator` and `INuplaneAdminOperations` shared with shells, as `Elsa.Foundation.Host` composes them.
 
 ## Optional Attention

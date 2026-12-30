@@ -1,0 +1,3 @@
+#nullable enable
+Elsa.Foundation.Hosting.Metrics.MetricsExportExtensions
+static Elsa.Foundation.Hosting.Metrics.MetricsExportExtensions.AddMetricsExport(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder) -> void

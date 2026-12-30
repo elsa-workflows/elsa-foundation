@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+    <ProjectReference Include="../../src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
     <ProjectReference Include="../../../../modules/Attention/src/Api/Elsa.Attention.Api.csproj" />
     <ProjectReference Include="../../../Modularity/src/Api/Elsa.Modularity.Api.csproj" />
     <ProjectReference Include="../../../../hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj" />

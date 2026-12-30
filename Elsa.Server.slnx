@@ -209,6 +209,7 @@
   <Folder Name="/foundation/Hosting/" />
   <Folder Name="/foundation/Hosting/src/">
     <Project Path="foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+    <Project Path="foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
   </Folder>
   <Folder Name="/foundation/Hosting/tests/">
     <Project Path="foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj" />
