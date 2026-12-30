@@ -533,7 +533,7 @@ public sealed class StructuredLogsEntityFrameworkCoreTests
         try
         {
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-            // As in the Workbench, EF logs only warnings and errors, so a failed query against a missing table is captured.
+            // As in the Workbench, EF logs only warnings and errors.
             services.AddLogging(logging => logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning));
             new StructuredLogsFeature().ConfigureServices(services);
             new StructuredLogsEntityFrameworkCoreFeature
@@ -553,7 +553,8 @@ public sealed class StructuredLogsEntityFrameworkCoreTests
 
             Assert.Equal(["after-migration"], await WaitForPersistedMessagesAsync(store, "after-migration"));
             var losses = provider.GetRequiredService<DiagnosticsPersistenceCounters>().Snapshot().Losses;
-            Assert.Equal(1, losses[DiagnosticsPersistenceLossReason.WriteBeforeStart]);
+            // The message above, and the migrator's own that the schema is ready.
+            Assert.Equal(2, losses[DiagnosticsPersistenceLossReason.WriteBeforeStart]);
         }
         finally
         {

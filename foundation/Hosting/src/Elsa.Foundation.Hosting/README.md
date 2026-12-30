@@ -40,6 +40,15 @@ if (moduleManagement.Enabled)
     app.MapModuleManagementApi(moduleManagement, HostOwner);
 ```
 
+When the host itself keeps something in a database, such as cluster membership, register it in `AddHostPreparation`. Its hosted
+services then start with the first shell activation. A database that is away leaves the host not ready, and it tries again, where
+the generic host would end the process. Call it after `AddAuthentication`, which would otherwise read a key ring in that database
+as the host starts:
+
+```csharp
+builder.Services.AddHostPreparation(services => services.AddConfiguredClusterMembership(builder.Configuration));
+```
+
 `builder.AddMetricsExport()` sends the metrics of the host to a monitoring tool once `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [Monitor an Elsa host](../../../../docs/monitoring.md). An application that already uses OpenTelemetry adds the meters `Elsa.*` to its own setup instead.
 
 The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualReconcileCoordinator` and `INuplaneAdminOperations` shared with shells, as `Elsa.Foundation.Host` composes them.

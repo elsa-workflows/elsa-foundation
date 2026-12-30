@@ -336,7 +336,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
     }
 
     [Fact]
-    public async Task EF_atomic_template_publication_adoption_fences_the_actual_source_row_in_its_own_transaction()
+    public async Task EF_atomic_template_publication_that_loses_the_source_revision_rolls_back_and_adopts_on_the_next_attempt()
     {
         await using var database = await Database.CreateAsync(); var template = Template("template", "template-hash"); var reference = Reference("source", template.TemplateId);
         WorkflowExecutableSourceReferenceEntity original; long materialRevision;
@@ -348,15 +348,12 @@ public sealed partial class EfRuntimeArtifactScopeTests
         }
         var advance = new AdvanceAdoptedSourceRevision(original.Id);
         await using (var owner = database.Open("tenant-a", advance))
-        {
-            var failure = await Assert.ThrowsAsync<RuntimeArtifactEntityFrameworkPersistenceException>(() => AtomicTemplates(owner).SaveWithReferenceAsync(template, reference).AsTask());
-            Assert.IsType<DbUpdateConcurrencyException>(EfRelationalExceptionClassifier.FindSaveFailure(failure));
-        }
+            Assert.True(WorkflowExecutableSourceReferenceComparer.SameSnapshot(reference, await AtomicTemplates(owner).SaveWithReferenceAsync(template, reference)));
         Assert.Equal(1, advance.Changed); // Actual SQL in this same transaction, not a concurrent peer.
         await using var fresh = database.Open("tenant-a"); var source = await fresh.Context.WorkflowExecutableSourceReferences.AsNoTracking().SingleAsync();
-        Assert.Equal(original.Revision, source.Revision); Assert.Equal(original.ContentJson, source.ContentJson);
-        Assert.Equal(materialRevision, (await fresh.Context.ExecutableActivityTemplates.AsNoTracking().SingleAsync()).Revision);
-        Assert.True(WorkflowExecutableSourceReferenceComparer.SameSnapshot(reference, await AtomicTemplates(fresh).SaveWithReferenceAsync(template, reference)));
+        // One step each: the lost attempt left nothing behind.
+        Assert.Equal(original.Revision + 1, source.Revision); Assert.Equal(original.ContentJson, source.ContentJson);
+        Assert.Equal(materialRevision + 1, (await fresh.Context.ExecutableActivityTemplates.AsNoTracking().SingleAsync()).Revision);
     }
 
     [Fact]

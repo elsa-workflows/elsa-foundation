@@ -35,11 +35,7 @@ public sealed class FoundationHostEagerActivationRetryTests(FoundationHostFeed f
     [Fact]
     public async Task A_host_started_before_its_database_is_reachable_becomes_ready_without_a_restart_once_it_is()
     {
-        var settings = Settings(feed);
-        settings["Elsa:Boot:EagerShellActivation:Retry:InitialDelay"] = "00:00:00.2";
-        settings["Elsa:Boot:EagerShellActivation:Retry:MaxDelay"] = "00:00:01";
-        _host = await FoundationHostProcess.StartAsync(
-            Shells(ConnectionString, EntityFrameworkCoreFeature, OrdersFeature), feed.Directory, settings, awaitShells: false);
+        _host = await StartWithoutDatabaseAsync();
 
         // The failure is reported, with its type and not its message, and the probe says the shell is retrying.
         JsonNode? reason = null;
@@ -57,7 +53,38 @@ public sealed class FoundationHostEagerActivationRetryTests(FoundationHostFeed f
         // Ready, so there is no reason left to give.
         Assert.Null(await ReasonAsync());
         await WaitUntilAsync(async () => (await OrdersAsync(_host)).Status == HttpStatusCode.OK);
+        Assert.Matches("Cluster member early.* joined the fleet", _host.Output);
         Assert.True(_host.IsRunning, "The host must become ready in the process it started, not be restarted.");
+    }
+
+    /// <summary>AddAuthentication brings Data Protection's own loader of the key ring, which would read the database as the host starts.</summary>
+    [Fact]
+    public async Task The_key_ring_is_not_read_before_its_database_is_reachable()
+    {
+        _host = await StartWithoutDatabaseAsync(authentication: true);
+
+        await WaitUntilAsync(async () => await ReasonAsync() is not null);
+
+        Assert.DoesNotContain("An error occurred while reading the key ring", _host.Output, StringComparison.Ordinal);
+    }
+
+    private Task<FoundationHostProcess> StartWithoutDatabaseAsync(bool authentication = false)
+    {
+        var settings = Settings(feed);
+        settings["Elsa:Authentication:Enabled"] = authentication.ToString();
+        settings["Elsa:Boot:EagerShellActivation:Retry:InitialDelay"] = "00:00:00.2";
+        settings["Elsa:Boot:EagerShellActivation:Retry:MaxDelay"] = "00:00:01";
+        // What the host itself keeps in that database must not end it either.
+        settings["Elsa:Cluster:Membership:HostId"] = "early";
+        foreach (var section in (string[])["Elsa:Cluster:Membership", "Elsa:DataProtection"])
+        {
+            settings[$"{section}:EntityFrameworkCore:Enabled"] = "true";
+            settings[$"{section}:EntityFrameworkCore:Provider"] = "Sqlite";
+            settings[$"{section}:EntityFrameworkCore:ConnectionString"] = ConnectionString;
+        }
+
+        return FoundationHostProcess.StartAsync(
+            Shells(ConnectionString, EntityFrameworkCoreFeature, OrdersFeature), feed.Directory, settings, awaitShells: false);
     }
 
     /// <summary>The first not-active shell's reason in the readiness probe's answer, or <see langword="null"/> when there is none.</summary>

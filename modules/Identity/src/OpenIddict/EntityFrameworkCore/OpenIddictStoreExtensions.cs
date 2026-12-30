@@ -8,7 +8,7 @@ public static class OpenIddictStoreExtensions
 {
     /// <summary>
     /// Registers the OpenIddict vendor EF Core store, its engine selection, its migration and token pruning, in the
-    /// order they depend on each other. Call it once on the host container, before CShells is added, in a host whose shells
+    /// order they depend on each other. Call it once on the host container, in a host whose shells
     /// enable <c>FoundationIdentityOpenIddict</c>: CShells copies these root registrations into every shell, so all shells
     /// read one store. The settings are the default shell's <c>FoundationIdentityOpenIddict</c> feature settings
     /// (<c>ConnectionString</c>, <c>Provider</c> and <c>Prune</c>).

@@ -72,6 +72,7 @@ public sealed class ServerReadinessFixture : IAsyncDisposable
         builder.Services.AddSingleton(readinessState);
         builder.Services.AddSingleton<IOptions<ShellReadinessOptions>>(Options.Create(readinessOptions));
         builder.Services.AddSingleton<ILogger<DefaultShellWarmup>>(warmupLogger);
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<DefaultShellWarmup>();
         builder.Services.AddShellActivationRunner();
         if (startReadinessWarmup)

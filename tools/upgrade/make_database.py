@@ -121,7 +121,7 @@ def main():
 
     try:
         wait_for("the hosts of the endurance test", 900, load_started)
-        hosts = containers("name=elsa-endurance-", f"volume={work / 'shells.json'}")
+        hosts = containers("name=elsa-endurance-", f"ancestor={arguments.image}")
         postgres = containers("name=elsa-endurance-") - hosts
         if len(postgres) != 1:
             raise SystemExit("FAILED: another endurance test runs on this machine.")
@@ -135,8 +135,7 @@ def main():
         time.sleep(3)
         facts["effects"] = save(Postgres(*postgres), output)
         (output / "facts.json").write_text(json.dumps(facts, indent=2) + "\n")
-        for file in ("hosts.env", "shells.json"):
-            shutil.copy(work / file, output)
+        shutil.copy(work / "hosts.env", output)
     finally:
         # The first signal ends the load, and the second one the run, which removes its containers.
         for _ in range(2):
