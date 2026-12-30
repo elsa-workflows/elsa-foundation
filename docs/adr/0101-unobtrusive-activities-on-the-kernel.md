@@ -164,7 +164,7 @@ by hand, so this form is fixed from 4.0 on. When a host loads a file, it replace
 must be the pinned one or later: unlike a published workflow, a file doesn't say what it uses of each activity. A reusable activity keeps the exact
 version its author gave it. Studio makes its type key from the display name alone, so every host gives the same key, and
 the key never changes after creation (#7203). A host that edits an activity in Studio takes no version of it from a file,
-and a version that is already on a host with other content is refused; nothing is replaced. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
+and a version that is already on a host with another contract is refused ([ADR 0107](0107-an-activity-version-fixes-its-contract-not-its-wording.md)). Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
 release of that line, so files they write load there too. An activity's own `[Version]` is part of this contract: its
 major must not change between releases without keeping the earlier major registered and in the catalog. An id has at
 most 128 characters.
@@ -247,7 +247,7 @@ public IEnumerable<ActivityRegistration> Activities() => operations.Select(opera
   connections and fault codes. A test runs each rule against both. A resumed activity gets the inputs of its first call.
 - Inputs have the built-in types or `Any`. Another .NET type, a converter on a property and children need a class.
 - A source reads what the host already has, never the network, and its activities stay the same while the host runs. Every
-  service scope that resolves the registry reads it, so it keeps what it parsed. An activity whose descriptor changed needs a new version.
+  service scope that resolves the registry reads it, so it keeps what it parsed. An activity whose contract changed needs a new version.
 
 **Availability (absorbs #6757).** A registration can say that its activity does not run on this host, with a
 reason an author can act on:

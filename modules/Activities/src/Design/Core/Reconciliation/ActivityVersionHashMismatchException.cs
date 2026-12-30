@@ -2,10 +2,10 @@ namespace Elsa.Activities.Design.Core.Reconciliation;
 
 /// <summary>
 /// Thrown when a reconciliation pass observes a (DefinitionId, Version) that already exists
-/// in the catalog but with a different content hash than the incoming candidate. Under the
+/// in the catalog but with another contract hash than the incoming candidate. Under the
 /// Model X reconciliation policy this is NOT a duplicate — it is a real version-mismatch
-/// conflict: the source has produced the same logical identity with different content,
-/// which indicates a source-side bug (a content edit without bumping the Version number)
+/// conflict: the source has produced the same logical identity with a different contract,
+/// which indicates a source-side bug (a contract edit without bumping the Version number)
 /// or a misconfigured reconciliation source (two sources contributing under the same
 /// logical key).
 ///
@@ -23,8 +23,8 @@ public sealed class ActivityVersionHashMismatchException : Exception
         string? persistedHash,
         string incomingHash)
         : base(
-            $"Activity '{activityTypeKey}' {persistedVersion} is already on this host with other content, so version {incomingVersion} from the source is refused and nothing is replaced. " +
-            $"Give the changed activity a new version number; build metadata does not count. Definition '{definitionId}', stored hash '{persistedHash}', source hash '{incomingHash}'.")
+            $"Activity '{activityTypeKey}' {persistedVersion} is already on this host with another contract, so version {incomingVersion} from the source is refused and nothing is replaced. " +
+            $"Give the changed activity a new version number; build metadata does not count. Labels and options may change without one. Definition '{definitionId}', stored hash '{persistedHash}', source hash '{incomingHash}'.")
     {
         DefinitionId = definitionId;
         ActivityTypeKey = activityTypeKey;

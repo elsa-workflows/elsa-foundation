@@ -137,6 +137,28 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
         Assert.False(await db.ActivityDesignOperations.AnyAsync());
     }
 
+    /// <summary>Hosts of two builds can add the same version at the same moment. Reconciliation then compares what they show.</summary>
+    [Fact]
+    public async Task Sqlite_another_label_is_no_other_create()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        await using var db = CreateContext(connection);
+        var store = CreateStore(db, PersistenceAccessContext.Scoped(new PersistenceScope("default")));
+        await CreateAsync("Old label");
+
+        await CreateAsync("New label");
+
+        Assert.Contains("Old label", (await db.ActivityDefinitionVersions.AsNoTracking().SingleAsync()).InputsSource);
+
+        Task CreateAsync(string label)
+        {
+            var version = Version("greet", "greet-v1", "default");
+            version.Hash = "contract";
+            version.Inputs = [new("name", "Name", new("String"), null, label, null, false)];
+            return store.Execute(new DesignOperationKey("create-greet"), Definition("greet", "default"), version);
+        }
+    }
+
     [Fact]
     public async Task Sqlite_activity_version_reconciler_startup_task_writes_host_wide_catalog_rows()
     {
@@ -149,7 +171,6 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
         services.AddSingleton<IPersistenceAccessContextBinder>(access);
         services.AddSingleton<IActivityVersionReconciler>(new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            new DefaultActivityDefinitionHasher(),
             new DirectPublisher(incoming),
             Options.Create(new ActivityVersionReconcilerOptions()),
             stores,
@@ -157,7 +178,8 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
             stores,
             stores,
             stores,
-            stores));
+            stores,
+            new DefaultActivityDefinitionHasher()));
         await using var provider = services.BuildServiceProvider();
 
         await new ActivityVersionReconcilerStartupTask(provider.GetRequiredService<IServiceScopeFactory>())
@@ -194,7 +216,6 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
         services.AddSingleton<IActivitySourceVersionPublisher>(publisher);
         services.AddSingleton<IActivityVersionReconciler>(new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            new DefaultActivityDefinitionHasher(),
             new DirectPublisher(incoming),
             Options.Create(new ActivityVersionReconcilerOptions()),
             stores,
@@ -203,6 +224,7 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
             stores,
             stores,
             stores,
+            new DefaultActivityDefinitionHasher(),
             [publisher]));
         await using var provider = services.BuildServiceProvider();
 

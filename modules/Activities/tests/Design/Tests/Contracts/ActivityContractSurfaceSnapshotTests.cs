@@ -11,6 +11,7 @@ using Elsa.Activities.Scheduling;
 using Elsa.Activities.Scripting;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Design.Tests.Fixtures;
+using Elsa.Activities.Design.Tests.Integration;
 using Elsa.Decisions.Workflows;
 using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Connectors.Slack;
@@ -63,7 +64,12 @@ public sealed class ActivityContractSurfaceSnapshotTests
     [Fact]
     public async Task Activity_contract_surface_matches_the_committed_baseline()
     {
-        var actual = ActivityContractSurface.Serialize(ActivityContractSurface.Build(await ReadShippedActivitiesAsync()));
+        var activities = await ReadShippedActivitiesAsync();
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        await InMemoryReconcilerHarness.BuildReconciler(store, new InMemoryReconcilerHarness.InMemorySource("shipped", "CLR", [.. activities]))
+            .Reconcile(CancellationToken.None);
+        var contractHashes = store.Versions.ToDictionary(version => store.Definitions.Single(item => item.Id == version.DefinitionId).ActivityTypeKey, version => version.Hash!);
+        var actual = ActivityContractSurface.Serialize(ActivityContractSurface.Build(activities, contractHashes));
 
         if (Environment.GetEnvironmentVariable(UpdateEnvironmentVariable) == "1")
         {

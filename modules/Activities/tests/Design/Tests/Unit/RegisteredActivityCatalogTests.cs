@@ -51,13 +51,13 @@ public sealed class RegisteredActivityCatalogTests
     }
 
     [Fact]
-    public async Task A_class_that_declares_no_version_takes_its_assemblys()
+    public async Task A_class_that_declares_no_version_takes_its_assemblys_without_build_metadata()
     {
-        var informational = typeof(UnversionedActivity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        var assembly = typeof(UnversionedActivity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
         Assert.Equal("3.0.0", (await ReadAsync<VersionedActivity>()).Version);
-        Assert.Equal(informational, (await ReadAsync<UnversionedActivity>()).Version);
-        Assert.Equal(informational, (await ReadAsync<DerivedFromVersionedActivity>()).Version);
+        Assert.Equal(assembly, (await ReadAsync<UnversionedActivity>()).Version);
+        Assert.Equal(assembly, (await ReadAsync<DerivedFromVersionedActivity>()).Version);
     }
 
     [Fact]

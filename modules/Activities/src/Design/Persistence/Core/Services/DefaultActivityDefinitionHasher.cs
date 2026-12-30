@@ -9,11 +9,10 @@ namespace Elsa.Activities.Design.Persistence.Core.Services;
 /// </summary>
 /// <remarks>
 /// Hash projections use JsonHashInput; canonical hash bytes are never persisted as domain data.
-/// Excluded from the hash: <c>LastModifiedAt</c>/<c>CreatedAt</c>/<c>RowNumber</c>, provenance,
-/// identity fields such as <c>Id</c> and <c>Version</c>, and the presentation-only
-/// <c>elsa.activity-icon</c> design facet. The definition's name, category and description are excluded too: they can
-/// change after a version is published, and the version stays the same. Input <c>Tier</c> is hashed so a
-/// changed disclosure group re-reconciles the stored version.
+/// The hash covers the contract of a version. Left out are <c>LastModifiedAt</c>/<c>CreatedAt</c>/<c>RowNumber</c>, provenance,
+/// identity fields such as <c>Id</c> and <c>Version</c>, and what <see cref="ActivityVersionPresentation"/> names as
+/// presentation. The definition's name, category and description are left out too: they can change after a version is
+/// published, and the version stays the same.
 /// </remarks>
 public sealed class DefaultActivityDefinitionHasher : IActivityDefinitionHasher
 {
@@ -37,12 +36,8 @@ public sealed class DefaultActivityDefinitionHasher : IActivityDefinitionHasher
         v.ConsumerSchemaVersion,
         v.DescriptorPayload,
         v.ExecutionType,
-        v.Inputs,
-        v.Outputs,
-        DesignFacets = ExcludePresentationFacets(v.DesignFacets),
+        Inputs = v.Inputs.Select(ActivityVersionPresentation.Remove),
+        Outputs = v.Outputs.Select(ActivityVersionPresentation.Remove),
+        DesignFacets = ActivityVersionPresentation.Remove(v.DesignFacets),
     };
-
-    private static IEnumerable<ActivityDesignFacet> ExcludePresentationFacets(IEnumerable<ActivityDesignFacet> facets) =>
-        facets.Where(facet => !string.Equals(facet.Kind, ActivityIconName.FacetKind, StringComparison.Ordinal)
-            && !string.Equals(facet.Kind, "elsa.activity-palette", StringComparison.Ordinal));
 }
