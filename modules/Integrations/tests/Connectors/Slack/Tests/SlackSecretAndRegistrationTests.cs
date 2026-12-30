@@ -42,7 +42,6 @@ public sealed class SlackSecretAndRegistrationTests
             activities.Select(activity => activity.Type).Order(StringComparer.Ordinal));
         Assert.All(activities, activity =>
         {
-            // A background activity has another contract than the inline one that it was in 1.0.0.
             Assert.Equal(activity.Background is null ? "1.0.0" : "2.0.0", activity.Version);
             Assert.False(string.IsNullOrWhiteSpace(activity.Presentation.Icon));
             Assert.False(activity.IsTrigger);
