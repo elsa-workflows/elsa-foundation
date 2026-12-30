@@ -15,12 +15,16 @@ Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.Ca
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.Connections.get -> System.Collections.Generic.List<Elsa.Foundation.Identity.ExternalAuthentication.Core.ConnectionRecord!>!
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.Connections.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.ExternalAuthenticationFeature() -> void
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.MappedSessionLifetime.get -> string!
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.MappedSessionLifetime.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.PublicBaseUrl.get -> string?
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.PublicBaseUrl.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.RecoveryEvidenceLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.RecoveryEvidenceLifetime.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.RecoveryScanLimit.get -> int
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.RecoveryScanLimit.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.RoleMappings.get -> System.Collections.Generic.List<Microsoft.Extensions.Configuration.IConfigurationSection!>!
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.RoleMappings.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.TenantId.get -> string!
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.TenantId.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions
@@ -41,6 +45,8 @@ Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.Co
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.ExternalAuthenticationOptions() -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.FlowLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.FlowLifetime.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.MappedSessionLifetime.get -> System.TimeSpan
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.MappedSessionLifetime.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.PreviewResultLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.PreviewResultLifetime.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.PublicBaseUrl.get -> string?
@@ -49,8 +55,20 @@ Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.Re
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.RecoveryEvidenceLifetime.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.RecoveryScanLimit.get -> int
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.RecoveryScanLimit.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.RoleMappings.get -> System.Collections.Generic.List<Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping!>!
+Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.RoleMappings.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.TenantId.get -> string!
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions.TenantId.set -> void
 Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationRegistration
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.ClaimType.get -> string!
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.ClaimType.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.Connection.get -> string!
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.Connection.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.ExternalRoleMapping() -> void
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.RoleId.get -> string!
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.RoleId.set -> void
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.Value.get -> string!
+Elsa.Foundation.Identity.ExternalAuthentication.SessionRoles.ExternalRoleMapping.Value.set -> void
 static Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationRegistration.AddFoundationExternalAuthentication(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 virtual Elsa.Foundation.Identity.ExternalAuthentication.ExternalAuthenticationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

@@ -84,8 +84,8 @@ and their passwords are still there.
 Without passwords, a local account no longer counts as a way back in. So Studio refuses to turn off, replace or remove the
 last connection through which an administrator signed in recently, see [recovery](#optional-managed-external-connections).
 
-A value the host can't read stops its start. An app that calls `AddFoundationAspNetCoreIdentity` sets the same in code, with
-`Enabled` and `MinimumPasswordLength` of `AspNetCoreIdentityOptions`. A setting wins over code.
+The host does not become ready when it can't read a value; `/health/ready` gives the reason. An app that calls
+`AddFoundationAspNetCoreIdentity` sets the same in code, with `Enabled` and `MinimumPasswordLength` of `AspNetCoreIdentityOptions`. A setting wins over code.
 
 ### `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore`
 
@@ -386,6 +386,41 @@ mode. The reference Workbench registers the optional `FoundationIdentityExternal
 `FoundationIdentityExternalAuthenticationEntityFrameworkCore` assemblies. Enable the desired features explicitly
 in shell configuration and configure their IAM, Secrets, persistence and public callback settings as documented
 by the owning API; registration alone does not enable managed sign-in.
+
+### Roles from the identity provider
+
+Without configuration, the roles and groups of the identity provider mean nothing to Elsa: everyone has the roles saved
+on their Elsa user. With `RoleMappings` a claim of the provider brings an Elsa role for one session. This works with every
+OpenID Connect provider that puts the claim at the top level of the ID token. A nested claim, such as `realm_access.roles` of
+Keycloak, first needs a mapper at the provider.
+
+```json
+"FoundationIdentityExternalAuthentication": {
+  "RoleMappings": [
+    { "Connection": "company", "ClaimType": "roles", "Value": "Elsa.Investigator", "RoleId": "configured-investigator" }
+  ],
+  "MappedSessionLifetime": "00:30:00"
+}
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RoleMappings` | empty | `Connection` is the key of a connection under `Connections` in the settings of the host. `ClaimType` and `Value` must match the claim exactly. `RoleId` is an existing role, for example one [declared in the settings](#roles-in-the-settings), and has to be in `AllowedRoleIds` when that is set. |
+| `MappedSessionLifetime` | `00:30:00` | The longest session through a connection with role mappings, for everyone who uses that connection (1 minute to 1 day). A shorter `SessionLifetime` still wins. |
+
+- The roles come on top of those saved on the user, and nothing is saved. When the provider takes a role back, it is gone
+  at the next sign-in, so after `MappedSessionLifetime` at the latest. The same goes for a change of the mapping, and for
+  permissions you take from the role. One exception: a live log or trace view that is open when the session ends keeps
+  receiving until it is closed, as with every session.
+- The connection must come from the settings of the host. If a connection saved in Studio replaces it, the mappings don't
+  count, because whoever manages connections could otherwise point it at a provider of their own.
+- A sign-in still needs a user: use the `jit` admission without default roles to create one that has no rights of its own.
+- Some places look at saved roles only: managing connections, linking accounts, the list of external users and their
+  sessions, the check that an administrator can still sign in, and decisions inside a workflow. Keep at least one
+  administrator with a saved role.
+- A preview in Studio shows the saved roles, not the mapped ones.
+- With Microsoft Entra ID, use app roles (`roles`). It leaves the `groups` claim out for people in many groups.
+- To decide in code instead, register your own `IExternalSessionRoleResolver` before the feature.
 
 Recovery and session limits:
 

@@ -1,6 +1,7 @@
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
+using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.AspNetCore.Http;
 
@@ -18,7 +19,10 @@ internal static class UserTaskPermissions
 internal sealed class TaskRequestAccess(IHttpContextAccessor http, NormalizedPrincipalValidator? validator = null,
     IUserStore? users = null, IRoleStore? roles = null, ITenantMembershipStore? memberships = null, ICurrentSubjectPermissionAuthorizer? permissions = null) : IUserTaskAccess
 {
-    public async ValueTask<UserTaskActor> GetActorAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<UserTaskActor> GetActorAsync(CancellationToken cancellationToken = default) =>
+        (await GetRequestAsync(cancellationToken)).Actor;
+
+    private async ValueTask<(UserTaskActor Actor, string[] SessionRoles)> GetRequestAsync(CancellationToken cancellationToken)
     {
         if (validator is null || users is null || roles is null || memberships is null || permissions is null)
             throw new UserTaskException("unavailable", "This host has no complete trusted task identity directory.");
@@ -28,12 +32,12 @@ internal sealed class TaskRequestAccess(IHttpContextAccessor http, NormalizedPri
         var tenants = principal.FindAll(IdentityClaimTypes.TenantId).Select(x => x.Value).ToArray();
         if (subjects.Length != 1 || tenants.Length != 1 || string.IsNullOrWhiteSpace(subjects[0]) || string.IsNullOrWhiteSpace(tenants[0]))
             throw new UserTaskException("forbidden", "A canonical tenant user is required.");
-        var tenant = tenants[0]; var subject = subjects[0];
+        var tenant = tenants[0]; var subject = subjects[0]; var sessionRoles = SessionRoles.Of(principal);
         var user = await users.FindAsync(tenant, subject, cancellationToken);
         if (user is null || user.Id != subject || user.TenantId != tenant || user.Status != UserStatus.Active)
             throw new UserTaskException("forbidden", "The current user is unavailable.");
         var membership = await memberships.FindAsync(tenant, subject, cancellationToken);
-        var candidates = user.RoleIds.Concat(membership?.Status == TenantMembershipStatus.Active ? membership.RoleIds : []);
+        var candidates = user.RoleIds.Concat(membership?.Status == TenantMembershipStatus.Active ? membership.RoleIds : []).Concat(sessionRoles);
         var groups = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in candidates.Distinct(StringComparer.Ordinal))
         {
@@ -41,17 +45,17 @@ internal sealed class TaskRequestAccess(IHttpContextAccessor http, NormalizedPri
             if (role is not null && role.Id == id && role.TenantId == tenant) groups.Add(id);
         }
         async ValueTask<bool> Has(string permission) =>
-            (await permissions.AuthorizeAsync(new(tenant, subject, permission), cancellationToken)).Status == CurrentSubjectPermissionStatus.Granted;
-        return new(tenant, subject, groups, await Has(UserTaskPermissions.Read), await Has(UserTaskPermissions.Act),
-            await Has(UserTaskPermissions.Manage), await Has(UserTaskPermissions.FormsManage), await Has(UserTaskPermissions.FormsRead));
+            (await permissions.AuthorizeAsync(new(tenant, subject, permission) { SessionRoleIds = sessionRoles }, cancellationToken)).Status == CurrentSubjectPermissionStatus.Granted;
+        return (new(tenant, subject, groups, await Has(UserTaskPermissions.Read), await Has(UserTaskPermissions.Act),
+            await Has(UserTaskPermissions.Manage), await Has(UserTaskPermissions.FormsManage), await Has(UserTaskPermissions.FormsRead)), sessionRoles);
     }
 
     public async ValueTask AuthorizeAsync(UserTaskRecord task, string operation, CancellationToken cancellationToken = default)
     {
-        var actor = await GetActorAsync(cancellationToken);
+        var (actor, sessionRoles) = await GetRequestAsync(cancellationToken);
         if (actor.TenantId != task.TenantId) throw new UserTaskException("missing", "Task not found.");
         var permission = operation switch { "read" => UserTaskPermissions.Read, "act" => UserTaskPermissions.Act, "manage" => UserTaskPermissions.Manage, _ => throw new ArgumentException("Unknown task operation.") };
-        var decision = await permissions!.AuthorizeAsync(new(actor.TenantId, actor.UserId, permission, task), cancellationToken);
+        var decision = await permissions!.AuthorizeAsync(new(actor.TenantId, actor.UserId, permission, task) { SessionRoleIds = sessionRoles }, cancellationToken);
         if (decision.Status != CurrentSubjectPermissionStatus.Granted)
             throw new UserTaskException(operation == "read" ? "missing" : "forbidden", operation == "read" ? "Task not found." : "This task operation is not permitted.");
     }

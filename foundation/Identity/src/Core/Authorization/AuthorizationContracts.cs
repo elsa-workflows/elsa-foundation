@@ -67,7 +67,14 @@ public interface ICurrentSubjectPermissionAuthorizer
         CancellationToken cancellationToken = default);
 }
 
-public sealed record CurrentSubjectPermissionRequest(string TenantId, string SubjectId, string Permission, object? Resource = null);
+public sealed record CurrentSubjectPermissionRequest(string TenantId, string SubjectId, string Permission, object? Resource = null)
+{
+    /// <summary>
+    /// Roles of the session that asks, for a check during its own request. Leave it out for later work, and where the
+    /// answer must hold without that session.
+    /// </summary>
+    public IReadOnlyCollection<string> SessionRoleIds { get; init; } = [];
+}
 
 public enum CurrentSubjectPermissionStatus
 {
@@ -199,6 +206,11 @@ public static class IdentityClaimTypes
     public const string ExternalSubject = "elsa.identity.external_subject";
     public const string TokenSubjectKey = "elsa.identity.token_subject";
     public const string SessionId = "elsa.identity.session_id";
+    /// <summary>
+    /// A role that holds for this session and isn't saved on the user. A check against the stored user doesn't see it
+    /// unless the caller passes it along. Stripped from incoming external principals like every internal claim.
+    /// </summary>
+    public const string SessionRole = "elsa.identity.session_role";
 }
 
 public static class DefaultIdentityPermissionKeys
