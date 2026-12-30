@@ -119,7 +119,7 @@ internal sealed class EndParkedActor(Message @operator) : TurnCommand
 /// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
 internal sealed class RefuseOperatorCommand(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
-    /// <summary>Whether the actor takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
+    /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
     public bool CommandsOnly { get; init; }
 
     /// <summary>
