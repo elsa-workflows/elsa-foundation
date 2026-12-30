@@ -200,7 +200,7 @@ internal sealed partial class ActorAdapter
     // clearing runs ProtectsDeletion once more, as the in-memory Complete does. Protection that appeared during the clearing
     // resolves the Park as a discard would (DT-4, the end state only): Faulted under a new terminal mark, journalled as
     // protected. An answer that cannot be read neither deletes nor discards: the control is refused as "unavailable", the
-    // clearing stays open, and the store inserts the next control, due after a capped backoff.
+    // clearing stays open, and the store inserts the next control, due after a delay that doubles.
     private Elsa.Actors.Durable.TurnOutcome DeleteParkedRoot(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery command, long cleared,
         bool completes)
     {
