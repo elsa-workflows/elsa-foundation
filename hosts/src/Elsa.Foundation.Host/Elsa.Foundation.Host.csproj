@@ -19,6 +19,7 @@
     <ProjectReference Include="../../../foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="../../../foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
     <ProjectReference Include="../../../foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+    <ProjectReference Include="../../../foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
 
     <!-- CShells: AddCShellsAspNetCore, MapShells, per-shell IMiddlewareShellFeature (auto re-composed per
          generation on reload — hot, no restart). Brings CShells.Abstractions + CShells.AspNetCore.Abstractions

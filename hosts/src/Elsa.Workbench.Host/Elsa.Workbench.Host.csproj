@@ -81,6 +81,7 @@
 		<!-- Data Protection and its opt-in EF key store, composed from host configuration on the host container (#2191). -->
 		<ProjectReference Include="../../../foundation/DataProtection/src/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+		<ProjectReference Include="../../../foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
 		<ProjectReference Include="../../../modules/AI/src/Elsa.AI/Elsa.AI.csproj" />
 		<ProjectReference Include="../../../modules/AI/src/Core/Elsa.AI.Core.csproj" />
 		<ProjectReference Include="../../../modules/AI/src/Api/Elsa.AI.Api.csproj" />
