@@ -26,21 +26,15 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
     }
 
     /// <summary>
-    /// Marks the ticket of a job and its deadline for deletion and returns the ticket. Null when the job has ended. The commit has
-    /// already stored the job's result.
+    /// Deletes the ticket of a job and its deadline. False when the job has ended. A result that the same commit has already stored stays.
     /// </summary>
-    internal async Task<Message?> TakeTicketAsync(JobRegistration job, CancellationToken token)
-    {
-        var rows = await Pending.Where(row => row.JobGeneration == job.Generation && row.Kind != Kinds.JobFinished).ToListAsync(token);
-        if (rows.Count != 2 || rows.Find(row => row.Kind == Kinds.Job) is not { } ticket) return null;
-        engine.RemoveRange(rows);
-        return DecodeRootTimedRow(WorkflowInbox.ToEngine(ticket));
-    }
+    internal async Task<bool> TryDeleteTicketAsync(JobRegistration job, CancellationToken token) =>
+        await Pending.Where(row => row.JobGeneration == job.Generation && row.Kind != Kinds.JobFinished).ExecuteDeleteAsync(token) == 2;
 
     /// <summary>Ends a job: its result takes the place of its ticket and its deadline.</summary>
     internal async Task ReplaceTicketAsync(JobRegistration job, string result, CancellationToken token)
     {
-        if (await DeleteAsync([job], token) != 2) throw new StoreFormatException("A background job needs a ticket and a deadline until it ends.");
+        if (!await TryDeleteTicketAsync(job, token)) throw new StoreFormatException("A background job needs a ticket and a deadline until it ends.");
         var message = RootJobTicket.RecordedResult(actor, job.Key, job.Generation, result);
         var row = new StoredMessage
         {

@@ -98,41 +98,24 @@ internal sealed class RefuseInput(Message refused) : SettlementCommand
     private protected override bool Settles(IReadOnlyList<InboxKey> messages) => messages.SequenceEqual([Refused.InboxKey]);
 }
 
-/// <summary>Saves the result of a background job that ended while its actor is parked. The actor receives it once it is resumed.</summary>
-internal sealed class SaveParkedJobResult(RootJobCompletion job, long revision) : SettlementCommand
-{
-    public RootJobCompletion Job { get; } = job;
-
-    /// <summary>The revision of the park at which the job ended.</summary>
-    public long Revision { get; } = revision;
-
-    private protected override bool Settles(IReadOnlyList<InboxKey> messages) =>
-        messages.Count == 2 && messages.Contains(Job.Ticket.InboxKey);
-}
-
 /// <summary>
-/// Records how a background job of a running actor ended: the result takes the place of the job's ticket and its deadline. The
-/// actor's state stays as it is, because the actor takes the result in a turn of its own.
+/// Ends a background job of a running actor whose deadline has passed: a result that says so takes the place of the job's ticket and
+/// its deadline. The actor's state stays as it is, because the actor takes the result in a turn of its own.
 /// </summary>
-/// <param name="deadline">The time until which the job may run. A job without a <paramref name="completion"/> ends by it.</param>
-/// <param name="completion">What the job's worker returned. Null when the deadline passed first.</param>
 /// <param name="revision">The revision at which the actor waited for the job.</param>
-internal sealed class RecordJobResult(JobRegistration job, long deadline, RootJobCompletion? completion, long revision) : TurnCommand
+internal sealed class TimeOutJob(JobRegistration job, long deadline, long revision) : TurnCommand
 {
     public JobRegistration Job { get; } = job;
     public long Deadline { get; } = deadline;
-    public RootJobCompletion? Completion { get; } = completion;
     public long Revision { get; } = revision;
-
-    private string Payload => Completion?.Result.Payload ?? Json.Write(new JobFinished(Job.Key, null, JobResultEncoding.DeadlineError));
 
     /// <summary>
     /// Whether <paramref name="turn"/> replaces the ticket and the deadline by the result and does nothing else. A store refuses any
     /// other turn, because it leaves the actor's state alone.
     /// </summary>
-    public bool Covers(TurnCommit turn) => (Completion is null || Completion.EndedAt < Deadline) &&
+    public bool Covers(TurnCommit turn) =>
         turn.Expected == Revision && turn.Row is not null && turn.Consumed.Count == 2 && turn.Done.Count == 0 &&
-        turn.Sent is [var result] && result == RootJobTicket.RecordedResult(turn.Instance, Job.Key, Job.Generation, Payload) &&
+        turn.Sent is [var result] && result == RootJobTicket.TimedOut(turn.Instance, Job) &&
         turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
         turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held)
             { Command = this };

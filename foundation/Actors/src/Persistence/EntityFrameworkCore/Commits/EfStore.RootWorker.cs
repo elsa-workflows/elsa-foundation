@@ -535,7 +535,7 @@ internal sealed partial class EfStore
             throw RootShape();
         switch (turn.Command)
         {
-            case RecordJobResult record: return PrepareJobResult(root, turn, record);
+            case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
             case SettlementCommand settlement: return PrepareSettlement(root, turn, settlement);
             // The park of an actor that was started in memory is written together with that start, before this method is reached.
             case ParkActor { InMemoryStart: null } park:

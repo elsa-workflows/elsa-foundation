@@ -412,9 +412,8 @@ internal sealed partial class ActorAdapter
         if (input.Row is not null && input.Taken is [var command] && command.Durable && IsRootControl(command.Message) &&
             command.Message.Target.Id == input.Actor) return null;
 
-        if (rootJobHandle is not null && input.Row is { } bound && input.Taken is [var job] &&
-            (Elsa.Actors.Durable.RootJobTicket.IsCompletion(job, bound) ||
-                rootTimedJobSettlement && job.Durable && Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound))) return null;
+        if (rootJobHandle is not null && rootTimedJobSettlement && input.Row is { } bound && input.Taken is [{ Durable: true } job] &&
+            Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound)) return null;
 
         foreach (var delivery in input.Taken)
         {
@@ -594,45 +593,14 @@ internal sealed partial class ActorAdapter
                 outcome.Consumed.Where(delivery => delivery.Durable).Select(delivery => delivery.Message), next.Id, next.Creation)
             .SequenceEqual(outcome.FoundationCascade?.Entries.Children ?? []);
 
-    private bool CanSettleParkedTimedJob(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery) =>
-        roots is not null && rootTimedJobSettlement && IsRootParked(row) &&
-        row is { Creation: 1, FoundationDispatchHeader: not null } &&
-        Elsa.Actors.Durable.RootJobTicket.IsCompletion(delivery, row, timed: true);
-
-    private Elsa.Actors.Durable.TurnOutcome SettleParkedTimedJob(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery)
+    private TurnOutcome? TimeOutRootJob(TurnInput input)
     {
-        var original = delivery.Original!;
-        var ticket = original.Read<Elsa.Actors.Durable.JobTicket>();
-        return new(input.Actor)
-        {
-            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Actors.Storage.InboxKey.Issued(ticket.Timer!)],
-            Command = new SaveParkedJobResult(CompletionOf(delivery), row.Revision)
-        };
-    }
-
-    private static RootJobCompletion CompletionOf(Delivery delivery) =>
-        new((delivery.Original! with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt);
-
-    private Elsa.Actors.Durable.TurnOutcome? SettleRootTimedJob(Elsa.Actors.Durable.TurnInput input)
-    {
-        if (!rootTimedJobSettlement || input.Row is not { Status: Elsa.Actors.Durable.InstanceStatus.Running, Creation: 1 } row ||
-            input.Taken is not [{ Durable: true } item]) return null;
-        if (Elsa.Actors.Durable.RootJobTicket.IsCompletion(item, row, timed: true))
-        {
-            var original = item.Original!;
-            var ticket = original.Read<JobTicket>();
-            var ended = SettleJob(input, row, item.Message.Read<JobFinished>(), original.JobGeneration, ticket.Timer, cancel: false, root: true);
-            ended.Command = new RecordJobResult(new(ticket.Key, original.JobGeneration), ticket.Deadline!.Value, CompletionOf(item), row.Revision);
-            return ended;
-        }
-        if (item.Message is { Kind: Elsa.Actors.Durable.Kinds.JobDeadline, Due: { } due } deadline &&
-            deadline.Read<Elsa.Actors.Durable.JobDeadline>() is { Key: var key } && Elsa.Actors.Durable.JobRegistry.Generation(row, key) is { } generation &&
-            deadline.WithoutTicketAuthority() == Elsa.Actors.Durable.RootJobTicket.Deadline(row.Id, key, generation, due))
-        {
-            var timedOut = SettleJob(input, row, new JobFinished(key, null, JobResultEncoding.DeadlineError), generation, null, cancel: true, root: true);
-            timedOut.Command = new RecordJobResult(new(key, generation), due, completion: null, row.Revision);
-            return timedOut;
-        }
-        return null;
+        if (!rootTimedJobSettlement || input.Row is not { Status: InstanceStatus.Running, Creation: 1 } row ||
+            input.Taken is not [{ Durable: true, Message: { Kind: Kinds.JobDeadline, Due: { } due } deadline }] ||
+            deadline.Read<JobDeadline>().Key is not { } key || JobRegistry.Generation(row, key) is not { } generation ||
+            deadline.WithoutTicketAuthority() != RootJobTicket.Deadline(row.Id, key, generation, due)) return null;
+        var timedOut = SettleJob(input, row, new JobFinished(key, null, JobResultEncoding.DeadlineError), generation, null, cancel: true);
+        timedOut.Command = new TimeOutJob(new(key, generation), due, row.Revision);
+        return timedOut;
     }
 }
