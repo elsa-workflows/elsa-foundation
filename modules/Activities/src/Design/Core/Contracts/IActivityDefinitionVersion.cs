@@ -52,7 +52,7 @@ public interface IActivityDefinitionVersion
     ActivityExecutionType ExecutionType { get; }
 
     /// <summary>
-    /// Content hash of this version's projection, generated at construction by the version factory
+    /// Hash of this version's contract, generated at construction by the version factory
     /// via <see cref="IActivityDefinitionHasher"/>. Reconciliation compares a candidate's hash to the
     /// persisted value to detect source-side changes (Model X duplicate-detection). Always set by the
     /// version factory; nullable only to accommodate directly-constructed entities in tests/fixtures.

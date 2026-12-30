@@ -1777,7 +1777,7 @@
     {
       "activityTypeKey": "Elsa.SendHttpRequest",
       "version": "4.0.0-dev",
-      "contractHash": "C6D20FC07C7FCF2C5B2710779BF8F1E03375635D77E4C232163AC6D1C96FBE64",
+      "contractHash": "CEEA8B4E9E16ADD037736BBFF474CB9D80DE4705DF0378F0A98B0B024A85B055",
       "category": "Http",
       "executionType": "Action",
       "inputs": [
@@ -2338,7 +2338,7 @@
     {
       "activityTypeKey": "Microsoft365.CreateEvent",
       "version": "1.0.0",
-      "contractHash": "C1C8E1BE7DF8E05173CFCA44A42507447653BBDC6A4C71F8BB2BDD8D92CABDF3",
+      "contractHash": "89B5C5467D1EEE2CD493EEDC23675A1F8F427BF806BA8BA551769651DEB30E0C",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2538,7 +2538,7 @@
     {
       "activityTypeKey": "Microsoft365.DownloadFile",
       "version": "1.0.0",
-      "contractHash": "80ABD6B84F9AFA93DF34DEF46EB42354081DB1B397FF81EEB9F572BCCF9D0403",
+      "contractHash": "916850AA3816CDAE6A7A089C1CBECBC85A99552F19D0C21B5F5D09B16EF66C97",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2654,7 +2654,7 @@
     {
       "activityTypeKey": "Microsoft365.GetUser",
       "version": "1.0.0",
-      "contractHash": "5BE5B49F5760D0188B8F37231229EFDC8F49CE147AB3C500F0B484F00F5ECDB4",
+      "contractHash": "3121AE2470743916151158313BE841C7AFB5559FE1F25732791C2B87481A7FF3",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2725,7 +2725,7 @@
     {
       "activityTypeKey": "Microsoft365.ListEvents",
       "version": "1.0.0",
-      "contractHash": "8B9F6D98BE7241C5FC64129B82044DCB20AA9BDD8406A7EAA60B0F49EF1B077A",
+      "contractHash": "0D902FAD1BD0E4301E92F0BFA20063EE50CE72F2ABF7AD48BC8B73BB4314B36B",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2825,7 +2825,7 @@
     {
       "activityTypeKey": "Microsoft365.ListMessages",
       "version": "1.0.0",
-      "contractHash": "162144E6475505D0EEEB8E968FFED7033FB5EE3E20191CCC44C00F5AA37A7D1D",
+      "contractHash": "D238472B7CD0A4FBC5890B869F44E79A2BFF6481D54AFA9C04E8447664588C20",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -2925,7 +2925,7 @@
     {
       "activityTypeKey": "Microsoft365.PostTeamsChannelMessage",
       "version": "1.0.0",
-      "contractHash": "D030E57FA878824037DA255C272AE3666C765CE2924F88D6F9AC593CE48E77D4",
+      "contractHash": "5ABDAFFD439AAE105DA05730FD5AD4505853E3B603CEE8932BA53620E59477C4",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3044,7 +3044,7 @@
     {
       "activityTypeKey": "Microsoft365.SendMail",
       "version": "1.0.0",
-      "contractHash": "23CE7915C464F1CCCDAE21115EAA8F57A14608E985E69354CDDD206BE3A033FD",
+      "contractHash": "BCA51D3041F979847E5AB88E99AC8F53EE01FC8261CF3F9BE5402DDC6037BBD0",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3180,7 +3180,7 @@
     {
       "activityTypeKey": "Microsoft365.UploadFile",
       "version": "1.0.0",
-      "contractHash": "8D5735FA645BC9481E02783FB0B9A54DED4860692155601E6D49B44457EDAC9B",
+      "contractHash": "3D7BE6B572B2A00AB53DB069A1C474AA39E799E59E6CD413AD57291E47E83F8C",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3329,7 +3329,7 @@
     {
       "activityTypeKey": "Slack.AddReaction",
       "version": "1.0.0",
-      "contractHash": "E51A4F240CDE3B0905E7DEABD59B7B8EB84F41474804196FEF8C6B527D509CF6",
+      "contractHash": "BA0516D5711B30634753397511CF0EA8B1552B9DB6971BD4CC132E87CBAA156F",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3393,7 +3393,7 @@
     {
       "activityTypeKey": "Slack.ListChannels",
       "version": "1.0.0",
-      "contractHash": "A324094A35CE7FCD7D61793210C41E10A86B09F634EB0C34B53D277445328DE4",
+      "contractHash": "55FC18B97381D937075046EFBA288CD99818E433D2A70150135AA8E8D5D6EA5A",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3469,7 +3469,7 @@
     {
       "activityTypeKey": "Slack.LookupChannel",
       "version": "1.0.0",
-      "contractHash": "84FB33C6C620F1113E843EFC3EC2AAF1BEC8C5CBF425C22378DBB5719CC346A4",
+      "contractHash": "C6A4C733EF1169A6C1879CA97E582FF14FEB0D4EB4D2A436798930CA7BEF935A",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3546,7 +3546,7 @@
     {
       "activityTypeKey": "Slack.LookupUserByEmail",
       "version": "1.0.0",
-      "contractHash": "422D67364035659CBBC6AF0D3095CE3AFB6D501CC08DF5CD80F7C64830DB34E4",
+      "contractHash": "7321A7821DEDC7969A15E02D1B90E25172A72CAEF2C5F107968BDA02D4DB8860",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3605,7 +3605,7 @@
     {
       "activityTypeKey": "Slack.ReplyInThread",
       "version": "1.0.0",
-      "contractHash": "E6D22C7EED576779A5E7DEFCDC66BF9D85AA7D4C251C7229DB96A73E13EA557B",
+      "contractHash": "0A33800B23035200725CF6995FC3C734E05513AF42627316D72B65F1180591E9",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3712,7 +3712,7 @@
     {
       "activityTypeKey": "Slack.SendMessage",
       "version": "1.0.0",
-      "contractHash": "1585FC6273BE7108AD7B17BE73D0875C513B51B70284937FDF01A62F711AE9C6",
+      "contractHash": "92E369F0C841847EE89E3867B6F2AEC749FF09E7F78BA76FB152ED1F45DF89B7",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3819,7 +3819,7 @@
     {
       "activityTypeKey": "Slack.UpdateMessage",
       "version": "1.0.0",
-      "contractHash": "3DA17C12786E9A2694539B44F8A29CC8A7D46CA28A79435627D15883A6F9EA9B",
+      "contractHash": "830D988CE786FB43C0EFE200A392D287685018FE831776ADC297BE4396620DEF",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3914,7 +3914,7 @@
     {
       "activityTypeKey": "Slack.UploadFile",
       "version": "1.0.0",
-      "contractHash": "E5C646D64B68BF1C2E20A8B1C3E3980632E8C0B698F004894232CCA61C11434F",
+      "contractHash": "AF16382F07ACA4CB843A55209925B3F48B248332ED5155AB44D01231CC5FE819",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [

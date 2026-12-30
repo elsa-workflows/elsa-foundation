@@ -49,9 +49,9 @@ internal static class RegisteredActivityCatalogModel
         })]
     };
 
-    /// <summary>The inputs of an activity are described by its class, or its source, and by the reader of classes in Elsa.Activities.Core.</summary>
+    /// <summary>An activity is described by its class or source, then by Elsa.Activities.Core, which reads the class, and by this mapping.</summary>
     private static ActivityDesignFacet BuildFacet(ActivityRegistration registration) => ActivityVersionPresentation.BuildFacet(
-        new[] { registration.ProvidedBy?.Assembly, typeof(ActivityDescriptor).Assembly }
+        new[] { registration.ProvidedBy?.Assembly, typeof(ActivityDescriptor).Assembly, typeof(RegisteredActivityCatalogModel).Assembly }
             .OfType<Assembly>().Select(VersionAttribute.Of).OfType<string>().Select(WithoutBuildMetadata));
 
     private static string WithoutBuildMetadata(string version) => version.Split('+')[0];
@@ -62,7 +62,7 @@ internal static class RegisteredActivityCatalogModel
             ? JsonSerializer.SerializeToElement(new { optionsProvider = new { key = provider, dependsOn = input.OptionsProviderDependencies } }, JsonBaseline.Options)
             : input.Options.Count == 0 ? null : JsonSerializer.SerializeToElement(new { options = input.Options }, JsonBaseline.Options);
         return new(input.Key, input.Key, Type(input.Type, input.CollectionKind, input.Element), null, input.DisplayName ?? input.Key,
-            input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint,
+            input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint ?? (input.ConnectionType is null ? null : "connection-picker"),
             UISpecifications: ui, IsRequired: input.Required, DefaultValue: input.DefaultValue, DefaultSyntax: input.DefaultSyntax,
             IsSensitive: input.IsSensitive || input.IsCredential ? true : null, IsCredential: input.IsCredential ? true : null,
             Tier: input.Tier?.ToString().ToLowerInvariant(), ConnectionType: input.ConnectionType);

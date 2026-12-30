@@ -81,16 +81,6 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
         Assert.Equal("Ours", Assert.Single((await versions.GetAsync("ver-greet-1")).Inputs).DisplayName);
     }
 
-    [Fact]
-    public async Task Another_contract_is_never_written()
-    {
-        var stored = await ((IActivityDefinitionVersionStore)_stores).GetAsync("ver-greet-1");
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _stores.ExecuteAsync(stored, CreateVersion(MessageInput() with { IsNullable = true })));
-
-        Assert.Equal(stored.InputsSource, (await ReadAsync()).InputsSource);
-    }
-
     private Task<ActivityDefinitionVersion> ReadAsync() => _db.ActivityDefinitionVersions.AsNoTracking().SingleAsync();
 
     private Task<byte[]> TokenAsync() => _db.ActivityDefinitionVersions.Select(row => EF.Property<byte[]>(row, "ConcurrencyToken")).SingleAsync();
@@ -109,7 +99,8 @@ public sealed class ActivityDefinitionVersionRefreshTests : IAsyncLifetime
             stores,
             stores,
             stores,
-            stores).Reconcile(CancellationToken.None);
+            stores,
+            new DefaultActivityDefinitionHasher()).Reconcile(CancellationToken.None);
     }
 
     private static IActivityDefinitionVersion CreateVersion(InputDefinition input, IReadOnlyCollection<ActivityDesignFacet>? facets = null)

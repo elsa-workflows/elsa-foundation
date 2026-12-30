@@ -32,8 +32,8 @@ public sealed record ActivityInputDescriptor(
     /// <summary>The syntax that the editor starts with. A connection input starts with <c>Connection</c>.</summary>
     public string? DefaultSyntax { get => field ?? (ConnectionType is null ? null : "Connection"); init; }
 
-    /// <summary>The editor that Studio shows. A connection input gets the connection picker.</summary>
-    public string? UIHint { get => field ?? (ConnectionType is null ? null : "connection-picker"); init; }
+    /// <summary>The editor that Studio shows. Without one, a connection input gets the connection picker.</summary>
+    public string? UIHint { get; init; }
     public IReadOnlyList<ActivityInputOptionDescriptor> Options { get; init; } = [];
     public string? OptionsProvider { get; init; }
     public IReadOnlyList<string> OptionsProviderDependencies { get; init; } = [];

@@ -71,6 +71,7 @@ internal static class InMemoryReconcilerHarness
             new InMemoryAddActivityDefinitionCommand(store),
             new InMemoryAddVersionCommand(store),
             new InMemoryRefreshVersionCommand(store),
+            hasher,
             sourceVersionPublisher is null ? null : [sourceVersionPublisher],
             diagnosticStore,
             activityRegistry);

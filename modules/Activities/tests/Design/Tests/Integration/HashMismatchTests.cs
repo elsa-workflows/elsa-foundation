@@ -181,9 +181,25 @@ public sealed class HashMismatchTests
         await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(() =>
             InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph("4.0.2")), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None));
 
-        static ActivityVersionReconciliationModel Graph(string writeLine) =>
-            Model(inputs: []) with { Descriptor = new { root = new { activityVersionId = $"Elsa.WriteLine@{writeLine}" } } };
     }
+
+    /// <summary>An export from an upgraded host names the versions that host has installed.</summary>
+    [Theory]
+    [InlineData("4.0.0", "4.0.1")]
+    [InlineData("4.0.1", "4.0.0")]
+    public async Task AGraphMayNameAnotherVersionThatMovesToTheStoredOne(string first, string second)
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var installed = InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"));
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph(first)), activityRegistry: installed).Reconcile(CancellationToken.None);
+
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph(second) with { Inputs = [Input(isNullable: false) with { DisplayName = "New label" }] }), activityRegistry: installed).Reconcile(CancellationToken.None);
+
+        Assert.Equal("New label", Assert.Single(Assert.Single(store.Versions).Inputs).DisplayName);
+    }
+
+    private static ActivityVersionReconciliationModel Graph(string writeLine) =>
+        Model(inputs: [Input(isNullable: false)]) with { Descriptor = new { root = new { activityVersionId = $"Elsa.WriteLine@{writeLine}" } } };
 
     /// <summary>The runtime stores a version id in a 128-character column, so a longer one is refused before anything is stored.</summary>
     [Theory]

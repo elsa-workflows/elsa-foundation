@@ -638,7 +638,8 @@ public sealed class EfActivityDesignStores(
         EnsureTenant(definition.TenantId);
         EnsureTenant(version.TenantId);
         PrepareVersion(version);
-        var material = new { definition.ActivityTypeKey, definition.Category, definition.DisplayName, definition.Description, version.Version, version.DefinitionId, version.Hash, version.ProviderKey, version.ProviderSchemaVersion, version.ConsumerKey, version.ConsumerSchemaVersion, version.SourceKind, version.SourceId, version.ExecutionType, DescriptorPayload = version.DescriptorPayload.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : version.DescriptorPayload, version.Inputs, version.Outputs, version.DesignFacets };
+        // The hash stands for the contract. What another build shows differently doesn't make it another operation.
+        var material = new { definition.ActivityTypeKey, version.Version, version.DefinitionId, version.Hash, version.SourceKind, version.SourceId };
         if (atomic is null)
         {
             await db.EnsureTypeKeyIsFreeAsync(definition, cancellationToken);
@@ -664,7 +665,8 @@ public sealed class EfActivityDesignStores(
             throw new ArgumentException("An activity version requires a definition and version identity.", nameof(version));
         if (!await ById(Access(db.ActivityDefinitions.AsNoTracking()), version.DefinitionId).AnyAsync(x => x.TenantId == version.TenantId, cancellationToken))
             throw new InvalidOperationException("The activity version definition owner was not found in the same tenant.");
-        var material = new { version.DefinitionId, version.Version, version.Hash, version.ProviderKey, version.ProviderSchemaVersion, version.ConsumerKey, version.ConsumerSchemaVersion, version.SourceKind, version.SourceId, version.ExecutionType, DescriptorPayload = version.DescriptorPayload.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : version.DescriptorPayload, version.Inputs, version.Outputs, version.DesignFacets };
+        // The hash stands for the contract. What another build shows differently doesn't make it another operation.
+        var material = new { version.DefinitionId, version.Version, version.Hash, version.SourceKind, version.SourceId };
         if (atomic is null)
         {
             if (await ByReference(Access(db.ActivityDefinitionVersions), nameof(ActivityDefinitionVersion.DefinitionId), version.DefinitionId).AnyAsync(x => x.SemVerSortKey == version.SemVerSortKey, cancellationToken)) throw new ActivityDefinitionVersionConflictException(version.DefinitionId, version.Version);
@@ -683,13 +685,12 @@ public sealed class EfActivityDesignStores(
     {
         ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(incoming);
-        if (stored.Hash != incoming.Hash)
-            throw new InvalidOperationException($"The contract of activity version '{stored.Id}' cannot change.");
         EnsureTenant(stored.TenantId);
         var refreshed = ActivityDefinitionVersion.From(incoming);
         PrepareVersion(refreshed);
         var now = DateTimeOffset.UtcNow;
         var token = Guid.NewGuid().ToByteArray();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // ExecuteUpdateAsync passes by the guard on write-once columns (PropertySaveBehavior.Throw).
         var updated = await ById(Access(db.ActivityDefinitionVersions), stored.Id)
             .Where(row => row.InputsSource == stored.InputsSource && row.OutputsSource == stored.OutputsSource &&
@@ -700,12 +701,24 @@ public sealed class EfActivityDesignStores(
                 .SetProperty(row => row.DesignFacetsSource, refreshed.DesignFacetsSource)
                 .SetProperty(row => row.LastModifiedAt, now)
                 .SetProperty(row => EF.Property<byte[]>(row, "ConcurrencyToken"), token), cancellationToken);
+        if (updated == 1 && await PublicationOf(stored.Id).AsNoTracking().SingleOrDefaultAsync(cancellationToken) is { } publication)
+        {
+            var contract = ActivityVersionPresentation.Show(publication.Contract, incoming);
+            await PublicationOf(stored.Id).ExecuteUpdateAsync(updates => updates
+                .SetProperty(row => row.Contract, contract)
+                .SetProperty(row => row.LastModifiedAt, now)
+                .SetProperty(row => EF.Property<byte[]>(row, "ConcurrencyToken"), token), cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
         var current = HydrateVersion(await ById(Access(db.ActivityDefinitionVersions.AsNoTracking()), stored.Id).SingleAsync(cancellationToken));
         (stored.InputsSource, stored.OutputsSource, stored.DesignFacetsSource) = (current.InputsSource, current.OutputsSource, current.DesignFacetsSource);
         (stored.Inputs, stored.Outputs, stored.DesignFacets) = (current.Inputs, current.Outputs, current.DesignFacets);
         stored.LastModifiedAt = current.LastModifiedAt;
         return updated == 1;
     }
+
+    private IQueryable<ActivityDefinitionVersionPublication> PublicationOf(string versionId) =>
+        ByReference(Access(db.ActivityDefinitionVersionPublications), nameof(ActivityDefinitionVersionPublication.DefinitionVersionId), versionId);
 
     private static void ValidateCreate(CreateActivityDefinitionRequest request)
     {

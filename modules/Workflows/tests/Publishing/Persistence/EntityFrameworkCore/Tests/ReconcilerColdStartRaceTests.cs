@@ -123,10 +123,9 @@ public sealed class ReconcilerColdStartRaceSqliteTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(LandedPublication.Identical)]
-    [InlineData(LandedPublication.DifferentContent)]
+    [InlineData(LandedPublication.SameVersion)]
     [InlineData(LandedPublication.AnotherVersionsLayout)]
-    public Task A_publication_landing_between_the_absence_check_and_the_layout_read_counts_only_when_identical(LandedPublication landed) =>
+    public Task A_publication_landing_between_the_absence_check_and_the_layout_read_counts_only_when_it_is_the_same_version(LandedPublication landed) =>
         new SourcePublicationRace(PublishingNativeProvider.Sqlite, Databases).LayoutLandingAfterTheAbsenceCheckAsync(landed);
 
     [Fact]
@@ -242,10 +241,9 @@ public sealed class ReconcilerColdStartRacePostgreSqlTests(PublishingPostgreSqlC
             competing => new BeforeFirstReadInterceptor("elsa_activity_management_definitions", competing), sameActivity);
 
     [SkippableTheory]
-    [InlineData(LandedPublication.Identical)]
-    [InlineData(LandedPublication.DifferentContent)]
+    [InlineData(LandedPublication.SameVersion)]
     [InlineData(LandedPublication.AnotherVersionsLayout)]
-    public async Task A_publication_landing_between_the_absence_check_and_the_layout_read_counts_only_when_identical(LandedPublication landed) =>
+    public async Task A_publication_landing_between_the_absence_check_and_the_layout_read_counts_only_when_it_is_the_same_version(LandedPublication landed) =>
         await new SourcePublicationRace(PublishingNativeProvider.PostgreSql, await CreateDatabasesAsync()).LayoutLandingAfterTheAbsenceCheckAsync(landed);
 
     [SkippableFact]
@@ -356,7 +354,7 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
         var first = new Holds();
         var second = new Holds();
         Task[] workflowPasses = [ReconcileWorkflowsAsync(first), ReconcileWorkflowsAsync(second)];
-        Task[] activityPasses = [ReconcileActivitiesAsync(first.PublicationRead), ReconcileActivitiesAsync(second.PublicationRead)];
+        Task[] activityPasses = [ReconcileActivitiesAsync("4.0.0", first.PublicationRead), ReconcileActivitiesAsync("4.0.1", second.PublicationRead)];
         await Pause.ReleaseTogether((workflowPasses[0], first.DefinitionRead), (workflowPasses[1], second.DefinitionRead));
         await Pause.ReleaseTogether((workflowPasses[0], first.VersionCheck), (workflowPasses[1], second.VersionCheck));
         await Pause.ReleaseTogether((activityPasses[0], first.PublicationRead), (activityPasses[1], second.PublicationRead));
@@ -380,16 +378,19 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
         // The second start finds everything in place and writes nothing.
         var writes = workflowWrites.Count;
         var commits = publicationCommits.Count;
-        await Task.WhenAll(ReconcileWorkflowsAsync(), ReconcileWorkflowsAsync(), ReconcileActivitiesAsync(), ReconcileActivitiesAsync());
+        await Task.WhenAll(ReconcileWorkflowsAsync(), ReconcileWorkflowsAsync(), ReconcileActivitiesAsync("4.0.0"), ReconcileActivitiesAsync("4.0.1"));
         Assert.Equal(writes, workflowWrites.Count);
         Assert.Equal(commits, publicationCommits.Count);
         await AssertReconciledOnceAsync();
+
+        await ReconcileActivitiesAsync("4.0.2");
+        await AssertReconciledOnceAsync("4.0.2");
     }
 
     private Task ReconcileWorkflowsAsync(Holds? holds = null) =>
         WorkflowReconciliationPass.RunAsync(provider, databases.WorkflowsDesign, Access, deletedInSource, workflowWrites, holds?.DefinitionRead, holds?.VersionCheck);
 
-    private async Task ReconcileActivitiesAsync(Pause? publicationRead = null)
+    private async Task ReconcileActivitiesAsync(string build, Pause? publicationRead = null)
     {
         await using var scope = new ActivityPublicationScope(
             provider.Publishing(databases.Publishing, []),
@@ -412,7 +413,7 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
                 new ActivityDefinitionFactory(identities),
                 new ActivityDefinitionVersionFactory(identities, hasher),
                 WorkflowReconciliationPass.Serializer,
-                [new StaticActivitySource()])),
+                [new StaticActivitySource(build)])),
             Options.Create(new ActivityVersionReconcilerOptions()),
             stores,
             stores,
@@ -420,10 +421,11 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
             stores,
             stores,
             stores,
+            hasher,
             [publisher]).Reconcile(CancellationToken.None);
     }
 
-    private async Task AssertReconciledOnceAsync()
+    private async Task AssertReconciledOnceAsync(string newestBuild = "4.0.1")
     {
         var definition = await WorkflowReconciliationPass.FindDefinitionAsync(provider, databases.WorkflowsDesign, Access);
         Assert.Equal(deletedInSource, definition!.DeletedAt is not null);
@@ -434,6 +436,9 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
         var catalogVersion = Assert.Single(await design.ActivityDefinitionVersions.AsNoTracking().ToListAsync());
         var publication = Assert.Single(await design.ActivityDefinitionVersionPublications.AsNoTracking().ToListAsync());
         Assert.Equal(catalogVersion.Id, publication.DefinitionVersionId);
+        // Whichever node wrote first, both rows show the activity as the newest build does.
+        Assert.Contains($"\"{newestBuild}\"", catalogVersion.InputsSource);
+        Assert.Equal(newestBuild, Assert.Single(publication.Contract.Inputs).DisplayName);
     }
 
     internal static ExecutableNodeCompiler CreateNodeCompiler()
@@ -446,9 +451,9 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
     private static readonly JsonSerializerOptions RegisteredOptions = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     /// <summary>The catalog payload of a leaf activity registered in code.</summary>
-    internal static JsonElement RegisteredPayload(string type, string version, string? category = null) => JsonSerializer.SerializeToElement(
+    internal static JsonElement RegisteredPayload(string type, string version) => JsonSerializer.SerializeToElement(
         new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.External,
-            false, false, null, new(type, category)), RegisteredOptions);
+            false, false, null, new(type)), RegisteredOptions);
 
     /// <summary>Where one node's passes stop on the first start.</summary>
     private sealed class Holds
@@ -458,8 +463,8 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
         public Pause PublicationRead { get; } = new();
     }
 
-    /// <summary>One CLR-style activity, listed the same way on every node.</summary>
-    private sealed class StaticActivitySource : IActivityReconciliationSource
+    /// <summary>One CLR-style activity, whose input each build labels with its version.</summary>
+    private sealed class StaticActivitySource(string build) : IActivityReconciliationSource
     {
         public string SourceId => "cold-start-assemblies";
 
@@ -480,9 +485,9 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
                     ConsumerKey: Elsa.Activities.ActivityRegistry.CatalogConsumer,
                     ConsumerSchemaVersion: "1",
                     Descriptor: RegisteredPayload("Acme.ColdStart", WorkflowReconciliationPass.Version),
-                    Inputs: [],
+                    Inputs: [new("text", "Text", new("String"), null, DisplayName: build, Category: null, IsNullable: true)],
                     Outputs: [],
-                    DesignFacets: [])
+                    DesignFacets: [new("elsa.activity-presentation-build", "1", JsonSerializer.SerializeToElement(new { versions = new[] { build } }))])
             ]);
     }
 
@@ -529,11 +534,8 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
 /// <summary>What another node writes between a publication's absence check and its layout read.</summary>
 public enum LandedPublication
 {
-    /// <summary>Its publication of the same version, with the same content.</summary>
-    Identical,
-
-    /// <summary>Its publication of the same version, with different content.</summary>
-    DifferentContent,
+    /// <summary>Its publication of the same version.</summary>
+    SameVersion,
 
     /// <summary>A layout under this version's id that belongs to another version, with no publication of this one.</summary>
     AnotherVersionsLayout
@@ -581,16 +583,14 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
 
     /// <summary>
     /// Another node's write lands after this node found the version's publication absent and before it reads the layout.
-    /// Only this node's own publication, read back identical, makes that a success; anything else fails, and only a
-    /// publication that is really stored is reported as already published.
+    /// Only a publication of this very version makes that a success; anything else fails.
     /// </summary>
     public async Task LayoutLandingAfterTheAbsenceCheckAsync(LandedPublication landed)
     {
         var version = Version("a");
         var landing = new BeforeFirstReadInterceptor("elsa_activity_version_layouts", landed switch
         {
-            LandedPublication.Identical => () => PublishAsync(Version("a")),
-            LandedPublication.DifferentContent => () => PublishAsync(Version("a", category: "Other")),
+            LandedPublication.SameVersion => () => PublishAsync(Version("a")),
             _ => () => AddLayoutOfAnotherVersionAsync(version.Id)
         });
 
@@ -601,15 +601,11 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
         var publication = await ((IActivityDefinitionVersionPublicationStore)scope.DesignStores).FindAsync(version.Id);
         switch (landed)
         {
-            case LandedPublication.Identical:
-                // This node's commit found the version published, and the read-back found it identical.
+            case LandedPublication.SameVersion:
+                // This node's commit found the version published.
                 Assert.Null(failure);
                 Assert.IsType<ActivityVersionAlreadyPublishedException>(commits.Last());
                 Assert.NotNull(publication);
-                break;
-            case LandedPublication.DifferentContent:
-                Assert.IsType<ActivityVersionAlreadyPublishedException>(failure);
-                Assert.Equal("Other", publication!.Provider.Payload.GetProperty("presentation").GetProperty("category").GetString());
                 break;
             case LandedPublication.AnotherVersionsLayout:
                 // Nothing published this version, so the layout is a conflict, not a publication to compare with.
@@ -666,7 +662,7 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
     }
 
     /// <summary>Version <paramref name="number"/> of CLR activity <paramref name="activity"/>, as a reconciliation source lists it.</summary>
-    private static ActivityDefinitionVersion Version(string activity, string number = "1.0.0", string? category = null)
+    private static ActivityDefinitionVersion Version(string activity, string number = "1.0.0")
     {
         var definition = new ActivityDefinition { Id = $"definition-{activity}", ActivityTypeKey = $"Acme.{activity}", Category = "Tests", DisplayName = activity };
         return new ActivityDefinitionVersion(number, definition.Id)
@@ -676,7 +672,7 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
             ProviderSchemaVersion = "1",
             ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = "1",
-            DescriptorPayload = ReconcilerColdStartRace.RegisteredPayload($"Acme.{activity}", number, category),
+            DescriptorPayload = ReconcilerColdStartRace.RegisteredPayload($"Acme.{activity}", number),
             SourceKind = "CLR",
             SourceId = "race-assemblies",
             Hash = $"catalog-hash-{activity}-{number}",

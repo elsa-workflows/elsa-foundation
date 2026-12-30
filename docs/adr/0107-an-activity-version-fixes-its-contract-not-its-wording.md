@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-12-30
-amends: Elsa constitution §E2.8, ADR 0104
+amends: Elsa constitution §E2.8, ADR 0101 section 1, ADR 0104
 ---
 
 # An activity version fixes its contract, not its wording
@@ -28,17 +28,20 @@ An activity version consists of a contract and a presentation.
   required or secret, outcomes, child slots, side effects and how it runs. The hash of a version covers the contract only.
   Another contract under a stored version number is refused, as before.
 - **The presentation** is what Studio shows: names, help texts, categories, order, tier, editor, options, icon and palette
-  hints. When it differs, the host stores its own in place and starts.
+  hints. When it differs, the host stores its own in place and starts, also in the published copy that Studio's version
+  pages read.
 
 An editor hint of `password` also makes the value of an input a secret. That fact is part of the contract.
 
 ### Hosts of two builds on one database
 
 The newest build wins. The catalog records which builds a presentation comes from: the version of the package with the
-activity and the version of Elsa.Activities.Core, compared in that order. A host stores its presentation unless the stored
-one comes from a newer build.
+activity, then those of Elsa.Activities.Core and Elsa.Activities.Design.Reconciliation.Clr, which read it. A host stores
+its presentation unless the stored one comes from a newer build.
 
 - **While hosts are upgraded one by one,** an old host that restarts leaves the new wording alone.
+- **When two hosts add the same activity at the same moment,** one of them stores it. The other then compares its own
+  version with the stored one, like any host that starts later.
 - **After going back to an older build,** Studio keeps the newer wording. The contract is the same, so everything the older
   host shows still works. Studio falls back to the editor for the type of the input when it doesn't know an editor hint, and
   an option that the older class doesn't know is refused when the workflow is published or run.

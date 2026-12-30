@@ -358,6 +358,7 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
             stores,
             stores,
             stores,
+            hasher,
             [publisher],
             diagnostics);
     }

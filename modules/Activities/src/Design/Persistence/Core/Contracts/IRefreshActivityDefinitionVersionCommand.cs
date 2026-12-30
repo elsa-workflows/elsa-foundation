@@ -5,7 +5,8 @@ namespace Elsa.Activities.Design.Persistence.Core.Contracts;
 
 /// <summary>
 /// The only write to an activity version after it was created: it replaces the presentation, which is the inputs, outputs and
-/// design facets as another build of the same activity version describes them. The contract hash stays.
+/// design facets as another build of the same activity version describes them, also in the publication of the version. The caller
+/// has checked that both have the same contract.
 /// </summary>
 public interface IRefreshActivityDefinitionVersionCommand
 {
@@ -14,6 +15,5 @@ public interface IRefreshActivityDefinitionVersionCommand
     /// changed that row since it was read. Either way <paramref name="stored"/> then holds what the row holds.
     /// </summary>
     /// <returns>Whether the row was written.</returns>
-    /// <exception cref="InvalidOperationException">The two versions have different contract hashes.</exception>
     Task<bool> ExecuteAsync(ActivityDefinitionVersion stored, IActivityDefinitionVersion incoming, CancellationToken cancellationToken = default);
 }

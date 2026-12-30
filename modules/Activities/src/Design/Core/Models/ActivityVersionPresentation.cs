@@ -48,6 +48,29 @@ internal static class ActivityVersionPresentation
         .Where(facet => facet.Kind is not (ActivityIconName.FacetKind or PaletteFacetKind or BuildFacetKind))
         .Select(facet => ActivityStructureDesignFacetReader.TryReadContract(facet, out _) ? RemoveSlotLabels(facet) : facet);
 
+    /// <summary>The contract of a publication, which repeats the labels and editors, with those of <paramref name="version"/>.</summary>
+    public static ActivityContract Show(ActivityContract contract, IActivityDefinitionVersion version) => contract with
+    {
+        Inputs = [.. contract.Inputs.Zip(version.Inputs, (input, shown) => input with
+        {
+            DisplayName = shown.DisplayName,
+            Description = shown.Description,
+            Category = shown.Category,
+            Order = shown.Order,
+            UiHint = shown.UiHint,
+            UiSpecifications = shown.UISpecifications
+        })],
+        Outputs = [.. contract.Outputs.Zip(version.Outputs, (output, shown) => output with
+        {
+            DisplayName = shown.DisplayName,
+            Description = shown.Description,
+            Category = shown.Category,
+            Order = shown.Order,
+            UiHint = shown.UiHint,
+            UiSpecifications = shown.UISpecifications
+        })]
+    };
+
     /// <summary>
     /// The facet that says which builds the presentation comes from: their versions without build metadata, the most
     /// significant one first.
