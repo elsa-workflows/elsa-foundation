@@ -102,6 +102,12 @@ Rules for the contract:
 
 Business rules stay above the contract, in C#, once. A provider only guarantees atomicity, uniqueness, ordering and the ownership check.
 
+For a commit, the owner of the actor decides what a turn does. It gives the store a command (`TurnCommand`) that holds the whole decision. The
+store locks the actor's row, checks that the row still has the revision on which the owner decided, and writes. It does not make the decision
+again. `RecoverParkedActor` works this way. The other commands follow one at a time
+([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A check that would cost the owner another round trip stays in the store
+and is listed here. There is none yet.
+
 ### 2. All tables in EF, with normal migrations
 
 - One EF model describes every engine table, key, index and check constraint. Each relational provider has a context class and
