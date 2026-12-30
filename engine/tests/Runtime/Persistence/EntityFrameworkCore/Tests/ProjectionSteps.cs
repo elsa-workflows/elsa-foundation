@@ -1,6 +1,7 @@
+using System.Data;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.Triggers;
-using Xunit;
+using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
@@ -17,7 +18,7 @@ internal static class ProjectionSteps
         CommitAsync(store.Context, () => store.StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced: false, CancellationToken.None));
 
     public static Task DeleteAsync(EfWorkflowTriggerBindingStore store, string scope, string activationId) =>
-        CommitAsync(store.Context, () => store.StageDeletionAsync(scope, activationId, unlessServing: false, CancellationToken.None));
+        CommitAsync(store.Context, async () => await store.StageDeletionAsync(scope, activationId, unlessServing: false, CancellationToken.None));
 
     /// <summary>
     /// Switches the activation's schedules on and, when given, the replaced activation's off. With
@@ -28,7 +29,7 @@ internal static class ProjectionSteps
         CommitAsync(store.Context, () => store.StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced, CancellationToken.None));
 
     public static Task DeleteAsync(EfRecurringTriggerScheduleStore store, string scope, string activationId) =>
-        CommitAsync(store.Context, () => store.StageDeletionAsync(scope, activationId, unlessServing: false, CancellationToken.None));
+        CommitAsync(store.Context, async () => await store.StageDeletionAsync(scope, activationId, unlessServing: false, CancellationToken.None));
 
     /// <summary><see cref="SwitchAsync(EfRecurringTriggerScheduleStore, string, string, string?, bool)"/>, for an in-memory store.</summary>
     public static void Switch(IInMemoryActivationProjection projection, string activationId, string? replacedActivationId = null, bool deleteReplaced = false)
@@ -41,14 +42,13 @@ internal static class ProjectionSteps
         }
     }
 
-    private static async Task CommitAsync(RuntimeDbContext context, Func<ValueTask<ProjectionStaging>> stage)
+    private static async Task CommitAsync(RuntimeDbContext context, Func<ValueTask> stage)
     {
         context.ChangeTracker.Clear();
         try
         {
-            await using var transaction = await context.Database.BeginTransactionAsync();
-            // No test that takes these steps has a second writer, so a state cannot move while it is read.
-            Assert.NotEqual(ProjectionStaging.Moved, await stage());
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await stage();
             await context.SaveChangesAsync();
             await transaction.CommitAsync();
         }
