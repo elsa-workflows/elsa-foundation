@@ -38,6 +38,7 @@ database connection string, or `RuntimeConnectionToken`.
   The settings of the host limit every kind: `AllowedHosts` (required) lists where the credential may be sent,
   `AllowInsecureHttp` allows plain HTTP, and `Tenants` lists who may use it (all tenants when it is absent).
   A connection that reaches any other host, or belongs to another tenant, is refused when it is saved and when it is used.
+  An access token that an `oauth2` connection already stored stays in use until it expires.
 - `IConnectionGrantWriter`: compare-and-swap write of OAuth grant material on the expected secret
   version. The distributed lock is an optimization only.
 
@@ -52,7 +53,8 @@ database connection string, or `RuntimeConnectionToken`.
   `AgentModelConnectionTypeProvider`. The Connections type registry is a singleton immutable
   lookup; contributors must not capture scoped runtime factories/resolvers.
 - `IAuthenticationSchemeProvider`: an open auth-scheme plugin (`api-key`, `basic`, `bearer`,
-  `oauth2`, …). Core never hard-codes a scheme list.
+  `oauth2`, …). Core never hard-codes a scheme list. A scheme that sends a credential, or a token it buys, to other hosts
+  than those of the connection must report them in `DestinationsOf`, or the limits of named credentials miss them.
 - `IHttpRequestAuthenticator`: applies a scheme to an outbound `HttpRequestMessage`. Refuses to
   attach material when the request host is not allowed.
 - `IOAuthCallbackHandler`: claims the reserved `/_elsa/connections/oauth/callback` route.

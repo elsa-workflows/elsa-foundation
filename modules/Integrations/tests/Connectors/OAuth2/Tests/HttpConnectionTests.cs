@@ -1,4 +1,8 @@
 using System.Net;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Types;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;
 
@@ -57,5 +61,18 @@ public sealed class HttpConnectionTests
             OAuth2TestSupport.StartAsync(scheme, OAuth2ClientCredentialBinding.NamedCredential));
 
         Assert.Contains("evil.example", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_client_secret_reaches_the_token_endpoint_and_its_access_token_the_api()
+    {
+        await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(new MockOAuthServer()));
+        var scheme = harness.Services.GetRequiredService<IAuthenticationSchemeRegistry>().Find(HttpAuthSchemes.OAuth2)!;
+        var settings = new Dictionary<string, string> { [OAuth2SettingKeys.TokenUrl] = "https://login.example/token" };
+
+        var destinations = scheme.DestinationsOf(OAuth2SecretFields.ClientSecret, settings, new(AllowedHostsPolicy.Fixed("api.example"), AllowInsecureHttp: false));
+
+        Assert.Equal(["login.example", "api.example"], destinations.Hosts.Hosts);
+        Assert.False(destinations.AllowInsecureHttp);
     }
 }

@@ -37,14 +37,14 @@ internal sealed class OAuth2SchemeProvider(
         return ValueTask.CompletedTask;
     }
 
-    // The client secret goes to the token endpoint, and never along with the connection's own requests.
+    // The client secret goes to the token endpoint, and the access token it buys goes to the hosts of the requests.
     public CredentialDestinations DestinationsOf(string fieldName, IReadOnlyDictionary<string, string> settings, CredentialDestinations requests)
     {
-        if (!string.Equals(fieldName, OAuth2SecretFields.ClientSecret, StringComparison.Ordinal))
-            return requests;
+        if (!settings.TryGetValue(OAuth2SettingKeys.TokenUrl, out var tokenUrl) || !Uri.TryCreate(tokenUrl, UriKind.Absolute, out var endpoint))
+            return requests with { Hosts = AllowedHostsPolicy.Fixed() };
 
-        return settings.TryGetValue(OAuth2SettingKeys.TokenUrl, out var tokenUrl) && Uri.TryCreate(tokenUrl, UriKind.Absolute, out var endpoint)
-            ? new(AllowedHostsPolicy.Fixed(endpoint.IdnHost), AllowInsecureHttp: endpoint.Scheme != Uri.UriSchemeHttps)
-            : new(AllowedHostsPolicy.Fixed(), AllowInsecureHttp: false);
+        return new(
+            requests.Hosts with { Hosts = [endpoint.IdnHost, ..requests.Hosts.Hosts] },
+            requests.AllowInsecureHttp || endpoint.Scheme != Uri.UriSchemeHttps);
     }
 }

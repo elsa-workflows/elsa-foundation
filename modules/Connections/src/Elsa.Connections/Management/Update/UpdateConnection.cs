@@ -19,8 +19,8 @@ namespace Elsa.Connections.Management.Update;
 /// credential sources are checked, and only then the permission gate is asked.
 /// </description></item>
 /// <item><description>
-/// The bind-secret gate, whether each referenced secret is available, and whether an existing secret holds a managed
-/// credential name.
+/// The bind-secret gate, whether each referenced secret is available, whether the host allows each named credential, and
+/// whether an existing secret holds a managed credential name.
 /// </description></item>
 /// <item><description>
 /// Secrets for fields that move to an inline value are created, and the connection is saved. A failure up to here
@@ -98,13 +98,19 @@ internal sealed class UpdateConnection(
         if (request.Tags is not null)
             document.Definition.Tags = [..request.Tags];
 
+        if (request.SecretFields is not null)
+        {
+            await credentialSources.EnsureMayBindAsync(tenantId, request.SecretFields, cancellationToken);
+            await credentialSources.EnsureExistingSecretsAvailableAsync(tenantId, request.SecretFields, cancellationToken);
+        }
+        credentialSources.EnsureNamedCredentialsAllowed(tenantId, type, scheme, document.Definition.Settings, document.Definition.SecretFields,
+            request.SecretFields ?? new Dictionary<string, ConnectionSecretFieldInput>());
+
         var createdOwnedSecrets = new List<ConnectionSecretField>();
         try
         {
             if (request.SecretFields is not null)
             {
-                await credentialSources.EnsureMayBindAsync(tenantId, request.SecretFields, cancellationToken);
-                await credentialSources.EnsureExistingSecretsAvailableAsync(tenantId, request.SecretFields, cancellationToken);
                 previousSecretFields = document.Definition.SecretFields;
                 await ownedSecrets.EnsureNamesAvailableAsync(tenantId, document.Definition.Name, request.SecretFields, previousSecretFields, cancellationToken);
                 nextSecretFields = await MergeSecretFieldsAsync(
@@ -112,7 +118,6 @@ internal sealed class UpdateConnection(
                 document.Definition.SecretFields = nextSecretFields;
             }
 
-            credentialSources.EnsureNamedCredentialsAllowed(document.Definition, type, scheme);
             document.State.UpdatedAt = timeProvider.GetUtcNow();
             await repository.SaveAndAdvanceAsync(document, cancellationToken);
         }

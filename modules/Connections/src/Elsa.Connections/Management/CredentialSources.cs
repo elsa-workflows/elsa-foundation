@@ -123,14 +123,24 @@ internal sealed class CredentialSources(
         }
     }
 
-    /// <summary>Refuses a connection that the settings of the host don't let use its named credentials.</summary>
-    public void EnsureNamedCredentialsAllowed(ConnectionDefinition definition, IConnectionTypeProvider type, IAuthenticationSchemeProvider scheme)
+    /// <summary>
+    /// Refuses a connection whose named credentials the settings of the host don't let it use. A field in
+    /// <paramref name="inputs"/> replaces the stored one.
+    /// </summary>
+    public void EnsureNamedCredentialsAllowed(
+        string tenantId,
+        IConnectionTypeProvider type,
+        IAuthenticationSchemeProvider scheme,
+        IDictionary<string, string> settings,
+        IDictionary<string, ConnectionSecretField> stored,
+        IDictionary<string, ConnectionSecretFieldInput> inputs)
     {
-        foreach (var (fieldName, field) in definition.SecretFields)
+        var replaced = inputs.Where(input => CarriesCredential(input.Value)).ToDictionary(input => input.Key, input => input.Value.NamedCredentialName);
+        var kept = stored.Where(field => !replaced.ContainsKey(field.Key)).Select(field => KeyValuePair.Create(field.Key, field.Value.NamedCredentialName));
+        foreach (var (fieldName, credentialName) in kept.Concat(replaced))
         {
-            if (!string.IsNullOrWhiteSpace(field.NamedCredentialName) &&
-                namedCredentials.Refusal(field.NamedCredentialName, definition.TenantId,
-                    ConnectionDestinations.Of(fieldName, type, scheme, definition.Settings)) is { } refusal)
+            if (!string.IsNullOrWhiteSpace(credentialName) &&
+                namedCredentials.Refusal(credentialName, tenantId, ConnectionDestinations.Of(fieldName, type, scheme, settings)) is { } refusal)
                 throw new ArgumentException(refusal, "secretFields");
         }
     }

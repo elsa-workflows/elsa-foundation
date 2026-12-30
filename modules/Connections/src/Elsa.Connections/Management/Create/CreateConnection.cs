@@ -14,7 +14,7 @@ namespace Elsa.Connections.Management.Create;
 /// Creates a connection. The order of its writes decides how a failure surfaces (see issue #2855):
 /// <list type="number">
 /// <item><description>The name, owner, type, scheme, settings and credential sources are checked, and only then the permission gate is asked.</description></item>
-/// <item><description>The bind-secret gate, and whether each referenced secret is available.</description></item>
+/// <item><description>The bind-secret gate, whether each referenced secret is available, and whether the host allows each named credential.</description></item>
 /// <item><description>The connection row is added, so a taken name is a 409.</description></item>
 /// <item><description>A managed secret name held by another secret is a 400 and rolls the row back.</description></item>
 /// <item><description>The owned secrets are written and the row is saved.</description></item>
@@ -67,6 +67,8 @@ internal sealed class CreateConnection(
         await scheme.ValidateAsync(tenantId, cancellationToken);
         await credentialSources.EnsureMayBindAsync(tenantId, request.SecretFields, cancellationToken);
         await credentialSources.EnsureExistingSecretsAvailableAsync(tenantId, request.SecretFields, cancellationToken);
+        credentialSources.EnsureNamedCredentialsAllowed(tenantId, type, scheme, request.Settings,
+            stored: new Dictionary<string, ConnectionSecretField>(), request.SecretFields);
 
         var now = timeProvider.GetUtcNow();
         var document = new ConnectionDocument
@@ -101,7 +103,6 @@ internal sealed class CreateConnection(
         {
             await ownedSecrets.EnsureNamesAvailableAsync(tenantId, name, request.SecretFields, previous: null, cancellationToken);
             await WriteSecretFieldsAsync(tenantId, name, request.SecretFields, document.Definition.SecretFields, createdOwnedSecrets, cancellationToken);
-            credentialSources.EnsureNamedCredentialsAllowed(document.Definition, type, scheme);
             await repository.SaveAndAdvanceAsync(document, cancellationToken);
         }
         catch

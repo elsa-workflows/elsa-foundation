@@ -20,7 +20,7 @@ This optional package lets a connection sign in as the host: with its managed id
    }
    ```
 
-   A credential without `AllowedHosts` is refused. Add `"Tenants": ["tenant-a"]` to keep it from all other tenants.
+   `AllowedHosts` takes host names without a port, and `*.orders.example` for every host below one. A listed host is allowed on every port and path. A credential without this list is refused. Add `"Tenants": ["tenant-a"]` to keep it from all other tenants.
 
 4. Create a connection with that credential through the API (`POST /connections`). Studio has no field for a named credential yet.
 
