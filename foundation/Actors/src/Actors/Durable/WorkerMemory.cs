@@ -28,11 +28,8 @@ internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights,
     public readonly SortedDictionary<int, HeldPartition> Held = [];
     public bool Releasing;
 
-    // ---- the messages held, the timers and meetings among them, and how far the poll is ----
-    public readonly Dictionary<InboxKey, Delivery> Items = [];    // every message held, by id
-    public readonly HashSet<Delivery> TimedJobs = [];
-    public readonly List<Delivery> Meets = [];
-    public readonly HashSet<Delivery> ExhaustedCatchUps = [];
+    // ---- the messages held, and how far the poll is ----
+    public readonly HeldDeliveries Deliveries = new();
     public readonly HashSet<InboxKey> Cancelling = [];        // tickets of jobs cancelled by a commit in flight
     public readonly PollProgress Poll = new(flaws);
     public bool Meeting;

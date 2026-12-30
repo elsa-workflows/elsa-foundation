@@ -28,6 +28,14 @@ public sealed class WorkerMemoryTests
     public void Only_the_memory_keeps_a_reference_to_its_poll_progress() =>
         Assert.Equal(typeof(WorkerMemory), Assert.Single(FieldsOfType(typeof(PollProgress))).DeclaringType);
 
+    /// <summary>
+    /// The messages held are a part of the memory and end with it, like the poll's progress. The test sees and misses
+    /// what the first test does.
+    /// </summary>
+    [Fact]
+    public void Only_the_memory_keeps_a_reference_to_its_held_deliveries() =>
+        Assert.Equal(typeof(WorkerMemory), Assert.Single(FieldsOfType(typeof(HeldDeliveries))).DeclaringType);
+
     private static IEnumerable<FieldInfo> FieldsOfType(Type type)
     {
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
