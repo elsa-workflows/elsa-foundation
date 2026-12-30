@@ -154,14 +154,14 @@ effort. It can refuse a name that is no key, as in `const { authorization: token
 
 A credential in the URL, the body or another header is not recognized at all.
 
-The rule runs only in the application layer, never in a persistence store, at five integration points that cover
-FR-008's seven definition entry points and the Elsa 3 collection import, admitted in slice 6's review:
+The rule runs only in the application layer, never in a persistence store, at these integration points:
 
 | Integration point | Entry points | On a refusal |
 |---|---|---|
 | Design API admission (`Elsa.Workflows.Design.Api`): Definitions/Add, Drafts/Replace, Versions/Add, Definitions/Submit, Drafts/Promote | draft save, add-version, submit, promote | `CredentialLiteralRefusedException` before the command runs, so nothing is stored (400, errors keyed by path) |
 | `WorkflowsVersionReconciler` (`Elsa.Workflows.Design.Reconciliation`), per item, as part of the whole draft validation gate | file-based reconciliation, git import | that item only: nothing is written for it, its claim is dropped, a value-free warning is logged, and the pass goes on |
 | `GitWorkflowExporter` (`Elsa.Workflows.Design.Reconciliation.Git`), per version | git export | that version only: no file, commit or tag, a value-free warning, and the pass goes on |
+| `ActivityDraftCredentialAdmission` (`Elsa.Activities.Design.Api`), the activities inside a reusable activity's draft, as far as an unfinished draft can be read | create definition, create draft, draft replace, conflict copy, provider migration | `ActivityAuthoringException` before the command runs, so nothing is stored (422, `activity.draft.credential-refused`) |
 | `RuntimeInputBindingCompiler.CompileAll` (`Elsa.Workflows.Publishing`), per node | publish, publish-on-reconcile, draft test runs | `CredentialLiteralRefusedException`, ahead of `VF-ACT-011`, reported as a compile error (400) |
 | `ReusableActivityCollectionImporter` (`Elsa3.Activities.Design.Import`), every node it maps, per apply | Elsa 3 collection import | the whole apply, which is all or nothing: one `CredentialLiteralRefusedException` before the commit, so no workflow or activity is committed (400, the messages in the problem's `detail`); the refusal also deletes the upload the import ledger stored, unless that delete fails (#2357, #2375) |
 

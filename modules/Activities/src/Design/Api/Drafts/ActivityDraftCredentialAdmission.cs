@@ -1,0 +1,58 @@
+using Elsa.Activities.Design.Api.Models;
+using Elsa.Activities.Design.Api.Services;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Primitives.Diagnostics;
+using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Design.Validations.Core.Contracts;
+using Elsa.Workflows.Design.Validations.Core.Models;
+
+namespace Elsa.Activities.Design.Api.Drafts;
+
+/// <summary>
+/// Keeps credentials out of the stored drafts of reusable activities: the credential-literal rule that a workflow definition
+/// passes before it is stored, applied to the activities inside a draft.
+/// </summary>
+internal sealed class ActivityDraftCredentialAdmission(
+    IEnumerable<IActivityDataSelectionDocumentProjector> projectors,
+    ICredentialLiteralValidator validator)
+{
+    /// <summary>Refuses <paramref name="state"/>, the content for draft <paramref name="draft"/>, when an activity in it holds a credential. The refusal never carries the value.</summary>
+    public async ValueTask AdmitAsync(ActivityDiagnosticSubject draft, ActivityDefinitionDraftState state, CancellationToken cancellationToken)
+    {
+        foreach (var projector in projectors)
+        {
+            if (await ReadRootAsync(projector, draft.Id, state, cancellationToken) is not { } root)
+                continue;
+
+            var refusals = await validator.Validate(new([], root, [], [], null), cancellationToken);
+            if (refusals.Count > 0)
+                throw Refused(draft, refusals);
+        }
+    }
+
+    private static async ValueTask<ActivityNode?> ReadRootAsync(
+        IActivityDataSelectionDocumentProjector projector,
+        string draftId,
+        ActivityDefinitionDraftState state,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var document = await projector.TryProjectAsync(
+                state.Provider, state.Contract, draftId, ActivityDataSelectionSnapshot.Hash(state), cancellationToken);
+            return document?.RootActivity;
+        }
+        catch (ActivityDataSelectionRejectedException rejected)
+        {
+            // An unfinished draft can be stored, so its activities are judged as far as they can be read.
+            return rejected.Document?.RootActivity;
+        }
+    }
+
+    private static ActivityAuthoringException Refused(ActivityDiagnosticSubject draft, IReadOnlyList<ValidationError> refusals) => new(
+        422,
+        "activity.draft.credential-refused",
+        "Activity draft holds a credential",
+        string.Join(' ', refusals.Select(refusal => refusal.Message)),
+        [.. refusals.Select(refusal => new ActivityDiagnostic(refusal.Type, ActivityDiagnosticSeverity.Error, refusal.Message, draft))]);
+}
