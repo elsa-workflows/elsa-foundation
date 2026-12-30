@@ -71,11 +71,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
             Command = CommandOf(unit, kept, inMemoryStart),
-            FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
-                unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
-                (completed.JobDeadline is null || type.RootTimedJobPublicationClock is not null)
-                    ? new((original with { }).AsEngineTicket(), (completed.Message with { }).AsEngineTicket(),
-                        completed.JobDeadline is null ? null : completed.CompletedAt) : null,
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,

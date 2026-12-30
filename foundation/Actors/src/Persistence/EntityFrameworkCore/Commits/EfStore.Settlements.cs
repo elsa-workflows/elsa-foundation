@@ -9,7 +9,6 @@ internal sealed partial class EfStore
         {
             SettleWithoutTurn settle => PrepareLateMessages(root, turn, settle),
             RefuseInput refuse => new RefusedRootInput(root, refuse.Refused),
-            SaveParkedJobResult save => new ParkedTimedJobCheckpoint(root, save.Result),
             _ => throw RootShape()
         });
     }

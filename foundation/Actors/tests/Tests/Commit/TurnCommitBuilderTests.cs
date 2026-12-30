@@ -471,54 +471,6 @@ public sealed class TurnCommitBuilderTests
     // A run that carries a dispatch header: the store settles more with its commit
 
     [Fact]
-    public void A_run_with_a_dispatch_header_passes_on_the_job_it_completed_as_ticket_and_result()
-    {
-        var completion = Completed("job-1", durable: true);
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [completion] };
-
-        var passedOn = Build(turn).FoundationRootJobCompletion!;
-
-        Assert.Equal(("job-1", Kinds.Job, Kinds.JobFinished), (passedOn.Original.Id, passedOn.Original.Kind, passedOn.Result.Kind));
-        Assert.Null(passedOn.PublishedAt);
-    }
-
-    [Fact]
-    public void A_turn_that_took_a_completed_job_together_with_another_input_passes_on_no_completed_job()
-    {
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Completed("job-1", durable: true), Row("paid")] };
-
-        Assert.Null(Build(turn).FoundationRootJobCompletion);
-    }
-
-    [Fact]
-    public void A_run_without_a_dispatch_header_passes_on_no_completed_job()
-    {
-        var turn = new TurnOutcome(Workflow) { Row = Stored(), Consumed = [Completed("job-1", durable: true)] };
-
-        Assert.Null(Build(turn).FoundationRootJobCompletion);
-    }
-
-    [Fact]
-    public void A_job_with_a_deadline_is_passed_on_with_the_time_it_completed_when_the_type_has_a_clock_for_such_jobs()
-    {
-        var completion = Completed("job-1", durable: true);
-        (completion.JobDeadline, completion.CompletedAt) = (500, 42);
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [completion] };
-
-        Assert.Equal(42, Build(turn, new TimedJobType()).FoundationRootJobCompletion!.PublishedAt);
-    }
-
-    [Fact]
-    public void A_job_with_a_deadline_is_not_passed_on_when_the_type_has_no_clock_for_such_jobs()
-    {
-        var completion = Completed("job-1", durable: true);
-        (completion.JobDeadline, completion.CompletedAt) = (500, 42);
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [completion] };
-
-        Assert.Null(Build(turn).FoundationRootJobCompletion);
-    }
-
-    [Fact]
     public void The_first_turn_of_an_actor_is_committed_as_the_command_to_start_it()
     {
         var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Row("start")] };
@@ -896,11 +848,5 @@ public sealed class TurnCommitBuilderTests
     {
         public bool SupportsFoundationOperator(InstanceRow? row) => takesCommands;
         public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => revisits;
-    }
-
-    /// <summary>A type that can tell the store when a job with a deadline published its result.</summary>
-    private sealed class TimedJobType : PlainType, IActorType
-    {
-        Func<CancellationToken, ValueTask<long>>? IActorType.RootTimedJobPublicationClock => _ => ValueTask.FromResult(0L);
     }
 }

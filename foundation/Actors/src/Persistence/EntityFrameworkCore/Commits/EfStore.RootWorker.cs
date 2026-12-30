@@ -535,6 +535,7 @@ internal sealed partial class EfStore
             throw RootShape();
         switch (turn.Command)
         {
+            case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
             case SettlementCommand settlement: return PrepareSettlement(root, turn, settlement);
             // The park of an actor that was started in memory is written together with that start, before this method is reached.
             case ParkActor { InMemoryStart: null } park:
@@ -607,7 +608,6 @@ internal sealed partial class EfStore
                     ? (terminated || (cancelled || timedFault || row.Status == InstanceStatus.Finished) && asked is null)
                     : (terminated || cancelled))
                 ? cascade : null,
-            FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             Contributions = turn.Contributions,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
@@ -712,14 +712,14 @@ internal sealed partial class EfStore
                 !turn.Consumed.Any(IsRootJobInput);
             if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
                 recalls is not null && !cancelled && row.Status != InstanceStatus.Finished && !recallsAtFaultedEnd ||
-                row.Jobs is not null || turn.FoundationRootJobCompletion is not null) throw RootShape();
+                row.Jobs is not null) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                 row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
                 jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth),
                 childEffects, row.Parent);
         }
         RequireRootTimedIssuance(turn, row);
-        ValidateRootJobChange(current, row, turn.Sent, turn.FoundationRootJobCompletion);
+        ValidateRootJobChange(current, row, turn.Sent);
         return WithSends(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
             row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
             jobState: jobState, terminalGrowth: header.TerminalGrowth), wires);

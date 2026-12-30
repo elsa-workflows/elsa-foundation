@@ -98,13 +98,27 @@ internal sealed class RefuseInput(Message refused) : SettlementCommand
     private protected override bool Settles(IReadOnlyList<InboxKey> messages) => messages.SequenceEqual([Refused.InboxKey]);
 }
 
-/// <summary>Saves the result of a background job that ended while its actor is parked. The actor receives it once it is resumed.</summary>
-internal sealed class SaveParkedJobResult(ParkedRootJobCompletion result) : SettlementCommand
+/// <summary>
+/// Ends a background job of a running actor whose deadline has passed: a result that says so takes the place of the job's ticket and
+/// its deadline. The actor's state stays as it is, because the actor takes the result in a turn of its own.
+/// </summary>
+/// <param name="revision">The revision at which the actor waited for the job.</param>
+internal sealed class TimeOutJob(JobRegistration job, long deadline, long revision) : TurnCommand
 {
-    public ParkedRootJobCompletion Result { get; } = result;
+    public JobRegistration Job { get; } = job;
+    public long Deadline { get; } = deadline;
+    public long Revision { get; } = revision;
 
-    private protected override bool Settles(IReadOnlyList<InboxKey> messages) =>
-        messages.Count == 2 && messages.Contains(Result.Completion.Original.InboxKey);
+    /// <summary>
+    /// Whether <paramref name="turn"/> replaces the ticket and the deadline by the result and does nothing else. A store refuses any
+    /// other turn, because it writes only the new revision of the actor's row.
+    /// </summary>
+    public bool Covers(TurnCommit turn) =>
+        turn.Expected == Revision && turn.Row?.Revision == Revision + 1 && turn.Consumed.Count == 2 && turn.Done.Count == 0 &&
+        turn.Sent is [var result] && result == RootJobTicket.TimedOut(turn.Instance, Job) &&
+        turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+        turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held)
+            { Command = this };
 }
 
 /// <summary>

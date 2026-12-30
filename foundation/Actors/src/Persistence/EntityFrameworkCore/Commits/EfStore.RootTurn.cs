@@ -5,7 +5,7 @@ internal sealed partial class EfStore
 {
     internal sealed record RootTurnCheckpoint(string Tenant, string Reference, RootImage Current, InstanceStatus Status,
         string State, string Header, byte[]? Wire, long Growth, int StateVersion, Message[] Inputs, FoundationSelfIssuer? Issue, string[]? Recalls,
-        bool? OperatorSuspension, RootJobState? JobState, RootJobCompletion? JobCompletion, bool TimedJob,
+        bool? OperatorSuspension, RootJobState? JobState, bool TimedJob,
         bool WithheldInputs = false)
         : QualifiedRootCheckpoint(checked(Current.Revision + 1))
     {
@@ -38,7 +38,7 @@ internal sealed partial class EfStore
     private PreparedRoot PrepareRootTurn(string tenant, string reference, RootImage current,
         IReadOnlyList<Message> inputs, PartitionFence fence, InstanceStatus status, string? state, int stateVersion,
         string typeData, IReadOnlyDictionary<string, string> labels, string? journal, string[]? recalls = null, bool? operatorSuspension = null,
-        RootJobState? jobState = null, RootJobCompletion? jobCompletion = null, bool timedJob = false,
+        RootJobState? jobState = null, bool timedJob = false,
         bool operatorTermination = false, long terminalGrowth = 0, bool withheldInputs = false)
     {
         if (current is not { Revision: >= 1, Status: InstanceStatus.Running, Actor.Creation: 1 } ||
@@ -61,7 +61,7 @@ internal sealed partial class EfStore
         var image = new InstanceRow(current.Actor.Id, "", "", status, "null", checked(current.Revision + 1), null)
             .WithFoundationState(stored);
         var root = new RootTurnCheckpoint(tenant, reference, current, status, StoredState.Encode(image),
-            header, wire, terminalGrowth, stateVersion, accepted, RootSelfIssuer, recalls, operatorSuspension, jobState, jobCompletion, timedJob,
+            header, wire, terminalGrowth, stateVersion, accepted, RootSelfIssuer, recalls, operatorSuspension, jobState, timedJob,
             withheldInputs);
         var turn = new TurnCommit(image.Id, null, null, [], [], [], [], [], journal);
         return new(turn, root);

@@ -154,14 +154,11 @@ internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
         }
     }
 
-    /// <summary>Ends jobs of a workflow that ended. A job that ended before keeps its receipt.</summary>
+    /// <summary>Ends jobs of a workflow that ended.</summary>
     private async Task EndJobsAsync(WorkerRoot parent, JobRegistration[] jobs, CancellationToken token)
     {
         await new JobMessages(EngineDialect.For(db), engine, parent.Actor).DeleteAsync(jobs, token);
         var generations = Array.ConvertAll(jobs, job => job.Generation);
-        await engine.Set<WorkerAssignmentEntity>()
-            .Where(row => row.Tenant == parent.Tenant && row.Partition == parent.Partition && row.Actor == parent.Actor && row.Creation == 1 &&
-                generations.Contains(row.Generation) && row.ReceiptUntil == null)
-            .ExecuteDeleteAsync(token);
+        await OpenAssignments(engine, parent.Tenant, parent.Actor).Where(row => generations.Contains(row.Generation)).ExecuteDeleteAsync(token);
     }
 }

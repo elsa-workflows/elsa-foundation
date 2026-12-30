@@ -14,6 +14,14 @@ internal sealed partial class EfStore
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
     internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }
 
+    /// <summary>What workers hold or wait for of the jobs of a workflow. A job whose result was accepted is not among them: it keeps its receipt.</summary>
+    internal static IQueryable<WorkerAssignmentEntity> OpenAssignments(DbContext engine, string tenant, string actor)
+    {
+        var partition = new InstanceRef(actor).Partition;
+        return engine.Set<WorkerAssignmentEntity>().Where(row => row.Tenant == tenant && row.Partition == partition && row.Actor == actor &&
+            row.Creation == 1 && row.ReceiptUntil == null);
+    }
+
     private async Task<bool> BindWorkerJobChangesAsync(ActorDb db, QualifiedRootCheckpoint? root,
         IReadOnlyList<TurnCommit> turns, CancellationToken token)
     {
@@ -23,23 +31,8 @@ internal sealed partial class EfStore
         // Origin siblings belong to other executing actors. Accepted acknowledgements survive this cleanup.
         if (root is RootCheckpoints checkpoints)
             foreach (var checkpoint in checkpoints.Commands.OfType<RootTurnCheckpoint>())
-            {
-                var actor = checkpoint.Current.Actor;
-                var partition = new InstanceRef(actor.Id).Partition;
-                var open = assignments.Where(row => row.Tenant == checkpoint.Tenant && row.Partition == partition &&
-                    row.Actor == actor.Id && row.Creation == actor.Creation && row.ReceiptUntil == null);
-                if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null &&
-                    checkpoint.ChildEffects?.JobPage is null)
-                {
-                    await open.ExecuteDeleteAsync(token);
-                }
-                else if (checkpoint is { TimedJob: true, Inputs: [{ Kind: Kinds.JobDeadline }, { Kind: Kinds.Job } ticket] })
-                {
-                    // The validated ticket carries the generation of the pair consumed by this checkpoint.
-                    var expiredKey = DurableKeyJson.Write((ticket.Read<JobTicket>() ?? throw RootShape()).Key);
-                    await open.Where(row => row.Generation == ticket.JobGeneration && row.JobKey == expiredKey).ExecuteDeleteAsync(token);
-                }
-            }
+                if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null && checkpoint.ChildEffects?.JobPage is null)
+                    await OpenAssignments(engine, checkpoint.Tenant, checkpoint.Current.Actor.Id).ExecuteDeleteAsync(token);
         foreach (var turn in turns)
         {
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
