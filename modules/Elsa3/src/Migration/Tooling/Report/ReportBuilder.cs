@@ -14,6 +14,15 @@ internal static class ReportBuilder
     public const string ConvertWithAdjustments = "convert-with-adjustments";
     public const string Incompatible = "incompatible";
 
+    /// <summary>
+    /// The text in place of Elsa 4's own message on a definition with a suspected secret: that message can quote a part
+    /// of a script or value, such as the word a parser stopped at.
+    /// </summary>
+    public const string WithheldText = "Elsa 4 refused or warned about the converted definition. Its message is left out because it can quote the definition's content, and this definition appears to hold a secret (see suspectedSecrets).";
+
+    /// <summary>The guidance that goes with <see cref="WithheldText"/>.</summary>
+    public const string WithheldGuidance = "Take the secret out of the Elsa 3 definition and run the migration again to read the message. After a false alarm, look up the code and check the step or property this finding names.";
+
     private const string BehaviourPrefix = "ELS3-BEHAVIOUR-";
 
     public static MigrationReport Build(ReportInput input)
@@ -24,8 +33,9 @@ internal static class ReportBuilder
             .GroupBy(definition => definition.SourceVersionId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
+        var withSecrets = input.SuspectedSecrets.Select(secret => secret.SourceVersionId).ToHashSet(StringComparer.Ordinal);
         var definitions = input.Definitions
-            .Select(definition => BuildDefinition(definition, sourceVersions))
+            .Select(definition => BuildDefinition(withSecrets.Contains(definition.SourceVersionId) ? WithholdElsa4Messages(definition) : definition, sourceVersions))
             .OrderBy(definition => definition.DefinitionId, StringComparer.Ordinal)
             .ThenBy(definition => definition.Version)
             .ThenBy(definition => definition.SourceVersionId, StringComparer.Ordinal)
@@ -89,7 +99,17 @@ internal static class ReportBuilder
             new ReportRun(
                 input.Features.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
                 input.SettingKeys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                input.PersistenceOverridden))
+                input.PersistenceOverridden),
+            new ReportSuspectedSecrets(input.SuspectedSecrets
+                // The same version twice in the export gives the same findings twice.
+                .Distinct()
+                .OrderBy(secret => secret.DefinitionId, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Version)
+                .ThenBy(secret => secret.SourceVersionId, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Path, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Kind, StringComparer.Ordinal)
+                .ThenBy(secret => secret.Name, StringComparer.Ordinal)
+                .ToArray()))
         {
             ComputedTargets = input.ComputedTargets.Count == 0
                 ? null
@@ -180,6 +200,13 @@ internal static class ReportBuilder
         FindingStage.Import => "import",
         FindingStage.Publish => "publish",
         _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null)
+    };
+
+    private static CollectedDefinition WithholdElsa4Messages(CollectedDefinition definition) => definition with
+    {
+        Findings = definition.Findings
+            .Select(finding => finding.Elsa4Message ? finding with { Message = WithheldText, Guidance = WithheldGuidance } : finding)
+            .ToArray()
     };
 
     private static ReportDefinition BuildDefinition(CollectedDefinition definition, IReadOnlyDictionary<string, CollectedDefinition> sourceVersions)

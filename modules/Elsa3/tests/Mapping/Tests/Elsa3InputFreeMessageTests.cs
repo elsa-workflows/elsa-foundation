@@ -61,6 +61,39 @@ public sealed class Elsa3InputFreeMessageTests
         AssertRefusedWithout(result, Elsa3ImportDiagnosticCodes.UnsupportedShape, Sentinel);
     }
 
+    // A password with a quote in it ends the text early, and the parser stops in the middle of the password.
+    [Theory]
+    [InlineData("const password = 'x'SENTINEL';")]
+    [InlineData("return 'x' + SENTINEL SENTINEL;")]
+    [InlineData("login('x'SENTINEL('")]
+    [InlineData("return /SENTINEL(/;")]
+    [InlineData("return /x/SENTINEL;")]
+    [InlineData("return 'SENTINEL")]
+    [InlineData("return `SENTINEL")]
+    [InlineData("return 1237SENTINEL;")]
+    [InlineData("let SENTINEL = 1; let SENTINEL = 2;")]
+    [InlineData("return 'x' \"SENTINEL\";")]
+    public async Task The_javascript_parse_message_does_not_quote_what_the_parser_stopped_at(string script)
+    {
+        var result = await ConvertExpressionAsync("JavaScript", script);
+
+        AssertRefusedWithout(result, Elsa3ImportDiagnosticCodes.UnsupportedShape, "SENTINEL");
+    }
+
+    [Theory]
+    [InlineData("{% SENTINEL %}")]
+    [InlineData("{% assign x = 'x'SENTINEL' %}")]
+    [InlineData("{{ 'x' SENTINEL }}")]
+    [InlineData("{{ 'x' | SENTINEL SENTINEL }}")]
+    [InlineData("{% if 'x' SENTINEL %}{% endif %}")]
+    [InlineData("{% endSENTINEL %}")]
+    public async Task The_liquid_parse_message_does_not_quote_what_the_parser_stopped_at(string template)
+    {
+        var result = await ConvertExpressionAsync("Liquid", template);
+
+        AssertRefusedWithout(result, Elsa3ImportDiagnosticCodes.UnsupportedShape, "SENTINEL");
+    }
+
     [Fact]
     public async Task The_liquid_safe_lowering_parse_message_quotes_no_template()
     {

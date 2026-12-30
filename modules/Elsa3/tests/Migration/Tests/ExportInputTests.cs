@@ -151,10 +151,11 @@ public sealed class ExportInputTests : IDisposable
 
         foreach (var json in new[] { flat, current })
         {
-            var definition = Assert.Single(ExportInputReader.Parse(Encoding.UTF8.GetBytes(json), out var code, out var unreadable));
+            var parsed = ExportInputReader.Parse(Encoding.UTF8.GetBytes(json));
 
-            Assert.Null(code);
-            Assert.Empty(unreadable);
+            Assert.Null(parsed.FindingCode);
+            Assert.Empty(parsed.UnreadableParts);
+            var definition = Assert.Single(parsed.Definitions);
             var connection = Assert.Single(definition.Root.Connections!);
             Assert.Equal(("a", "Done", "b", "In"), (connection.Source.Activity, connection.Source.Port, connection.Target.Activity, connection.Target.Port));
         }
@@ -173,6 +174,21 @@ public sealed class ExportInputTests : IDisposable
         var finding = Assert.Single(input.InputFindings);
         Assert.Equal(("acme.json", Elsa3MigrationToolingCodes.DefinitionUnreadable, "$[1].root.connections[0]"), (finding.File, finding.Finding.Code, finding.Finding.Path));
         Assert.DoesNotContain("SENTINEL-1237", finding.Finding.Message + finding.Finding.Path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Suspected_secrets_are_searched_in_every_version_and_in_a_definition_the_migration_cannot_read()
+    {
+        const string call = """{"id":"call","type":"Acme.Call","version":1,"password":{"expression":{"type":"Literal","value":"SENTINEL-1237"}}}""";
+        Write("a.json", $"[{Definition("a", 1, rootActivities: call)},{Definition("a", 2)}]");
+        Write("b.json", Definition("b", 1, rootActivities: call).Replace("\"activities\":[", "\"connections\":[{\"source\":7}],\"activities\":[", StringComparison.Ordinal));
+
+        var (input, _) = ExportInputReader.Read(_root);
+
+        Assert.DoesNotContain(input!.Items, item => item.Definition.DefinitionId == "b");
+        Assert.Equal(
+            [("a", 1, "$.root.activities[0].password"), ("b", 1, "$.root.activities[0].password")],
+            input.SuspectedSecrets.Select(secret => (secret.DefinitionId, secret.Version ?? 0, secret.Path)));
     }
 
     internal static string Definition(string definitionId, int version, bool published = true, string? versionId = null, string rootActivities = "", bool reusable = false)
@@ -295,10 +311,10 @@ public sealed class VersionSelectionTests
     {
         // A version without an id could not be reported or imported (the import keys everything by it), so the reader
         // reports its file as unsupported input and it never reaches the selection.
-        var definitions = ExportInputReader.Parse(Encoding.UTF8.GetBytes(ExportInputTests.Definition("a", 2, versionId: "")), out var findingCode);
+        var parsed = ExportInputReader.Parse(Encoding.UTF8.GetBytes(ExportInputTests.Definition("a", 2, versionId: "")));
 
-        Assert.Empty(definitions!);
-        Assert.Equal(Elsa3.Models.Elsa3MigrationDiagnosticCodes.UnsupportedInputKind, findingCode);
+        Assert.Empty(parsed.Definitions);
+        Assert.Equal(Elsa3.Models.Elsa3MigrationDiagnosticCodes.UnsupportedInputKind, parsed.FindingCode);
     }
 
     [Fact]
@@ -333,5 +349,5 @@ public sealed class VersionSelectionTests
             ExportInputTests.Definition(definition.Id, definition.Version, definition.Published, rootActivities: definition.Activities ?? "", reusable: Reusable.Contains(definition.Id)))).ToArray();
 
     private static ExportItem Parse(string file, string json) =>
-        new(file, ExportInputReader.Parse(Encoding.UTF8.GetBytes(json), out _)!.Single());
+        new(file, ExportInputReader.Parse(Encoding.UTF8.GetBytes(json)).Definitions.Single());
 }

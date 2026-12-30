@@ -62,5 +62,5 @@ public sealed class MissingTargetDetectorTests
     }
 
     private static Elsa3WorkflowDefinition Parse(string json) =>
-        ExportInputReader.Parse(Encoding.UTF8.GetBytes(json), out _)!.Single();
+        ExportInputReader.Parse(Encoding.UTF8.GetBytes(json)).Definitions.Single();
 }

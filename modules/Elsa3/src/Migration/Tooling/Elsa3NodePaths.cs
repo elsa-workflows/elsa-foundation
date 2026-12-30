@@ -21,7 +21,7 @@ internal static class Elsa3NodePaths
         return paths;
     }
 
-    private static string JsonPath(string pointer) =>
+    internal static string JsonPath(string pointer) =>
         "$" + string.Concat(pointer.Split('/').Skip(1).Select(segment =>
             segment.Length > 0 && segment.All(char.IsAsciiDigit) ? $"[{segment}]"
             : segment.Length > 0 && (char.IsLetter(segment[0]) || segment[0] is '_' or '$') && segment.Skip(1).All(character => char.IsLetterOrDigit(character) || character is '_' or '$') ? $".{segment}"
