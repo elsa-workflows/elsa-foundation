@@ -38,188 +38,29 @@ public sealed class InstanceCacheTests
     }
 
     [Fact]
-    public void An_id_that_is_no_alias_resolves_to_itself()
+    public void Ids_that_differ_only_in_case_are_two_instances()
     {
-        Loaded("orders/1", used: 1);
+        var lower = Loaded("orders/1", used: 1);
+        var upper = Loaded("ORDERS/1", used: 2);
 
-        Assert.Equal("orders/1", _instances.Canonical("orders/1"));
-        Assert.Equal("orders/unknown", _instances.Canonical("orders/unknown"));
-    }
-
-    // ---- the store knows an instance under another id ----
-
-    [Fact]
-    public void A_slot_the_store_knows_under_the_id_it_was_asked_for_stays_as_it_is()
-    {
-        var source = Asked("orders/1");
-
-        var slot = _instances.Redirect("orders/1", "orders/1", source);
-
-        Assert.Same(source, slot);
-        Assert.Same(source, _instances.ById["orders/1"]);
-        Assert.Null(source.Aliases);
-        Assert.Equal("orders/1", _instances.Canonical("orders/1"));
-    }
-
-    [Fact]
-    public void A_slot_the_store_knows_under_another_id_moves_there_and_the_id_asked_for_becomes_its_alias()
-    {
-        var source = Asked("ORDERS/1");
-
-        var slot = _instances.Redirect("ORDERS/1", "orders/1", source);
-
-        Assert.Same(source, slot);
-        Assert.Same(source, Assert.Single(_instances.ById).Value);
-        Assert.Same(source, _instances.ById["orders/1"]);
-        Assert.Equal("orders/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal(["ORDERS/1"], source.Aliases);
-    }
-
-    /// <summary>
-    /// The Worker goes through the slots in the order of the dictionary, so where a moved slot lands is behaviour:
-    /// it is added under the store's id before the id asked for is removed, which puts it behind the slots kept here.
-    /// </summary>
-    [Fact]
-    public void A_slot_that_moves_to_the_stores_id_comes_after_the_slots_that_were_kept()
-    {
-        Loaded("orders/0", used: 1);
-        var source = Asked("ORDERS/1");
-        Loaded("orders/2", used: 2);
-
-        _instances.Redirect("ORDERS/1", "orders/1", source);
-
-        Assert.Equal(["orders/0", "orders/2", "orders/1"], Ids());
-    }
-
-    [Fact]
-    public void A_redirect_to_an_id_that_has_a_slot_returns_that_slot_and_drops_the_one_asked_for()
-    {
-        var kept = Loaded("orders/1", used: 1);
-        var source = Asked("ORDERS/1");
-
-        var slot = _instances.Redirect("ORDERS/1", "orders/1", source);
-
-        Assert.Same(kept, slot);
-        Assert.Same(kept, Assert.Single(_instances.ById).Value);
-        Assert.Equal("orders/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal(["ORDERS/1"], kept.Aliases);
-    }
-
-    [Fact]
-    public void The_aliases_of_a_redirected_slot_become_aliases_of_the_slot_that_is_kept()
-    {
-        var kept = Loaded("orders/1", used: 1);
-        var source = Asked("Orders/1");
-        _instances.Redirect("ORDERS/1", "Orders/1", Asked("ORDERS/1"));
-
-        _instances.Redirect("Orders/1", "orders/1", source);
-
-        Assert.Equal("orders/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal("orders/1", _instances.Canonical("Orders/1"));
-        Assert.Equal(["ORDERS/1", "Orders/1"], kept.Aliases!.Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void The_aliases_of_a_slot_follow_it_when_it_moves_to_an_id_that_has_no_slot()
-    {
-        var source = Asked("Orders/1");
-        _instances.Redirect("ORDERS/1", "Orders/1", Asked("ORDERS/1"));
-
-        var slot = _instances.Redirect("Orders/1", "orders/1", source);
-
-        Assert.Same(source, slot);
-        Assert.Equal("orders/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal("orders/1", _instances.Canonical("Orders/1"));
-        Assert.Equal(["ORDERS/1", "Orders/1"], source.Aliases!.Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void An_alias_that_becomes_the_id_its_slot_is_kept_under_is_an_alias_no_longer()
-    {
-        var source = Asked("orders/1");
-        _instances.Redirect("ORDERS/1", "orders/1", Asked("ORDERS/1"));
-
-        var slot = _instances.Redirect("orders/1", "ORDERS/1", source);
-
-        Assert.Same(source, slot);
-        Assert.Same(source, Assert.Single(_instances.ById).Value);
-        Assert.Same(source, _instances.ById["ORDERS/1"]);
-        Assert.Equal("ORDERS/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal("ORDERS/1", _instances.Canonical("orders/1"));
-        Assert.Equal(["orders/1"], source.Aliases);
-    }
-
-    /// <summary>
-    /// Pins the statement of a redirect that makes the store's id an alias no longer when it was the alias of
-    /// another slot. No path of the Worker to this state is known.
-    /// </summary>
-    [Fact]
-    public void An_alias_of_one_slot_that_becomes_the_id_of_another_is_an_alias_no_longer()
-    {
-        Redirected("ORDERS/1", "orders/1");
-        var source = Asked("Orders/1");
-
-        var slot = _instances.Redirect("Orders/1", "ORDERS/1", source);
-
-        Assert.Same(source, slot);
-        Assert.Same(source, _instances.ById["ORDERS/1"]);
-        Assert.Equal("ORDERS/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal("ORDERS/1", _instances.Canonical("Orders/1"));
+        Assert.Same(lower, _instances.ById["orders/1"]);
+        Assert.Same(upper, _instances.ById["ORDERS/1"]);
+        Assert.Equal(2, _instances.All.Count);
     }
 
     // ---- a slot leaves ----
 
     [Fact]
-    public void Removing_a_slot_without_aliases_says_that_it_was_kept()
+    public void Removing_takes_away_only_the_slot_kept_under_exactly_that_id()
     {
         Loaded("orders/1", used: 1);
+        var other = Loaded("orders/2", used: 2);
 
-        Assert.True(_instances.Remove("orders/1"));
+        _instances.Remove("ORDERS/1");
+        Assert.Equal(2, _instances.All.Count);
 
-        Assert.Empty(_instances.All);
-    }
-
-    [Fact]
-    public void A_removed_slot_takes_its_aliases_with_it_and_leaves_those_of_other_slots()
-    {
-        Redirected("ORDERS/1", "orders/1");
-        var other = Redirected("ORDERS/2", "orders/2");
-
-        Assert.True(_instances.Remove("orders/1"));
-
+        _instances.Remove("orders/1");
         Assert.Same(other, Assert.Single(_instances.All));
-        Assert.Equal("ORDERS/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal("orders/2", _instances.Canonical("ORDERS/2"));
-    }
-
-    [Fact]
-    public void Removing_an_id_under_which_nothing_is_kept_says_so_and_changes_nothing()
-    {
-        var slot = Redirected("ORDERS/1", "orders/1");
-
-        Assert.False(_instances.Remove("ORDERS/1"));
-        Assert.False(_instances.Remove("orders/2"));
-
-        Assert.Same(slot, Assert.Single(_instances.All));
-        Assert.Equal("orders/1", _instances.Canonical("ORDERS/1"));
-    }
-
-    /// <summary>
-    /// The Worker calls this at a hand-over after it removed the slots of the ids that leave, and their aliases went
-    /// with them. No state of the Worker was found in which an alias is left for it, so the test keeps the slots to
-    /// show what the operation does.
-    /// </summary>
-    [Fact]
-    public void Forgetting_the_aliases_of_some_ids_leaves_the_aliases_of_the_others_and_every_slot()
-    {
-        var gone = Redirected("ORDERS/1", "orders/1");
-        var staying = Redirected("ORDERS/2", "orders/2");
-
-        _instances.RemoveAliasesTo(id => id == "orders/1");
-
-        Assert.Equal("ORDERS/1", _instances.Canonical("ORDERS/1"));
-        Assert.Equal("orders/2", _instances.Canonical("ORDERS/2"));
-        Assert.Equal([gone, staying], _instances.All);
     }
 
     // ---- eviction ----
@@ -326,20 +167,6 @@ public sealed class InstanceCacheTests
         Assert.Equal(["orders/1", "orders/2"], Ids());
     }
 
-    [Theory]
-    [InlineData(0, NoLimit)]
-    [InlineData(NoLimit, 0)]
-    public void An_evicted_slot_takes_its_aliases_with_it(int maxInstances, int maxEndedInstances)
-    {
-        var slot = Redirected("ORDERS/1", "orders/1");
-        (slot.Loaded, slot.Row) = (true, Row("orders/1", InstanceStatus.Finished));
-
-        Assert.Equal(1, _instances.Evict(maxInstances, maxEndedInstances));
-
-        Assert.Empty(_instances.All);
-        Assert.Equal("ORDERS/1", _instances.Canonical("ORDERS/1"));
-    }
-
     // ---- the mutation the simulation must catch ----
 
     [Fact]
@@ -366,15 +193,9 @@ public sealed class InstanceCacheTests
         return slot;
     }
 
-    /// <summary>A slot as a message for an id without a slot makes it: nothing is known of the instance yet.</summary>
-    private Slot Asked(string id) => Keep(id, new Slot());
-
     /// <summary>The slot of an instance whose row was read, with nothing in flight and nothing waiting.</summary>
     private Slot Loaded(string id, long used, InstanceStatus status = InstanceStatus.Running) =>
         Keep(id, new Slot { Loaded = true, Used = used, Row = Row(id, status) });
-
-    /// <summary>A slot that was asked for as <paramref name="requested"/> and that the store knows as <paramref name="canonical"/>.</summary>
-    private Slot Redirected(string requested, string canonical) => _instances.Redirect(requested, canonical, Asked(requested));
 
     /// <summary>A running instance that was used longest ago, so only its use keeps it.</summary>
     private void InUse(string id, string use)

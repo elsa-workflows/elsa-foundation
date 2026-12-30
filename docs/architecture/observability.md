@@ -4,6 +4,12 @@
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers design-now question 6.
+>
+> **Changed on 30 December 2026.** Ids and names are compared exactly on every database
+> ([decision register](decisions.md#commit-fence-and-storage)). Where this page speaks of provider-equal or
+> equivalent spellings of an event key or id (two spellings that SQL Server and MySQL treated as one), it describes the
+> case-insensitive pin that this decision replaced: under the exact rule two spellings are two keys on every database.
+> That text, cases EM-3 and EI-2 among it, is still to be brought in line ([#7838](https://github.com/elsa-workflows/elsa-foundation/issues/7838)).
 
 [Design-now question 6](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
 asks for observability as a contract: trace context on every message, stable metric names, and operator actions on
@@ -1007,7 +1013,7 @@ Park decision.
       store level, and B2-3 checks that they stay two handles. Collisions are cryptographically negligible, as for
       the dispositions' digests.
     - **The inputs are the persisted spellings.** The publisher and the catch-up path compute both digests from the
-      stored event and subscription rows they selected by provider equality
+      stored event and subscription rows they selected by their exact keys
       ([storage model](storage-model.md#inbox-identity-and-public-names)), never from a caller's spelling, so both
       sides of a match write the same row and the store keeps one.
     - **Stored size.** `Match` is 64 ASCII bytes and the `Id` 67 on every provider (128 and 134 bytes in SQL Server's

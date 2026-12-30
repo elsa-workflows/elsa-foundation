@@ -2,7 +2,6 @@ namespace Elsa.Actors.Durable;
 
 internal sealed class Slot
 {
-    public HashSet<string>? Aliases; // resolved database spellings, retained only while this slot is cached; InstanceCache alone writes it
     public long PoisonAt = long.MaxValue; // owner-published due boundary; callbacks never scan the mutable inbox
     public int PendingJobRestrictions; // synchronized with physical driver entry by locking this slot
     public long RunnableCreation = -1; // checked at physical entry, including after waiting on a scheduler
@@ -13,10 +12,7 @@ internal sealed class Slot
     public Message? Starting;     // semantic creation envelope, including a failed initial turn; excludes transport retry identity
     public object? State;           // the live state between turns, equal to Row.State
     public object? Memory;          // what the last committed turn left beside its state; gone with this memory
-    public bool Loaded, Busy, DeferredFresh, DetachedAuthoredTurn;
-    public long WrittenDuringAliasRead; // current lookup whose snapshot this slot's commit can invalidate
-    public long AbsentAt; // date of an alias-aware absence, whether observed or locally minted
-    public long Comparison; // latest accepted provider lookup that included this canonical slot
+    public bool Loaded, Busy, DetachedAuthoredTurn;
     public bool Driving;            // a model turn, as distinct from a queued commit, is in flight
     public Task? EnteredTurn;        // completion queues the outcome for a graceful shutdown drain
     public long TurnFence;          // invalidates an uncommitted turn during graceful stand-down
