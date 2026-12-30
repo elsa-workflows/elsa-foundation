@@ -531,7 +531,7 @@ internal sealed partial class ActorAdapter
             previous is not null && !outcome.OpensPark &&
             outcome.Consumed is [{ Durable: true, Message: var result }] &&
             Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(result, previous) &&
-            result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: "timeout", Result: null };
+            result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: JobResultEncoding.DeadlineError, Result: null };
         var terminated = previous is not null && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled } &&
             (input.Kind == Elsa.Actors.Durable.Kinds.Terminate && IsRootControl(input) ||
                 roots?.SupportsChildren == true && input.FoundationRootChildInput);
