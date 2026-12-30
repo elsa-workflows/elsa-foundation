@@ -79,7 +79,14 @@ public sealed class EmbeddedFoundationShellHostingTests
             Assert.Contains(nameof(InvalidDataException), refused.Error?.ToString(), StringComparison.Ordinal);
             Assert.Same(first, registry.GetActive("guarded"));
 
+            // The configuration lost the file's settings, as after a half-written file, and has not seen the repaired file yet.
+            await File.WriteAllTextAsync(settings, "{}");
+            ((IConfigurationRoot)app.Configuration).Reload();
             await File.WriteAllTextAsync(settings, valid);
+            var unloaded = await registry.ReloadAsync("guarded");
+            Assert.EndsWith("Retry activation or reload.", unloaded.Error?.Message, StringComparison.Ordinal);
+            Assert.Same(first, registry.GetActive("guarded"));
+
             Assert.Null((await registry.ReloadAsync("guarded")).Error);
             await registry.DrainAsync(registry.GetActive("guarded")!);
         }

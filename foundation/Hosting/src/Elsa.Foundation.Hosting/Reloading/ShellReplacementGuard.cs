@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Elsa.Foundation.Hosting;
+namespace Elsa.Foundation.Hosting.Reloading;
 
 /// <summary>Checks whether a shell may be replaced, before CShells configures any feature of its replacement.</summary>
 internal sealed class ShellReplacementGuard(IServiceProvider host,
@@ -45,21 +45,23 @@ internal sealed class ShellReplacementGuard(IServiceProvider host,
             throw new InvalidOperationException("The active shell requires a host restart before replacement.");
         }
         if (active is not null)
-            EnsureSettingsFilesReadable();
+            EnsureSettingsAreLoaded(context.ShellId.Name);
 
         return inner?.PrepareAsync(context, cancellationToken) ??
             Task.FromResult(ShellSettingsPreparationResult.Unchanged(context));
     }
 
-    /// <summary>Refuses a file that can't be read now. Its provider has emptied itself, so the new shell would miss all of its settings.</summary>
-    private void EnsureSettingsFilesReadable()
+    /// <summary>
+    /// The replacement was just composed from the configuration in memory. Without this, one that is composed after the watcher met a
+    /// half-written file would miss all settings of that file.
+    /// </summary>
+    private void EnsureSettingsAreLoaded(string shell)
     {
-        if (host.GetRequiredService<IConfiguration>() is not IConfigurationRoot configuration)
+        var files = new SettingsFiles(host.GetRequiredService<IConfiguration>());
+        if (files.AreLoaded())
             return;
-        foreach (var file in configuration.Providers.OfType<FileConfigurationProvider>())
-        {
-            using var current = (FileConfigurationProvider)file.Source.Build(new ConfigurationBuilder());
-            current.Load();
-        }
+        files.Load();
+        // In the words of CShells for a configuration that changes under it, so that the reload is tried again.
+        throw new InvalidOperationException($"Configuration changed on disk before composing shell '{shell}'. Retry activation or reload.");
     }
 }

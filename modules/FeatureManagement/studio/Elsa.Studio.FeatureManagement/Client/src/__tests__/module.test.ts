@@ -1554,7 +1554,7 @@ describe("feature impact review", () => {
     });
     await flushPromises();
     expect(impactReviewRegion(container)).toBeNull();
-    expect(container.textContent).toContain("saved but not in effect");
+    expect(container.querySelector('[data-feature-apply-completion] [data-tone="warning"]')?.textContent).toContain("saved but not in effect");
     await unmount();
   });
 

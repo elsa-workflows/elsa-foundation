@@ -16,6 +16,11 @@ export interface FeatureApplyResult {
   reloadedShellCount: number;
 }
 
+export interface FeatureApplyOutcome {
+  message: string;
+  tone: "success" | "warning";
+}
+
 interface FeatureCatalogItem {
   runtimeAvailable?: boolean;
   availability?: {status:string;reasons:{family:string;version:string;kind:string;reason:string}[]} | null;
@@ -122,7 +127,7 @@ export interface FeatureHostState {
   navigationHistory: FeatureBrowseLocation[];
   loading: boolean;
   applying: boolean;
-  status: string | null;
+  status: FeatureApplyOutcome | null;
   error: string | null;
   enabledRoots: FeatureToggleRoot[];
   stateCauses: Map<string, FeatureStateCause>;

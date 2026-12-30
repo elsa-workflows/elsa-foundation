@@ -30,7 +30,8 @@ namespace Elsa.Workflows.Engine.Hosting;
 
 internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, EngineRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, EngineJobs jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, EngineEventPublicationRelay? events = null,
+    BoundScope testTenant, EngineJobs jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, Action<string> endProcess,
+    EngineEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -169,7 +170,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new EngineJobHandlers(jobs, persistenceScope, tenant, model, actor, auxiliary);
         var jobDispatcher = findJobDispatcher();
-        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
+        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, endProcess, logs,
             new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed,
                 jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name, offer.Pool), stopping))));
         await _owner.StartAsync(token);

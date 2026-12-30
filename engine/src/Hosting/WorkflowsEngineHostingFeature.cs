@@ -346,8 +346,10 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             return new EngineShellRuntime(storage, sp.GetRequiredService<EngineServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, sp.GetRequiredService<EngineJobs>(),
-            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
+            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>,
+            sp.GetRequiredService<StuckEngine>().End, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
+        services.AddSingleton<StuckEngine>();
         services.AddSingleton<IJobRunner, EngineJobRunner>();
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, EngineStandaloneEventAvailability>();

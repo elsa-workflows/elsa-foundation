@@ -98,6 +98,21 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         Assert.DoesNotContain(Path.GetFileName(_settings), text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Reloads_again_when_the_configuration_changed_while_a_shell_was_composed()
+    {
+        var reloads = 0;
+        _registry.BeforeReload = () => _registry.Results =
+        [
+            new ReloadResult("default", null, null, reloads++ == 0 ? new InvalidOperationException("Configuration changed before composing shell 'default'. Retry activation or reload.") : null)
+        ];
+
+        using var response = await ReloadAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, reloads);
+    }
+
     private static readonly string HostDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
     [Fact]
@@ -228,17 +243,16 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         /// <summary>Runs before each reload, as a shell reads its configuration then.</summary>
         public Action? BeforeReload { get; set; }
 
-        public Task<ReloadResult> ReloadAsync(string name, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<ReloadResult>> ReloadActiveAsync(ReloadOptions? options = null, CancellationToken cancellationToken = default)
         {
             BeforeReload?.Invoke();
-            return Task.FromResult(Results.Single(result => result.Name == name));
+            return Task.FromResult(Results);
         }
 
-        public IReadOnlyCollection<IShell> GetActiveShells() => [.. Results.Select(result => new NuplaneHostTestComposition.StubShell(result.Name))];
-
+        public IReadOnlyCollection<IShell> GetActiveShells() => throw new NotSupportedException();
+        public Task<ReloadResult> ReloadAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IShell> GetOrActivateAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IShell> ActivateAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ReloadResult>> ReloadActiveAsync(ReloadOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IDrainOperation> DrainAsync(IShell shell, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task UnregisterBlueprintAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<ProvidedBlueprint?> GetBlueprintAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();

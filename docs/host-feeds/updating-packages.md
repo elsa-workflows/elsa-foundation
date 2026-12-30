@@ -22,8 +22,8 @@ wrong setting or a file that is not valid JSON, the old one keeps serving and th
 | Workflow files of `JsonWorkflowReconciliation` | At a reload |
 | A workflow published through Studio or the API | At once, on every host |
 | An environment variable | Restart. A running process can't get new ones, and a variable wins over the file, so keep a setting that you want to change in the file. |
-| Settings outside `CShells`, such as `ConnectionStrings:Elsa`, cluster membership, Data Protection, the management key and package feeds | Restart |
-| Another database for the engine | Stop all hosts first. Hosts on two databases don't see each other's runs. |
+| Settings outside `CShells`, such as cluster membership, Data Protection, the management key and package feeds | Restart |
+| Another database, also through `ConnectionStrings:Elsa` | Stop all hosts before you change the setting. A reload would move the shell to the new database while the services of the host itself stay on the old one, and hosts on two databases don't see each other's runs. |
 
 **An engine on SQLite needs a restart for every change to its shell**, because a SQLite file has one owner and a reload
 runs the old and the new engine side by side for a moment. The Workbench and the SQLite preset of the images use it. There
@@ -34,8 +34,14 @@ Things to know about a reload:
 - It reaches one host. In a cluster, reload the hosts one by one, and give each host the same settings.
 - An HTTP caller that waits for the answer of a workflow can get a `503`, because the new shell takes over part of the
   work at once. The same happens when a host joins or leaves a cluster. The run itself goes on.
-- The old shell gets 30 seconds to finish its requests. What a run does in memory after that is
-  [done again or lost](../how-a-workflow-executes.md), as when a host stops.
+- The old shell gets 30 seconds to finish its requests. After that, the new shell or another
+  host repeats an activity that was still running. Ephemeral runs and other unfinished work in memory can be lost, as when a host
+  stops.
+- Until the old shell has finished, the host runs two. It can then use up to twice its database connections and run up
+  to twice the jobs that `JobsPerHost` allows.
+- An activity that never returns stays behind in the old shell and holds its memory until the host restarts. The host log
+  reports it as critical.
+- An optional settings file that is missing counts as empty. Replace a file in one step instead of deleting it first.
 - A role that is removed from the settings stays in the database.
 
 To replace a file that a container reads, mount its directory. A Kubernetes ConfigMap that is mounted with `subPath`
@@ -69,7 +75,10 @@ of `200`:
 - `500 Internal Server Error` when any failed shell was not such a refusal. Only the exception's type name is
   reported for it; its message stays in the host's log.
 
-The body is `application/problem+json` in both cases, with the standard `type`, `title`, `status` and `detail`
+When a settings file can't be read, no shell reloads and the answer is a `500` with the title `Configuration not
+readable` and none of the fields below.
+
+The body is `application/problem+json` in all cases, with the standard `type`, `title`, `status` and `detail`
 (one sentence per shell) and these fields:
 
 | Field | Meaning |
