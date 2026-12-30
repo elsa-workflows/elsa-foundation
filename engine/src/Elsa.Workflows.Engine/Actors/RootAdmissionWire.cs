@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -38,8 +37,9 @@ internal static class RootAdmissionWire
 
     internal sealed record StoredRoot(string Id, StartSpec Spec, bool EscapedInput, bool ExplicitZeroDue = false);
     internal sealed record StoredEventWait(string Key, string Wait);
+    internal enum StoredScheduleControlKind { Set = 0, Stop = 1 }
     internal sealed record StoredScheduleControl(string Tenant, string ActorType, string Definition, string Key, long Revision,
-        Contract.ScheduleControlKind Kind, string Fingerprint);
+        StoredScheduleControlKind Kind, string Fingerprint);
     internal sealed record StoredDirect(string Operation, long Creation, bool EscapedPayload, bool ExplicitZeroDue, string? EscapedKind = null)
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
