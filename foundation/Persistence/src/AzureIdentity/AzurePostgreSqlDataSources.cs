@@ -33,7 +33,7 @@ internal sealed class AzurePostgreSqlDataSources(TokenCredential credential) : I
             async (_, cancellationToken) =>
             {
                 try { return (await credential.GetTokenAsync(Scope, cancellationToken)).Token; }
-                catch (Exception error) when (error is not OperationCanceledException) { throw NoToken(error); }
+                catch (Exception error) when (!cancellationToken.IsCancellationRequested) { throw NoToken(error); }
             });
         return builder.Build();
     }

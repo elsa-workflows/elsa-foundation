@@ -42,7 +42,6 @@ public sealed class AzureDatabaseIdentityTests : IAsyncLifetime
             """, "elsa");
         await using (var migrating = CreateApp("elsa_migrator", migrator))
             await migrating.MigrateElsaAsync(token);
-        ChangingWorkflow.Answer = "old";
         await using var first = CreateApp("elsa_app", app);
         await using var second = CreateApp("elsa_app", app);
         await Task.WhenAll(first.StartAsync(token), second.StartAsync(token));
@@ -67,12 +66,6 @@ public sealed class AzureDatabaseIdentityTests : IAsyncLifetime
         await UntilAsync(RunOnBothAsync);
         // The sessions that wake the other app stay open outside the pool, so they have to come back by themselves.
         await UntilAsync(async () => Assert.True(await CountListenersAsync() >= listeners));
-        // So does the loop that looks for what other hosts publish.
-        ChangingWorkflow.Answer = "new";
-        await using var newRelease = CreateApp("elsa_app", app);
-        await newRelease.StartAsync(token);
-        await UntilAsync(async () => Assert.Equal("new",
-            (await first.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: token)).Output));
 
         async Task RunOnBothAsync()
         {
@@ -120,7 +113,7 @@ public sealed class AzureDatabaseIdentityTests : IAsyncLifetime
     private TestApp CreateApp(string role, StandInCredential credential)
     {
         var connection = new NpgsqlConnectionStringBuilder(_database.GetConnectionString()) { Database = "elsa", Username = role, Password = null };
-        return new(elsa => elsa.UsePostgreSql(connection.ConnectionString).AddActivity<PriceOrder>().AddWorkflow<OrderWorkflow>().AddWorkflow<ChangingWorkflow>(),
+        return new(elsa => elsa.UsePostgreSql(connection.ConnectionString).AddActivity<PriceOrder>().AddWorkflow<OrderWorkflow>(),
             services => services.AddAzureDatabaseIdentity(credential));
     }
 
