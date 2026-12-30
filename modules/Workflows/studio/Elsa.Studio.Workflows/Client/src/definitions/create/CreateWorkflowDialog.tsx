@@ -1,4 +1,3 @@
-import { builtInWorkflowTemplates } from "../../templates/builtInWorkflowTemplates";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
@@ -6,19 +5,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import type { StudioAssistantRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
-import { type CreateWorkflowDraft, type WorkflowMetadataSuggestion } from "../../editor/editorTypes";
+import { starterRootKinds, type CreateWorkflowDraft, type WorkflowMetadataSuggestion } from "../../editor/editorTypes";
 import { getCreateRootActivity, parseWorkflowMetadataSuggestion } from "../../editor/editorHelpers";
 import { WorkflowRootRadioCards } from "./WorkflowRootCards";
-import { getHttpStarterAvailabilityReason } from "./httpWorkflowStarter";
+import { getStarterAvailabilityReason, getStarterRoot, workflowStarters } from "./workflowStarters";
 import { getCreateMetadataEdits } from "./createWorkflowMetadata";
 
-export function CreateWorkflowDialog({ context, title = "New workflow", draft, catalog, catalogState = "ready", catalogError = "", creating, submitError = "", ai, suggestMetadataAction, onChange, onClose, onRetryCatalog = () => {}, onSubmit, onTemplates }: {
+export function CreateWorkflowDialog({ context, title = "New workflow", draft, catalog, catalogState = "ready", catalogError = "", hiddenStarters, creating, submitError = "", ai, suggestMetadataAction, onChange, onClose, onRetryCatalog = () => {}, onSubmit, onTemplates }: {
   context?: StudioEndpointContext;
   title?: string;
   draft: CreateWorkflowDraft;
   catalog: ActivityCatalogItem[];
   catalogState?: "idle" | "loading" | "ready" | "failed";
   catalogError?: string;
+  /** The built-in starters to leave out, or null while that is unknown. */
+  hiddenStarters: ReadonlySet<string> | null;
   creating: boolean;
   submitError?: string;
   ai: StudioAssistantRegistry;
@@ -63,12 +64,15 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
     if (submitError) submitErrorRef.current?.focus();
   }, [submitError]);
   const [intentOpen, setIntentOpen] = useState(false);
-  const httpStarterAvailabilityReason = getHttpStarterAvailabilityReason(catalog);
-  const httpStarterAvailable = !httpStarterAvailabilityReason;
-  const rootActivity = getCreateRootActivity(draft.rootActivityVersionId, catalog);
-  const starterReady = draft.templateId ? templates.some(item => item.template.id === draft.templateId && !item.reason) : draft.starter === "http"
-    ? httpStarterAvailable
-    : Boolean(rootActivity?.authoringTemplate);
+  const starters = workflowStarters.filter(starter => starter.id === draft.starter || hiddenStarters?.has(starter.id) === false)
+    .map(starter => ({ ...starter, unavailable: getStarterAvailabilityReason(starter, catalog) }));
+  const selectedStarter = starters.find(starter => starter.id === draft.starter);
+  const starterRootAvailable = Boolean(getStarterRoot(null, catalog));
+  const unavailableStarters = catalogState === "ready" ? starters.flatMap(starter => starter.unavailable ?? []) : [];
+  const rootActivity = selectedStarter ? getStarterRoot(draft.rootActivityVersionId, catalog) : getCreateRootActivity(draft.rootActivityVersionId, catalog);
+  const starterReady = draft.templateId
+    ? templates.some(item => item.template.id === draft.templateId && !item.reason)
+    : Boolean(rootActivity?.authoringTemplate) && !selectedStarter?.unavailable;
   const canCreate = catalogState === "ready" && starterReady && !creating && Boolean(draft.name.trim());
   const catalogDescriptionId = catalogState === "ready"
     ? undefined
@@ -76,7 +80,7 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
       ? "wf-activity-catalog-error"
       : "wf-activity-catalog-loading";
   const createReadinessDescriptionId = catalogDescriptionId ?? (!starterReady
-    ? draft.starter === "http" ? "wf-http-starter-unavailable" : "wf-root-create-readiness"
+    ? selectedStarter?.unavailable ? "wf-starter-unavailable" : "wf-root-create-readiness"
     : undefined);
   const [intent, setIntent] = useState("");
   const [suggesting, setSuggesting] = useState(false);
@@ -91,17 +95,17 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
 
   const changeStartingPoint = (id: string) => {
     const selected = templates.find(item => item.template.id === id)?.template;
-    const starter = builtInWorkflowTemplates.find(template => template.id === id);
+    const starter = starters.find(item => item.id === id);
     const defaults = {
-      name: selected?.name ?? (starter?.id === "http" ? starter.name : ""),
-      description: selected?.description ?? (starter?.id === "http" ? starter.description : "")
+      name: selected?.name ?? starter?.name ?? "",
+      description: selected?.description ?? starter?.description ?? ""
     };
     const edited = getCreateMetadataEdits(draft);
     onChange({ ...draft,
       name: edited.name ? draft.name : defaults.name,
       description: edited.description ? draft.description : defaults.description,
       metadataEdited: edited,
-      starter: id === "http" ? "http" : undefined,
+      starter: starter?.id,
       templateId: selected?.id,
       templateContent: selected ? structuredClone(selected.content) : undefined
     });
@@ -223,15 +227,16 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
       <StudioField className="wf-form-field" label={<><span>Starting point</span></>}><select
           ref={startingPointRef}
           aria-label="Starting point"
-          aria-busy={!templatesSettled}
-          aria-describedby={catalogDescriptionId ?? (httpStarterAvailabilityReason ? "wf-http-starter-unavailable" : undefined)}
+          aria-busy={!templatesSettled || !hiddenStarters}
+          aria-describedby={catalogDescriptionId ?? (unavailableStarters.length ? "wf-starter-unavailable" : undefined)}
           value={draft.templateId ?? draft.starter ?? "blank"}
           disabled={creating}
           onChange={event => changeStartingPoint(event.target.value)}
         >
-          {builtInWorkflowTemplates.map(template => <option key={template.id} value={template.id} disabled={template.id === "http" && (catalogState !== "ready" || !httpStarterAvailable)}>{template.name}</option>)}
+          <option value="blank">Blank workflow</option>
+          {starters.map(starter => <option key={starter.id} value={starter.id} disabled={catalogState !== "ready" || !starterRootAvailable || !!starter.unavailable}>{starter.name}</option>)}
           {templates.map(({ template, reason }) => <option key={template.id} value={template.id} disabled={!!reason} title={reason}>{template.name}{reason ? " (unavailable)" : ""}</option>)}
-        </select>{draft.starter === "http" ? <small className="wf-muted">POST /hello returns 200 with JSON. Publish it, then use Send HTTP test request to try it.</small> : null}{catalogState === "ready" && httpStarterAvailabilityReason ? <small className="wf-muted" id="wf-http-starter-unavailable">{httpStarterAvailabilityReason}</small> : null}</StudioField>
+        </select>{selectedStarter ? <small className="wf-muted">{selectedStarter.hint}</small> : null}{unavailableStarters.length ? <small className="wf-muted" id="wf-starter-unavailable">{unavailableStarters.join(" ")}</small> : null}</StudioField>
       <StudioField className="wf-form-field" label={<><span>Display name</span></>}><input
           aria-label="Display name"
           value={draft.name}
@@ -252,16 +257,17 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
         <p className="wf-muted" id="wf-activity-catalog-loading" role="status">Loading available starting activities…</p>
       ) : null}
       {templateError ? <p role="status" className="wf-muted">{templateError}</p> : null}
-      {draft.starter !== "http" && !draft.templateId ? <div className="wf-form-field">
+      {!draft.templateId ? <div className="wf-form-field">
         <span className="studio-field-label">Root activity</span>
         <WorkflowRootRadioCards
           catalog={catalog}
-          value={draft.rootActivityVersionId}
+          value={rootActivity?.activityVersionId ?? draft.rootActivityVersionId}
           availabilityKnown={catalogState === "ready"}
+          kinds={selectedStarter ? starterRootKinds : undefined}
           onChange={rootActivityVersionId => onChange({ ...draft, rootActivityVersionId })}
         />
       </div> : null}
-      {catalogState === "ready" && draft.starter !== "http" && !starterReady ? (
+      {catalogState === "ready" && !draft.templateId && !rootActivity ? (
         <p className="wf-muted" id="wf-root-create-readiness">No compatible root activity is available. Each disabled choice explains why.</p>
       ) : null}
       {submitError ? <StudioAlert tone="danger" ref={submitErrorRef} tabIndex={-1}>{submitError}</StudioAlert> : null}

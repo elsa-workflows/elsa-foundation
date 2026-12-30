@@ -12,12 +12,16 @@ export interface CreateWorkflowDraft {
   name: string;
   description: string;
   rootActivityVersionId: string | null;
-  starter?: "http";
+  /** The id of a built-in starter (workflowStarters.ts). */
+  starter?: string;
   templateId?: string;
   templateContent?: WorkflowTemplateContent;
   /** Local form intent; retained by assistant prefill/revert and never sent in creation requests. */
   metadataEdited?: { name: boolean; description: boolean };
 }
+
+/** The containers that can hold a starter's steps. */
+export const starterRootKinds: readonly CreateWorkflowKind[] = ["flowchart", "sequence"];
 
 export const createWorkflowRootOptions: { value: CreateWorkflowKind; label: string; hint: string }[] = [
   { value: "flowchart", label: "Flowchart", hint: "Free-form graph of connected activities." },

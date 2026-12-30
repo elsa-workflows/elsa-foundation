@@ -14,7 +14,7 @@ import { buildIntrinsicWireBlock, readIntrinsicDescriptor } from "./intrinsicAct
 import { getActivityDisplay } from "../activities/activityDisplay";
 import { indexActivityPresentation, resolveActivityLabel } from "../activities/activityPresentation";
 import { getHttpEndpointResponseMode, type HttpEndpointResponseMode } from "../activity-properties/httpEndpointResponseMode";
-import { persistedNodeWidth, readSavedNodeWidth } from "../canvas/nodeWidth";
+import { defaultNodeWidth, getColumnGap, persistedNodeWidth, readSavedNodeWidth } from "../canvas/nodeWidth";
 import type { ActivityIconTone, WorkflowNodeIcon } from "../activities/activityIcons";
 import type { CollectionSlot } from "./collectionSlots";
 import { parseStructureDesignFacetPayload, type StructureDesignFacet, type StructureDesignSlotDescriptor } from "./structureDesign";
@@ -1335,7 +1335,7 @@ function getDefaultSlotLabel(structure: ActivityNodeStructure) {
 
 function defaultPosition(mode: ChildSlot["mode"], index: number) {
   if (mode === "sequence") return { nodeId: "", x: index * 280, y: 0 };
-  return { nodeId: "", x: (index % 4) * 280, y: Math.floor(index / 4) * 150 };
+  return { nodeId: "", x: (index % 4) * (defaultNodeWidth + getColumnGap("flowchart")), y: Math.floor(index / 4) * 150 };
 }
 
 function toDisplayLabel(value: string) {

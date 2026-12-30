@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { isConnectEndOverExistingWorkflowNode, resolveConnectEndSource } from "../connectEndHelpers";
-import { insertSequenceNodeAfter } from "../../editor/editorHelpers";
+import { insertSequenceNodeAfter, rightOf } from "../../editor/editorHelpers";
 import "../../__tests__/routeRenderingHelpers"; // Register the shared per-test teardown.
 
 describe("workflows module", () => {
@@ -30,6 +30,10 @@ describe("workflows module", () => {
     })).toEqual({ nodeId: "write-line-1", handleId: "Done" });
   });
 
+  it.each([["flowchart", 440], ["bpmn", 326]] as const)("places a step added in a %s one layout column to the right", (mode, step) => {
+    expect(rightOf({ id: "a", position: { x: 40, y: 10 }, data: {} }, mode)).toEqual({ x: 40 + step, y: 10 });
+  });
+
   it("inserts a picked Sequence activity immediately after the connection source", () => {
     const nodes = [
       { id: "a", position: { x: 40, y: 0 }, data: {} },
@@ -44,7 +48,7 @@ describe("workflows module", () => {
     });
 
     expect(result.map(node => node.id)).toEqual(["a", "b", "new", "c"]);
-    expect(result.map(node => node.position.x)).toEqual([40, 320, 600, 880]);
+    expect(result.map(node => node.position.x)).toEqual([40, 320, 760, 1040]);
     expect(nodes[2].position.x).toBe(600);
   });
 });

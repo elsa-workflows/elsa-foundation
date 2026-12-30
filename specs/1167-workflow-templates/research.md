@@ -57,7 +57,7 @@ The default upstream is a third-party service and may be unreachable. Tests must
 - The server exposes a separate read-only built-in list through a new Design capability link alongside the existing workflow-template links. This keeps the custom template store and its CRUD contract unchanged. Built-ins are not mutable through the custom template API; copying a built-in produces a custom template.
 - The host-level removal setting is `Workflows:Design:Templates:RemovedStarters`. It filters matching ids from the built-in catalog for all tenants on that host. Unknown ids are ignored and diagnosed once at startup. Removing every built-in leaves the client-side Blank workflow available.
 - Enabled module sources determine which starters exist. A starter from a disabled module is absent; a present starter whose required activity or expression language is unavailable is listed as unavailable with a reason. The server catalog is host-wide, not tenant-specific.
-- Studio consumes the capability when present and retains the current client-side HTTP starter for older hosts that do not advertise it. Blank workflow remains client-side because it offers root-activity selection rather than a fixed recipe graph.
+- Studio consumes the capability when present and retains its client-side starters for older hosts that do not advertise it. Blank workflow remains client-side because it offers root-activity selection rather than a fixed recipe graph.
 
 ## Starter ownership
 
