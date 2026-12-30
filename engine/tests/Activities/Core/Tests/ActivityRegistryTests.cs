@@ -280,8 +280,17 @@ public sealed class ActivityRegistryTests
     {
         Assert.Contains("offers 'many'", Refusal<UploadWithUnreadableParts>(), StringComparison.Ordinal);
         Assert.Contains("offers 'auto'", Refusal<UploadWithUnreadableRetries>(), StringComparison.Ordinal);
-        Assert.Contains("is not a text input", Refusal<UploadWithComboBoxForNumber>(), StringComparison.Ordinal);
+        Assert.Contains("is not a text or a number", Refusal<UploadWithComboBoxForDate>(), StringComparison.Ordinal);
         Assert.Contains("is sensitive", Refusal<UploadWithComboBoxForSecret>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_combo_box_takes_numbers_and_lists_of_numbers()
+    {
+        var inputs = Describe<UploadWithComboBoxForNumbers>().Inputs;
+
+        Assert.All(inputs, input => Assert.Equal([("One", 1)], input.Options.Select(option => (option.Label, option.Value.GetInt32()))));
+        Assert.Equal(["Retries", "Sizes"], inputs.Select(input => input.Key));
     }
 
     [Fact]
@@ -446,11 +455,21 @@ public sealed class ActivityRegistryTests
         public int Retries { get; set; }
     }
 
-    [Activity("Acme.UploadWithComboBoxForNumber"), Version("1.0.0")]
-    private sealed class UploadWithComboBoxForNumber : UploadBase
+    [Activity("Acme.UploadWithComboBoxForDate"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForDate : UploadBase
     {
         [ActivityInput(UIHint = ActivityInputUIHints.ComboBox)]
-        public int Retries { get; set; }
+        public DateTime Day { get; set; }
+    }
+
+    [Activity("Acme.UploadWithComboBoxForNumbers"), Version("1.0.0")]
+    private sealed class UploadWithComboBoxForNumbers : UploadBase
+    {
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox), ActivityInputOption("One", 1)]
+        public int? Retries { get; set; }
+
+        [ActivityInput(UIHint = ActivityInputUIHints.ComboBox), ActivityInputOption("One", 1)]
+        public ICollection<int?>? Sizes { get; set; }
     }
 
     [Activity("Acme.UploadWithComboBoxForSecret"), Version("1.0.0")]

@@ -95,7 +95,7 @@ CAPTURES = {
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
     'run error names the step as authored': ['reference', 'published-run-incident', 'published-run-issues', 'published-run-incident-details', 'test-run-inputs', 'test-run-incident'],
-    'combo box input takes a listed or another value': ['reference', 'content-type-list', 'content-type-other-value', 'request-content-type-list', 'category-last-value'],
+    'combo box input takes a listed or another value': ['reference', 'content-type-list', 'content-type-other-value', 'status-code-list', 'status-code-and-body', 'request-content-type-list', 'category-last-value'],
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
     'choose memory-only storage': ['reference', 'memory-only-variable', 'memory-only-output', 'memory-only-run-output', 'memory-only-run-variable'],
     'choose an activation strategy and see a refused run': ['reference', 'activation-correlated-singleton', 'activation-singleton-reopened', 'activation-second-run-refused'],

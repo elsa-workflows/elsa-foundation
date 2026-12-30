@@ -34,7 +34,7 @@ public sealed class CreateEvent(
     [ActivityInput(Key = nameof(Location), DisplayName = "Location", Tier = InputTier.Optional)]
     public string? Location { get; set; }
 
-    [ActivityInput(Key = nameof(Attendees), DisplayName = "Attendees", Tier = InputTier.Optional, Description = "JSON array of email addresses or {address, name, type} objects.")]
+    [ActivityInput(Key = nameof(Attendees), DisplayName = "Attendees", Tier = InputTier.Optional, Description = "JSON array of email addresses or {address, name, type} objects.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Attendees { get; set; }
 
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared calendar the signed-in user can access. Default /me.")]
