@@ -65,7 +65,8 @@ public sealed class MySqlEfSecretRecordStoreTests(MySqlContainerFixture fixture)
         var original = Secret("tenant-a", "payments.api", "alpha", "Finance");
         Assert.True(await recordStore.TryAddAsync(original));
         Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
-        Assert.Equal("alpha", (await recordStore.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
+        var storedAlpha = await recordStore.FindAsync("tenant-a", "payments.api");
+        Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
 
         var renamed = (await recordStore.FindWithRevisionAsync("tenant-a", "payments.api"))!;
         renamed.Secret.DisplayName = "Payments API";

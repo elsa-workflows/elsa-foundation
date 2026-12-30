@@ -25,8 +25,10 @@ public sealed class SecretTenantIsolationTests
         Assert.True(await recordStore.TryAddAsync(alpha));
         Assert.True(await recordStore.TryAddAsync(beta));
 
-        Assert.Equal("alpha-value", (await recordStore.FindAsync("tenant-alpha", "payments.api"))!.LatestActiveVersion!.Payload.Value);
-        Assert.Equal("beta-value", (await recordStore.FindAsync("tenant-beta", "payments.api"))!.LatestActiveVersion!.Payload.Value);
+        var storedAlpha = await recordStore.FindAsync("tenant-alpha", "payments.api");
+        Assert.Equal("alpha-value", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
+        var storedBeta = await recordStore.FindAsync("tenant-beta", "payments.api");
+        Assert.Equal("beta-value", storedBeta?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
         Assert.Equal("tenant-alpha", Assert.Single((await recordStore.ListPageAsync("tenant-alpha", new())).Items).TenantId);
         Assert.Equal("tenant-beta", Assert.Single((await recordStore.ListPageAsync("tenant-beta", new())).Items).TenantId);
     }

@@ -10,7 +10,6 @@ internal sealed class RotateSecret(
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
     ISecretTypeRegistry typeRegistry,
-    SecretModelMapper mapper,
     TimeProvider timeProvider)
 {
     public async ValueTask<SecretMetadata> HandleAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken)
@@ -19,14 +18,15 @@ internal sealed class RotateSecret(
         var gate = await SecretRotationGate.EnterAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
         try
         {
-            return mapper.Map(await editor.EditAsync(
+            var rotated = await editor.EditAsync(
                 tenantId,
                 name,
                 "rotate",
                 secret => AddVersionAsync(secret, request, cancellationToken),
                 cancellationToken,
                 // The secret was at the expected version when it was loaded, so losing the save means it no longer is.
-                lostSave: request.ExpectedVersion is { } expected ? secret => new SecretVersionConflictException(secret.Name, expected) : null));
+                lostSave: request.ExpectedVersion is { } expected ? secret => new SecretVersionConflictException(secret.Name, expected) : null);
+            return rotated.ToMetadata(timeProvider.GetUtcNow());
         }
         finally
         {
@@ -36,7 +36,8 @@ internal sealed class RotateSecret(
 
     private async ValueTask AddVersionAsync(Secret secret, RotateSecretRequest request, CancellationToken cancellationToken)
     {
-        var currentVersion = secret.LatestActiveVersion?.Version;
+        var now = timeProvider.GetUtcNow();
+        var currentVersion = secret.GetLatestActiveVersion(now)?.Version;
         if (request.ExpectedVersion is { } expected && currentVersion != expected)
             throw new SecretVersionConflictException(secret.Name, currentVersion);
 
@@ -48,7 +49,7 @@ internal sealed class RotateSecret(
             throw new InvalidSecretException(validation.Error);
 
         // The store may take its time or refuse the value, and until it has accepted it the current version stays current.
-        var version = secret.NextVersion(SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata), request.ExpiresAt, timeProvider.GetUtcNow());
+        var version = secret.NextVersion(SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata), request.ExpiresAt, now);
         version.Payload = await store.WriteAsync(new SecretWriteContext(secret, version, version.Payload), cancellationToken);
         secret.AddVersion(version);
     }
