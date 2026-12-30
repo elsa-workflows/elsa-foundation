@@ -128,7 +128,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             return new ParkActor(
                 unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),
                 inMemoryStart, publication, rootOperator);
-        if (rootOperator is { Operator.RootParkMark: not null }) return new EndParkedActor(rootOperator);
         if (rootOperator is not null) return new ApplyOperatorCommand(rootOperator);
         return unit.Expected is null ? new StartActor() : new ContinueActor();
     }

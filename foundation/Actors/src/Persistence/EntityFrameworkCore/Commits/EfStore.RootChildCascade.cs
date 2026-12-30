@@ -14,10 +14,14 @@ internal sealed partial class EfStore
         CascadeCommit cascade, RootChildEffects? effects, bool pagesJobs = false)
     {
         if (effects is null || !ChildRegistry.Read(current.Children).SequenceEqual(cascade.Entries.Children)) throw RootShape();
-        if (pagesJobs) return effects;
-        var dispatched = Math.Min(cascade.Entries.Children.Length, CascadeProtocol.PageLimit - cascade.Entries.Jobs.Length);
-        return dispatched == cascade.Entries.Children.Length
-            ? effects : effects with { Cascade = new(root, next.Revision, dispatched, cascade.Entries.Children.ToArray()) };
+        return pagesJobs ? effects : WithChildCascadePages(root, next, cascade.Entries, effects);
+    }
+
+    // The first page of children is told with this commit. When there are more, a message to the workflow itself goes on with the next page.
+    private static RootChildEffects WithChildCascadePages(WorkerRoot root, InstanceRow next, CascadeRegistry entries, RootChildEffects effects)
+    {
+        var dispatched = Math.Min(entries.Children.Length, CascadeProtocol.PageLimit - entries.Jobs.Length);
+        return dispatched == entries.Children.Length ? effects : effects with { Cascade = new(root, next.Revision, dispatched, [.. entries.Children]) };
     }
 
     /// <summary>

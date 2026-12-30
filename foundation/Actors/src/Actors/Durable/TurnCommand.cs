@@ -29,14 +29,17 @@ internal abstract class OperatorDecision : TurnCommand
     public long Revision { get; }
 
     /// <summary>
-    /// Whether <paramref name="turn"/> does nothing but this decision, its journal entry and its waits for events. A store
-    /// refuses a turn that does more, because it would leave the rest out.
+    /// Whether <paramref name="turn"/> settles the operator's message and does nothing that this decision leaves out. A store
+    /// refuses any other turn, because it writes the decision alone.
     /// </summary>
     public virtual bool Covers(TurnCommit turn) =>
-        turn.Journal is not null && turn.Done is [var settled] && settled == Operator.InboxKey &&
-        turn.Consumed.Count + turn.Sent.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
-        turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
-            turn.Unsubscribed, turn.Journal, Held: turn.Held) { Command = this };
+        turn.Consumed.Concat(turn.Done).SequenceEqual([Operator.InboxKey]) &&
+        turn.Sent.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 && turn == Written(turn);
+
+    /// <summary>What a store writes of <paramref name="turn"/> besides the decision: its journal entry and its waits for events.</summary>
+    private protected virtual TurnCommit Written(TurnCommit turn) =>
+        new(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, Held: turn.Held)
+            { Command = this };
 }
 
 /// <summary>Writes an actor for the first time, with what its turns so far made of it.</summary>
@@ -111,9 +114,22 @@ internal sealed class RecoverParkedActor(Message @operator, long revision) : Ope
 /// the last page is a <see cref="DeleteActor"/> instead.
 /// </summary>
 /// <param name="operator">The operator's message that asked for it, or the message to itself with which the actor goes on clearing.</param>
-internal sealed class EndParkedActor(Message @operator) : TurnCommand
+internal sealed class EndParkedActor(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
-    public override Message Operator { get; } = @operator;
+    /// <summary>How many of the oldest messages this commit clears, when the actor keeps too many for one commit. Null when it clears all of them and ends the actor.</summary>
+    public int? Page { get; init; }
+
+    /// <summary>Whether the actor ends as failed instead of cancelled, because something protects it from the Delete that cleared it.</summary>
+    public bool StaysFailed { get; init; }
+
+    public override bool Covers(TurnCommit turn) => base.Covers(turn) && turn.Subscribed.Count == 0 &&
+        (turn.FoundationCascade is null || turn.FoundationRootChildSends is not null);
+
+    // An end also drops the actor's waits, tells its parent, and ends its children and jobs.
+    private protected override TurnCommit Written(TurnCommit turn) => Page is not null ? base.Written(turn) : base.Written(turn) with
+    {
+        Unsubscribe = true, FoundationRootChildSends = turn.FoundationRootChildSends, FoundationCascade = turn.FoundationCascade
+    };
 }
 
 /// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
