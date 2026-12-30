@@ -2,6 +2,7 @@ import { StudioEditorSurfaceContext, StudioIconButton } from "@elsa-workflows/st
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CircleHelp, ExternalLink, Github, PanelLeftClose, PanelLeftOpen, Shield } from "lucide-react";
 import type { StudioNavigationContribution, StudioPanelContribution } from "@elsa-workflows/studio-sdk";
+import { AppearanceMenu } from "../components/AppearanceMenu";
 import { findNavigationLocation, getNavigationAreas, hasPageList } from "../navigation/areas";
 import { filterAccessibleNavigation } from "../navigation/placement";
 import { useShellNavigationAccess } from "../navigation/useShellNavigationAccess";
@@ -104,6 +105,7 @@ export function ShellFrame({
         {backendAction}
         {assistantAction}
         {notificationAction}
+        <AppearanceMenu />
         {/* A phone has no room for these; search lists them on every screen size. */}
         {phone ? null : links.map(({ href, label, icon: Icon }) => <a key={label} href={href} aria-label={label} title={label}><Icon size={18} /></a>)}
         {phone ? accountAction : null}

@@ -26,4 +26,15 @@ export async function themesJourney(page: Page, info: TestInfo, capture: Capture
   await expect(page.getByRole("heading", { name: "Workflow definitions", exact: true })).toBeVisible();
   await expect(html).toHaveAttribute("data-studio-theme", "rose yellow");
   await capture(page, info, "theme-kept");
+
+  // The top bar has the same choices on every screen.
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Green", exact: true }).click();
+  await expect(html).toHaveAttribute("data-studio-theme", "rose green");
+  await capture(page, info, "appearance-menu");
+  await page.getByRole("menuitemradio", { name: "High contrast", exact: true }).click();
+  await expect(html).toHaveAttribute("data-theme-appearance", "high-contrast");
+  await capture(page, info, "appearance-menu-high-contrast");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Appearance", exact: true })).toBeFocused();
 }

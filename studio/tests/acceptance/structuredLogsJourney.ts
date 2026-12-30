@@ -69,7 +69,7 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "logs-dock");
 
   const appearance = await page.locator("html").getAttribute("data-theme-appearance");
-  await page.locator(".user-menu-button").click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByRole("menuitemradio", { name: appearance === "dark" ? "Light" : "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", appearance === "dark" ? "light" : "dark");
   await capture(page, info, "logs-dock-switched");
