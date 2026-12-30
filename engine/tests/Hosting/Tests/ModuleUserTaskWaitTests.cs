@@ -111,23 +111,46 @@ public sealed class ModuleUserTaskWaitTests
         Assert.Null(run.State);
     });
 
-    [Fact]
-    public async Task An_opening_that_gets_no_answer_gives_up_after_a_minute_and_asks_to_be_repeated()
+    [Theory]
+    [InlineData(Silence.UntilCancelled)]
+    [InlineData(Silence.Forever)]
+    public async Task An_opening_that_gets_no_answer_gives_up_after_a_minute_and_asks_to_be_repeated(Silence silence)
     {
         var clock = new FakeTimeProvider();
-        var taskId = $"t{new string('a', 63)}";
-        var creation = new UserTaskCreation("run", taskId, "review", taskId, "Review", null, "assignee", null, ["Approve"], [], null, Payload(new { }));
-        await using var provider = Compose("unused.db", new("module-test"), new Waits { Answers = false }, new Events(), new PermitAssignment())
-            .AddSingleton<TimeProvider>(clock).BuildServiceProvider();
+        await using var provider = ComposeSilent(silence, clock);
         await using var scope = provider.CreateAsyncScope();
-        var opening = scope.ServiceProvider.GetServices<JobRegistration>().Single(job => job.Name == "user-task.open")
-            .RunAsync(scope.ServiceProvider, Payload(creation), new("run", "review", "w1", "effect", 1), CancellationToken.None).AsTask();
+        var opening = OpenAsync(scope.ServiceProvider, CancellationToken.None);
 
         clock.Advance(TimeSpan.FromSeconds(59));
         Assert.False(opening.IsCompleted);
         clock.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.True((await opening)()!.Value.GetProperty("retry").GetBoolean());
+        var result = await opening.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(result()!.Value.GetProperty("retry").GetBoolean());
+    }
+
+    [Fact]
+    public async Task An_opening_that_its_host_cancels_has_no_result()
+    {
+        await using var provider = ComposeSilent(Silence.UntilCancelled, new FakeTimeProvider());
+        await using var scope = provider.CreateAsyncScope();
+        using var stop = new CancellationTokenSource();
+        var opening = OpenAsync(scope.ServiceProvider, stop.Token);
+
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    private static ServiceProvider ComposeSilent(Silence silence, TimeProvider clock) =>
+        Compose("unused.db", new("module-test"), new Waits { Silence = silence }, new Events(), new PermitAssignment())
+            .AddSingleton(clock).BuildServiceProvider();
+
+    private static Task<Func<JsonElement?>> OpenAsync(IServiceProvider services, CancellationToken token)
+    {
+        var creation = new UserTaskCreation("run", "task", "review", "task", "Review", null, "assignee", null, ["Approve"], [], null, Payload(new { }));
+        return services.GetServices<JobRegistration>().Single(job => job.Name == "user-task.open")
+            .RunAsync(services, Payload(creation), new("run", "review", "w1", "effect", 1), token).AsTask();
     }
 
     private static async Task CheckTask(Func<ActivityScenarioRun<CreateUserTask>, Task> scenario)
@@ -345,15 +368,17 @@ public sealed class ModuleUserTaskWaitTests
         return services;
     }
 
+    public enum Silence { None, UntilCancelled, Forever }
+
     private sealed class Waits : IWorkflowWaits
     {
         internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
         internal List<(string Run, string Handle, string Event)> Acknowledged { get; } = [];
-        internal bool Answers { get; init; } = true;
+        internal Silence Silence { get; init; }
 
         public async ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default)
         {
-            if (!Answers) await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (Silence != Silence.None) await Task.Delay(Timeout.Infinite, Silence == Silence.UntilCancelled ? cancellationToken : CancellationToken.None);
             return Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone));
         }
 

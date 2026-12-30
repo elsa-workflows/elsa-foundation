@@ -59,8 +59,8 @@ The time limit of a background activity counts from the moment a host starts it,
 run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
 the activity ends, the history shows the first time for both. A job that a module requests with `Wait.ForJob` has a
 deadline instead, which includes its wait in the queue and the time that no host runs. After it the activity faults, so give such
-a job more time than an outage can last, and let its handler end a slow attempt itself. One that it starts
-with `Effect.StartJob` can wait in the queue for any time, and its timeout, 5 minutes by default, limits each attempt.
+a job more time than an outage can last, and let its handler end a slow attempt itself, also when the code it calls ignores a
+cancellation. One that it starts with `Effect.StartJob` can wait in the queue for any time, and its timeout, 5 minutes by default, limits each attempt.
 
 Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
 cancelled or its lease is lost.
@@ -100,7 +100,7 @@ internal sealed class SendInvoiceHandler(IMailer mailer) : IJobHandler<SendInvoi
 services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.SendInvoice);
 ```
 
-An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments)`, and reads the result when it resumes with
+An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments, TimeSpan.FromDays(30))`, and reads the result when it resumes with
 `BillingJobs.SendInvoice.ReadResult(payload)`. With `Effect.StartJob` nothing waits for the job, and it goes on when the workflow
 ends. The name is stored with every job, so a module keeps it when it renames its classes
 ([Jobs.cs](../../engine/src/Activities/Core/Jobs.cs)).
