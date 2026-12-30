@@ -3424,6 +3424,16 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         var prior = _memory.Deliveries.All.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == unit.Instance && !unit.Consumed.Contains(i)
                      && !unit.Cancelled.Contains(i.Message.InboxKey) && unit.HeldJobResults?.ContainsKey(i) != true)
             .OrderBy(i => i.InboxOrder).ThenByDescending(i => i.CompletedOrder).ToList();
+        // An actor that ended takes nothing any more. One that parks keeps its messages for a recovery.
+        if (unit is { OpensPark: false, Row: { Status: not InstanceStatus.Running } })
+        {
+            foreach (var item in prior)
+            {
+                unit.Cancelled.Add(item.Message.InboxKey);
+                Cancelling(item.Message.InboxKey);
+            }
+            return;
+        }
         foreach (var item in prior)
         {
             unit.Promoted.Add(item.Message.InboxKey);

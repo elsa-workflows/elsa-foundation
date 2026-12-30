@@ -81,8 +81,7 @@ internal sealed partial class EfStore : IInlineRootStore
     }
 
     /// <summary>
-    /// The commit that writes an actor that was started in memory. Null when the start is refused: the caller then stores the start first, and the
-    /// actor runs from there.
+    /// The commit that writes an actor that was started in memory. Null when the start is refused: nothing of it is stored then.
     /// </summary>
     /// <param name="shared">Whether the start shares its transaction with other starts and with the host's protection of their executables.</param>
     private async Task<PreparedRoot?> PrepareInMemoryActorAsync(WorkerRoot root, TurnCommit turn, StoreInMemoryActor command, PartitionFence fence,

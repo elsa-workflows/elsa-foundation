@@ -68,6 +68,18 @@ public sealed class InMemoryActorTests
     }
 
     [Fact]
+    public void An_actor_that_ended_is_covered_only_when_nothing_is_left_of_it()
+    {
+        foreach (var status in new[] { InstanceStatus.Finished, InstanceStatus.Cancelled })
+        {
+            var ended = Stored(Now with { Status = status }) with { Sent = [], Unsubscribe = true };
+
+            Assert.True(Covers(ended));
+            Assert.False(Covers(ended with { Sent = [Timer] }));
+        }
+    }
+
+    [Fact]
     public void A_turn_that_failed_without_a_park_is_not_covered() =>
         Assert.False(Covers(FailedLater with { Command = new StoreInMemoryActor(Origin) }));
 
