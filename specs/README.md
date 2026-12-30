@@ -1,7 +1,9 @@
 # Specs
 
-Feature and work-unit specifications, one directory per unit, produced through the Speckit flow
-(`speckit-specify` → `speckit-plan` → `speckit-tasks` → `speckit-implement`).
+Feature and work-unit specifications have one directory per unit. Follow the
+[contributor guide](../CONTRIBUTING.md#plan-feature-work) when planning new work.
+If an older plan calls for a retired generator, record the same tasks and evidence on the
+linked issue. Its design decisions, review prerequisites and acceptance criteria still apply.
 
 A spec is a working document for work that is still open. It is not the architecture: enforceable rules live in the
 constitutions under `.specify/memory/` and meanings live in [`docs/glossary/`](../docs/glossary/). The PR that finishes

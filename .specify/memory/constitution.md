@@ -1,33 +1,16 @@
 <!--
-SYNC IMPACT REPORT — 9.0.0 -> 10.0.0 (2026-12-30)
-MAJOR. Apply ADR 0106 after ADR 0107 and re-pin to framework v8.0.0.
-Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
-Use PascalCase for static readonly fields under Sipke Schoorstra's 30 December decision on #7679.
-The editor configuration and AGENTS.md pin follow the amendment. No template restates the field rule.
-No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
-Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
-Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
-Retain existing automated guards until their replacements and regression fixtures are verified.
-
-SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
-MAJOR: §E2.8 compares the contract of an activity version, and stores the presentation of the newest build in place (ADR 0107). No Speckit template restates this rule.
-Approval: Sipke Schoorstra, 2026-12-30 (ADR 0107).
-
-SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
-MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
-Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
-
-SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
-PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
-
-SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
-MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
-Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
+SYNC IMPACT REPORT — 10.0.0 -> 11.0.0 (2026-12-30)
+MAJOR: ADR 0108 removes the mandatory template workflow. Re-pin framework v9.0.0. Apply both gate indexes to issue-linked plans.
+The architecture gates and approval rules are unchanged.
+Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
+Version 10 applied ADR 0106 after ADR 0107 and recorded the static readonly field rule. In §E2.8, picker visibility remains ratified, activity versioning is draft and Model X is provisional.
+The complete amendment history through 10.0.0 is preserved in #7800.
+https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution.md#L1-L26
 -->
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 10.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
+**Version:** 11.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30 | **Derives from:** [framework constitution](constitution-framework.md) **v9.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -148,6 +131,6 @@ Every test project is in `tools/ci/test-tiers.json` in exactly one tier (spec 26
 
 ## Governance
 
-**Amendment process** (D7): the framework's ADR process. A numbered decision under `docs/adr/` is ratified by consensus of Joey Barten, Sipke Schoorstra and Frans van Ek, folded in with a version bump, and propagated to the Speckit templates in the same change. This file re-pins the framework version on every framework bump and versions itself the same way: PATCH for wording, MINOR for new or expanded Elsa guidance, MAJOR for a removed or redefined Elsa rule.
+**Amendment process** (D7): the framework's ADR process. A numbered decision under `docs/adr/` is ratified by consensus of Joey Barten, Sipke Schoorstra and Frans van Ek, folded in with a version bump, and propagated to affected contributor guidance and checks in the same change. This file re-pins the framework version on every framework bump and versions itself the same way: PATCH for wording, MINOR for new or expanded Elsa guidance, MAJOR for a removed or redefined Elsa rule.
 
-**Constitution Check loads both files.** Speckit's plan and analyze steps read only this file; they MUST also load `constitution-framework.md`, apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking, notably the §E2.2 asymmetry. A rule that cannot be applied cleanly is escalated to the architects.
+**Constitution Check loads both files.** Before research and again after design, check the requirements and plan linked from or recorded in the issue. Load this file and [the framework](constitution-framework.md). Apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking, notably the §E2.2 asymmetry. A rule that cannot be applied cleanly is escalated to the architects.

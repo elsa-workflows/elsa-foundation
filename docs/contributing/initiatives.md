@@ -31,9 +31,8 @@ The two systems keep distinct responsibilities over **shared** specs, issues and
 objective needs, a program goal governs the delivery work it takes on. Moving work from human to agent execution does
 not by itself need a new planning system or a new goal.
 
-Both systems hand work to the same way of working: a spec goes through the
-[Speckit flow](../skills/catalog.md#speckit-flow-guide), and issues are claimed and delivered through Issue Bus Lite
-and [triage](../agents/triage-labels.md).
+For implementation, follow the [feature delivery guide](../skills/catalog.md#feature-delivery),
+[claim rules](../../AGENTS.md#concurrent-work-claims) and [triage](../agents/triage-labels.md).
 
 **Boundary rule.** Work belongs to an initiative when its issue is a sub-issue of an issue of type Initiative (at
 any depth), or when the issue or PR says `Part of #N` and #N is that issue or one of its sub-issues. A PR belongs to it
@@ -466,8 +465,8 @@ follow their own subsection below where it differs.
 
 - **Proposal PRs target the branch.** An ADR, amendment or spec PR in the initiative's scope uses the initiative branch
   as its base from its first draft, so it is written and reviewed against what the initiative has already agreed.
-  Authors cut their branch from `origin/initiative/<n>-<slug>`. A spec author gives `speckit-specify` the reserved
-  folder (`SPECIFY_FEATURE_DIRECTORY=specs/<reserved>-<short-name>`) instead of letting it pick a number.
+  Authors cut their branch from `origin/initiative/<n>-<slug>`. A spec author uses the reserved
+  folder `specs/<reserved>-<short-name>/`.
 - **Stacked proposals** (a change on top of another proposal, such as a reviewer's clarifications) target their
   parent's branch. They are part of the parent: the **parent's author** merges an agreed child into their own branch
   before the parent's gate, and the change counts toward the parent's agreement under the materiality rule. A child
@@ -578,7 +577,7 @@ A spec whose dependencies are resolved does not wait for the rest of the initiat
 merged into the initiative branch, and every ADR and decision it applies is agreed and merged there, the coordinator
 moves its board row to implementation, recording the branch commit it starts from:
 
-- The implementer cuts a branch from `origin/initiative/<n>-<slug>` and implements the spec there (Speckit implement),
+- The implementer cuts a branch from `origin/initiative/<n>-<slug>` and implements the spec there,
   so the code is written against the decisions it applies. The implementation PR targets the initiative branch and
   says `Part of #N`. It may be split into several PRs, each naming the spec and its tasks.
 - **It carries local test evidence.** Unlike ADR and spec proposals, an implementation PR changes code. A PR into an

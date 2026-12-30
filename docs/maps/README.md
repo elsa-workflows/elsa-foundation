@@ -33,7 +33,7 @@ See [Generated maps](../contributing/generated-maps.md) for how publication and 
 - [Feature map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/feature-map.md) - discovered CShells feature classes.
 - [Feature dependency map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/feature-dependency-map.md) - CShells feature IDs, public feature properties, and dependency evidence from project/package references.
 - [Test map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/test-map.md) - test projects and direct production references.
-- [Spec status map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/spec-status-map.md) - current Speckit work-unit status clues.
+- [Spec status map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/spec-status-map.md) - current work-unit status clues.
 - [Domain map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/domain-map.md) - project grouping, roles, and direct cross-domain references.
 - [Extension-point map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/extension-point-map.md) - generated facts from root and per-domain `EXTENSION_POINTS.md` catalogs.
 - [Architecture reference map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/architecture-reference-map.md) - direct design/runtime reference signals for review.
@@ -45,7 +45,7 @@ See [Generated maps](../contributing/generated-maps.md) for how publication and 
 The Title column prefers the `# Feature Specification: <title>` heading. Otherwise, it uses the
 first `# ` heading and removes a leading numeric prefix separated by a spaced em dash or hyphen
 (for example, `# 108 — BPMN Container Activity`). If no usable heading is present, it uses the
-spec folder id. Speckit titles retain their existing formatting.
+spec folder id. Existing specification titles retain their existing formatting.
 
 The spec-status map reads Notes only from an optional, single-line `**Notes**:` entry in `spec.md`,
 alongside metadata such as `**Status**:`. The first explicit Notes entry supplies its trimmed value;
