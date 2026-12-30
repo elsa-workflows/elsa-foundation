@@ -217,15 +217,15 @@ public sealed record ParkSelection(string Tenant, string Instance, long Creation
 
 - **The tenant** comes from the operator's bound scope ([tenancy](tenancy.md#every-operation)), never from the payload.
 - **The target instance** (proposed, fourth review R4-M5). `Instance` is the instance's canonical tenant-qualified
-  actor id, the id its row is stored under; for a caller key, the actor id its binding row holds (fourth review
-  R4-M6, [the caller-key binding](tenancy.md#names-one-namespace-per-tenant)). A creation is unique per tenant and id, so two distinct instances of one
-  tenant, under two caller keys, can both be on creation 1 with equal Park marks; only the id tells their selections
-  apart. Where an API passes a selection as an opaque handle, the handle encodes `Instance` with the other fields, and
-  the read model exposes it (below), so a selection used with another target still names the instance it was read
-  for. The same binding covers every operator command on an instance: a Park operation, a delete
-  ([data lifecycle](data-lifecycle.md#proposed-the-qualified-delete)) and an operator's terminate, with or without
-  `ThenDelete`, each carry `Instance`, and the owner compares it right after the tenant, refusing a mismatch with
-  reason target.
+  actor id, the id its row is stored under; for a caller key, the key's actor id `{vp}/Q(t, key)` (fourth review
+  R4-M6, [caller keys](tenancy.md#names-one-namespace-per-tenant)). A creation is unique per tenant and id, so two
+  distinct instances of one tenant, under two caller keys, can both be on creation 1 with equal Park marks; only the
+  id tells their selections apart. Where an API passes a selection as an opaque handle, the handle encodes `Instance`
+  with the other fields, and the read model exposes it (below), so a selection used with another target still names
+  the instance it was read for. The same binding covers every operator command on an instance: a Park operation, a
+  delete ([data lifecycle](data-lifecycle.md#proposed-the-qualified-delete)) and an operator's terminate, with or
+  without `ThenDelete`, each carry `Instance`, and the owner compares it right after the tenant, refusing a mismatch
+  with reason target.
 - **The target creation is the row's at the store's acceptance (proposed).** A reused caller key keeps its instance
   id, `{vp}/Q(t, key)` ([tenancy](tenancy.md#names-one-namespace-per-tenant)), under a higher creation, since a
   creation is unique per tenant and id across deletes, with the high-water mark kept for every id kind ([data
@@ -1849,30 +1849,31 @@ calls one new model hook.
         ticket.
       - **Turn and caller event ids are disjoint (owner decision, 18 November (seventh review), R7-M1).** A turn's
         event id starts with the reserved code unit `~` ("A generated event id counts inside `C`" above), and the
-        turn's `Publish` returns it with the prefix. The outside publish refuses with `InvalidEventId` any caller event
-        id that starts with `~`: nothing is written, no receipt is issued, and the refusal is not retryable. So the two producers never claim one
-        `(Q(t, key), id)` row. Lookups, digests, the `pub:` id and the sweep keep their shape, outside retries and
-        post-sweep reuse keep their rules, and no cross-producer duplicate rule exists. `~` is a plain character in
-        the stored rows: the actor store's key codec tags a leading `~` only in a JSON property name (`DurableKeyJson.cs`
-        18–25), and an event id is written as a value (`EventRow`, `Store.cs` 36–37). The prefix adds one code unit
-        to a generated id, two bytes on SQL Server, so EM-4's figures move by that, measured at K4. Case MX-1.
+        turn's `Publish` returns it with the prefix. The outside publish refuses with `InvalidEventId` any caller
+        event id that starts with `~`: nothing is written, no receipt is issued, and the refusal is not retryable. So
+        the two producers never claim one `(Q(t, key), id)` row. Lookups, digests, the `pub:` id and the sweep keep
+        their shape, outside retries and post-sweep reuse keep their rules, and no cross-producer duplicate rule
+        exists. `~` is a plain character in the stored rows: the actor store's key codec tags a leading `~` only in a
+        JSON property name (`DurableKeyJson.cs` 18–25), and an event id is written as a value (`EventRow`, `Store.cs`
+        36–37). The prefix adds one code unit to a generated id, two bytes on SQL Server, so EM-4's figures move by
+        that, measured at K4. Case MX-1.
       - **Receipt and retries.** The ticket is an outside add, so its consumption leaves a `Done` row for the standard
-        outside-message deduplication window, the `keep_until` that outside commands and operator messages use
-        ([ADR 0099](../adr/0099-clean-slate-execution-kernel.md), the tenant-scoped idempotent submission row), and the
+        outside-message deduplication window, the `keep_until` that outside commands and operator messages use ([ADR
+        0099](../adr/0099-clean-slate-execution-kernel.md), the tenant-scoped idempotent submission row), and the
         sweep keeps the event row while that ticket row exists, so the event row stays the receipt for the whole
-        window. A retry within the window finds the event row and is a duplicate. A retry
-        within the window after the ticket was set aside as a dead letter finds the event row too, since the sweep
-        keeps a dead-lettered outside ticket's event row until the window ends, so the retry is answered as a duplicate with the dead-lettered status and
-        writes no new event and no new ticket. After
-        the window a retry is out of contract, and the caller must not retry; if one arrives while the event row still
-        exists (a keeping wait's catch-up holding it), it is a duplicate the same way and the existing row's
-        `AcceptedAt` and `KeepUntil` win; after the sweep it is a new publish.
+        window. A retry within the window finds the event row and is a duplicate. A retry within the window after the
+        ticket was set aside as a dead letter finds the event row too, since the sweep keeps a dead-lettered outside
+        ticket's event row until the window ends, so the retry is answered as a duplicate with the dead-lettered
+        status and writes no new event and no new ticket. After the window a retry is out of contract, and the caller
+        must not retry; if one arrives while the event row still exists (a keeping wait's catch-up holding it), it is
+        a duplicate the same way and the existing row's `AcceptedAt` and `KeepUntil` win; after the sweep it is a new
+        publish.
       - **The receipt names the publication (proposed, sixth review R6-B2).** The answer carries the stored event
-        identity, `(Q(t, key), event id)`, its incarnation, and whether this request
-        accepted it or found it (with the dead-lettered status where that applies). A duplicate within the window
-        answers the existing incarnation; an admission after the sweep answers a new one, so a caller can tell a
-        new publication from the old one, and every waiting subscription, a continuing keeping wait included,
-        receives the new publication once, whatever is left of the old one's deliveries (case EI-1).
+        identity, `(Q(t, key), event id)`, its incarnation, and whether this request accepted it or found it (with the
+        dead-lettered status where that applies). A duplicate within the window answers the existing incarnation; an
+        admission after the sweep answers a new one, so a caller can tell a new publication from the old one, and
+        every waiting subscription, a continuing keeping wait included, receives the new publication once, whatever is
+        left of the old one's deliveries (case EI-1).
       - **In-memory qualification.** The typed outside send inserts the event and its payload-free ticket under one
         store lock. On each page the owner reserves the ticket, compares its sequence and attempt under the fence,
         and commits the delivery rows, any start creators and references, and the cursor together. A continuing
@@ -3425,12 +3426,12 @@ the match-step window.
    incarnation adds 35 bytes to the ticket and delivery headers, inside `C` ("The event match is a fixed digest"
    above). The receipt names the incarnation. The round-5 rule stays: a `Done` delivery is kept while its own event
    row, the same incarnation, exists.
-3. Replay: the second admission inserts the row with i2; its ticket `pub:`H(K, E, i2) and W's delivery
-   `ev:`H(E, i2, W) are new keys, so W receives the second payload once in both sweep orders, and the old `Done` row,
-   whose `Match` no event row has any more, goes at the next message sweep. A slow consumer receives both
-   publications, once each. A duplicate within the new window answers i2 and writes nothing. A crash after the entry
-   transaction leaves the ticket for the next owner, which delivers once, and the caller's retry answers i2.
-      A start subscription starts one instance per publication.
+3. Replay: the second admission inserts the row with i2; its ticket `pub:`H(K, E, i2) and W's delivery `ev:`H(E, i2,
+   W) are new keys, so W receives the second payload once in both sweep orders, and the old `Done` row, whose `Match`
+   no event row has any more, goes at the next message sweep. A slow consumer receives both publications, once each. A
+   duplicate within the new window answers i2 and writes nothing. A crash after the entry transaction leaves the
+   ticket for the next owner, which delivers once, and the caller's retry answers i2. A start subscription starts one
+   instance per publication.
 4. Executed in this repair (`experiments/Review6.Blockers`, #4798): PI-1's `pi1-event-first`, `pi1-gap`, `pi1-slow-consumer`
    and `pi1-duplicate` (one retry before consumption, with no owner-side `pub:` ticket), on the real `InMemoryStore`
    paths, the reviewed rule losing the second publication in the reviewer's order and the repaired rule delivering
@@ -3580,8 +3581,8 @@ evidence and are cited as such. No Worker, provider or simulation implements the
    delivered only `from-outside`; with a distinct outside id it stored two and delivered both.
 2. Revised (owner decision, 18 November (seventh review)): the two producers' event ids are disjoint. A turn's event
    id is `~` followed by the ticket's issued id, stored and returned with the prefix, and the outside publish refuses
-   with `InvalidEventId` any caller event id that starts with `~`. Nothing is written, no receipt is issued and the refusal is not retryable
-   ("Turn and caller event ids are disjoint" under [Recover](#recover)).
+   with `InvalidEventId` any caller event id that starts with `~`. Nothing is written, no receipt is issued and the
+   refusal is not retryable ("Turn and caller event ids are disjoint" under [Recover](#recover)).
 3. Replay: A's `Publish` returns `~E`. The outside publish under `~E` is refused, with no row and no receipt, and its
    retry is refused the same way. The turn's first step inserts `(Q(t, key), ~E)` and W receives `from-turn` once.
 4. In the other order, a caller that publishes first under the id A's next turn publish will return is refused
