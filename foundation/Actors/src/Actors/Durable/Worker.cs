@@ -2248,25 +2248,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         foreach (var item in due) (item.Taken, item.Held) = (true, false);
         (slot.Busy, slot.Used) = (true, ++_used);
         var request = due[0].Message;
-        var creationError = CreationError(slot, request);
-        if (request.Kind == Kinds.Cascade && creationError is null or "RetiredCreation" &&
-            slot.Row is { } discharging && due is [var control] && CascadeProtocol.Matches(discharging, request))
+        if (TurnDispatch.WithoutActor(instance, slot.Row, due, CreationError(slot, request)) is { } settled)
         {
-            Enqueue(Bound(CascadeProtocol.Continue(discharging, control), slot), cancellationToken);
-            return;
-        }
-        if (creationError is not null)
-        {
-            var refusal = creationError == "RetiredCreation" && slot.Row is { } marker && due is [var terminate] &&
-                CascadeProtocol.MatchesRetiredTerminate(marker, request)
-                    ? CascadeProtocol.OpenRetired(marker, terminate)
-                    : TurnOutcome.Refuse(instance, slot.Row, due, creationError);
-            Enqueue(Bound(refusal, slot), cancellationToken);
-            return;
-        }
-        if (request.Kind == Kinds.Cascade)
-        {
-            Enqueue(Bound(TurnOutcome.Refuse(instance, slot.Row, due, "InvalidControl"), slot), cancellationToken);
+            Enqueue(Bound(settled, slot), cancellationToken);
             return;
         }
         var creator = slot.Row is null or { Retired: true } ? due.FindIndex(i => i.Message.Start is not null) : -1;
