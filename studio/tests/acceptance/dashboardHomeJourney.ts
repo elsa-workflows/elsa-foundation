@@ -37,6 +37,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     await expect.poll(() => homeWidgets.evaluateAll(nodes => nodes.map(node => ({ id: node.getAttribute("data-widget-id"), size: node.getAttribute("data-size") }))), { timeout: 30_000 }).toEqual(visible);
     await expect(page.locator('.dashboard-grid > .dashboard-widget[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     await expect(homeWidgets.locator(".dashboard-widget-body").getByText(/^Loading(?:…|\.\.\.)$/)).toHaveCount(0, { timeout: 30_000 });
+    await expect(homeWidgets.locator(".studio-skeleton")).toHaveCount(0, { timeout: 30_000 });
     await expect(homeWidgets.locator(".dashboard-widget-body").getByRole("alert")).toHaveCount(0);
   }
   try {

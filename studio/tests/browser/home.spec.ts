@@ -91,13 +91,14 @@ test.describe("customizable Home", () => {
   });
 
   test("keeps a widget's title, link and menu on one line at the narrowest two-column width", async ({ page }) => {
-    await page.setViewportSize({ width: 901, height: 800 });
+    await page.setViewportSize({ width: 1056, height: 800 });
     await page.goto("/?mode=home");
     const recent = page.getByRole("article", { name: "Recent workflows" });
     const link = await recent.getByRole("link", { name: "All workflows" }).boundingBox();
     const menu = await recent.getByRole("button", { name: "Recent workflows actions" }).boundingBox();
     expect(menu!.x).toBeGreaterThan(link!.x);
     expect(menu!.y).toBeLessThan(link!.y + link!.height);
+    expect(await recent.getByRole("heading").evaluate(heading => heading.scrollWidth - heading.clientWidth)).toBe(0);
   });
 
   test("stays within a phone's width while viewing and editing", async ({ page }) => {

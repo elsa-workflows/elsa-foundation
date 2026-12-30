@@ -33,7 +33,9 @@
 .home-widget-handle { margin-inline-end: .4rem; color: var(--studio-text-muted); }
 .home-add-slot { grid-column: 1 / -1; }
 .home-add-widget-list { display: grid; gap: .75rem; padding: 0; list-style: none; }
+.home-add-widget-list .studio-button { padding-block: 6px; }
 .home-add-widget-list span { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
 .home-add-widget-list li > span { display: block; margin-block-start: .25rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
-@media (max-width: 900px) { .dashboard-widget, .dashboard-widget[data-size] { grid-column: 1 / -1; } }
+/* Below this width a small widget is too narrow for its title and link on one line. */
+@media (max-width: 1055px) { .dashboard-widget, .dashboard-widget[data-size] { grid-column: 1 / -1; } }
