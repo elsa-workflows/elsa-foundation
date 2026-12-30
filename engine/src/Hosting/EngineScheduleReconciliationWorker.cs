@@ -75,9 +75,9 @@ internal sealed class EngineScheduleReconciliationWorker
     internal IScheduleOccurrenceAcceptor CreateAcceptor() =>
         new EngineScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, (occurrence, material, attemptDeadline, readClock, token) =>
             WithRuntimeAsync(services => services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
-                .TryAcceptSelectedAttemptAsync(occurrence, material, attemptDeadline, readClock, token)), TryHandoffAsync);
+                .TryAcceptAsync(occurrence, material, attemptDeadline, readClock, token)), HandoffToSuccessorAsync);
 
-    private ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffAsync(ScheduleOccurrence job,
+    private ValueTask<RuntimeScheduleAttemptOutcome> HandoffToSuccessorAsync(ScheduleOccurrence job,
         RuntimeScheduleOccurrence origin, string continuity, DateTimeOffset attemptDeadline,
         Func<CancellationToken, ValueTask<DateTimeOffset>> readClock, CancellationToken token) =>
         WithRuntimeAsync(async services =>
@@ -101,7 +101,7 @@ internal sealed class EngineScheduleReconciliationWorker
                 return RuntimeScheduleAttemptOutcome.Retry;
 
             return await services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
-                .TryHandoffSelectedAttemptAsync(origin, successor.Occurrence, successor.Material, continuity, attemptDeadline, readClock, token);
+                .TryHandoffAsync(origin, successor.Occurrence, successor.Material, continuity, attemptDeadline, readClock, token);
         });
 
     internal async Task RunAsync(CancellationToken token)

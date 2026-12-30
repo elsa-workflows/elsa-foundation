@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
+using AttemptOutcome = Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeScheduleAttemptOutcome;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
@@ -39,8 +40,8 @@ internal static partial class EngineScheduleOccurrenceContract
             recurringScheduleStore: null, scheduleCutoverClock: CutoverClock(scope.Persistence, clock));
         var controls = new EfRuntimeScheduleControlStore(context, access);
         var store = Store(context, access, clock);
-        ValueTask<bool> AcceptAsync(RuntimeScheduleOccurrence offer, DateTimeOffset? scheduleNow = null) =>
-            store.TryAcceptAsync(offer, _ => ValueTask.FromResult(scheduleNow ?? clock.GetUtcNow()));
+        ValueTask<AttemptOutcome> AcceptAsync(RuntimeScheduleOccurrence offer, DateTimeOffset? scheduleNow = null) =>
+            store.AcceptOwnAsync(offer, _ => ValueTask.FromResult(scheduleNow ?? clock.GetUtcNow()));
         var first = new WorkflowExecutableIdentity("first-material", "material-producer", "material-v1", "1", "first-hash");
         var second = first with { ArtifactId = "replacement-material", DefinitionVersionId = "material-v2", ArtifactHash = "replacement-hash" };
         foreach (var identity in new[] { first, second }) await artifacts.SaveAsync(Executable(identity, node));
@@ -74,16 +75,16 @@ internal static partial class EngineScheduleOccurrenceContract
             new(first.DefinitionId, slot, activation, WorkflowActivationSource.Publishing, revision, Now);
 
         var original = new RuntimeScheduleOccurrence(scope, scheduleKey, new string('A', 64), slotName,
-            "schedule-a", 1, 1, "timer-a", Now, Now.AddMinutes(1), first, node, "{\"version\":1}");
+            "schedule-a", 1, 1, "timer-a", Now, Now.AddMinutes(1), first, node, PinnedStart(first));
         await PublishAsync(first, original.ActivationId, 0);
         var exact = Assert.IsType<RuntimeScheduleControl>(await controls.FindAsync(scope, scheduleKey));
         Assert.Equal(new(scope, scheduleKey, first.DefinitionId, node, 1,
             new(WorkflowActivationSlotIdentity.Create(first.DefinitionId, slotName), slotName, original.ActivationId, 1,
                 WorkflowActivationReferenceIdentity.Create(original.ActivationId), first, exact.Owner!.Continuity)), exact);
         Assert.Equal((Stimulus, clock.GetUtcNow()), (exact.Owner.Continuity.Stimulus, exact.Owner.Continuity.FoundationActivatedAt));
-        Assert.False(await AcceptAsync(original with { Due = Now.AddSeconds(1) }));
+        Assert.Equal(AttemptOutcome.Retry, await AcceptAsync(original with { Due = Now.AddSeconds(1) }));
         var clockReads = 0;
-        Assert.False(await store.TryAcceptAsync(original, _ => ValueTask.FromResult(++clockReads == 3 ? original.AcceptBefore : Now)));
+        Assert.Equal(AttemptOutcome.Retry, await store.AcceptOwnAsync(original, _ => ValueTask.FromResult(++clockReads == 3 ? original.AcceptBefore : Now)));
         Assert.Empty(await store.ListPendingAsync(scope, null, 1));
         Assert.False(await context.EngineScheduleOccurrences.AnyAsync());
 
@@ -93,25 +94,22 @@ internal static partial class EngineScheduleOccurrenceContract
         var contenderTask = Task.Run(async () =>
         {
             await start.Task;
-            return await contender.TryAcceptAsync(original, _ => ValueTask.FromResult(Now));
+            return await contender.AcceptOwnAsync(original, _ => ValueTask.FromResult(Now));
         });
         start.SetResult();
-        Assert.All(await Task.WhenAll(contenderTask, AcceptAsync(original).AsTask()), accepted => Assert.True(accepted));
+        Assert.All(await Task.WhenAll(contenderTask, AcceptAsync(original).AsTask()), outcome => Assert.Equal(AttemptOutcome.Accepted, outcome));
         Assert.Single(await store.ListPendingAsync(scope, null, 2));
         await PublishAsync(second, "schedule-b", 1);
         var secondControl = Assert.IsType<RuntimeScheduleControl>(await controls.FindAsync(scope, scheduleKey));
         Assert.Equal(2, secondControl.Revision);
         Assert.Equal(second, secondControl.Owner?.Executable);
-        Assert.False(await AcceptAsync(original with { ArmGeneration = 2, TimerDeliveryId = "stale-timer" }));
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
-            await store.TryAcceptAttemptAsync(original with { ArmGeneration = 2, TimerDeliveryId = "stale-timer" },
-                original.AcceptBefore, _ => ValueTask.FromResult(Now)));
-        await Assert.ThrowsAsync<InvalidDataException>(() => AcceptAsync(original with { PinnedStart = "{\"version\":2}" }).AsTask());
+        Assert.Equal(AttemptOutcome.Refused, await AcceptAsync(original with { ArmGeneration = 2, TimerDeliveryId = "stale-timer" }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => AcceptAsync(original with { PinnedStart = PinnedStart(first, version: 2) }).AsTask());
 
         var replacement = original with { ActivationId = "schedule-b", PublicationRevision = 2, ArmGeneration = 2,
-            TimerDeliveryId = "timer-b", Executable = second, PinnedStart = "{\"version\":2}" };
-        Assert.True(await AcceptAsync(replacement));
-        Assert.False(await AcceptAsync(replacement with { ArmGeneration = 3, TimerDeliveryId = "expired-timer" }, Now.AddMinutes(2)));
+            TimerDeliveryId = "timer-b", Executable = second, PinnedStart = PinnedStart(second) };
+        Assert.Equal(AttemptOutcome.Accepted, await AcceptAsync(replacement));
+        Assert.Equal(AttemptOutcome.Retry, await AcceptAsync(replacement with { ArmGeneration = 3, TimerDeliveryId = "expired-timer" }, Now.AddMinutes(2)));
         await using var restarted = open();
         var relay = Store(restarted, access, clock);
         var pageOne = Assert.Single(await relay.ListPendingAsync(scope, null, 1));
@@ -124,7 +122,7 @@ internal static partial class EngineScheduleOccurrenceContract
 
         var delayed = replacement with { ArmGeneration = 4, TimerDeliveryId = "delayed-commit",
             Due = Now.AddMinutes(-2), AcceptBefore = Now.AddSeconds(-1) };
-        Assert.True(await AcceptAsync(delayed, Now.AddMinutes(-1)));
+        Assert.Equal(AttemptOutcome.Accepted, await AcceptAsync(delayed, Now.AddMinutes(-1)));
         Assert.Empty(await relay.ListPendingAsync(scope, pageTwo.Cursor, 1));
         Assert.Equal(delayed, Assert.Single(await relay.ListPendingAsync(scope, null, 1)).Occurrence);
         await relay.MarkMaterializedAsync(delayed, new string('D', 64));
@@ -135,7 +133,7 @@ internal static partial class EngineScheduleOccurrenceContract
         var claimRow = await storedClaim.AsNoTracking().SingleAsync();
         var notServing = RuntimeArtifactJson.Serialize(RuntimeArtifactJson.Deserialize<WorkflowTriggerBinding>(claimRow.ContentJson) with { IsActive = false });
         Assert.Equal(1, await storedClaim.ExecuteUpdateAsync(set => set.SetProperty(row => row.IsActive, false).SetProperty(row => row.ContentJson, notServing)));
-        Assert.False(await AcceptAsync(replacement with { ArmGeneration = 5, TimerDeliveryId = "inactive-binding" }));
+        Assert.Equal(AttemptOutcome.Retry, await AcceptAsync(replacement with { ArmGeneration = 5, TimerDeliveryId = "inactive-binding" }));
         Assert.Equal(1, await storedClaim.ExecuteUpdateAsync(set => set.SetProperty(row => row.IsActive, true).SetProperty(row => row.ContentJson, claimRow.ContentJson)));
 
         await PrepareAsync(first, "malformed-claim", "Malformed", metadata: ClaimMetadata("another-definition"));
@@ -233,7 +231,7 @@ internal static partial class EngineScheduleOccurrenceContract
         await relay.MarkMaterializedAsync(original, actorReference);
         await Assert.ThrowsAsync<InvalidDataException>(() => relay.MarkMaterializedAsync(original, new string('C', 64)).AsTask());
         Assert.Equal(replacement, Assert.Single(await relay.ListPendingAsync(scope, null, 2)).Occurrence);
-        Assert.True(await store.TryAcceptAsync(original, _ => throw new InvalidOperationException("Replays need no schedule clock.")));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original, _ => throw new InvalidOperationException("Replays need no schedule clock.")));
         Assert.Equal(new[] { first.ArtifactId, second.ArtifactId }, await KeptByAnOccurrenceAsync());
 
         async Task<string[]> KeptByAnOccurrenceAsync() =>
@@ -266,33 +264,33 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.DoesNotContain("PinnedStart", retired.ContentJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(first.ArtifactId, retired.ContentJson);
         Assert.True(await relay.TryRetireAsync(original, actorReference, MustNotReadProof));
-        Assert.True(await store.TryAcceptAsync(original, _ => throw new InvalidOperationException("Retired replays need no schedule clock.")));
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted, await store.TryAcceptAttemptAsync(original,
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original, _ => throw new InvalidOperationException("Retired replays need no schedule clock.")));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original,
             original.AcceptBefore.AddMinutes(3), _ => throw new InvalidOperationException("Old retirement receipts replay across attempt renewal.")));
         await relay.MarkMaterializedAsync(original, actorReference);
-        await Assert.ThrowsAsync<InvalidDataException>(() => AcceptAsync(original with { PinnedStart = "{\"version\":2}" }).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => AcceptAsync(original with { PinnedStart = PinnedStart(first, version: 2) }).AsTask());
         Assert.Equal(3, await context.EngineScheduleOccurrences.CountAsync());
 
         var owner = reclaimed.Owner!;
         var outage = original with
         {
             SlotName = winningSlot.SlotName, ActivationId = owner.ActivationId, PublicationRevision = owner.PublicationRevision,
-            ArmGeneration = 10, TimerDeliveryId = "outage-timer", Executable = owner.Executable
+            ArmGeneration = 10, TimerDeliveryId = "outage-timer", Executable = owner.Executable, PinnedStart = PinnedStart(owner.Executable)
         };
         var recoveredAt = outage.AcceptBefore.AddMinutes(3);
         var recoveryDeadline = recoveredAt.AddMinutes(1);
         clock.Advance(recoveredAt - clock.GetUtcNow());
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Retry, await store.TryAcceptAttemptAsync(outage, outage.AcceptBefore,
+        Assert.Equal(AttemptOutcome.Retry, await store.AcceptOwnAsync(outage, outage.AcceptBefore,
             _ => ValueTask.FromResult(recoveredAt)));
         var renewedReadCount = 0;
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Retry, await store.TryAcceptAttemptAsync(outage, recoveryDeadline,
+        Assert.Equal(AttemptOutcome.Retry, await store.AcceptOwnAsync(outage, recoveryDeadline,
             _ => ValueTask.FromResult(++renewedReadCount == 3 ? recoveryDeadline : recoveredAt)));
         Assert.DoesNotContain(await relay.ListPendingAsync(scope, null, 10), item => item.Occurrence == outage);
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted, await store.TryAcceptAttemptAsync(outage, recoveryDeadline,
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(outage, recoveryDeadline,
             _ => ValueTask.FromResult(recoveredAt)));
         var accepted = Assert.Single(await relay.ListPendingAsync(scope, null, 10), item => item.Occurrence == outage);
         Assert.Equal(recoveredAt.UtcTicks, accepted.Cursor.AcceptedAtUtcTicks);
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted, await store.TryAcceptAttemptAsync(outage, recoveryDeadline.AddMinutes(1),
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(outage, recoveryDeadline.AddMinutes(1),
             _ => throw new InvalidOperationException("A renewed accepted occurrence replays without reading the clock.")));
         var outageActor = new string('E', 64);
         await relay.MarkMaterializedAsync(outage, outageActor);
@@ -302,9 +300,9 @@ internal static partial class EngineScheduleOccurrenceContract
             Assert.Equal(outageActor, proofReference);
             return ValueTask.FromResult(true);
         }));
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted, await store.TryAcceptAttemptAsync(outage, recoveryDeadline.AddMinutes(2),
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(outage, recoveryDeadline.AddMinutes(2),
             _ => throw new InvalidOperationException("A renewed retired occurrence replays without reading the clock.")));
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.TryAcceptAttemptAsync(outage with { Due = outage.Due.AddSeconds(1) },
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.AcceptOwnAsync(outage with { Due = outage.Due.AddSeconds(1) },
             recoveryDeadline, _ => ValueTask.FromResult(recoveredAt)).AsTask());
         Assert.Equal(4, await context.EngineScheduleOccurrences.CountAsync());
 
@@ -321,7 +319,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.True(await relay.SkipAsync(replacement));
         Assert.False(await relay.SkipAsync(replacement));
         Assert.Empty(await relay.ListPendingAsync(scope, null, 10));
-        Assert.True(await store.TryAcceptAsync(replacement, _ => throw new InvalidOperationException("Skipped replays need no schedule clock.")));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(replacement, _ => throw new InvalidOperationException("Skipped replays need no schedule clock.")));
         // Another host that was already starting the run wins, so that its executable stays pinned.
         await relay.MarkMaterializedAsync(replacement, new string('9', 64));
         await relay.SkipAsync(replacement);
@@ -446,9 +444,9 @@ internal static partial class EngineScheduleOccurrenceContract
 
         var initial = await Publish(first, firstActivation, 0, unqualified, stimulus);
         var original = new RuntimeScheduleOccurrence(unqualified, key, new string('F', 64), slotName, firstActivation, 1,
-            1, "won-first", Now, Now.AddMinutes(1), first, node, "{\"version\":1}");
+            1, "won-first", Now, Now.AddMinutes(1), first, node, PinnedStart(first));
         var earlyRef = new string('D', 64);
-        Assert.True(await store.TryAcceptAsync(original, ReadClock));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original, ReadClock));
         await store.MarkMaterializedAsync(original, earlyRef);
         Assert.True(await store.TryRetireAsync(original, earlyRef, Confirm));
         var due = original with { ArmGeneration = 2, TimerDeliveryId = "preserved-due", Due = Now.AddSeconds(2) };
@@ -476,42 +474,42 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(middle.FoundationActivatedAt.UtcTicks, storedCutover.ActivatedAtUtcTicks);
         Assert.Equal(1, await originalCutover.ExecuteUpdateAsync(set => set.SetProperty(row => row.SchemaVersion, "0.9.0")));
         await Assert.ThrowsAsync<EfSchemaVersionSkewException>(() =>
-            store.TryHandoffAttemptAsync(due, Successor(due), latest.Stamp, due.AcceptBefore, ReadClock).AsTask());
+            store.HandoffOwnAsync(due, Successor(due), latest.Stamp, due.AcceptBefore, ReadClock).AsTask());
         Assert.Equal(1, await originalCutover.ExecuteUpdateAsync(set => set.SetProperty(row => row.SchemaVersion, storedCutover.SchemaVersion)));
 
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
-            await store.TryAcceptAttemptAsync(due, due.AcceptBefore, ReadClock));
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
-            await store.TryHandoffAttemptAsync(future, Successor(future), latest.Stamp, future.AcceptBefore, ReadClock));
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted,
-            await store.TryHandoffAttemptAsync(original, Successor(original), latest.Stamp, original.AcceptBefore, NoClock));
+        Assert.Equal(AttemptOutcome.Refused,
+            await store.AcceptOwnAsync(due, due.AcceptBefore, ReadClock));
+        Assert.Equal(AttemptOutcome.Refused,
+            await store.HandoffOwnAsync(future, Successor(future), latest.Stamp, future.AcceptBefore, ReadClock));
+        Assert.Equal(AttemptOutcome.Accepted,
+            await store.HandoffOwnAsync(original, Successor(original), latest.Stamp, original.AcceptBefore, NoClock));
         Assert.Empty(await store.ListPendingAsync(named, null, 10));
 
         clock.Advance(TimeSpan.FromMinutes(2));
         var renewedDeadline = clock.GetUtcNow().AddMinutes(1);
         var alternate = final with { DefinitionId = "alternate-canonical-source", DefinitionVersionId = "alternate-v3" };
-        var selected = Successor(due) with { PinnedStart = PinnedStart(JsonSerializer.Serialize(alternate)) };
-        await Assert.ThrowsAsync<ArgumentException>(() => store.TryHandoffSelectedAttemptAsync(due, selected, final, latest.Stamp,
+        var selected = Successor(due) with { PinnedStart = PinnedStart(alternate) };
+        await Assert.ThrowsAsync<ArgumentException>(() => store.TryHandoffAsync(due, selected, final, latest.Stamp,
             renewedDeadline, ReadClock).AsTask());
         var equivalentToken = JsonSerializer.Serialize(final, new JsonSerializerOptions { WriteIndented = true });
         var noncanonical = selected with { PinnedStart = PinnedStart(equivalentToken) };
-        await Assert.ThrowsAsync<ArgumentException>(() => store.TryAcceptSelectedAttemptAsync(noncanonical, final, renewedDeadline, ReadClock).AsTask());
-        await Assert.ThrowsAsync<ArgumentException>(() => store.TryHandoffSelectedAttemptAsync(due, noncanonical, final, latest.Stamp,
+        await Assert.ThrowsAsync<ArgumentException>(() => store.TryAcceptAsync(noncanonical, final, renewedDeadline, ReadClock).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => store.TryHandoffAsync(due, noncanonical, final, latest.Stamp,
             renewedDeadline, ReadClock).AsTask());
 
         // Use real leases for the same artifact to exercise the database fence independently of lease preflight.
         var independentlyGranted = Store(context, access, clock, inner => new ArtifactOnlyLeaseManager(inner, final));
         var fresh = selected with { ArmGeneration = 4, TimerDeliveryId = "wrong-canonical-root" };
         var freshRefusal = await Assert.ThrowsAsync<WorkflowExecutableDependencyGraphException>(() => independentlyGranted
-            .TryAcceptSelectedAttemptAsync(fresh, alternate, renewedDeadline, ReadClock).AsTask());
+            .TryAcceptAsync(fresh, alternate, renewedDeadline, ReadClock).AsTask());
         var handoffRefusal = await Assert.ThrowsAsync<WorkflowExecutableDependencyGraphException>(() => independentlyGranted
-            .TryHandoffSelectedAttemptAsync(due, selected, alternate, latest.Stamp, renewedDeadline, ReadClock).AsTask());
+            .TryHandoffAsync(due, selected, alternate, latest.Stamp, renewedDeadline, ReadClock).AsTask());
         Assert.Equal(WorkflowExecutableDependencyGraphFailureKind.ConflictingIdentity, freshRefusal.Kind);
         Assert.Equal(WorkflowExecutableDependencyGraphFailureKind.ConflictingIdentity, handoffRefusal.Kind);
         Assert.Empty(await store.ListPendingAsync(named, null, 10));
 
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted,
-            await store.TryHandoffAttemptAsync(due, Successor(due), latest.Stamp, renewedDeadline, ReadClock));
+        Assert.Equal(AttemptOutcome.Accepted,
+            await store.HandoffOwnAsync(due, Successor(due), latest.Stamp, renewedDeadline, ReadClock));
         Assert.Empty(await store.ListPendingAsync(unqualified, null, 10));
         var accepted = Assert.Single(await store.ListPendingAsync(named, null, 10)).Occurrence;
         Assert.NotNull(accepted.Origin);
@@ -520,7 +518,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(final, accepted.Executable);
         Assert.Equal(due.Due, accepted.Due);
         Assert.Equal(due.AcceptBefore, accepted.AcceptBefore);
-        Assert.True(await store.TryAcceptAsync(due, NoClock));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(due, NoClock));
 
         var newRef = new string('F', 64);
         await store.MarkMaterializedAsync(accepted, newRef);
@@ -528,31 +526,27 @@ internal static partial class EngineScheduleOccurrenceContract
         var retired = await context.EngineScheduleOccurrences.AsNoTracking().SingleAsync(row => row.ActorReference == newRef);
         Assert.DoesNotContain("PinnedStart", retired.ContentJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(final.ArtifactId, retired.ContentJson);
-        Assert.True(await store.TryAcceptAsync(due, NoClock));
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.TryAcceptAsync(due with { PinnedStart = "{}" }, NoClock).AsTask());
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(due, NoClock));
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.AcceptOwnAsync(due with { PinnedStart = PinnedStart(first, version: 2) }, NoClock).AsTask());
 
         var changed = await Publish(next, "repub-changed", 3, named, new string('B', 64));
         Assert.NotEqual(initial.Stamp, changed.Stamp);
-        var changedOffer = Successor(future) with { ActivationId = "repub-changed", PublicationRevision = 4, Executable = next };
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
-            await store.TryHandoffAttemptAsync(future, changedOffer, changed.Stamp, renewedDeadline, ReadClock));
+        var changedOffer = Successor(future) with { ActivationId = "repub-changed", PublicationRevision = 4, Executable = next, PinnedStart = PinnedStart(next) };
+        Assert.Equal(AttemptOutcome.Refused,
+            await store.HandoffOwnAsync(future, changedOffer, changed.Stamp, renewedDeadline, ReadClock));
         Assert.True((await activationSwitch.TryDeactivateAsync(new(definition, slotName, WorkflowActivationSource.Publishing,
             4, clock.GetUtcNow()))).Succeeded);
         Assert.Null((await controls.FindAsync(unqualified, key))!.Owner);
         var reclaimed = await Publish(final, "repub-restored", 5, named, stimulus);
         Assert.NotEqual(initial.Stamp, reclaimed.Stamp);
         var restoredOffer = Successor(future) with { ActivationId = "repub-restored", PublicationRevision = 6 };
-        Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
-            await store.TryHandoffAttemptAsync(future, restoredOffer, reclaimed.Stamp, renewedDeadline, ReadClock));
+        Assert.Equal(AttemptOutcome.Refused,
+            await store.HandoffOwnAsync(future, restoredOffer, reclaimed.Stamp, renewedDeadline, ReadClock));
         Assert.Empty(await store.ListPendingAsync(named, null, 10));
-        Assert.True(await store.TryAcceptAsync(due, NoClock));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(due, NoClock));
 
         RuntimeScheduleOccurrence Successor(RuntimeScheduleOccurrence offer) =>
-            offer with { Scope = named, ActivationId = finalActivation, PublicationRevision = 3, Executable = final, PinnedStart = "{\"version\":3}" };
-        static string PinnedStart(string token) => JsonSerializer.Serialize(new
-        {
-            TypeData = JsonSerializer.Serialize(new { ExecutableSelection = token })
-        });
+            offer with { Scope = named, ActivationId = finalActivation, PublicationRevision = 3, Executable = final, PinnedStart = PinnedStart(final) };
         ValueTask<DateTimeOffset> ReadClock(CancellationToken _) => ValueTask.FromResult(clock.GetUtcNow());
         static ValueTask<DateTimeOffset> NoClock(CancellationToken _) => throw new InvalidOperationException("An immutable replay does not need a clock.");
         static ValueTask<bool> Confirm(RuntimeScheduleOccurrence _, string __, CancellationToken ___) => ValueTask.FromResult(true);
@@ -588,6 +582,28 @@ internal static partial class EngineScheduleOccurrenceContract
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
         Now, new Dictionary<string, string>(),
         incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
+
+    /// <summary>A start that selects <paramref name="material"/>. <paramref name="version"/> only makes two starts differ.</summary>
+    private static string PinnedStart(WorkflowExecutableIdentity material, int version = 1) => PinnedStart(JsonSerializer.Serialize(material), version);
+
+    private static string PinnedStart(string selection, int version = 1) => JsonSerializer.Serialize(new
+    {
+        TypeData = JsonSerializer.Serialize(new { ExecutableSelection = selection }),
+        Version = version
+    });
+
+    /// <summary>Offers an occurrence whose start selects the offer's own executable, within the offer's own deadline.</summary>
+    private static ValueTask<AttemptOutcome> AcceptOwnAsync(this EfRuntimeScheduleOccurrenceStore store, RuntimeScheduleOccurrence offer,
+        Func<CancellationToken, ValueTask<DateTimeOffset>> readClock) => store.AcceptOwnAsync(offer, offer.AcceptBefore, readClock);
+
+    private static ValueTask<AttemptOutcome> AcceptOwnAsync(this EfRuntimeScheduleOccurrenceStore store, RuntimeScheduleOccurrence offer,
+        DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readClock) =>
+        store.TryAcceptAsync(offer, offer.Executable, attemptDeadline, readClock);
+
+    /// <summary>Carries a timer to a successor whose start selects the successor's own executable.</summary>
+    private static ValueTask<AttemptOutcome> HandoffOwnAsync(this EfRuntimeScheduleOccurrenceStore store, RuntimeScheduleOccurrence origin,
+        RuntimeScheduleOccurrence successor, string continuity, DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readClock) =>
+        store.TryHandoffAsync(origin, successor, successor.Executable, continuity, attemptDeadline, readClock);
 
     private static EfRuntimeScheduleOccurrenceStore Store(RuntimeDbContext context, Accessor access, TimeProvider clock,
         Func<IWorkflowExecutableRootWriteLeaseManager, IWorkflowExecutableRootWriteLeaseManager>? wrapLeases = null)
