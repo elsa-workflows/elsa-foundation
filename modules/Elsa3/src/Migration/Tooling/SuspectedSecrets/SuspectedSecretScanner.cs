@@ -151,7 +151,7 @@ internal static partial class SuspectedSecretScanner
     }
 
     // A script such as "return 'text';", or a value typed as a script by mistake: without the space, quote, bracket or dot of code.
-    [GeneratedRegex("""^(?:return\s+)?(?:(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)\k<quote>|(?<value>[^\s"'`()\[\]{}.;]+))\s*;?$""", RegexOptions.Singleline)]
+    [GeneratedRegex("""^(?:return\s+)?(?:(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)\k<quote>|(?<value>[^\s"'`()\[\]{}.]+?))\s*;?$""", RegexOptions.Singleline)]
     private static partial Regex OnlyAValue();
 
     private sealed record Activity(string? Type, string? NodeId);

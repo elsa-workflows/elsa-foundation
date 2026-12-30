@@ -69,8 +69,9 @@ the report. Each entry names the workflow, its version, the activity, the field,
 never holds the value, a part of it or a hash of it.
 
 **No findings does not prove that the export holds no secret.** Secrets are recognised by name and by format only.
-A password in a variable called `x`, one put together from pieces, one that is encoded, or one in a sentence is not
-found. Review scripts, URLs and request bodies by hand too. A finding can also be a false alarm.
+A password in a variable called `x`, one put together from pieces, one that is encoded, one in a sentence, or one
+that follows a quote inside a regular expression is not found. Review scripts, URLs and request bodies by hand too.
+A finding can also be a false alarm.
 
 **The report still prints names**: of workflows, activities, activity types, variables and expression languages, workflow
 definition ids, and the names of functions and variables that scripts use. A secret that is used as a name, or typed

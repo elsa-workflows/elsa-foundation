@@ -51,6 +51,9 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("https://app.example.com/callback#access_token=made-up-value")]
     [InlineData("host=db.example.com user=app password=made-up-value")]
     [InlineData("Server=db.example.com; Password = made-up-value;")]
+    [InlineData("Server=db.example.com;Password=@made-up-value;")]
+    [InlineData("db.password.prod=made-up-value")]
+    [InlineData("<password>made]up</password>")]
     [InlineData("USER=app\r\nPASSWORD=made-up-value")]
     [InlineData("Accept: text/plain\r\nX-Api-Key: made-up-value")]
     [InlineData("curl -H 'X-Api-Key: made-up-value' https://api.example.com")]
@@ -70,6 +73,7 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("JavaScript", "return token === 'made-up-value';")]
     [InlineData("JavaScript", "return \"{\\\"password\\\":\\\"made-up-value\\\"}\";")]
     [InlineData("JavaScript", "// don't log this\nconst c = 'Server=x;Password=made-up-value';")]
+    [InlineData("Python", "# don't log this\nc = 'Server=x;Password=made-up-value'")]
     [InlineData("JavaScript", "/* password=made-up-value */ return 1;")]
     [InlineData("JavaScript", "return 'https://api.example.com?page=1&api_key=made-up-value&size=' + size;")]
     [InlineData("CSharp", "var secrets = new Dictionary<string, string> { { \"password\", \"made-up-value\" } };")]
@@ -86,6 +90,7 @@ public sealed class SuspectedSecretScannerTests
     // Typed as a script by mistake: Elsa 3 has no variable that a script reads by its bare name.
     [InlineData("JavaScript", "madeUpValue")]
     [InlineData("JavaScript", "pa$$-made=up,value")]
+    [InlineData("JavaScript", "pa;made-up-value;")]
     [InlineData("Liquid", "made-up-value")]
     [InlineData("Liquid", "Bearer made-up-value")]
     [InlineData("Liquid", "{{ Variables.Prefix }}made-up-value")]
@@ -133,7 +138,7 @@ public sealed class SuspectedSecretScannerTests
     [InlineData("content", "JavaScript", "if (typeof token === 'string') { use(token); }")]
     [InlineData("content", "JavaScript", "if (typeof body.token === 'string') { use(token); }")]
     [InlineData("content", "CSharp", "var token = Deserialize<Token>(json); List<Credential> items = null;")]
-    [InlineData("content", "Literal", "UPDATE a SET Password = @p0 FROM a JOIN b ON a.AccessToken = b.AccessToken WHERE Token = @Token")]
+    [InlineData("content", "Literal", "UPDATE a SET Password = @p0 FROM a JOIN b ON a.AccessToken = b.AccessToken WHERE Token = @Token OR Token = NULL OR Token = ?")]
     [InlineData("authorization", "Liquid", "ApiKey {{ Variables.Key }}")]
     [InlineData("cookie", "Liquid", "session={{ Variables.Session }}")]
     [InlineData("content", "JavaScript", "const page = 2;token=getToken();\npassword = variables.Password;")]
@@ -184,7 +189,7 @@ public sealed class SuspectedSecretScannerTests
         var spaces = new string(' ', 200_000);
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
-        foreach (var text in new[] { $"\"a\"{spaces}x", $"'a'{spaces}x", string.Concat(Enumerable.Repeat("eyJ-", 50_000)), "x\"" + string.Concat(Enumerable.Repeat("\\\"", 50_000)), string.Concat(Enumerable.Repeat("a {{", 50_000)), new string('{', 200_000), string.Concat(Enumerable.Repeat(".azurewebsites.net/", 20_000)) })
+        foreach (var text in new[] { $"\"a\"{spaces}x", $"'a'{spaces}x", string.Concat(Enumerable.Repeat("eyJ-", 50_000)), "x\"" + string.Concat(Enumerable.Repeat("\\\"", 50_000)), "x\"" + string.Concat(Enumerable.Repeat("\\\"", 50_000)) + "\\", string.Concat(Enumerable.Repeat("a {{", 50_000)), new string('{', 200_000), string.Concat(Enumerable.Repeat(".azurewebsites.net/", 20_000)) })
             foreach (var language in new[] { "Literal", "JavaScript" })
                 ScanInput("password", language, text);
 

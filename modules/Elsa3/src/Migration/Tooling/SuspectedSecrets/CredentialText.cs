@@ -26,7 +26,7 @@ internal static partial class CredentialText
     public static bool IsFixed(string text)
     {
         var value = AuthorizationScheme().Replace(Template().Replace(text, ""), "").Trim(' ', '\t', '\r', '\n', '*');
-        return value is not ("" or "null" or "undefined" or ['{', ..]) && !bool.TryParse(value, out _);
+        return value.ToLowerInvariant() is not ("" or "null" or "undefined" or ['{', ..]) && !bool.TryParse(value, out _);
     }
 
     /// <summary>The kinds of credential that a fixed text or a Liquid template holds.</summary>
@@ -76,11 +76,11 @@ internal static partial class CredentialText
 
     // password = 'x', "password": "x", headers['X-Api-Key'] = `x`, token === 'x', key ?? 'x', C# @"x"; set('password', 'x'); C# @"{""password"":""x""}".
     // Not typeof token === 'string'.
-    [GeneratedRegex("""(?:(?<!\btypeof\s{1,4}[\w$.]{0,64}|[\w$-])(?<name>[\w$-]{1,64})|["'`](?<name>[^"'`\r\n]{1,64})["'`](?:\s*\])?)\s*(?:[=!]?==?|=>|:|\|\||\?\?)\s*[@$bfru]{0,2}(?<quote>["'`])(?<value>(?:(?!\k<quote>).){1,4096})|[({]\s*["'`](?<name>[^"'`\r\n]{1,64})["'`]\s*,\s*[@$bfru]{0,2}(?<quote>["'`])(?<value>(?:(?!\k<quote>).){1,4096})|""(?<name>[^"\r\n]{1,64})""\s*:\s*""(?<value>[^"]{1,4096})""", RegexOptions.Singleline)]
+    [GeneratedRegex("""(?:(?<![\w$-]|\btypeof\s{1,4}[\w$.]{0,64})(?<name>[\w$-]{1,64})|["'`](?<name>[^"'`\r\n]{1,64})["'`](?:\s*\])?)\s*(?:[=!]?==?|=>|:|\|\||\?\?)\s*[@$bfru]{0,2}(?<quote>["'`])(?<value>(?:(?!\k<quote>).){1,4096})|[({]\s*["'`](?<name>[^"'`\r\n]{1,64})["'`]\s*,\s*[@$bfru]{0,2}(?<quote>["'`])(?<value>(?:(?!\k<quote>).){1,4096})|""(?<name>[^"\r\n]{1,64})""\s*:\s*""(?<value>[^"]{1,4096})""", RegexOptions.Singleline)]
     private static partial Regex Assignment();
 
     // A query string, form body, connection string or settings file. Not SQL that reads a parameter or another table: Token = @Token, a.Token = b.Token.
-    [GeneratedRegex("""(?:^|[?&;#,"'`\s])(?:[\w.-]{1,64}\.)?(?<name>[\w-]{1,64})\s*=\s*(?!@|\w{1,64}\.\k<name>\b)(?<value>[^&;\s"'`<]+)""")]
+    [GeneratedRegex("""(?:^|[?&;#,"'`\s])(?<name>(?:[\w.-]{1,64}\.)?(?<last>[\w-]{1,64}))(?:=\s*|\s+=\s*(?![@:?]|\w{1,64}\.\k<last>\b))(?<value>[^&;\s"'`<]+)""")]
     private static partial Regex Pair();
 
     // X-Api-Key: x, on a line of its own or at the start of a quoted text.
@@ -88,14 +88,14 @@ internal static partial class CredentialText
     private static partial Regex HeaderLine();
 
     // <password>x</password> and <add key="password" value="x"/>.
-    [GeneratedRegex("""<(?:[\w.-]{1,64}:)?(?<name>[\w.-]{1,64})(?:\s[^<>]*)?>(?:<!\[CDATA\[)?(?<value>[^<\]]+)(?:\]\]>)?</|\b(?:key|name)\s*=\s*["'](?<name>[^"'<>]{1,64})["']\s+value\s*=\s*["'](?<value>[^"'<>]+)""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""<(?:[\w.-]{1,64}:)?(?<name>[\w.-]{1,64})(?:\s[^<>]*)?>(?:<!\[CDATA\[)?(?<value>[^<]+?)(?:\]\]>)?</|\b(?:key|name)\s*=\s*["'](?<name>[^"'<>]{1,64})["']\s+value\s*=\s*["'](?<value>[^"'<>]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex XmlValue();
 
     [GeneratedRegex(@"\{%.*?%\}", RegexOptions.Singleline)]
     private static partial Regex LiquidTag();
 
     // Comments are matched so that an apostrophe in one does not count as a quote.
-    [GeneratedRegex("""(?<value>//[^\r\n]*|/\*.*?(?:\*/|$))|(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.)*)(?:\k<quote>|$)""", RegexOptions.Singleline)]
+    [GeneratedRegex("""(?<value>(?://|(?<!\S)#)[^\r\n]*|/\*.*?(?:\*/|$))|(?<quote>["'`])(?<value>(?:(?!\k<quote>)[^\\]|\\.?)*)(?:\k<quote>|$)""", RegexOptions.Singleline)]
     private static partial Regex QuotedTextOrComment();
 
     [GeneratedRegex("""://[^/\s:@"'`<>]*:(?<value>[^/\s@"'`<>]+)@""")]
