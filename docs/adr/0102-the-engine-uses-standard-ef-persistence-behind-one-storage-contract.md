@@ -105,8 +105,8 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 For a commit, the owner of the actor decides what a turn does and tells the store with a command (`TurnCommand`). The store locks the actor's row,
 checks that the row still has the revision on which the owner decided and that the operator's message is still the next one due, and writes. It does
 not make the decision again. Every `OperatorDecision` works this way, and so does `ParkActor` for an actor that is stored: the messages it keeps must
-be unchanged and not settled yet. A `SettlementCommand` leaves the actor as it is. The store checks that the messages are unchanged, and that the actor has ended or is still
-in the same park. The other commands follow one at a time ([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A
+be unchanged and not settled yet. A `SettlementCommand` leaves the actor as it is. The store checks that the messages are unchanged, and that the actor is
+still in the state in which they can be settled. The other commands follow one at a time ([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A
 business rule that would cost the owner another round trip stays in the store and is listed here.
 
 ### 2. All tables in EF, with normal migrations
