@@ -9,6 +9,8 @@ decision_context: Endpoint framework spike #1329, program slice #1343, the endpo
 One record for how first-party REST APIs are built. It replaces ADRs 0068, 0070 and 0071; where a
 section came from one of the latter two it says so.
 
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
+
 ## Context
 
 The APIs were split between FastEndpoints, with process-global discovery and its own permission
@@ -22,9 +24,10 @@ been removed.
 
 - ASP.NET Core Minimal APIs are the model for every first-party REST API: Elsa modules,
   CShells/Nuplane management components and application roots.
-- Each operation is one endpoint class that declares its route by attribute, refines metadata in
+- Each ordinary operation has a descriptively named endpoint class that declares its route by attribute, refines metadata in
   `Configure` and handles the request in `HandleAsync`. The base classes come from
   [ValenceWorks.MinimalEndpoints](https://www.nuget.org/packages/ValenceWorks.MinimalEndpoints).
+- A specialized streaming or protocol handler may use direct routing when an endpoint class cannot preserve the required semantics. Keep the same ownership and security requirements.
 - A module maps its own classes inside its own explicit composition call, conventionally
   `Map<Module>Api(IEndpointRouteBuilder endpoints)`. It needs no Elsa-specific endpoint builder.
 - The endpoint library, and any shared Elsa endpoint layer, obeys these. Changing one returns here:
@@ -41,10 +44,10 @@ been removed.
 - Where developer experience and unload safety conflict in that library, unload safety wins.
 - The shared Elsa layer holds only what must be consistent across owners: permission and
   [security-disposition](../glossary/elsa.md) metadata, route ownership metadata, ProblemDetails,
-  validation and OpenAPI conventions proven by at least three consumers, and the guards for them.
+  validation and OpenAPI conventions with demonstrated shared semantics, and the guards for them.
   Prefer a little repetition over an abstraction that renames an ASP.NET Core primitive.
 - Elsa owns, outside the library: authorization (`RequirePermissionAttribute`), endpoint ownership and
-  security-disposition metadata, mediator dispatch, and the wire-visible
+  security-disposition metadata, any justified mediator integration, and the wire-visible
   `{Owner}Endpoints{Operation}` operation identifiers.
 
 ### Security and ownership
@@ -66,13 +69,33 @@ been removed.
 - Authentication yields a normalized principal before authorization. Endpoint mappings declare
   requirements; they never match permission claims or hide rules in path middleware.
 
+- A protected module action invokes its protected application service. The endpoint may refer to
+  the operation explicitly or delegate directly when an additional mapping adds no value. Reuse
+  the authoritative policy and retain the endpoint's inspectable disposition. Authentication,
+  host policy and transport requirements still apply. The service must also protect embedded calls.
+
+### Binding and JSON
+
+Use strict typed binding for Elsa-owned input. Distinguish an omitted optional value from a supplied
+malformed value. Reject invalid paging and filters before executing a query. Preserve omitted, null
+and replacement semantics where they differ. Keep validation libraries optional. Apply deliberate
+wire changes separately from structural moves. A malformed filter must never broaden a query.
+For new HTTP errors use the shared ProblemDetails conventions with a stable code and safe field errors.
+Keep existing response shapes during moves.
+
+Use the shared JSON baseline for ordinary owned data. New closed Elsa enums use camelCase strings
+and reject numeric input by default. Preserve user payloads and external formats. Use source-generated
+metadata for unloadable APIs, including their reachable response and error shapes. Reflection is
+acceptable where lifetime permits. Prefer support in the published endpoint library for strict
+binding and analyzer diagnostics with safe code fixes. Avoid a separate MSBuild generation step.
+
 ### Compatibility
 
 Changing how endpoints are built is not an API redesign. Before a change of that kind, tests pin
 routes and methods, binding, JSON names and shapes, status codes, ProblemDetails, headers, content
 types, pagination, filtering, streaming framing and consumed OpenAPI. Business validation stays in
-services. Streaming keeps cancellation, backpressure, framing, heartbeats, resume and cleanup; a
-shared streaming helper needs three consumers. REST with JSON is not reopened here.
+services. Streaming keeps cancellation, backpressure, framing, heartbeats, resume and cleanup; extract a
+shared streaming helper only when the callers share the same lifetime and failure semantics. REST with JSON is not reopened here.
 
 ### Specialized surfaces
 
@@ -89,13 +112,12 @@ shared streaming helper needs three consumers. REST with JSON is not reopened he
 
 ### Contracts and unloading (was 0070)
 
-- A module's wire contracts ship in the same assembly as its endpoints. A separate `*.Api` project
-  exists only where the rest of the domain must run without ASP.NET Core
-  ([ADR 0103](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)). There are no
-  `*.Api.Core` projects and no type forwards.
-- First-party REST modules are therefore **not unloadable**: API Explorer retains contract types for
-  the host's lifetime. Enabling and disabling a feature still adds and retires routes and OpenAPI
-  operations through `AddDynamicEndpointApiExplorerRefresh()`.
+- Wire contracts ship with their named operations in the optional `*.Api` adapter. The ordinary
+  module remains usable without the adapter. Do not introduce a parallel `*.Api.Core` assembly.
+- A separate API assembly does not establish unload safety. First-party APIs retained by API Explorer
+  remain host-lifetime. Enabling or disabling them adds or retires routes and OpenAPI operations
+  through `AddDynamicEndpointApiExplorerRefresh()`. A module that claims collectible unloading
+  must prove it, including generation-scoped metadata, caches and disposal.
 - Mappers that call `RequireStableEndpointMetadata()` keep it; its checks on metadata objects, delegates,
   transformers and serializer artifacts still apply.
 - A module's contract tests list its wire contracts and its other public types in the contract

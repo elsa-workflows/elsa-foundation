@@ -10,6 +10,8 @@ Status: accepted (owner decisions 2026-10-10). Sipke Schoorstra decided every to
 review. This ADR records those decisions; it does not reopen them. The program that delivers them cites them by
 number (for example "ADR 0080 D3").
 
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
+
 ## Context
 
 Elsa 4 is an unreleased preview. The review measured where its complexity budget goes:
@@ -391,9 +393,11 @@ activities are ReplaySafe, it dispatches no child, and it is not cancelled, alte
   and the owning project grants `InternalsVisibleTo` to that sibling, within the same domain only (a domain is the path key
   framework §2.23.3 defines, not a #2591 delivery batch). A need from a project in another domain means the type is an extension point or is in the wrong place; it never gets a
   cross-domain grant.
-- An interface exists only where more than one implementation is meaningful or where it is a documented extension
-  point. Framework §2.5 is amended: a collaborator becomes a contract when it becomes an extension point, not
-  before.
+- Introduce an interface for a meaningful substitution, an explicit integration or extension
+  contract, a demonstrated testing boundary or protected application-service dispatch
+  ([ADR 0106](0106-backend-capabilities-work-without-an-http-host.md)). For protected services
+  require the declared operations, generated decorator and diagnostics. A partial declaration
+  alone is insufficient. Neither an interface per class nor two implementations are required.
 - PublicApiAnalyzers runs on every packable project; a change to the public surface is a reviewed diff.
 
 **Owner amendment, 14 October 2026:** decisions taken while delivering D3
@@ -434,6 +438,12 @@ with each domain's D3 internalization so no type is renamed twice. Old names are
 | Withheld | Redacted |
 | Stamp | SchemaVersion |
 | Capability, Envelope (retired) | Feature / Module, or the domain word that fits |
+
+Use concrete operation names in type names and search results. `RotateSecretEndpoint` and
+`RotateSecretRequest` remain distinct outside their namespace. Use `Store` for persistence and
+distinguish record storage from payload storage. A capability describes cohesive code within a
+module. Use the actual domain word in names and retain `Feature` for activation and `Module`
+for the owning unit. This does not reintroduce the retired package or type labels.
 
 The glossary splits into a user glossary of about 40 terms and a contributor glossary. Process vocabulary (work
 unit, ratification, phase-owned) does not appear in product docs or type names.

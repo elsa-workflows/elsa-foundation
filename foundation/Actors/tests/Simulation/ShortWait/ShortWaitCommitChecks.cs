@@ -93,10 +93,8 @@ internal static class ShortWaitCommitChecks
                 new WorkerOptions { Monotonic = () => now, ShortWait = TimeSpan.FromMilliseconds(100) });
             await new DurableHost([worker]).ActivateAsync(0); await worker.PollAsync();
             worker.Post(Start("no-history", history), fresh: true); await worker.RunAsync();
-            var memory = typeof(Worker).GetField("_memory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(worker)!;
-            var slots = (System.Collections.IDictionary)memory.GetType().GetField("Slots")!.GetValue(memory)!;
-            var slot = slots["0/no-history"]!;
-            var pending = (System.Collections.ICollection)slot.GetType().GetField("Pending")!.GetValue(slot)!;
+            var memory = (WorkerMemory)typeof(Worker).GetField("_memory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(worker)!;
+            var pending = (System.Collections.ICollection)memory.Instances.ById["0/no-history"].Pending!;
             Require(pending.Count == 0, "unwritten run retained entries outside Full history");
         });
     }

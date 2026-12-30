@@ -23,10 +23,8 @@ description: "Task list template for feature implementation"
 
 ## Path Conventions
 
-- **Single project**: `src/`, `tests/` at repository root
-- **Web app**: `backend/src/`, `frontend/src/`
-- **Mobile**: `api/src/`, `ios/src/` or `android/src/`
-- Paths shown below assume single project - adjust based on plan.md structure
+- Use the exact paths in plan.md. The examples below are relative to `modules/[Module]/`.
+- Adapt them to the owning area. Omit unused adapters and setup. Identify shared files and consumers before scheduling parallel edits.
 
 <!--
   ============================================================================
@@ -51,26 +49,24 @@ description: "Task list template for feature implementation"
 
 **Purpose**: Project initialization and basic structure
 
-- [ ] T001 Create project structure per implementation plan
-- [ ] T002 Initialize [language] project with [framework] dependencies
-- [ ] T003 [P] Configure linting and formatting tools
+- [ ] T001 Identify affected operations, callers, test projects and existing fixtures in [paths]
+- [ ] T002 Record the contracts and behaviors to preserve in [plan]
+- [ ] T003 [P] Check current build and test commands for [project]
 
 ---
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
-**Purpose**: Core infrastructure that MUST be complete before ANY user story can be implemented
+**Purpose**: List only shared prerequisites that block the relevant stories. Omit this phase if none apply.
 
-**⚠️ CRITICAL**: No user story work can begin until this phase is complete
+Examples for a backend change, where applicable
 
-Examples of foundational tasks (adjust based on your project):
-
-- [ ] T004 Setup database schema and migrations framework
-- [ ] T005 [P] Implement authentication/authorization framework
-- [ ] T006 [P] Setup API routing and middleware structure
-- [ ] T007 Create base models/entities that all stories depend on
-- [ ] T008 Configure error handling and logging infrastructure
-- [ ] T009 Setup environment configuration management
+- [ ] T004 Agree the shared operation signature in src/Core/[Capability]/[Contract].cs
+- [ ] T005 [P] Identify the risk cases and retained evidence in [test plan]
+- [ ] T006 Check required authorization declarations in src/Core/[Capability]/[Contract].cs
+- [ ] T007 Identify the owning assembly for any shared registrations in [path]
+- [ ] T008 Confirm provider and tier requirements in [test project]
+- [ ] T009 Check affected callers against the agreed contract in [paths]
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
 
@@ -86,17 +82,17 @@ Examples of foundational tasks (adjust based on your project):
 
 > When the application's derived constitution declares TDD, write these tests first and verify they fail before implementation. Otherwise, place test tasks according to the application's declared cadence.
 
-- [ ] T010 [P] [US1] Verify [Feature] registration resolves its expected services in tests/[feature test project]/[Feature]RegistrationTests.cs
-- [ ] T011 [P] [US1] Cover each behavior branch of [logic-bearing implementation] with stubbed dependencies in tests/[implementation test project]/[Implementation]Tests.cs
+- [ ] T010 [P] [US1] Test [behavior and failure] in tests/Tests/[Capability]/[Operation]Tests.cs
+- [ ] T011 [P] [US1] Verify [replacement or conditional wiring] in tests/Tests/[Capability]/[Feature]RegistrationTests.cs where wiring carries logic
 
 ### Implementation for User Story 1
 
-- [ ] T012 [P] [US1] Create [Entity1] model in src/models/[entity1].py
-- [ ] T013 [P] [US1] Create [Entity2] model in src/models/[entity2].py
-- [ ] T014 [US1] Implement [Service] in src/services/[service].py (depends on T012, T013)
-- [ ] T015 [US1] Implement [endpoint/feature] in src/[location]/[file].py
-- [ ] T016 [US1] Add validation and error handling
-- [ ] T017 [US1] Add logging for user story 1 operations
+- [ ] T012 [US1] Describe [operation input] in src/Core/[Capability]/[Operation]Request.cs
+- [ ] T013 [US1] Implement [behavior] in src/Core/[Capability]/[Service].cs
+- [ ] T014 [US1] Register the ordinary service in src/Core/[Registration].cs
+- [ ] T015 [US1] Adapt the operation to HTTP if exposed in src/Api/[Capability]/[Operation]Endpoint.cs
+- [ ] T016 [US1] Verify [embedded behavior] and [HTTP outcome where applicable] in [test project]
+- [ ] T017 [US1] Check [affected consumer] in [path]
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -110,15 +106,15 @@ Examples of foundational tasks (adjust based on your project):
 
 ### Tests for User Story 2 (when applicable)
 
-- [ ] T018 [P] [US2] Test [scope-specific behavior] in tests/[test project]/[Story]BehaviorTests.cs
-- [ ] T019 [P] [US2] Test [contract or acceptance criterion, when warranted] in tests/[test project]/[Story]ContractTests.cs
+- [ ] T018 [P] [US2] Test [scenario] in tests/Tests/[Capability]/[Story]Tests.cs
+- [ ] T019 [P] [US2] Test [provider-specific risk] in tests/[project]/[Capability]/[Store]Tests.cs
 
 ### Implementation for User Story 2
 
-- [ ] T020 [P] [US2] Create [Entity] model in src/models/[entity].py
-- [ ] T021 [US2] Implement [Service] in src/services/[service].py
-- [ ] T022 [US2] Implement [endpoint/feature] in src/[location]/[file].py
-- [ ] T023 [US2] Integrate with User Story 1 components (if needed)
+- [ ] T020 [US2] Define [store operation] in src/Core/[Capability]/[Store].cs
+- [ ] T021 [US2] Implement [provider behavior] in src/[Provider]/[Capability]/[Implementation].cs
+- [ ] T022 [US2] Integrate the operation in src/Core/[Capability]/[Service].cs
+- [ ] T023 [US2] Verify [persistence invariant] against [selected providers] in [test project]
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently
 
@@ -132,14 +128,14 @@ Examples of foundational tasks (adjust based on your project):
 
 ### Tests for User Story 3 (when applicable)
 
-- [ ] T024 [P] [US3] Test [scope-specific behavior] in tests/[test project]/[Story]BehaviorTests.cs
-- [ ] T025 [P] [US3] Test [contract or acceptance criterion, when warranted] in tests/[test project]/[Story]ContractTests.cs
+- [ ] T024 [P] [US3] Test [behavior] in tests/Tests/[Capability]/[Story]Tests.cs
+- [ ] T025 [P] [US3] Test [wire contract] in tests/Tests/[Capability]/[Operation]EndpointTests.cs
 
 ### Implementation for User Story 3
 
-- [ ] T026 [P] [US3] Create [Entity] model in src/models/[entity].py
-- [ ] T027 [US3] Implement [Service] in src/services/[service].py
-- [ ] T028 [US3] Implement [endpoint/feature] in src/[location]/[file].py
+- [ ] T026 [US3] Implement [query] in src/Core/[Capability]/[Service].cs
+- [ ] T027 [US3] Bind and validate [query input] in src/Api/[Capability]/[Operation]Endpoint.cs
+- [ ] T028 [US3] Verify [affected consumer] in [path]
 
 **Checkpoint**: All user stories should now be independently functional
 
@@ -168,8 +164,8 @@ Examples of foundational tasks (adjust based on your project):
 ### Phase Dependencies
 
 - **Setup (Phase 1)**: No dependencies - can start immediately
-- **Foundational (Phase 2)**: Depends on Setup completion - BLOCKS all user stories
-- **User Stories (Phase 3+)**: All depend on Foundational phase completion
+- **Foundational (Phase 2)**: Record the actual shared prerequisites after setup
+- **User Stories (Phase 3+)**: Each story depends on its own prerequisites
   - User stories can then proceed in parallel (if staffed)
   - Or sequentially in priority order (P1 → P2 → P3)
 - **Polish (Final Phase)**: Depends on all desired user stories being complete
@@ -183,32 +179,26 @@ Examples of foundational tasks (adjust based on your project):
 ### Within Each User Story
 
 - Place test tasks according to the application's declared cadence (§2.21.2); when the application's derived constitution declares TDD, write tests before implementation and verify they fail
-- Models before services
-- Services before endpoints
-- Core implementation before integration
+- Identify contracts and distinct regression risks before changing behavior
+- Keep the capability and its tests together. Separate mechanical moves from behavior or schema changes
+- Verify affected consumers and shared dependencies before integration
 - Story complete before moving to next priority
 
 ### Parallel Opportunities
 
 - All Setup tasks marked [P] can run in parallel
 - All Foundational tasks marked [P] can run in parallel (within Phase 2)
-- Once Foundational phase completes, all user stories can start in parallel (if team capacity allows)
-- All tests for a user story marked [P] can run in parallel
-- Models within a story marked [P] can run in parallel
-- Different user stories can be worked on in parallel by different team members
+- Run independent tasks in parallel only where files, contracts and fixtures permit it
+- Give a shared edit one owner and verify common consumers on the integrated revision
 
 ---
 
 ## Parallel Example: User Story 1 (TDD cadence only)
 
 ```bash
-# These test tasks may be parallelized; position them according to the application's declared cadence:
-Task: "Verify [Feature] registration in tests/[feature test project]/[Feature]RegistrationTests.cs"
-Task: "Cover [implementation] behavior branches in tests/[implementation test project]/[Implementation]Tests.cs"
-
-# Launch all models for User Story 1 together:
-Task: "Create [Entity1] model in src/models/[entity1].py"
-Task: "Create [Entity2] model in src/models/[entity2].py"
+# Independent files and stable inputs are required.
+Task: "Test [operation] behavior in tests/Tests/[Capability]/[Operation]Tests.cs"
+Task: "Test [conditional wiring] in tests/Tests/[Capability]/[Feature]RegistrationTests.cs"
 ```
 
 ---
@@ -218,7 +208,7 @@ Task: "Create [Entity2] model in src/models/[entity2].py"
 ### MVP First (User Story 1 Only)
 
 1. Complete Phase 1: Setup
-2. Complete Phase 2: Foundational (CRITICAL - blocks all stories)
+2. Complete the prerequisites for the first story
 3. Complete Phase 3: User Story 1
 4. **STOP and VALIDATE**: Test User Story 1 independently
 5. Deploy/demo if ready
@@ -236,7 +226,7 @@ Task: "Create [Entity2] model in src/models/[entity2].py"
 With multiple developers:
 
 1. Team completes Setup + Foundational together
-2. Once Foundational is done:
+2. Once shared interfaces are stable, assign independent changes by file and consumer.
    - Developer A: User Story 1
    - Developer B: User Story 2
    - Developer C: User Story 3
