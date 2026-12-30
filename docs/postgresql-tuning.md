@@ -15,6 +15,8 @@ Name the provider and the connection once, for every module of the host, and put
 "WorkflowsRuntimeHosting": { "Provider": "PostgreSql" }
 ```
 
+To connect to Azure without a password in that string, see [Azure databases](azure-database-identity.md).
+
 A module you add later uses them too. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both. Workbench's own `shells.json` does that to keep Structured Logs and OpenTelemetry in a SQLite file.
 
 The engine then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:

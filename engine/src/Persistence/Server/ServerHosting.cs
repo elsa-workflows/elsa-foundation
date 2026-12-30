@@ -168,15 +168,9 @@ public static partial class ServerHosting
             throw new ArgumentException("Configure positive millisecond loop intervals and a membership window of at least two balance rounds.", nameof(options));
 
         var publicEvents = new RootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake);
-        int partitions;
-        string? wakeConnection = null;
-        await using (var db = create())
-        {
-            if (replies is null)
-                throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
-            partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
-            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
-        }
+        if (replies is null)
+            throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
+        var partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
 
         return await ActorOwners.StartServerAsync(create, node, actor, new ServerOwnerOptions
         {
@@ -195,7 +189,6 @@ public static partial class ServerHosting
             RequestEdge = requestEdge?.Replies,
             OwnerWake = requestEdge?.Wake,
             ProtectsRootStarts = requestEdge?.ProtectsRootStarts == true,
-            WakeConnection = wakeConnection,
             Maintain = publicEvents.KeptEvents.RunAsync,
             Mappings = WorkflowContributionMappings.Mappings,
             Projection = WorkflowJournalMapping.Projection

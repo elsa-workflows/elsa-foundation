@@ -9,11 +9,12 @@ internal sealed class TestApp : IAsyncDisposable
 {
     private readonly IHost _host;
 
-    public TestApp(Action<ElsaBuilder> configure)
+    public TestApp(Action<ElsaBuilder> configure, Action<IServiceCollection>? configureServices = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<IPriceList, TenEach>();
+        configureServices?.Invoke(builder.Services);
         builder.Services.AddElsa(configure);
         _host = builder.Build();
     }

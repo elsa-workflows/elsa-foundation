@@ -264,7 +264,7 @@
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PartitionEntity.Position.set -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
-[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.PostgresWakeSignal(string! connectionString, int partitions, System.Action<System.Exception!>? onError = null) -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.PostgresWakeSignal(System.Func<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb!>! create, int partitions, System.Action<System.Exception!>? onError = null) -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.RunAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PostgresWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationAuthor
@@ -339,8 +339,6 @@
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.RequestEdge.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerReplies?
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.RequestEdge.init -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.ServerOwnerOptions() -> void
-[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.WakeConnection.get -> string?
-[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.WakeConnection.init -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.WorkerResults.get -> Elsa.Actors.Persistence.EntityFrameworkCore.Commits.QualifiedWorkerResults?
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerOwnerOptions.WorkerResults.init -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ServerReplies

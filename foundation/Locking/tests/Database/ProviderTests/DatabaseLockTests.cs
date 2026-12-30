@@ -1,10 +1,13 @@
+using System.Data.Common;
 using Elsa.Locking.Core;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Core.Attributes;
 using Elsa.Tasks.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace Elsa.Locking.Database.ProviderTests;
 
@@ -103,11 +106,15 @@ public abstract class DatabaseLockTests(LockDatabase database) : IAsyncDisposabl
     /// <summary>A shell's task executor, as the Tasks feature composes it, over a lock provider of its own node.</summary>
     private ITaskExecutor Executor(string shellName) => TaskServices.Executor(Node(), shellName);
 
+    /// <summary>Adds what the host gives a node to connect with, and returns the connection string to configure.</summary>
+    protected virtual string ConfigureHost(IServiceCollection services) => database.ConnectionString;
+
     private IDistributedLockProvider Node()
     {
         var services = new ServiceCollection();
+        var connectionString = ConfigureHost(services);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
-        new DatabaseLockingFeature { Provider = database.Provider, ConnectionString = database.ConnectionString }.ConfigureServices(services);
+        new DatabaseLockingFeature { Provider = database.Provider, ConnectionString = connectionString }.ConfigureServices(services);
         var node = services.BuildServiceProvider();
         _nodes.Add(node);
         return node.GetRequiredService<IDistributedLockProvider>();
@@ -168,6 +175,24 @@ public abstract class DatabaseLockTests(LockDatabase database) : IAsyncDisposabl
 
 [Collection(PostgreSqlLockDatabase.Collection)]
 public sealed class PostgreSqlDatabaseLockTests(PostgreSqlLockDatabase database) : DatabaseLockTests(database);
+
+/// <summary>The connection string has no password, so the locks work only when they take their connections from the host.</summary>
+[Collection(PostgreSqlLockDatabase.Collection)]
+public sealed class PostgreSqlHostConnectionLockTests(PostgreSqlLockDatabase database) : DatabaseLockTests(database)
+{
+    private readonly PostgreSqlLockDatabase _database = database;
+
+    protected override string ConfigureHost(IServiceCollection services)
+    {
+        services.AddSingleton<IPostgreSqlDataSources>(new DataSources(NpgsqlDataSource.Create(_database.ConnectionString)));
+        return new NpgsqlConnectionStringBuilder(_database.ConnectionString) { Password = null }.ConnectionString;
+    }
+
+    private sealed class DataSources(DbDataSource dataSource) : IPostgreSqlDataSources
+    {
+        public DbDataSource Find(string connectionString) => dataSource;
+    }
+}
 
 [Collection(SqlServerLockDatabase.Collection)]
 public sealed class SqlServerDatabaseLockTests(SqlServerLockDatabase database) : DatabaseLockTests(database);

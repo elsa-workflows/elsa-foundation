@@ -55,6 +55,8 @@ Elsa.Persistence.Core.Models.PersistenceScope.<Clone>$() -> Elsa.Persistence.Cor
 Elsa.Persistence.Core.Models.PersistenceScope.Equals(Elsa.Persistence.Core.Models.PersistenceScope? other) -> bool
 Elsa.Persistence.Core.Models.PersistenceScope.PersistenceScope(string! value) -> void
 Elsa.Persistence.Core.Models.PersistenceScope.Value.get -> string!
+Elsa.Persistence.Core.PostgreSql.IPostgreSqlDataSources
+Elsa.Persistence.Core.PostgreSql.IPostgreSqlDataSources.Find(string! connectionString) -> System.Data.Common.DbDataSource?
 Elsa.Persistence.Core.SourcePage
 Elsa.Persistence.Core.SourcePage.<Clone>$() -> Elsa.Persistence.Core.SourcePage!
 Elsa.Persistence.Core.SourcePage.Deconstruct(out int Total, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Core.SourceWorkingCopy!>! Items) -> void

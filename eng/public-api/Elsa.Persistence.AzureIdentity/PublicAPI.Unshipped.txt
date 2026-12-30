@@ -1,0 +1,3 @@
+#nullable enable
+Elsa.Persistence.AzureIdentity.AzureDatabaseIdentityExtensions
+static Elsa.Persistence.AzureIdentity.AzureDatabaseIdentityExtensions.AddAzureDatabaseIdentity(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Azure.Core.TokenCredential? credential = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

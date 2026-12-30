@@ -15,8 +15,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
     private const string Topic = "elsa_engine_wake";
     private static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(250);
     private readonly int _partitions;
-    private readonly string _listener;
-    private readonly string _sender;
+    private readonly Func<ActorDb> _create;
     private readonly IWakeSignal _received = IWakeSignal.InProcess();
     private readonly Channel<int> _pending = Channel.CreateBounded<int>(new BoundedChannelOptions(256)
     {
@@ -26,25 +25,16 @@ public sealed class PostgresWakeSignal : IWakeSignal
     private readonly Action<Exception>? _onError;
     private int _started;
 
+    /// <param name="create">Opens the store whose database carries the hints.</param>
     /// <param name="onError">Told each failure of the listening or the sending session. The signal retries on its own;
     /// without this a node that cannot listen (wrong credentials, a pooler that does not pass notifications) would
     /// fall back to its periodic poll and say nothing.</param>
-    public PostgresWakeSignal(string connectionString, int partitions, Action<Exception>? onError = null)
+    public PostgresWakeSignal(Func<ActorDb> create, int partitions, Action<Exception>? onError = null)
     {
         _onError = onError;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         _partitions = partitions;
-        var connection = new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            ApplicationName = "elsa-engine-wake-listener",
-            Pooling = false,
-            Multiplexing = false,
-            Enlist = false,
-            KeepAlive = 5,
-        };
-        _listener = connection.ConnectionString;
-        connection.ApplicationName = "elsa-engine-wake-sender";
-        _sender = connection.ConnectionString;
+        _create = create;
     }
 
     public void Listen(Action<InstanceRef> woken) => _received.Listen(woken);
@@ -69,7 +59,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
         {
             try
             {
-                await using var connection = new NpgsqlConnection(_listener);
+                await using var connection = await CreateSessionAsync("elsa-engine-wake-listener", stop);
                 connection.Notification += Receive;
                 await connection.OpenAsync(stop);
                 await using var listen = new NpgsqlCommand("LISTEN " + Topic, connection);
@@ -83,6 +73,14 @@ public sealed class PostgresWakeSignal : IWakeSignal
             }
         }
     }
+
+    private Task<NpgsqlConnection> CreateSessionAsync(string applicationName, CancellationToken stop) =>
+        PostgresSession.CreateAsync(_create, settings =>
+        {
+            settings.ApplicationName = applicationName;
+            settings.Enlist = false;
+            settings.KeepAlive = 5;
+        }, stop);
 
     private void Receive(object sender, NpgsqlNotificationEventArgs notice)
     {
@@ -112,7 +110,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
                 var reused = sender is not null;
                 try
                 {
-                    sender ??= await Sender.OpenAsync(_sender, stop);
+                    sender ??= await Sender.OpenAsync(await CreateSessionAsync("elsa-engine-wake-sender", stop), stop);
                     if (unsent is { } first)
                     {
                         await sender.SendAsync(first, stop);
@@ -158,9 +156,8 @@ public sealed class PostgresWakeSignal : IWakeSignal
 
         internal bool IsOpen => _connection.FullState == System.Data.ConnectionState.Open;
 
-        internal static async Task<Sender> OpenAsync(string connectionString, CancellationToken stop)
+        internal static async Task<Sender> OpenAsync(NpgsqlConnection connection, CancellationToken stop)
         {
-            var connection = new NpgsqlConnection(connectionString);
             try
             {
                 await connection.OpenAsync(stop);

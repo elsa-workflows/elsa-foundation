@@ -195,7 +195,7 @@ internal static class ServerRuntimeCluster
         var store = new ActorStore(StoreFixture.Create(factory), factory);
         var workflow = Wf.Workflow(Definition, TestWf.Sequence("root", TestWf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),
             TestWf.Event("hear2", "second"), Wf.Set("record2", "second", Binding.Result("hear2", "Payload"))));
-        var signal = wake ? new PostgresWakeSignal(Connection(), partitions) : null;
+        var signal = wake ? new PostgresWakeSignal(factory, partitions) : null;
         return new ClusterMember(NodeName(Environment.ProcessId), store, new NativeModel(new WorkflowRegistry().Add(workflow)),
             partitions, signal, signal is null ? null : signal.RunAsync);
     }
