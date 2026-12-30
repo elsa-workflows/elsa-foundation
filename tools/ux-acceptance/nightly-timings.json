@@ -23,7 +23,8 @@
     "9e62912f00d83bb253b719a9b8fb7e1530dea983": {"journey": "runs that need attention", "attempts": 6},
     "194603bf5a2087d506a2899ba862ae898dcb1198": {"journey": "choose an activation strategy and see a refused run", "attempts": 6},
     "a5b7d6b444b8820d603badcca303f59f7962ca8b": {"journey": "restore and delete workflow versions", "attempts": 6},
-    "85afa0cecb559784fe2553b693abe5b444c4d8e1": {"journey": "combo box input takes a listed or another value", "attempts": 6}
+    "85afa0cecb559784fe2553b693abe5b444c4d8e1": {"journey": "combo box input takes a listed or another value", "attempts": 6},
+    "ca8bbe87a738fc0ad5d6e40ff3c87c367f255109": {"journey": "start from the built-in templates and hide them", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
