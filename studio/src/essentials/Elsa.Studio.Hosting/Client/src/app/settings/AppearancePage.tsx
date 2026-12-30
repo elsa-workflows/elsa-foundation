@@ -1,9 +1,9 @@
 import { StudioChoiceCardGroup, StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { appearanceModeLabels, appearanceModes, getBrandColor, setAppearanceMode, setStudioTheme, useAppearanceMode, useStudioTheme, type AppearanceMode } from "../appearance";
+import { appearanceModeLabels, appearanceModes, setAppearanceMode, setStudioTheme, themePreview, useAppearanceMode, useStudioTheme, type AppearanceMode } from "../appearance";
 import type { StudioTheme } from "../runtime";
-import { getStudioThemes, themeAttribute } from "../themes";
+import { getStudioThemes } from "../themes";
 import "./settings.css";
 
 const modeDescriptions: Record<AppearanceMode, string> = {
@@ -14,14 +14,8 @@ const modeDescriptions: Record<AppearanceMode, string> = {
 };
 
 function ModeSwatch({ mode, theme }: { mode: "light" | "dark" | "high-contrast"; theme: StudioTheme }) {
-  const brand = getBrandColor(theme);
-  const look = mode === "high-contrast" ? {} : {
-    "data-studio-theme": themeAttribute(theme),
-    "data-studio-brand": brand && "",
-    style: { "--studio-brand": brand } as React.CSSProperties
-  };
   return (
-    <span className="settings-theme-preview-pane" data-studio-theme-preview={mode} {...look}>
+    <span className="settings-theme-preview-pane" {...themePreview(mode, theme)}>
       <span className="settings-theme-preview-rail" />
       <span className="settings-theme-preview-canvas">
         <span className="settings-theme-preview-bar">
