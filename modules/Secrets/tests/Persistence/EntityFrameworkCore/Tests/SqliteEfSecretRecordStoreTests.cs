@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Secrets.Core;
@@ -56,8 +57,10 @@ public sealed class SqliteEfSecretRecordStoreTests
         Assert.True(await recordStore.TryAddAsync(alpha));
         Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
         Assert.True(await recordStore.TryAddAsync(beta));
-        Assert.Equal("alpha", (await recordStore.FindAsync("tenant-a", alpha.Name))!.LatestActiveVersion!.Payload.Value);
-        Assert.Equal("beta", (await recordStore.FindAsync("tenant-b", beta.Name))!.LatestActiveVersion!.Payload.Value);
+        var storedAlpha = await recordStore.FindAsync("tenant-a", alpha.Name);
+        Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
+        var storedBeta = await recordStore.FindAsync("tenant-b", beta.Name);
+        Assert.Equal("beta", storedBeta?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
 
         var current = await recordStore.FindWithRevisionAsync("tenant-a", alpha.Name);
         Assert.NotNull(current);
@@ -349,6 +352,33 @@ public sealed class SqliteEfSecretRecordStoreTests
 
         static async Task AssertRefusedAsync(Func<Task> read) =>
             Assert.Equal("The stored secret does not match the key of its row.", (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
+    }
+
+    [Fact]
+    public async Task Saving_an_older_document_preserves_the_versions_and_omits_the_derived_copy()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var secret = Secret("tenant-a", "payments.api", "first");
+        secret.AddVersion(secret.NextVersion(SecretPayload.FromValue("second"), null, DateTimeOffset.UnixEpoch));
+        Assert.True(await fixture.RecordStore.TryAddAsync(secret));
+        var row = await fixture.Context.Secrets.SingleAsync();
+        var legacy = JsonNode.Parse(row.Payload)!.AsObject();
+        legacy["latestActiveVersion"] = legacy["versions"]![1]!.DeepClone();
+        row.Payload = legacy.ToJsonString();
+        await fixture.Context.SaveChangesAsync();
+
+        await using var reopened = await fixture.CreateSiblingAsync();
+        var loaded = await reopened.RecordStore.FindWithRevisionAsync("tenant-a", secret.Name);
+        Assert.NotNull(loaded);
+        loaded.Secret.Description = "updated";
+        var saved = await reopened.RecordStore.SaveAsync(loaded.Secret, loaded.Revision);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
+
+        var rewritten = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
+        var document = JsonNode.Parse(rewritten.Payload)!.AsObject();
+        Assert.False(document.ContainsKey("latestActiveVersion"));
+        Assert.True(JsonNode.DeepEquals(legacy["versions"], document["versions"]));
+        Assert.Equal("updated", document["description"]!.GetValue<string>());
     }
 
     [Fact]

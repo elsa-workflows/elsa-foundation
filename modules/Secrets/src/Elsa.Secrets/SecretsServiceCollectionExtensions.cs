@@ -69,8 +69,6 @@ public static class SecretsServiceCollectionExtensions
         services.TryAddSingleton<ISecretRecordStore, InMemorySecretRecordStore>();
         services.TryAddSingleton<ISecretAuditSink>(sp =>
             new LoggingSecretAuditSink((sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<LoggingSecretAuditSink>()));
-        services.TryAddSingleton<SecretLifecyclePolicy>();
-        services.TryAddSingleton<SecretModelMapper>();
         services.AddHttpContextAccessor();
         services.TryAddSingleton<NormalizedPrincipalValidator>();
         // The operations consume the host-selected record store, which is scoped for durable providers.
