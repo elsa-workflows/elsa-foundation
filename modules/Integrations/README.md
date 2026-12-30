@@ -4,8 +4,8 @@ Optional Elsa Integrations modules. Elsa 4 only.
 
 A connector is one NuGet package. [#2726](https://github.com/elsa-workflows/elsa-foundation/issues/2726)
 forbids a second activity catalog: no hand-authored `connector.json` for activity metadata, no
-parallel secret store, no Elsa 3 shims. HTTP uses the foundation `http` connection and
-`SendHttpRequest`.
+parallel secret store, no Elsa 3 shims. HTTP uses the foundation `http` connection.
+Connector activities accept every scheme on it, `SendHttpRequest` only schemes without refreshable state, so not `oauth2`.
 
 ## Layout
 

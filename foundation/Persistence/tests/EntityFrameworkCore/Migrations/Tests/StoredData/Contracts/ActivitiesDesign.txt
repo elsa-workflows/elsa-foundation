@@ -80,6 +80,7 @@ elsa_activity_definition_versions_v2.ExecutionType
 elsa_activity_definition_versions_v2.InputsSource
   $[].category: string
   $[].connectionType: string
+  $[].credentialKeys[]: string
   $[].defaultSyntax: string
   $[].defaultValue: any
   $[].description: string

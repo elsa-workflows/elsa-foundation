@@ -66,6 +66,13 @@ public sealed record InputDefinition(
         init => _defaultValue = value;
     }
 
+    /// <summary>
+    /// The keys of a map input that carry a credential (<c>[ActivityInput(CredentialKeys = [...])]</c>), such as the
+    /// Authorization header of an HTTP request. A workflow definition that sets one is refused before it is stored.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? CredentialKeys { get; init; }
+
     /// <summary>Whether the input takes a secret: it is marked as sensitive or as a credential, or it is typed into a password box.</summary>
     public bool HidesValue() => IsSensitive == true || IsCredential == true || PasswordBox.IsHintedBy(UiHint);
 }

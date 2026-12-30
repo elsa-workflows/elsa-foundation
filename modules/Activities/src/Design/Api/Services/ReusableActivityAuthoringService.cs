@@ -1,5 +1,6 @@
 using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
+using Elsa.Activities.Design.Api.Drafts;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -34,6 +35,7 @@ internal sealed class ReusableActivityAuthoringService(
     IActivityProviderRegistry providers,
     IActivityDraftValidator validator,
     ActivityContractAuthoringValidator contractAuthoringValidator,
+    ActivityDraftCredentialAdmission credentials,
     IActivityTypeKeyPolicy typeKeyPolicy,
     IIdentityGenerator identityGenerator,
     TimeProvider timeProvider,
@@ -44,37 +46,6 @@ internal sealed class ReusableActivityAuthoringService(
     IArchiveActivityDefinitionCommand? archiveDefinition = null,
     IRestoreActivityDefinitionCommand? restoreDefinition = null) : IReusableActivityAuthoringService
 {
-    // Preserve the original public constructor for existing binary consumers. Compositions that do
-    // not install the request-only candidate dependencies retain their existing authoring behavior.
-    public ReusableActivityAuthoringService(
-        IActivityDefinitionStore definitions,
-        IActivityDefinitionAuthoringStore authoringStore,
-        IActivityDefinitionDraftStore draftStore,
-        IActivityDefinitionVersionPublicationStore publicationStore,
-        IActivityDefinitionLayoutStore layoutStore,
-        IActivityDraftValidationStore validationStore,
-        ICreateActivityDefinitionCommand createDefinition,
-        IUpdateActivityDefinitionPresentationCommand updateDefinitionPresentation,
-        ICreateActivityDraftCommand createDraft,
-        IUpdateActivityDraftPresentationCommand updateDraftPresentation,
-        ICreateActivityDraftConflictCopyCommand createConflictCopy,
-        IReplaceActivityDraftCommand replaceDraft,
-        IDiscardActivityDraftCommand discardDraft,
-        IStoreActivityDraftValidationCommand storeValidation,
-        IActivityProviderRegistry providers,
-        IActivityDraftValidator validator,
-        ActivityContractAuthoringValidator contractAuthoringValidator,
-        IActivityTypeKeyPolicy typeKeyPolicy,
-        IIdentityGenerator identityGenerator,
-        TimeProvider timeProvider,
-        IActivityAuthoringContextAsync context) : this(
-        definitions, authoringStore, draftStore, publicationStore, layoutStore, validationStore,
-        createDefinition, updateDefinitionPresentation, createDraft, updateDraftPresentation, createConflictCopy,
-        replaceDraft, discardDraft, storeValidation, providers, validator, contractAuthoringValidator,
-        typeKeyPolicy, identityGenerator, timeProvider, context, null, null, null, null, null)
-    {
-    }
-
     public async Task<ReusableActivityDefinitionMutationView> CreateDefinitionAsync(
         CreateReusableActivityDefinition command,
         CancellationToken cancellationToken)
@@ -92,6 +63,7 @@ internal sealed class ReusableActivityAuthoringService(
         var authoring = NewAuthoring(definitionId, new(ActivityContentAuthorityKind.Design, WellKnownActivityContentAuthorities.Design), null, now);
         var draft = NewDraft(draftId, definitionId, null, contract, command.Provider, now);
         var layout = NewDraftLayout(draftId, command.Layout, now, command.ActivityPresentation?.Records);
+        await credentials.AdmitAsync(new("ActivityDraft", draftId, definitionId, Revision: 1), draft.State, cancellationToken);
 
         try
         {
@@ -210,7 +182,9 @@ internal sealed class ReusableActivityAuthoringService(
         var now = timeProvider.GetUtcNow();
         var draft = NewDraft(NewId("activity-draft"), command.DefinitionId, command.SourceVersionId, contract, provider, now, command.PresentationLabel);
         await EnsureAuthorableProviderAsync(provider, cancellationToken);
-        EnsureAuthorableContract(contract, new("ActivityDraft", draft.Id, draft.DefinitionId, Revision: draft.Revision));
+        var subject = new ActivityDiagnosticSubject("ActivityDraft", draft.Id, draft.DefinitionId, Revision: draft.Revision);
+        EnsureAuthorableContract(contract, subject);
+        await credentials.AdmitAsync(subject, draft.State, cancellationToken);
         var layout = NewDraftLayout(draft.Id, records, now, presentation);
         try
         {
@@ -271,6 +245,7 @@ internal sealed class ReusableActivityAuthoringService(
             now,
             command.PresentationLabel);
         copy.State = copy.State with { Options = new Dictionary<string, string>(source.State.Options, StringComparer.Ordinal) };
+        await credentials.AdmitAsync(new("ActivityDraft", source.Id, source.DefinitionId, Revision: source.Revision), copy.State, cancellationToken);
         var sourceLayout = await layoutStore.FindDraftLayoutAsync(source.Id, cancellationToken)
             ?? throw OperationFailed("The source draft layout is unavailable.");
         if (sourceLayout.Revision != source.Revision)
@@ -298,7 +273,10 @@ internal sealed class ReusableActivityAuthoringService(
         EnsureActiveRevision(current, command.ExpectedRevision);
         var contract = ToDomainContract(command.Contract);
         await EnsureAuthorableProviderAsync(command.Provider, cancellationToken);
-        EnsureAuthorableContract(contract, new("ActivityDraft", current.Id, current.DefinitionId, Revision: current.Revision));
+        var subject = new ActivityDiagnosticSubject("ActivityDraft", current.Id, current.DefinitionId, Revision: current.Revision);
+        EnsureAuthorableContract(contract, subject);
+        var state = new ActivityDefinitionDraftState(contract, command.Provider, current.State.Options);
+        await credentials.AdmitAsync(subject, state, cancellationToken);
 
         var currentLayout = await layoutStore.FindDraftLayoutAsync(current.Id, cancellationToken)
             ?? throw OperationFailed("The draft layout is unavailable.");
@@ -313,7 +291,7 @@ internal sealed class ReusableActivityAuthoringService(
                 new(
                     command.DraftId,
                     command.ExpectedRevision,
-                    new(contract, command.Provider, current.State.Options),
+                    state,
                     command.Layout,
                     NormalizePresentationLabel(command.PresentationLabel)) { ActivityPresentation = presentation },
                 cancellationToken);
@@ -402,6 +380,7 @@ internal sealed class ReusableActivityAuthoringService(
         {
             Options = new Dictionary<string, string>(current.State.Options, StringComparer.Ordinal)
         };
+        await credentials.AdmitAsync(new("ActivityDraft", current.Id, current.DefinitionId, Revision: current.Revision), migrated.State, cancellationToken);
         var migratedLayout = NewDraftLayout(migrated.Id, currentLayout.Records.ToArray(), now, currentLayout.ActivityPresentation);
 
         try

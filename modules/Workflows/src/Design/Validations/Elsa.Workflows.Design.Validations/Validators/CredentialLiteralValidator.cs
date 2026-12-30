@@ -11,9 +11,8 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 
 /// <summary>
 /// The credential-literal rule. For every catalog-backed activity in the state (the root and
-/// the nested ones a registered structure handler projects), reads each input the catalog version declares a credential
-/// (<c>InputDefinition.IsCredential</c>) and refuses its binding unless <see cref="CredentialInputBinding.IsAccepted"/>
-/// accepts it. Each finding is <see cref="CredentialLiteralFinding"/>'s, keyed by <c>{NodeId}/inputs/{ReferenceKey}</c>.
+/// the nested ones a registered structure handler projects), judges the binding of each input as the catalog version declares
+/// it with <see cref="CredentialLiteralFinding.Find"/>. Each finding is keyed by <c>{NodeId}/inputs/{ReferenceKey}</c>.
 /// A state with a node whose argument list is missing is not judged: it returns only the
 /// <c>Graph/MalformedArgumentList</c> findings, over the whole tree.
 /// </summary>
@@ -66,8 +65,8 @@ public sealed class CredentialLiteralValidator(
             if (state is null)
                 continue;
 
-            if (input.IsCredential == true && !CredentialInputBinding.IsAccepted(isCredential: true, state))
-                yield return CredentialLiteralFinding.For(node.NodeId, input.ReferenceKey, input.Name);
+            foreach (var refusal in CredentialLiteralFinding.Find(node.NodeId, input, state))
+                yield return refusal;
 
             if (!string.IsNullOrWhiteSpace(input.ConnectionType) && !ConnectionInputBinding.IsAccepted(state))
                 yield return ConnectionLiteralFinding.For(node.NodeId, input.ReferenceKey, input.Name);

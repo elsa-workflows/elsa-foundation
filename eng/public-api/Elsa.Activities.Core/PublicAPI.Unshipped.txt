@@ -129,6 +129,8 @@ Elsa.Activities.ActivityInputAttribute
 Elsa.Activities.ActivityInputAttribute.ActivityInputAttribute() -> void
 Elsa.Activities.ActivityInputAttribute.Category.get -> string?
 Elsa.Activities.ActivityInputAttribute.Category.init -> void
+Elsa.Activities.ActivityInputAttribute.CredentialKeys.get -> string![]?
+Elsa.Activities.ActivityInputAttribute.CredentialKeys.init -> void
 Elsa.Activities.ActivityInputAttribute.DefaultSyntax.get -> string?
 Elsa.Activities.ActivityInputAttribute.DefaultSyntax.init -> void
 Elsa.Activities.ActivityInputAttribute.DefaultValue.get -> string?
@@ -168,6 +170,8 @@ Elsa.Activities.ActivityInputDescriptor.CollectionKind.get -> string?
 Elsa.Activities.ActivityInputDescriptor.CollectionKind.init -> void
 Elsa.Activities.ActivityInputDescriptor.ConnectionType.get -> string?
 Elsa.Activities.ActivityInputDescriptor.ConnectionType.init -> void
+Elsa.Activities.ActivityInputDescriptor.CredentialKeys.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.ActivityInputDescriptor.CredentialKeys.init -> void
 Elsa.Activities.ActivityInputDescriptor.Deconstruct(out string! Key, out string! Type, out bool Required, out bool IsSensitive, out bool IsCredential, out bool WorkflowReference, out string? ConnectionType) -> void
 Elsa.Activities.ActivityInputDescriptor.DefaultSyntax.get -> string?
 Elsa.Activities.ActivityInputDescriptor.DefaultSyntax.init -> void
