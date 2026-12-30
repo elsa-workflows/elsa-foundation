@@ -12,15 +12,18 @@ internal sealed class SettingsFiles(IConfiguration configuration)
     public void Load() => (configuration as IConfigurationRoot)?.Reload();
 
     /// <summary>
-    /// Whether the configuration holds everything that the files on disk set. It doesn't after an edit that was not loaded yet, nor
-    /// when the watcher met a file that it couldn't read, which empties the settings of that file.
+    /// Whether the configuration has every setting that the files on disk have. Settings are missing after the watcher met a file
+    /// that it couldn't read, which empties the settings of that file.
     /// </summary>
+    /// <remarks>Values aren't compared: an older value is still a valid one, and an application may have set another in code.</remarks>
     /// <inheritdoc cref="Load" path="/exception"/>
     public bool AreLoaded() => configuration is not IConfigurationRoot root || root.Providers.OfType<FileConfigurationProvider>().All(IsLoaded);
 
     private static bool IsLoaded(FileConfigurationProvider loaded)
     {
-        using var onDisk = new ConfigurationRoot([loaded.Source.Build(new ConfigurationBuilder())]);
-        return onDisk.AsEnumerable().All(setting => setting.Value is null || (loaded.TryGet(setting.Key, out var value) && value == setting.Value));
+        // Disposed on its own, because the root's constructor reads the file and can throw.
+        using var provider = (FileConfigurationProvider)loaded.Source.Build(new ConfigurationBuilder());
+        using var onDisk = new ConfigurationRoot([provider]);
+        return onDisk.AsEnumerable().All(setting => setting.Value is null || loaded.TryGet(setting.Key, out _));
     }
 }

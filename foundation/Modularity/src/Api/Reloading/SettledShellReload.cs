@@ -15,22 +15,36 @@ internal static class SettledShellReload
     private const int MaxAttempts = 3;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
-    public static Task<ReloadResult> ReloadWhenSettledAsync(this IShellRegistry registry, string name, ILogger? logger, CancellationToken cancellationToken) =>
-        RetryAsync(() => registry.ReloadAsync(name, cancellationToken), IsConfigurationChangedDuringComposition, logger, cancellationToken);
+    public static async Task<ReloadResult> ReloadWhenSettledAsync(this IShellRegistry registry, string name, ILogger? logger, CancellationToken cancellationToken) =>
+        await RetryAsync(registry, await registry.ReloadAsync(name, cancellationToken), logger, cancellationToken);
 
-    /// <summary>Reloads every active shell. One that fails, or is gone from the configuration, doesn't keep the others from reloading.</summary>
-    public static Task<IReadOnlyList<ReloadResult>> ReloadActiveWhenSettledAsync(this IShellRegistry registry, ILogger logger, CancellationToken cancellationToken) =>
-        RetryAsync(() => registry.ReloadActiveAsync(null, cancellationToken), results => results.Any(IsConfigurationChangedDuringComposition), logger, cancellationToken);
-
-    private static async Task<T> RetryAsync<T>(Func<Task<T>> reload, Func<T, bool> isUnsettled, ILogger? logger, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reloads every active shell. One that fails, or is gone from the configuration, doesn't keep the others from reloading, and
+    /// one that reloaded isn't reloaded again for another's retry.
+    /// </summary>
+    public static async Task<IReadOnlyList<ReloadResult>> ReloadActiveWhenSettledAsync(this IShellRegistry registry, ILogger logger, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        var results = (await registry.ReloadActiveAsync(null, cancellationToken)).ToArray();
+        for (var index = 0; index < results.Length; index++)
         {
-            var result = await reload();
-            if (attempt == MaxAttempts || !isUnsettled(result)) return result;
-            logger?.LogInformation("Configuration changed while a shell was composing; reloading again (attempt {Attempt} of {MaxAttempts}).", attempt + 1, MaxAttempts);
-            await Task.Delay(RetryDelay, cancellationToken);
+            try { results[index] = await RetryAsync(registry, results[index], logger, cancellationToken); }
+            catch (Exception error) when (error is ShellBlueprintNotFoundException or ShellBlueprintUnavailableException)
+            {
+                results[index] = results[index] with { Error = error };
+            }
         }
+        return results;
+    }
+
+    private static async Task<ReloadResult> RetryAsync(IShellRegistry registry, ReloadResult result, ILogger? logger, CancellationToken cancellationToken)
+    {
+        for (var attempt = 2; attempt <= MaxAttempts && IsConfigurationChangedDuringComposition(result); attempt++)
+        {
+            logger?.LogInformation("Configuration changed while shell '{ShellName}' was composing; reloading it again (attempt {Attempt} of {MaxAttempts}).", result.Name, attempt, MaxAttempts);
+            await Task.Delay(RetryDelay, cancellationToken);
+            result = await registry.ReloadAsync(result.Name, cancellationToken);
+        }
+        return result;
     }
 
     // CShells exposes no dedicated type for this refusal. Its message is "Configuration changed <phase> shell '<name>'. Retry activation or reload."

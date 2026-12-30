@@ -39,8 +39,8 @@ Things to know about a reload:
   stops.
 - Until the old shell has finished, the host runs two. It can then use up to twice its database connections and run up
   to twice the jobs that `JobsPerHost` allows.
-- An activity that never returns stays behind in the old shell and holds its memory until the host restarts. The host log
-  reports it as critical.
+- An activity that never returns stays behind in memory with the old shell until the host restarts. If it blocks a thread,
+  the host log reports it as critical.
 - An optional settings file that is missing counts as empty. Replace a file in one step instead of deleting it first.
 - A role that is removed from the settings stays in the database.
 
@@ -76,10 +76,10 @@ of `200`:
   reported for it; its message stays in the host's log.
 
 When a settings file can't be read, no shell reloads and the answer is a `500` with the title `Configuration not
-readable` and none of the fields below.
+readable`.
 
-The body is `application/problem+json` in all cases, with the standard `type`, `title`, `status` and `detail`
-(one sentence per shell) and these fields:
+The body is always `application/problem+json`, with the standard `type`, `title`, `status` and `detail`
+(one sentence per shell). Unless a settings file couldn't be read, it also has these fields:
 
 | Field | Meaning |
 | --- | --- |

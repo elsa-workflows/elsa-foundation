@@ -99,18 +99,18 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Reloads_again_when_the_configuration_changed_while_a_shell_was_composed()
+    public async Task Reloads_only_the_shell_again_whose_configuration_changed_while_it_was_composed()
     {
-        var reloads = 0;
-        _registry.BeforeReload = () => _registry.Results =
-        [
-            new ReloadResult("default", null, null, reloads++ == 0 ? new InvalidOperationException("Configuration changed before composing shell 'default'. Retry activation or reload.") : null)
-        ];
+        ReloadResult Refused(string shell) => new(shell, null, null, new InvalidOperationException($"Configuration changed before composing shell '{shell}'. Retry activation or reload."));
+        _registry.Results = [new ReloadResult("default", null, null, null), Refused("tenant-a"), Refused("removed")];
+        _registry.Again = shell => shell == "removed" ? throw new ShellBlueprintNotFoundException(shell) : new ReloadResult(shell, null, null, null);
 
         using var response = await ReloadAsync();
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(2, reloads);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, body.GetProperty("reloaded").GetInt32());
+        Assert.Equal("removed", Assert.Single(body.GetProperty("shells").EnumerateArray()).GetProperty("shell").GetString());
+        Assert.Equal(["tenant-a", "removed"], _registry.ReloadedAgain);
     }
 
     private static readonly string HostDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
@@ -250,7 +250,18 @@ public sealed class FoundationHostReloadEndpointTests : IAsyncLifetime
         }
 
         public IReadOnlyCollection<IShell> GetActiveShells() => throw new NotSupportedException();
-        public Task<ReloadResult> ReloadAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        /// <summary>Answers a reload of one shell.</summary>
+        public Func<string, ReloadResult> Again { get; set; } = _ => throw new NotSupportedException();
+
+        public List<string> ReloadedAgain { get; } = [];
+
+        public Task<ReloadResult> ReloadAsync(string name, CancellationToken cancellationToken = default)
+        {
+            ReloadedAgain.Add(name);
+            return Task.FromResult(Again(name));
+        }
+
         public Task<IShell> GetOrActivateAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IShell> ActivateAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IDrainOperation> DrainAsync(IShell shell, CancellationToken cancellationToken = default) => throw new NotSupportedException();

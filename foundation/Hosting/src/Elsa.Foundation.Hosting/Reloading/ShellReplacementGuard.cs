@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Foundation.Hosting.Reloading;
 
-/// <summary>Checks whether a shell may be replaced, before CShells configures any feature of its replacement.</summary>
+/// <summary>Checks whether a new generation of a shell may be made, before CShells configures any of its features.</summary>
 internal sealed class ShellReplacementGuard(IServiceProvider host,
     ILogger<ShellReplacementGuard> logger, IShellSettingsPreparer? inner) : IShellSettingsPreparer
 {
@@ -44,15 +44,14 @@ internal sealed class ShellReplacementGuard(IServiceProvider host,
                 requirement.FeatureName, context.ShellId.Name);
             throw new InvalidOperationException("The active shell requires a host restart before replacement.");
         }
-        if (active is not null)
-            EnsureSettingsAreLoaded(context.ShellId.Name);
+        EnsureSettingsAreLoaded(context.ShellId.Name);
 
         return inner?.PrepareAsync(context, cancellationToken) ??
             Task.FromResult(ShellSettingsPreparationResult.Unchanged(context));
     }
 
     /// <summary>
-    /// The replacement was just composed from the configuration in memory. Without this, one that is composed after the watcher met a
+    /// The shell was just composed from the configuration in memory. Without this, one that is composed after the watcher met a
     /// half-written file would miss all settings of that file.
     /// </summary>
     private void EnsureSettingsAreLoaded(string shell)
