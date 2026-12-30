@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text.Json;
 using Elsa.Serialization.Core;
 using Elsa3.Migration.Tooling.Report;
-using Elsa3.Migration.Tooling.SuspectedSecrets;
 using Elsa3.Models;
 
 namespace Elsa3.Migration.Tooling;

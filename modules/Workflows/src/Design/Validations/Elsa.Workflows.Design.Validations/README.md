@@ -129,6 +129,25 @@ The script is read through `IJavaScriptScriptOutcomeAnalyzer` (`Elsa.Expressions
 JavaScript feature registers, so this project holds no JavaScript parser. The dependency is optional: in a host without
 the JavaScript feature the validator returns nothing.
 
+## Suspected secrets
+
+`WorkflowSecretWarningsFeature`, named `WorkflowSecretWarnings`, is a separate, optional feature. It adds one more
+`IDraftValidator`, which warns when a workflow appears to hold a secret in plain text: in an activity input (a URL,
+header, body or script included), or in the default value of a variable or workflow input. Its findings have type
+`Secrets/SuspectedPlainText` and severity `Warning`, so they never block a save or a publication. They name the place
+and the kind of secret, never the value.
+
+- **No warning does not prove that a workflow holds no secret.** `SuspectedSecretSearch` recognises secrets by name and
+  by format only, and a warning can be a false alarm.
+- What the credential-literal rule below refuses gets no warning as well: the value of an input that its activity declares
+  a credential, and a map that sets a declared credential key.
+- The body of a reusable activity is not checked; draft validation covers workflows.
+- To turn the warnings off, leave the feature out of the shell. To use other rules, leave it out and register your own
+  `IDraftValidator`.
+
+`SuspectedSecretSearch` is in `Elsa.Workflows.Design.Validations.Core`, because the Elsa 3 migration tool uses it too, for its
+[report](../../../../../Elsa3/src/Migration/Tooling/README.md#suspected-secrets).
+
 ## The credential-literal rule (spec 188, FR-008, FR-009)
 
 An input the activity declares a credential (`[ActivityInput(IsCredential = true)]`, read from the catalog's
