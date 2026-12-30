@@ -1,62 +1,57 @@
-# Template of a problem page
+# Template of a best-practices page
 
-The Elsa 4 documentation has three layers: Reference (what exists), Building and running in `website/docs/solution/` (how the platform team builds building blocks and sets up and tests a solution), and Best practices (how the workflow engineer models business problems). A problem page belongs to Best practices; build detail belongs in Building and running.
+The Elsa 4 documentation has three layers. Reference tells what exists. Building and running, in `website/docs/solution/`, tells how the platform team builds and operates a solution. Best practices tells how to model a business process.
 
-Every problem page in `website/docs/best-practices/` has these sections, in this order, each as a `##` heading with exactly this text. `generate.py` refuses a page with a missing, extra or misplaced section.
+A best-practices page teaches one modelling decision. The pattern comes first. The Elsa 4 capability comes after it. The page is not a manual for a screen or an activity.
+
+`check.py` beside this file refuses a page that does not follow the template.
 
 ```markdown
-# <Title: an imperative, such as "Call another system">
+# <An action, such as "Wait with a deadline">
 
-## Problem
+> **In one sentence:** <the advice>
 
-## What Elsa 4 does for you
-
-## Practice
-
-## Why
-
-## Rules
-
-## In the workflow
-
-## Building blocks
-
-## Elsa 4 capabilities used
-
-## Checks
+## The problem
+## What to do
+## When to use this
+## Common mistakes
+## Model it in Elsa 4
+## Check yourself
+## How sure are we?
+## Sources
 ```
 
 ## The sections
 
-**Problem.** The question the process must answer, with one concrete example from a business. Then the quick way it is usually done and what goes wrong with it. Two or three short paragraphs.
+**In one sentence.** The advice. A reader can stop here.
 
-**What Elsa 4 does for you.** A bulleted list of what Elsa 4 already does or keeps for this problem, so that nobody draws it again. End with what is *not* done for you when that is the trap, for example how long run history is kept. When Elsa does nothing for the problem, say so in one sentence and name what comes closest.
+**The problem.** What goes wrong in real life, with one concrete case. No product names.
 
-**Practice.** The rule in one bold paragraph. Then a small Mermaid diagram that reads as the business procedure. Then, where the reader must choose between forms, a comparison table (`| Situation | Use |` or similar). At most one short paragraph may explain the diagram or the table.
+**What to do.** The practice as a business procedure. Use one example through the whole page, and at least one Mermaid diagram or table. No product names. At most three diagrams.
 
-**Why.** Short reasons for the practice: what breaks without it, what it protects. Bullets or two to four short paragraphs. No steps here.
+**When to use this.** When the practice fits, and when it does not. Advice without limits becomes dogma.
 
-**Rules.** A numbered list. Each item starts with the rule in bold, followed by one or two sentences. Links to other pages go here.
+**Common mistakes.** A table: `| Mistake | What happens | Do this |`.
 
-**In the workflow.** Numbered steps in the designer, for the workflow engineer. Name activities, inputs and outcomes in bold as Studio shows them. Name the menu or panel when a setting is not on the canvas.
+**Model it in Elsa 4.** Which capability plays which part of the pattern. Link each activity to the generated reference. Do not describe clicks, defaults or limits: the reference has them.
+If the default host refuses a capability, write `*Not yet run by the default host.*` beside it, once per page. Then write "**Until then:**" and a form that works today. If no such form exists, say that.
 
-**Building blocks.** What the page needs in the toolbox or around the process, as one table:
+**Check yourself.** Three to five questions for the modeller and the reviewer, as `- [ ]` items.
 
-```markdown
-| Building block | Kind | You need it when |
-|---|---|---|
-| "Get policy" and one activity per operation on a system | Connector activity | The same call is drawn twice, or a call needs more than an address and a body |
-```
+**How sure are we?** A table: `| Advice | Support | Limits |`. The support is one of these labels:
 
-- *Building block*: what it is, in business words.
-- *Kind*: one of the kinds on [Extending the toolbox](../../../website/docs/best-practices/extending-the-toolbox.md): Activity, Connector activity, Connection, Host function, Script library, Pick list, Decision activity, Undo activity, Trigger, Permission, Setting, Service, Host setting, Agreement, Report, Check in the pipeline.
-- *You need it when*: the sign, in an existing or a new workflow, that it is missing or needed.
+| Label | Meaning |
+|---|---|
+| **Measured** | Research measured the effect, or proved it for a stated model |
+| **Defined** | A standard or an original paper defines it, or argues it. This does not show that it works better |
+| **Established practice** | Experts or suppliers who do not depend on each other agree. Nobody measured it, as far as we know |
+| **Our choice** | Our judgement. You can choose differently |
 
-The table may be followed by one short paragraph that says what to specify when asking for the most important block, and by a link to the page that shows how it is built. Never name a job title: the platform team provides building blocks (see Extending the toolbox).
+Do not give a label that is stronger than the source. Name conflicts between sources. If the evidence contradicts a rule, remove the rule.
 
-**Elsa 4 capabilities used.** A bulleted list: `- **Name**: what it does.` Use one to three short sentences. Do not join facts with ", and" to make one sentence. When the capability is an activity, or a setting of one, link the name to its page in the generated reference: `- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: …`. The reference holds the inputs, defaults, outcomes and limits; the page says only what the practice relies on. A capability that the default host does not run yet ends its item with exactly ` *Not yet run by the default host.*` The generator collects these into `catalogue.json`. The gap is also recorded in `findings.md`. Do not explain the gap on the page.
+**Sources.** Links with the kind of source. Open a source before you cite it. If only the abstract was read, write "abstract". Mark a supplier as "supplier". Do not copy text.
 
-**Checks.** `- [ ] ` items. One condition per check, true when the practice is followed. Each must be verifiable by a reviewer looking at the workflow, its settings or its runs, or by a script over the definitions. Write it so that it also finds the problem in a workflow that already exists. No "agreed", "written down" or "matches compliance" unless the check says where it is written.
+The research behind the pages is in `docs/analysis/best-practices-evidence.md`.
 
 ## Language
 
@@ -85,6 +80,8 @@ All three layers of the documentation (Best practices, Building and running, Ref
 
 ### Words
 
+The pattern sections of a best-practices page describe the business. There, general words such as "sub-process" and "separate process" are correct. The section "Model it in Elsa 4" uses the words of this table.
+
 One word for one meaning, and one meaning for one word. A word in the first column may be a noun and a verb only when both have the same meaning, such as "a run" and "the host runs the workflow".
 
 | Use | Meaning | Not |
@@ -92,6 +89,7 @@ One word for one meaning, and one meaning for one word. A word in the first colu
 | workflow | What the workflow engineer draws and publishes | flow, process (for the workflow itself), program |
 | business process, process | The work in the business that a workflow automates | workflow (for the business work) |
 | definition | The stored, versioned form of a workflow or a reusable activity. Use it only when the stored form matters | workflow definition, model, JSON |
+| case | One piece of business work that a process carries out, such as one order. Use it for the business work | run (for the business work), instance |
 | run | One execution of a workflow, from start to end | instance, workflow instance, execution, execute |
 | step | One activity placed in a workflow | box, node, shape, task (except user task) |
 | activity | A kind of step in the toolbox, built in code | component, custom activity, node type |
@@ -103,7 +101,7 @@ One word for one meaning, and one meaning for one word. A word in the first colu
 | output | One named part of a result, or a value that a workflow returns | return |
 | fault | The record that a step did not work. "The step faults" has the same meaning | error (except an HTTP or server error), exception, throw, crash |
 | failure | The plain word for "a step did not work", before Elsa records it | error |
-| rejection | A business answer "no". It is an outcome, not a fault | error, failure |
+| refusal, rejection | A business answer "no". The guide writes "refusal". Building and running writes "rejection". It is an outcome, not a fault | error, failure |
 | incident | The record of a fault on a run, for the operator | alert, issue |
 | retry | Try a failed call or step again. "A retry" has the same meaning | re-execute, try again (when a term is needed) |
 | call | One use of another system or of a function by a step. "The step calls the system" has the same meaning | invoke, hit, request (for the call itself) |
@@ -138,25 +136,16 @@ Keep British spelling (organisation, behaviour). It does not make the text harde
 
 ## Examples
 
-The guide is for any business. Its examples come from one domain, an insurance company, so that they connect across pages. An example must read as an example, never as the subject of the guide.
-
-- **Problem** tells one concrete case. It may use the example domain freely.
-- **Practice**, **Why**, **Rules**, **Building blocks**, **Elsa 4 capabilities used** and **Checks** state the practice for any business. Where a concrete case helps, mark it: "for example", "such as", or a diagram introduced with "For example, in an insurance company:".
-- **In the workflow** may use the example of the page, introduced as such.
-- Pages that are not problem pages (principles, glossary, building capabilities, extending the toolbox) follow the same rule. Where you give instances, prefer instances from more than one domain: "an order number, a claim number or a case number".
+The guide is for any business. Each page uses one example. Use different domains on different pages: a shop, a town, a school, a garage, an insurer. An example must read as an example, never as the subject of the guide.
 
 ## Not on a page
 
 - Elsa 3. A guide page never compares with Elsa 3: no mention, no link, no advice about migration. A comparison without the name is also a comparison, such as "no longer", "used to" or "the old way". Describe only how to model the process in Elsa 4.
-- Gaps in the product and ideas for engine features: those go in `findings.md`.
-- Class names, attributes, templates and other build detail: those go on `website/docs/solution/building-capabilities.md`, in Building and running.
+- Gaps in the product: those go in `findings.md` beside this file.
+- Steps in the designer, class names, settings of the host and other technical detail: those go in Building and running, or in the Reference.
 
 ## Keeping the guide current
 
-The guide is canonical documentation: readers and their AI assistants build skills from it. It must say what Elsa 4 offers and how it works today.
-
-- A change to a capability that a page names updates that page in the same pull request. `pages.json` lists the capabilities each page relies on.
-- A module that the host must compose, such as decisions, user tasks or connections, is a Host setting building block, not a marker. The marker is for a capability that the engine refuses even when its module is composed.
-- When the default host starts to run a capability, remove its *Not yet run by the default host* marker from every page and its row from `findings.md` section 1.
-- Run `python tools/docs/best-practices/generate.py` after every change, and `--check` before you push.
-
+- A change to a capability that a page names updates that page in the same pull request.
+- When the default host starts to run a capability, remove the marker and the "Until then" text from every page. Remove its row from `findings.md`.
+- Run `python tools/docs/best-practices/check.py` after every change.

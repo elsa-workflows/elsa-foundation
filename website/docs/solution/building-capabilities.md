@@ -1,6 +1,6 @@
 # Building capabilities
 
-This page is for the platform team: the people who build the building blocks that workflow engineers use. Today the platform team builds them in .NET. [Extending the toolbox](../best-practices/extending-the-toolbox.md) explains the same building blocks for the workflow engineer. It tells what they are, when you need one and how to ask for it. This page tells how to build them well, and what each page of the [best-practices guide](../best-practices/README.md) asks for.
+This page is for the platform team: the people who build the building blocks that workflow engineers use. Today the platform team builds them in .NET. [Extending the toolbox](extending-the-toolbox.md) explains the same building blocks for the workflow engineer. It tells what they are, when you need one and how to ask for it. This page tells how to build them well, and what the practices of the [best-practices guide](../best-practices/README.md) ask for.
 
 ## What you can build
 
@@ -24,20 +24,20 @@ This page is for the platform team: the people who build the building blocks tha
 4. **Report a failure as a fault** with a stable code, a category and a clear message. Do not return a success flag.
 5. **Return a typed result** with the fields that the process uses. If the answer comes from a configurable source, include the name and the version of that source. A rule set or a service with versions is such a source. The workflow can then record them.
 6. **Make a repeat harmless.** Use the operation key that the host gives the activity. Then a step that runs again after the host stops unexpectedly does not write twice. Write "safe to repeat" in the description of the activity, because the canvas does not show it.
-7. **Keep its contract stable.** A published workflow uses the newest installed version of the activity with the same major number. Within a major version, do not remove or rename an input, output or outcome. Do not add an outcome and do not change a meaning. A change that breaks the contract gets a new major version. The old major version stays installed while workflows and their runs use it. See [Keep the contracts a workflow depends on stable](../best-practices/keep-contracts-stable.md).
+7. **Keep its contract stable.** A published workflow uses the newest installed version of the activity with the same major number. Within a major version, do not remove or rename an input, output or outcome. Do not add an outcome and do not change a meaning. A change that breaks the contract gets a new major version. The old major version stays installed while workflows and their runs use it. See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
 8. **Release tests with it.** A workflow engineer cannot debug your activity.
 
 ## What the default host does not run yet
 
 The default host refuses to publish a workflow with an installed activity that no composed feature registers. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
 
-## What each page asks of you
+## What the modelling practices ask of you
 
-The tables below come from the "Building blocks" section of every page. Each table links to the page that explains why.
+Workflow engineers model a process with the practices of the best-practices guide. The tables below list what each subject can need from you. The how-to pages in this section have their own tables.
 
-## Before you draw
+### Scope a process before you draw it
 
-### [Scope a process before you draw it](../best-practices/scope-a-process.md)
+Guide: [Set the boundaries of one process](../best-practices/set-the-boundaries.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -48,43 +48,21 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A controlled owner tag, such as an owning team, with the agreed owners as its values | Pick list | Nobody can list the workflows of one owner |
 | Figures per step: how often a person changed the proposal, and why | Report | The owner cannot decide what to automate next |
 
-### [Draw a diagram people can read](../best-practices/readable-diagram.md)
+### Draw a diagram people can read
+
+Guide: [Make the diagram readable](../best-practices/make-it-readable.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
 | Activities with a business display name and a short description | Activity | Steps carry the name of their activity type, with or without a number |
 | Activities that return a result in the shape the next step needs, and connector activities that do their own lookup, token and mapping | Connector activity | The same three steps come before every call to a system. Or more than one step in ten sets a variable or runs a script |
 | Activities with declared outcomes that carry business names | Activity | Paths are named after status codes because the activity returns a code |
-| A check that runs the diagram checks of step 10 over the exported definitions, in the delivery pipeline | Check in the pipeline | Diagrams grow past the limit, and nobody sees it before a review |
+| A check that runs your diagram rules over the exported definitions, in the delivery pipeline | Check in the pipeline | Diagrams grow past the limit, and nobody sees it before a review |
 | A short list of agreed terms and step names for the domain, in the folder of the process | Agreement | The same step has three different names in three diagrams |
 
-## Entering and leaving
+### Report the result to whoever started the process
 
-### [Offer a process over HTTP](../best-practices/expose-http-api.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| A validation activity for requests | Activity | Scripts check a request, or "not valid" has more than one shape of findings. See [Validate input and report errors](../best-practices/validate-input.md) |
-| One answer shape: an activity or a shared function that builds the standard body and headers | Activity | Every response carries the same script that builds headers, or two shapes of failure body are in use |
-| Business permissions for endpoints | Permission | Workflow engineers copy a policy name from another endpoint. See [Control who may start, act, see and change](../best-practices/control-access.md) |
-| Authentication of callers on the host, before the request reaches the endpoint | Host setting | Endpoint workflows start with steps that read the caller from a token |
-| The base path of the HTTP routes | Host setting | Routes of one API start with different paths |
-| The HTTP reply deadline (30 seconds unless changed) | Host setting | Callers that wait get 408, or nobody knows how long "answer when done" may take |
-| The largest request body (1 MiB unless changed) | Host setting | Callers get 413 for requests the business expects |
-| Standalone triggers in the host | Trigger | A diagram starts with two triggers that join, or the same process exists once for the schedule and once for the request |
-| A plain API next to the host for questions that hold no process | Service | Endpoint workflows read data and return it, with no decision and no write |
-
-### [Validate input and report errors](../best-practices/validate-input.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| A validation activity, such as "Validate application" or one general "Validate against schema", with the outcomes Valid and Invalid and a typed list of findings | Activity | A validation takes several steps (get the schema, act on "schema not found", validate), or a long script checks fields one by one |
-| Schema names offered as a list on the validation activity | Pick list | Workflow engineers copy a schema into an activity input or a variable default |
-| A schema store that keeps schemas by name and version, readable by the documentation of your API as well | Host setting | Workflow engineers copy schemas between workflows, or the API documentation and the validation disagree |
-| A rule set input on the validation activity, or a decision table, for rules across fields | Decision activity | A hand-written script checks rules that a schema cannot express |
-| The standard "not valid" answer, so every 400 body has one shape | Activity | A script maps validation findings to the failure body, and workflow engineers copy that script |
-
-### [Report the result to whoever started the process](../best-practices/notify-the-caller.md)
+Guide: [Ask, tell and listen](../best-practices/ask-tell-listen.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -95,57 +73,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A delivery record per attempt: recipient, reference, time and the answer of the recipient | Report | Nobody can say if a given caller got a given result |
 | The reference, the result messages and what a repeat looks like, agreed with each caller | Agreement | A caller cannot match a result to its request |
 
-## Access
+### Start work in another domain and learn the result
 
-### [Control who may start, act, see and change](../best-practices/control-access.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| The business permissions from the matrix, registered with the host | Permission | A workflow engineer asks which policy name to type, and the answer is "copy it from that other endpoint" |
-| Roles that match the business roles, each with its permissions | Permission | A role exists that matches no row of any matrix, or a grant of access needs a change of code |
-| The mapping from the identity provider to roles: claim mapping for callers that present a token, provisioning for people who sign in | Host setting | Group or scope names of the identity provider appear in workflows or policy names |
-| A named policy in host code, only where a permission is not enough, such as a client certificate that the endpoint needs | Permission | An endpoint needs a condition that no permission expresses |
-| Authentication of callers on the host, before the request reaches the endpoint | Host setting | Workflows read the caller from a token |
-| The list of public endpoints, each with its reason, kept with the pipeline checks | Agreement | Nobody can say whether an open endpoint is open on purpose |
-| A pipeline check that refuses a wrong setting of Authorize and Policy. It refuses Authorize on and no Policy, and a Policy with Authorize off. It also refuses Authorize off on an endpoint that is not on the public list | Check in the pipeline | Only a reviewer who sees a wrong setting by chance finds it |
-| Separate tenants where two parties must not see the workflows, runs or connections of the other party | Host setting | The name of a customer appears in a policy name |
-| A published copy of what is in force: permissions, roles, who holds what | Report | Nobody on the business side has seen the list of permissions |
-
-### [Use the caller's identity in the process](../best-practices/caller-identity.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| One mapping from claim to caller fact, for example "calling party" from the claim that holds the party's identifier | Host setting | A workflow input has the name token, claims, user or headers. Or a workflow engineer asks how to read a claim |
-| An entry point that authenticates the caller and gives the caller facts to the workflow as its declared inputs. The caller cannot set the facts itself | Trigger | Several workflows start with the same steps to know which partner calls. Or a workflow trusts a field in the request that names the caller |
-| A look-up of the calling party in a registry of parties, with what differs per party: the kind of party, how to report, which products | Activity | A script gets the per-party settings, or a condition contains the name of a partner |
-| One connection per system that the process calls, with rights that fit what the process does | Connection | A variable holds a token, or a step forwards a token to another system |
-| For a system that must know the end user: an activity that takes the calling party as a business input | Connector activity | A step sends the credentials of the caller to another system |
-
-## Working with other systems
-
-### [Call another system](../best-practices/call-a-system.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| "Get policy" and one activity for each business operation on a system | Connector activity | The same Send HTTP Request, with the same settings, is in more than one workflow. Or a request needs more than an address and a body |
-| An activity that replaces a reusable activity with only one call | Connector activity | A reusable activity has a fixed technical input and output, no business decision and many callers. All callers give it the same constant, such as the name of the system |
-| Outcomes with the names of the business answers, and a fault when the system is not available or gives an answer outside its contract | Connector activity | A caller reads the content of the result to know if the call was successful |
-| A named connection for each system, in each environment | Connection | Without it, a person types an address, a token or a key into a step, a header or a variable. Or a script makes an address or reads credentials |
-| Connections and secret resolution composed in the host | Host setting | A step faults because no connection applicator or secret store is composed |
-| Credentials in the secret store, with a reference from the connection | Host setting | A definition or a run contains a credential |
-
-### [Map data between shapes](../best-practices/transform-data.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| A mapping activity: the source message and the mapping name in, a typed message out. Each mapping has a name and a version | Activity | An activity input contains a mapping of many lines. Or a step gets a mapping script from a store and runs it in place |
-| The mapping names as a pick list on the mapping activity | Pick list | A person types a mapping name into a step |
-| Registered types for the messages that workflows exchange | Host setting | Most variables have a free-form type |
-| A script library with the shared functions | Script library | The same function body is in more than one script |
-| Host functions for what a script cannot do itself, such as a look-up in reference data | Host function | A script needs data that only the host can reach |
-| Activities that return the right shape | Activity | Steps named "Fix …", "Convert …" or "Temp …" follow a call or a mapping |
-
-### [Start work in another domain and learn the result](../best-practices/hand-off-between-domains.md)
+Guide: [Split a large process](../best-practices/split-a-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -155,9 +85,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | An event source for results that arrive from outside the host | Trigger | A caller polls another domain to know whether its request is complete |
 | A published list of the hand-offs of each domain: request, inputs, outputs, answers, event names | Agreement | A workflow engineer of another domain must open the workflows to know how to use them |
 
-## Deciding
+### Make a business decision
 
-### [Make a business decision](../best-practices/decide.md)
+Guide: [Keep decision rules out of the flow](../best-practices/keep-rules-out-of-the-flow.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -168,7 +98,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | Activities whose typed results hold the facts that decisions need | Activity | A script or a mapping produces a flag, and a decision in the diagram reads only that flag |
 | Import of existing tables in DMN | Host setting | The business already keeps its rules as DMN tables |
 
-### [Vary behaviour per product or party](../best-practices/vary-per-product.md)
+### Vary behaviour per product or party
+
+Guide: [Split a large process](../best-practices/split-a-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -179,9 +111,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | The published workflows as a list, offered when someone makes a row of the product table | Pick list | A person types a workflow id into the product table by hand |
 | A check that every workflow id in the product table is published in every environment that uses the table | Check in the pipeline | A product table holds workflow ids for a computed Dispatch Workflow target |
 
-## Structure
+### Build a process from sub-processes
 
-### [Build a process from sub-processes](../best-practices/compose.md)
+Guide: [Split a large process](../best-practices/split-a-process.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -191,7 +123,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | Reusable activities turned on in the host, to build them and to run them | Host setting | Workflow engineers cannot build, publish or upgrade sub-processes |
 | A list of the published workflows and the version of each reusable activity that they use | Report | Nobody knows which callers run which version of a sub-process |
 
-### [Keep process context through the steps](../best-practices/carry-context.md)
+### Keep process context through the steps
+
+Guide: [Carry the right data](../best-practices/carry-the-right-data.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -199,35 +133,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | Activities that take business values as inputs and never a "context" | Activity | An activity has one input with the name "context", "data" or "request" |
 | A start request through the API that contains the reference of the caller as the correlation id | Agreement | A script at the start of each workflow makes the correlation id |
 
-### [Use configuration, constants and feature flags](../best-practices/configuration.md)
+### Tell failure from rejection
 
-| Building block | Kind | You need it when |
-|---|---|---|
-| A named settings function for each group of settings. It returns the one value that you ask for, as JSON, and never a secret | Host function | A script reads a full settings object to use one field of it. Or many scripts contain the same lines that find an entry by key |
-| Named settings, such as the number of days that a quote is valid | Setting | Somebody types a constant that the business can change into a step or into the default of a variable |
-| Small helper functions, where a setting needs a calculation around it | Script library | More than one script contains the same calculation around a setting |
-| Pick lists on activity inputs, fixed or from data, for product codes, schema names, mapping names, tenants and parties | Pick list | The default of a variable contains a schema key, a product code, a tenant id or a party id. Or you type the same code in more than one workflow |
-| A named connection for each system | Connection | The default of a variable contains an address or a connector key |
-| A decision table or a decision activity for each feature flag that changes the process | Decision activity | A script or a condition reads a flag |
-| A published list of the setting names and the meaning of each | Report | A workflow engineer cannot find a setting without reading code |
-
-### [Keep large and sensitive values safe](../best-practices/payloads.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| Store activities: "Store document" returns a reference, "Get document" and "Delete document" take one | Activity | A workflow calls a store with Send HTTP Request. Or the workflow saves the same document at more than one point "to be sure" |
-| Activities that get, use and drop a value, such as "Add documents to claim file". It takes references and returns a status | Activity | Variables contain full messages that only one later step reads |
-| A connection for each system that needs a key | Connection | The name of a variable is a token, a key or a connection description. Or a script makes a header from a credential |
-| Credential inputs on activities that need a key and have no connection | Activity | Somebody types a key into an input, or an input reads a key from a variable |
-| Sensitive inputs on activities that take personal data | Activity | A bank account number is visible in the inputs of a step |
-| A mark on each input that an activity copies into its result, its own stored data or a fault | Activity | Somebody can read a secret in a run, because the secret is bound to such an input |
-| A secret store, with rotation | Host setting | A definition, an export or a run contains a secret |
-| Retention, deletion and access rights for the document store | Agreement | Nobody knows how long the store keeps a document, or who deletes it |
-| The host limit for the size of a request | Host setting | The host refuses a request with a large file, and nobody knows which limit applied |
-
-## When things go wrong
-
-### [Tell failure from rejection](../best-practices/fail-and-reject.md)
+Guide: [Separate refusals, exceptions and failures](../best-practices/refusals-exceptions-failures.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -236,9 +144,11 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A short published list of fault codes and categories | Agreement | Reusable activities use codes and categories that nobody else knows |
 | An undo activity for each activity that writes to another system | Undo activity | A write needs an undo when a later step fails, and somebody draws the undo by hand |
 | A custom incident strategy, when the two built-in strategies do not fit | Host setting | Some fault categories must go to another team |
-| A scope activity for a duty that the workflow must do, however the work inside it ends | Activity | A reservation must be released on each way out. See [Protect an entity from concurrent change](../best-practices/protect-an-entity.md) |
+| A scope activity for a duty that the workflow must do, however the work inside it ends | Activity | A reservation must be released on each way out. See [Protect an item from concurrent change](../best-practices/protect-an-item.md) |
 
-### [Undo partial work](../best-practices/undo-partial-work.md)
+### Undo partial work
+
+Guide: [Stay consistent across systems](../best-practices/stay-consistent.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -249,7 +159,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A result on the write activity that contains what the undo needs | Activity | You cannot bind the undo to the result of its step |
 | The other system applies a write a maximum of once for each operation key. It undoes the write for that key. It refuses a late write when the undo is already there | Agreement | A workflow uses a scope for a system, but the owner of that system did not agree to this |
 
-### [Protect an entity from concurrent change](../best-practices/protect-an-entity.md)
+### Protect an entity from concurrent change
+
+Guide: [Protect an item from concurrent change](../best-practices/protect-an-item.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -262,7 +174,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | One scope activity that reserves, runs the steps inside it, and releases at each end of these steps | Activity | Several workflows use the reserve-and-release pattern. Or one workflow has Release in several places |
 | The owning system holds the reservation, with a maximum expiry | Agreement | Entities stay blocked until someone clears them by hand |
 
-### [Survive a repeated request](../best-practices/repeat-safely.md)
+### Survive a repeated request
+
+Guide: [Stay consistent across systems](../best-practices/stay-consistent.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -272,9 +186,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A rule for each caller: it sends a request key with a start and sends the same key on a retry | Agreement | A workflow makes its own identifier for a request at the start. Or a caller must wait and must not retry |
 | The agreement with the owner of each system that the system accepts and remembers the operation key | Agreement | A write activity sends a key, but nobody knows if the other system checks it |
 
-## Volume and people
+### Run a job over many items
 
-### [Run a job over many items](../best-practices/process-many-items.md)
+Guide: [Process many items](../best-practices/process-many-items.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -285,7 +199,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | "Summarise job run", which returns the totals for a job reference | Activity | The only report of a job is "started" |
 | Standalone triggers in the host, with permissions for who may manage, enable and pause them | Host setting | A script reads a schedule or an "enabled" flag from a setting. Or a schedule is far in the future to mean "off" |
 
-### [Hand a case to a person and continue](../best-practices/people-in-the-process.md)
+### Hand a case to a person and continue
+
+Guide: [Give work to people](../best-practices/give-work-to-people.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -297,9 +213,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | Activities that get what a task refers to | Activity | The workflow copies the whole case, with all documents, into the task |
 | A task screen in the business application, through the task API | Agreement | Staff do not work in Studio and decide in another application |
 
-## Keeping track
+### Leave a business audit trail
 
-### [Leave a business audit trail](../best-practices/audit-trail.md)
+Guide: [Record evidence and measure results](../best-practices/evidence-and-measures.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -311,7 +227,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | How long the host keeps run history, and which values it stores | Host setting | The technical history keeps personal data longer than allowed. Or the history is gone before support needs it |
 | A link from a business record to the run, such as the run id or correlation id stored with the record | Activity | Nobody can trace a question about a case to the technical history |
 
-### [Measure the process](../best-practices/measure-the-process.md)
+### Measure the process
+
+Guide: [Record evidence and measure results](../best-practices/evidence-and-measures.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -323,34 +241,9 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | The telemetry of the host sent to the built-in receiver or to the monitoring of the organisation, with the logging sent by category | Host setting | The operator cannot watch technical speed and load apart from business measures |
 | Fixed lists for reasons, as outcomes or as values of a decision table | Pick list | Rejection reasons are free text |
 
-### [Test a workflow and stand in for its surroundings](../best-practices/test-and-mock.md)
+### Change a process that has runs in flight
 
-| Building block | Kind | You need it when |
-|---|---|---|
-| The same connection names in each environment, each with its own address and credentials | Connection | A person changes a workflow when it moves between environments. Or a connector key in the configuration points to a mock |
-| A stand-in service for each system that has no test system, behind the test connection | Connection | A person builds a mock of a system as a workflow with an endpoint |
-| Stand-ins whose answer the test data chooses: a rejection, a slow answer and a failure | Connection | You can reach a rejection path or a failure path only if you change the workflow |
-| A test environment that Studio connects to | Host setting | Workflow engineers publish to production and look at the result to test |
-| Tests for each connector activity that run without a live system | Check in the pipeline | You see the mapping or the failures of a connector activity only in a run of a workflow |
-| A release step that selects what goes to production | Check in the pipeline | A workflow with "Mock" or "Test" in its name is published in production |
-| A scenario runner that starts each scenario, sends what the run waits for, and compares the run with the expected result | Check in the pipeline | One person tests a change and runs the main path once |
-| A coverage report: the steps and outcomes of the published workflow that are in no run of a scenario | Report | A rejection path fails in production, and nobody knows when it last worked |
-| Deadline periods as named settings, with short values in the test environment | Setting | A deadline scenario waits for the real period |
-
-## Running and changing
-
-### [Keep the contracts a workflow depends on stable](../best-practices/keep-contracts-stable.md)
-
-| Building block | Kind | You need it when |
-|---|---|---|
-| Activities whose contract stays compatible within a major version | Activity | A new release of an activity breaks workflows that nobody changed |
-| The old major version of an activity, installed while workflows and runs use it | Host setting | A run that started months ago faults because its activity version is not there |
-| A list of the published workflows that use each setting, script function, connection and event | Report | Nobody knows what a change to a setting or a library will reach |
-| Named settings that steps read through a host function, instead of values typed into steps | Setting | A person types a value that can change into many workflows |
-| A review of changes to settings, script libraries, connections and events in the delivery pipeline | Check in the pipeline | A change to a shared part reaches production without a review |
-| Agreed contracts with other systems: fields, answers, versions | Agreement | A change in another system breaks a workflow without a warning |
-
-### [Change a process that has runs in flight](../best-practices/change-a-running-process.md)
+Guide: [Change a process with open cases](../best-practices/change-with-open-cases.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -362,25 +255,11 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | Connections, settings and secrets with the same names in each environment and different values | Host setting | A person must edit a definition before it can go to the next environment |
 | A report of open runs for each workflow version, by age and by step | Report | Nobody knows how many runs a change touches. Or a release waits until "all open runs are finished" |
 | A tested procedure for each process, for a case that must move to new rules and cannot start again | Agreement | Before a release, a person deletes or cancels open runs to "clean up" |
-| Separate rights to change and to publish, for workflows and for decision tables | Permission | The person who made a change publishes it without a decision. See [Control who may start, act, see and change](../best-practices/control-access.md) |
+| Separate rights to change and to publish, for workflows and for decision tables | Permission | The person who made a change publishes it without a decision. See [Control who may start, act, see and change](control-access.md) |
 
-### [Operate and recover runs](../best-practices/operate-and-recover.md)
+### Wait for something outside the workflow
 
-| Building block | Kind | You need it when |
-|---|---|---|
-| Retries with back-off in each connector activity, for failures that can pass: a time-out, a refused connection, a "try again later" answer | Connector activity | A person draws a loop with a counter and a Delay around a call. Or nobody knows how many attempts a call gets |
-| The number of attempts, the waiting time and the time-out for each connection or system | Host setting | Somebody finds a missing time-out in production. Or a change to a retry needs a new version of a workflow |
-| A fault with a stable code, a category and "can be retried", only after the last attempt | Connector activity | Each incident has the same code and a technical message |
-| Operation keys that each write gives to the other system | Connector activity | An operator retries a run, and the customer gets two letters |
-| A warning when a run faults, when an incident stays open or when the host parks a run | Report | The operator learns about a faulted run from the customer. Or faulted runs are weeks old |
-| A runbook for each fault code: what it means, who repairs it, and if a retry helps | Agreement | Recovery depends on one person |
-| An incident strategy for fault categories that need an answer other than stop or continue | Host setting | Neither Fault nor Continue with incidents fits a category of failure |
-| The reply deadline of HTTP endpoints, and how long the host keeps finished, cancelled and faulted runs | Host setting | Callers wait too long for an answer. Or a person removes old runs by hand |
-| Roles that give the operator `workflows/runtime:manage` without the right to change or publish workflows | Permission | The people who recover runs can also change the workflow |
-
-## Waiting, time and parallel work
-
-### [Wait for something outside the workflow](../best-practices/wait-for-an-event.md)
+Guide: [Ask, tell and listen](../best-practices/ask-tell-listen.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -389,20 +268,24 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | An adapter for each outside signal that is not an HTTP call: a queue message, a file that arrives, a change in a database | Trigger | A workflow runs on a timer only to see if something arrived. Or an operator continues a run each time a message arrives |
 | A producer for a standalone Event trigger, owned by the application, with its own authorisation | Trigger | An event that starts work comes from a source that nobody can pause, inspect or retry |
 | A stable identifier on each delivery | Trigger | The host takes a signal twice when the sender sends it twice |
-| A "get state" operation on each connector activity that starts work in another system, and a way to get an answer again | Connector activity | A deadline path cannot know if the answer came before the wait started. See [Call another system](../best-practices/call-a-system.md) |
+| A "get state" operation on each connector activity that starts work in another system, and a way to get an answer again | Connector activity | A deadline path cannot know if the answer came before the wait started. See [Call another system](call-a-system.md) |
 
-### [Act when something takes too long](../best-practices/deadlines.md)
+### Act when something takes too long
+
+Guide: [Wait with a deadline](../best-practices/wait-with-a-deadline.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
 | Operations that refuse a change that comes too late, with an outcome such as "Already paid" or "Offer cancelled" | Connector activity | One step cancels an offer and another activates it in the same minute. Or a late payment gets lost or activates the policy |
 | An "escalate" activity that informs the responsible person of a team, with the case, the step and the reason | Activity | A script writes the escalation mail. Or a manager must search the group queue to find an overdue task |
-| Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | Connector activity | Many workflows set their own seconds for each call. See [Call another system](../best-practices/call-a-system.md) |
+| Connector activities that set their own timeout from the connection and report "no answer in time" in one agreed way | Connector activity | Many workflows set their own seconds for each call. See [Call another system](call-a-system.md) |
 | A "get state" operation for every operation that starts work elsewhere | Connector activity | A deadline path cannot know if the other system did the work after all |
-| An undo for every operation that the "too late" path must cancel | Undo activity | The "too late" path ends in a step called "notify operations". See [Undo partial work](../best-practices/undo-partial-work.md) |
+| An undo for every operation that the "too late" path must cancel | Undo activity | The "too late" path ends in a step called "notify operations". See [Stay consistent across systems](../best-practices/stay-consistent.md) |
 | The agreed periods as named settings, also the periods in working days | Setting | The same period is a literal in many workflows, and some workflows change it |
 
-### [Do work in parallel](../best-practices/parallel-work.md)
+### Do work in parallel
+
+Guide: [Choose the order and parallel work](../best-practices/order-and-parallel-work.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
@@ -412,12 +295,14 @@ The tables below come from the "Building blocks" section of every page. Each tab
 | A limit for each connection on calls at the same time, where the other system needs one | Host setting | Parallel paths and parallel runs overload another system |
 | One activity that updates a counter or a balance in the system that owns it | Connector activity | Several paths update a shared total in a workflow variable |
 
-### [Keep a process alive for days or months](../best-practices/long-running-process.md)
+### Keep a process alive for days or months
+
+Guide: [Carry the right data](../best-practices/carry-the-right-data.md)
 
 | Building block | Kind | You need it when |
 |---|---|---|
-| Activities that stay compatible within a major version: no removed input, no changed meaning | Activity | After a release, old runs fault with "unknown input" or "unknown activity". See [Keep the contracts a workflow depends on stable](../best-practices/keep-contracts-stable.md) |
-| Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write | Connector activity | After a crash, the step sends a letter twice. See [Survive a repeated request](../best-practices/repeat-safely.md) |
+| Activities that stay compatible within a major version: no removed input, no changed meaning | Activity | After a release, old runs fault with "unknown input" or "unknown activity". See [Keep the contracts a workflow depends on stable](keep-contracts-stable.md) |
+| Activities that pass the [operation key](../glossary.md#operation-key) to the other system on every write | Connector activity | After a crash, the step sends a letter twice. See [Stay consistent across systems](../best-practices/stay-consistent.md) |
 | A host default for the persistence mode that fits the organisation | Host setting | Workflows whose workflow engineer chose nothing get a mode that does not fit them |
 | A view or report of open runs by age and by step | Report | Nobody can say how many runs are open, or how old the oldest is |
-| A store for large content, with activities that take and return references | Connector activity | The data of a run grows with every step. See [Keep large and sensitive values safe](../best-practices/payloads.md) |
+| A store for large content, with activities that take and return references | Connector activity | The data of a run grows with every step. See [Keep large and sensitive values safe](payloads.md) |

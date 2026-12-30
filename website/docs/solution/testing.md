@@ -2,7 +2,7 @@
 
 The platform team tests everything in the repository of a solution. That is each feature that you build, each workflow that you keep, and how they work together. The tests run against the composition in `shells.json`. The host for the tests starts from the same files that run in production. A tagged commit then proves that exactly this composition passes exactly these tests.
 
-This page is for the platform team and for the AI skills that the platform team gives to workflow engineers. A workflow engineer tests a single workflow in the designer. [Test a workflow and stand in for its surroundings](../best-practices/test-and-mock.md) tells how.
+This page is for the platform team and for the AI skills that the platform team gives to workflow engineers. A workflow engineer tests a single workflow in the designer. [Test a workflow and stand in for its surroundings](test-and-mock.md) tells how.
 
 ## Three kinds of test
 

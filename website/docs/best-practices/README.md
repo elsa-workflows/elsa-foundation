@@ -1,116 +1,104 @@
-# Best practices
+# Best practices for modelling business processes
 
-This guide shows how to solve the problems of a business process with Elsa 4 workflows. Each page takes one thing that a process must do and tells how to model it in a workflow.
+This guide helps you design business processes that coordinate systems, people and decisions. Such a process can take seconds or months. Each page takes one modelling problem, gives a pattern for it, and shows which Elsa 4 capability supports the pattern.
 
-The guide is for the **workflow engineer**: the person who draws the workflow. Some practices need [building blocks](extending-the-toolbox.md) that the diagram does not show: activities built in code, connections, functions, permissions and settings. Each page names the building blocks that it needs and when you need them. Then you know what to ask for. The platform team builds these building blocks. [Building capabilities](../solution/building-capabilities.md), in [Building and running](../solution/README.md), tells the platform team what each page asks of it. The [glossary](../glossary.md) explains the words.
+The guide is for the person who designs the process together with the business. You do not have to be a programmer. The [glossary](../glossary.md) explains the words.
 
-The Elsa 4 documentation has three layers. Reference tells what exists. [Building and running](../solution/README.md) tells how the platform team builds building blocks, and how it configures and tests a solution. This guide tells how to model business problems. Detail about the build is in Building and running, not here.
+## Find your page
 
-Every problem page has the same parts:
+| You ask | Go to |
+|---|---|
+| Do we need a workflow for this? | [Decide whether to orchestrate](decide-whether-to-orchestrate.md) |
+| Where does this process stop, and where does the next one begin? | [Set the boundaries of one process](set-the-boundaries.md) |
+| Where do we start to draw? | [Build the model from the outcome](build-from-the-outcome.md) |
+| Nobody can read our diagram. What now? | [Make the diagram readable](make-it-readable.md) |
+| Our diagram is too large, or we have a copy per product. | [Split a large process](split-a-process.md) |
+| The diagram is full of conditions. | [Keep decision rules out of the flow](keep-rules-out-of-the-flow.md) |
+| A person must decide. | [Give work to people](give-work-to-people.md) |
+| We need something from another party. | [Ask, tell and listen](ask-tell-listen.md) |
+| What if nobody answers? | [Wait with a deadline](wait-with-a-deadline.md) |
+| Which check goes first? What can run side by side? | [Choose the order and parallel work](order-and-parallel-work.md) |
+| We have ten thousand items to process. | [Process many items](process-many-items.md) |
+| Which data does the process keep? | [Carry the right data](carry-the-right-data.md) |
+| Is this an error, or an answer? | [Separate refusals, exceptions and failures](refusals-exceptions-failures.md) |
+| Step 4 failed after step 3 took the money. | [Stay consistent across systems](stay-consistent.md) |
+| Two processes change the same thing. | [Protect an item from concurrent change](protect-an-item.md) |
+| The customer changes their mind. | [Plan for cancellation and changes of mind](cancel-and-change.md) |
+| How do we know that the model is right? | [Prove the model with scenarios](prove-with-scenarios.md) |
+| What must we be able to show later? | [Record evidence and measure results](evidence-and-measures.md) |
+| We must change the process, and 300 cases are open. | [Change a process with open cases](change-with-open-cases.md) |
 
-- **Problem**: what the process must do, and what fails with the quick way.
-- **What Elsa 4 does for you**: what Elsa 4 already does or keeps, so that nobody draws it again.
-- **Practice**: the rule, with a small diagram, and a table where you must choose.
-- **Why**: what the practice protects.
-- **Rules**: the rules that follow from it.
-- **In the workflow**: the steps in the designer.
-- **Building blocks**: what must be in the toolbox or around the process, and the sign that it is missing.
-- **Elsa 4 capabilities used**: the activities and features that the page relies on. An activity links to its page in the [reference](../reference/README.md). The page describes a capability marked *Not yet run by the default host* in its designed form. The default host refuses it today.
-- **Checks**: what a reviewer ticks before someone publishes a workflow. The same checks find the problems in workflows that already exist.
+## Eight principles
 
-The guide is for any business process. Its examples come from an insurance company, such as a policy, a claim or an application. One domain lets the examples connect across pages. The practices do not depend on that domain.
+If no page covers your situation, use these principles.
 
-Start with the [principles](principles.md). Then read the pages for the problems of your process.
+1. **Start from the outcome.** Name every way in which the process can end. Give the process one owner.
+2. **Show business choices. Hide technical work.** A step belongs in the diagram if somebody in the business wants to discuss it.
+3. **Write for the reader.** The clearest diagram wins, not the smallest one.
+4. **Every wait has a way out.** The answer may never come. Decide now what happens then.
+5. **A step has three answers: yes, no and "we do not know".** The third answer causes the most expensive mistakes.
+6. **Put the step that you cannot undo as late as possible.** After it, allow only steps that succeed if you repeat them.
+7. **Assume that a step can happen twice.** A repeat must do no harm.
+8. **Assume that the process changes while cases are open.** Somebody's request is always halfway.
 
-AI assistants can also read the guide. Take the pages that your organisation needs. Let your own assistant make its skills from them, for example to draw workflows, to ask for building blocks or to review. `catalogue.json` gives every page in a form that a tool can read. The guide follows what Elsa 4 offers. When a capability changes, the pages that name it change with it.
+These principles are our choice. The pages give the reasons and the evidence.
 
-## Before you draw
+## The pages
 
-- [Scope a process before you draw it](scope-a-process.md)
-- [Draw a diagram people can read](readable-diagram.md)
+**Frame the process**
 
-## Entering and leaving
+1. [Decide whether to orchestrate](decide-whether-to-orchestrate.md)
+2. [Set the boundaries of one process](set-the-boundaries.md)
 
-- [Offer a process over HTTP](expose-http-api.md)
-- [Validate input and report errors](validate-input.md)
-- [Report the result to whoever started the process](notify-the-caller.md)
+**Draw the process**
 
-## Access
+3. [Build the model from the outcome](build-from-the-outcome.md)
+4. [Make the diagram readable](make-it-readable.md)
+5. [Split a large process](split-a-process.md)
+6. [Keep decision rules out of the flow](keep-rules-out-of-the-flow.md)
 
-- [Control who may start, act, see and change](control-access.md)
-- [Use the caller's identity in the process](caller-identity.md)
+**Coordinate people, systems and time**
 
-## Working with other systems
+7. [Give work to people](give-work-to-people.md)
+8. [Ask, tell and listen](ask-tell-listen.md)
+9. [Wait with a deadline](wait-with-a-deadline.md)
+10. [Choose the order and parallel work](order-and-parallel-work.md)
+11. [Process many items](process-many-items.md)
+12. [Carry the right data](carry-the-right-data.md)
 
-- [Call another system](call-a-system.md)
-- [Map data between shapes](transform-data.md)
-- [Start work in another domain and learn the result](hand-off-between-domains.md)
+**Act on what goes wrong**
 
-## Deciding
+13. [Separate refusals, exceptions and failures](refusals-exceptions-failures.md)
+14. [Stay consistent across systems](stay-consistent.md)
+15. [Protect an item from concurrent change](protect-an-item.md)
+16. [Plan for cancellation and changes of mind](cancel-and-change.md)
 
-- [Make a business decision](decide.md)
-- [Vary behaviour per product or party](vary-per-product.md)
+**Keep it right over time**
 
-## Structure
+17. [Prove the model with scenarios](prove-with-scenarios.md)
+18. [Record evidence and measure results](evidence-and-measures.md)
+19. [Change a process with open cases](change-with-open-cases.md)
 
-- [Build a process from sub-processes](compose.md)
-- [Keep process context through the steps](carry-context.md)
-- [Use configuration, constants and feature flags](configuration.md)
-- [Keep large and sensitive values safe](payloads.md)
+## How sure are we?
 
-## When things go wrong
+Every page tells how strong the support for its advice is. It uses four labels:
 
-- [Tell failure from rejection](fail-and-reject.md)
-- [Undo partial work](undo-partial-work.md)
-- [Protect an entity from concurrent change](protect-an-entity.md)
-- [Survive a repeated request](repeat-safely.md)
+| Label | Meaning |
+|---|---|
+| **Measured** | Research measured the effect, or proved it for a stated model |
+| **Defined** | A standard or an original paper defines it, or argues it. This does not show that it works better |
+| **Established practice** | Experts or suppliers who do not depend on each other agree. Nobody measured it, as far as we know |
+| **Our choice** | Our judgement. You can choose differently |
 
-## Volume and people
+Research supports parts of how to *draw* a process. For how to *run* a process over time and across systems, there are clear definitions and strong arguments, but few measurements.
 
-- [Run a job over many items](process-many-items.md)
-- [Hand a case to a person and continue](people-in-the-process.md)
+Know our interest too. This guide comes from the makers of a workflow engine. The page [Decide whether to orchestrate](decide-whether-to-orchestrate.md) also tells when you do not need one.
 
-## Keeping track
+## Capabilities that the default host does not run yet
 
-- [Leave a business audit trail](audit-trail.md)
-- [Measure the process](measure-the-process.md)
-- [Test a workflow and stand in for its surroundings](test-and-mock.md)
+Some pages mark an Elsa 4 capability with this text: *Not yet run by the default host.* The page describes the capability as it is designed. The default host refuses it today. The page then gives a form that works today, or says that there is none.
 
-## Running and changing
+## Related documentation
 
-- [Keep the contracts a workflow depends on stable](keep-contracts-stable.md)
-- [Change a process that has runs in flight](change-a-running-process.md)
-- [Operate and recover runs](operate-and-recover.md)
-
-## Waiting, time and parallel work
-
-- [Wait for something outside the workflow](wait-for-an-event.md)
-- [Act when something takes too long](deadlines.md)
-- [Do work in parallel](parallel-work.md)
-- [Keep a process alive for days or months](long-running-process.md)
-
-## Building blocks
-
-- [Extending the toolbox](extending-the-toolbox.md)
-- [Building capabilities](../solution/building-capabilities.md)
-
-## For reviews
-
-- [Review checklist](review-checklist.md)
-
-## Further reading
-
-The guide rests on established practice in business process automation. These sources give more detail:
-
-- Jan Mendling, Hajo Reijers and Wil van der Aalst, *Seven Process Modeling Guidelines*: rules for a model people can read.
-- Bruce Silver, *BPMN Method and Style*: labels, hierarchy and named end states.
-- Jakob Freund and Bernd Ruecker, *Real-Life BPMN*: executable models, and business against technical errors.
-- The Workflow Patterns initiative: patterns for control flow, data, people and exceptions.
-- The Decision Model and Notation (DMN) standard: decisions apart from the process flow.
-- Gregor Hohpe and Bobby Woolf, *Enterprise Integration Patterns*: correlation, repeat-safe receivers, claim check.
-- Hector Garcia-Molina and Kenneth Salem, *Sagas*: undoing completed steps.
-- Marlon Dumas, Marcello La Rosa, Jan Mendling and Hajo Reijers, *Fundamentals of Business Process Management*: the lifecycle from discovery to monitoring.
-
-## For tools
-
-`catalogue.json` in this folder lists every page with its id, principles, capabilities, building blocks and checks. It also lists the capabilities that the default host does not run yet. A script makes `catalogue.json` from the pages. The same script makes this index, the review checklist and the tables on Building capabilities. Change a page. Then run `python tools/docs/best-practices/generate.py`.
+- [Reference](../reference/README.md): the activities, with their inputs, outcomes and limits.
+- [Building and running](../solution/README.md): how the platform team builds, tests, secures and operates a solution.

@@ -2,7 +2,7 @@
 
 Date: 2026-12-29. Issue #6804, PR #6805. Reviewed after commit `d26de3e0df`, which removed Elsa 3 and migration from the guide.
 
-**Status: proposal. The rewrite has not started. It waits for the three decisions at the end.**
+**Status: closed on 2026-12-30.** Joey chose another base for the rewrite: the proposal of an independent researcher, who did not know this guide. The guide now has 19 pages and a start page. So the structure, the template and the sample page in this review are history. The errors and the evidence still count. File names below are the names before the rewrite.
 
 The first version of this review judged the patterns mostly from general knowledge. An independent researcher then tested the practices against published evidence. The researcher did not see the guide or this review. The full report is [best-practices-evidence.md](best-practices-evidence.md). [What the evidence says](#what-the-evidence-says) gives the result.
 
@@ -282,7 +282,7 @@ Five design rules make the pattern safe:
 
 1. **An undo is a business action.** It does not erase the past. A cancelled booking stays visible, and it can cost money. Agree the undo with the owner of the system.
 2. **Put the risk first.** Do the steps that often fail before the steps that are expensive to undo. Put a step that nobody can undo last. Use one point of no return. With two, the first can succeed and the second can fail.
-3. **Every write and every undo is safe to repeat.** The same request with the same key has one effect. See [Survive a repeated request](../../website/docs/best-practices/repeat-safely.md).
+3. **Every write and every undo is safe to repeat.** The same request with the same key has one effect. See [Survive a repeated request](../../website/docs/best-practices/stay-consistent.md).
 4. **A timeout is an unknown result.** The other system did the work, did not do it, or will still do it. First ask for the status, or send the same request again with the same key.
 5. **An undo is safe when the result is unknown.** It works when there is nothing to undo. After the undo, the other system refuses the original request if it arrives late.
 
@@ -298,7 +298,7 @@ Other processes can see the work before it is complete. So use a state that says
 | Several systems, and each write has an undo | This pattern |
 | A write has no undo | Make it the point of no return. If there are two, look for a "reserve" and "confirm" form of one of them |
 | The writes do not depend on each other | No undo. Let each write succeed or fail alone |
-| The undo needs judgement, such as a refund in part | A task for a person. See [Hand a case to a person and continue](../../website/docs/best-practices/people-in-the-process.md) |
+| The undo needs judgement, such as a refund in part | A task for a person. See [Hand a case to a person and continue](../../website/docs/best-practices/give-work-to-people.md) |
 
 ## Model it in Elsa 4
 
@@ -386,7 +386,7 @@ End of the sample.
 ## What I did not verify
 
 - I ran nothing: no workflow, no host and no Studio session.
-- Error 1 rests on the reference document and the engine code. I found no test that races an **Event** against a **Delay** in a reusable activity. Try it before the rewrite of `deadlines.md`.
+- Error 1 rests on the reference document, the engine code and one engine check. The check `graph-exit` in `engine/tests/Model/Checks/GraphChecks.cs` shows that a **Complete** in one branch removes the **Event** wait in another. No test uses a **Delay** as the other side.
 - "No control in Studio" for First Wins and for the threshold of Parallel rests on a search of the Studio source.
 - I did not check the claims of the nine pages that move out. Check them when they move. This includes size limits, status codes, permissions and how long the host keeps a start key.
 - I did not check the statements in `findings.md` section 6. The guide already marks them as not tried.
