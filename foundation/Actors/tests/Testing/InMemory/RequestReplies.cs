@@ -5,7 +5,7 @@ namespace Elsa.Actors.Testing.InMemory;
 
 internal static class RequestReplies
 {
-    internal static async ValueTask<Reply> WaitAsync(Elsa.Workflows.Engine.Durable.InMemoryStore store, Elsa.Workflows.Engine.Durable.Requests requests, Elsa.Workflows.Engine.Durable.Request request,
+    internal static async ValueTask<Reply> WaitAsync(Elsa.Actors.Durable.InMemoryStore store, Elsa.Actors.Durable.Requests requests, Elsa.Actors.Durable.Request request,
         BoundScope scope, ActorRef? actor, CancellationToken cancellationToken)
     {
         var completion = requests.CompletionOf(request);
@@ -29,9 +29,9 @@ internal static class RequestReplies
         return Present(reply, status);
     }
 
-    internal static Reply Present(Elsa.Workflows.Engine.Durable.Reply reply, ActorStatus? status)
+    internal static Reply Present(Elsa.Actors.Durable.Reply reply, ActorStatus? status)
     {
-        if (reply.Item is Elsa.Workflows.Engine.Durable.CreationResult refusal)
+        if (reply.Item is Elsa.Actors.Durable.CreationResult refusal)
             return new(null, refusal.OwningOperation, Error: refusal.Result switch
             {
                 "StaleSelection" => "stale selection",

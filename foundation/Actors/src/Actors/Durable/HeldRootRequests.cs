@@ -3,12 +3,13 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Durable;
 
-internal enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaiter }
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaiter }
 
-internal static class HeldRootAdmissions
+public static class HeldRootAdmissions
 {
     /// <summary>What an admission means to the caller that waits for it. Without an admission the caller was too late.</summary>
-    internal static HeldRootAdmission ForCaller(this ActorCore.Admission? admission) => admission?.Outcome switch
+    public static HeldRootAdmission ForCaller(this ActorCore.Admission? admission) => admission?.Outcome switch
     {
         null => HeldRootAdmission.Expired,
         ActorCore.AdmissionOutcome.Accepted => HeldRootAdmission.Accepted,
@@ -17,18 +18,30 @@ internal static class HeldRootAdmissions
     };
 }
 
-internal sealed record HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor)
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed record HeldRootRequest
 {
-    internal bool SingleWait { get; init; }
-    internal ActorCore.ActorRef? Receiver { get; set; }
-    internal bool IsOpen => Caller.Tenant == Tenant && !Caller.Done;
+    internal HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor) =>
+        (this.Tenant, this.Node, this.Caller, this.ReleaseBeforeCommit, this.KeepFor) = (Tenant, Node, Caller, ReleaseBeforeCommit, KeepFor);
+    public string Tenant { get; }
+    internal string Node { get; }
+    internal Request Caller { get; }
+    internal bool ReleaseBeforeCommit { get; }
+    public TimeSpan? KeepFor { get; }
+    public Admissions.HeldReply Route => new(Address, Deadline);
+    public string Operation => Caller.Id;
+    public long Deadline => Caller.Deadline;
+    public void ExpectEventRecipients(int count) => Caller.ExpectEventRecipients(count);
+    public bool SingleWait { get; init; }
+    public ActorCore.ActorRef? Receiver { get; set; }
+    public bool IsOpen => Caller.Tenant == Tenant && !Caller.Done;
     internal string Address => Caller.ReplyAddress(Node, ReleaseBeforeCommit);
 
-    internal string EventAddress(int recipient) =>
+    public string EventAddress(int recipient) =>
         ReplyTo.Of(Node, Caller.EventRegistration(recipient), Caller.Deadline, ReleaseBeforeCommit);
 }
 
-internal interface IHeldRootAdmission
+public interface IHeldRootAdmission
 {
     ValueTask<long> ReadClockAsync(CancellationToken token);
     /// <summary>Throws <see cref="RootAdmissionRefused"/> for a start that is refused on arrival, without any work in the database.</summary>
@@ -39,7 +52,7 @@ internal interface IHeldRootAdmission
     ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
 }
 
-internal sealed class HeldRootRequests : IReplyTransport
+public sealed class HeldRootRequests : IReplyTransport
 {
     private readonly IHeldRootAdmission admission;
     private readonly string node;
@@ -49,15 +62,16 @@ internal sealed class HeldRootRequests : IReplyTransport
     private readonly Channel<Reply> arrivals = Channel.CreateUnbounded<Reply>(new() { SingleReader = true });
     private int delivering;
 
-    internal HeldRootRequests(IHeldRootAdmission admission, string node, string? startType)
+    public HeldRootRequests(IHeldRootAdmission admission, string node, string? startType)
     {
         (this.admission, this.node, this.startType) = (admission, node, startType);
         ReplyClock = admission.ReadClockAsync;
     }
 
     internal Requests Pending => requests;
+    public HeldOperatorRequests Operators => new(requests);
 
-    internal async ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop)
+    public async ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop)
     {
         if (destination != node) return false;
         return requests.TryReceive(reply, await admission.ReadClockAsync(stop));
@@ -77,7 +91,7 @@ internal sealed class HeldRootRequests : IReplyTransport
     }
 
     /// <summary>Database time for a delivered batch; a check substitutes a clock that fails.</summary>
-    internal Func<CancellationToken, ValueTask<long>> ReplyClock { get; set; }
+    public Func<CancellationToken, ValueTask<long>> ReplyClock { get; set; }
 
     private async Task DeliverAsync()
     {
@@ -117,7 +131,7 @@ internal sealed class HeldRootRequests : IReplyTransport
         }
     }
 
-    internal async ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target,
+    public async ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target,
         string id, string kind, string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken stop)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -190,7 +204,7 @@ internal sealed class HeldRootRequests : IReplyTransport
             actor is { } targetActor ? admission.ReadStatusAsync(scope.Tenant, targetActor.Id, token) : ValueTask.FromResult<ActorCore.ActorStatus?>(null);
     }
 
-    internal async ValueTask<ActorCore.Reply> RequestOperatorAsync(ActorCore.BoundScope scope, string id,
+    public async ValueTask<ActorCore.Reply> RequestOperatorAsync(ActorCore.BoundScope scope, string id,
         ActorCore.RequestOptions request, TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> issue,
         Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> observeStatus, CancellationToken stop)
     {

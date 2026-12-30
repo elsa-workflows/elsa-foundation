@@ -8,14 +8,15 @@ namespace Elsa.Actors.Durable;
 /// The labels a start gives its actor's first header. A durable start carries them as one canonical text (ordinally
 /// sorted name and value pairs) so that two starts with the same labels compare equal and fingerprint alike.
 /// </summary>
-internal static class StartLabels
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public static class StartLabels
 {
     /// <summary>The label naming the executable a root runs. Its birth records the value for <see cref="Executable"/> reads, so it is limited as a name is.</summary>
     internal const string ExecutableLabel = "executable";
 
     /// <summary>The canonical text of <paramref name="labels"/>, or null when there are none.</summary>
     /// <exception cref="ArgumentException">The labels exceed the header's label limit.</exception>
-    internal static string? Encode(IReadOnlyDictionary<string, string>? labels)
+    public static string? Encode(IReadOnlyDictionary<string, string>? labels)
     {
         if (labels is null || labels.Count == 0) return null;
         // PostgreSQL text cannot hold NUL, and a label reaches the birth row as text: such a start is refused here.
@@ -29,7 +30,7 @@ internal static class StartLabels
     }
 
     /// <summary>Encodes <paramref name="labels"/>, or answers false when they exceed the label limits.</summary>
-    internal static bool TryEncode(IReadOnlyDictionary<string, string>? labels, out string? encoded)
+    public static bool TryEncode(IReadOnlyDictionary<string, string>? labels, out string? encoded)
     {
         try { encoded = Encode(labels); return true; }
         catch (ArgumentException) { encoded = null; return false; }
@@ -40,7 +41,7 @@ internal static class StartLabels
         : DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels).ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>The executable label of a start, which its birth row records.</summary>
-    internal static string? Executable(StartSpec? spec) =>
+    public static string? Executable(StartSpec? spec) =>
         spec?.Labels is { } labels ? Decode(labels).GetValueOrDefault(ExecutableLabel) : null;
 
     /// <summary>Whether a header's labels are exactly the ones the start gave it.</summary>

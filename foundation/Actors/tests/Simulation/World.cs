@@ -1,7 +1,7 @@
 namespace Elsa.Actors.Simulation;
 
 /// <summary>One model's inputs and checks for a single run. Replaying a seed creates a fresh workload.</summary>
-internal interface IModelWorkload
+public interface IModelWorkload
 {
     string Key { get; }
     IExecutionModel ModelFor(Actor actor);
@@ -14,14 +14,16 @@ internal interface IModelWorkload
 // Count is the store's virtual partitions, a fence row and a journal each (0: Partitions); the world places
 // and addresses the first Partitions of them. Set: each node runs one worker for its owned set (DurableHost.ForNode);
 // otherwise a worker per partition, as on a store without owned sets.
-internal sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempts = 3, int Group = 1, bool Upgrade = false,
+public sealed record Config(int Nodes, int Partitions, SimulationFlaw Mutations, int Attempts = 3, int Group = 1, bool Upgrade = false,
     Func<World, IModelWorkload>? CreateWorkload = null, int Count = 0, bool Set = false)
 {
+    internal Config(int nodes, int partitions, Flaw flaws) : this(nodes, partitions, (SimulationFlaw)flaws) { }
+    internal Flaw Flaws => (Flaw)Mutations;
     public int Rows => Count > 0 ? Count : Partitions;
 }
 
 /// <summary>One thing that happens. Concrete, so that a list of them replays without the random generator.</summary>
-internal sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Message? M = null, bool Flag = false)
+public sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Message? M = null, bool Flag = false)
 {
     public override string ToString() => Kind switch
     {
@@ -57,7 +59,7 @@ internal sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Mes
 }
 
 /// <summary>A store call on the wire: the request executes at one moment, its answer arrives at another, or never.</summary>
-internal sealed class Call(string kind, string text, Func<object?> run, Action<object?> ok, Action<Exception> fail)
+public sealed class Call(string kind, string text, Func<object?> run, Action<object?> ok, Action<Exception> fail)
 {
     public string Kind => kind;
     public string Text { get; private set; } = text;
@@ -88,23 +90,28 @@ internal sealed class Call(string kind, string text, Func<object?> run, Action<o
     }
 }
 
-internal sealed class Actor(int id, int node, int partition)
+public sealed class Actor(int id, int node, int partition)
 {
     public int Id => id;
     public int Node => node;
     /// <summary>The worker's one partition; -1 for a node's one worker in a set world, which owns a set.</summary>
     public int Partition => partition;
     public bool Set => partition < 0;
-    public Worker Worker = null!;
+    internal Worker Worker = null!;
+    public bool Owns => Worker.Owns;
+    public bool NeedsFlush => Worker.NeedsFlush;
+    public bool NeedsLoad => Worker.NeedsLoad;
+    public bool NeedsMeet => Worker.NeedsMeet;
+    public IEnumerable<string> Ready => Worker.Ready;
     public IWorkerStore Wire = null!;      // the worker's store: the shared store behind this actor's wire
     public bool Passing;                    // A whole pass is in flight
     public CancellationTokenSource? PassCancel;     // cancelled when the process dies: no turn after that, and no flush
-    public DurableHost? Host;           // a set world's node host (ForNode), whose worker this is
-    public SerialHost? Serial;          // a set world: that host as its layer 1 sees it, one operation at a time
-    public DurableHost NodeHost = null!;    // Its incarnation's host, which keeps the node's heartbeat
-    public GiveUps GiveUps = null!;     // What its runtime gave up, so a partition is adopted only when the runtime did not
-    public TrialGate Gate = null!;
-    public PartitionRuntime Runtime = null!;    // layer 1 of this actor's process: its takes and releases go through it
+    internal DurableHost? Host;           // a set world's node host (ForNode), whose worker this is
+    internal SerialHost? Serial;          // a set world: that host as its layer 1 sees it, one operation at a time
+    internal DurableHost NodeHost = null!;    // Its incarnation's host, which keeps the node's heartbeat
+    internal GiveUps GiveUps = null!;     // What its runtime gave up, so a partition is adopted only when the runtime did not
+    internal TrialGate Gate = null!;
+    internal PartitionRuntime Runtime = null!;    // layer 1 of this actor's process: its takes and releases go through it
     public bool Dead, Zombie;
     public int Version;
     public readonly List<Call> Calls = [];
@@ -333,20 +340,28 @@ internal sealed class Wire(World world, Actor actor) : IWorkerStore
 }
 
 /// <summary>Several nodes against one store, a clock, and an oracle of what was sent.</summary>
-internal sealed partial class World
+public sealed partial class World
 {
     public readonly Config Config;
     public readonly IModelWorkload? Workload;
     public readonly HashSet<string> LandedKeys = new(StringComparer.Ordinal);    // instance|key, including a commit whose answer was lost
-    public readonly InMemoryStore Store;
+    internal readonly InMemoryStore Store;
+    public IReadOnlyDictionary<string, InstanceRow> Instances => Store.Instances;
+    public IReadOnlyDictionary<(int Partition, long Position), JournalRow> JournalRows => Store.Journal;
+    public IReadOnlySet<SubscriptionRow> Subscriptions => Store.Subscriptions;
+    public void Publish(string key, string id, long until) =>
+        EventRouting.PublishAsync(Store, new EventRow(key, id, null, until)).AsTask().Wait();
+    public long PositionOf(int partition) => Store.Partitions[partition].Position;
+    public IWorkerStore WorkerStore => Store;
+    public static List<string> List(Dictionary<string, List<string>> map, string key) => Oracle.List(map, key);
     public readonly List<Actor> Actors = [];
     public readonly int[,] Current;
     public readonly long[] Skew;
     public readonly int[] Incarnation;
     public readonly int[] Versions;     // the counter model's version on each node: a rolling upgrade moves it from 1 to 2 at a restart
-    public readonly PartitionRuntime[] Runtimes;    // layer 1, one per process: the built-in runtime the simulation drives
-    public readonly Dictionary<string, Requests> Processes = new(StringComparer.Ordinal);   // by process name: the requests open there
-    public readonly List<(string Process, Request Request, string Instance)> Asked = [];
+    internal readonly PartitionRuntime[] Runtimes;    // layer 1, one per process: the built-in runtime the simulation drives
+    internal readonly Dictionary<string, Requests> Processes = new(StringComparer.Ordinal);   // by process name: the requests open there
+    internal readonly List<(string Process, Request Request, string Instance)> Asked = [];
     private readonly Dictionary<Request, long> _requestedCreations = [];
     private sealed record Emission(Request Recipient, long Revision, ReplyRelease Release);
     private System.Runtime.CompilerServices.ConditionalWeakTable<Reply, Emission>? _emissions;
@@ -490,7 +505,7 @@ internal sealed partial class World
     }
 
     /// <summary>The runtimes of the processes still running, one per incarnation, zombies included; each sends its node's heartbeat.</summary>
-    public IEnumerable<PartitionRuntime> LiveRuntimes => Actors.Where(a => !a.Dead).Select(a => a.Runtime).Distinct();
+    internal IEnumerable<PartitionRuntime> LiveRuntimes => Actors.Where(a => !a.Dead).Select(a => a.Runtime).Distinct();
 
     /// <summary>A process is alive while any of its workers is.</summary>
     public bool Running(string process) => Actors.Exists(a => !a.Dead && a.Worker.Node == process);
@@ -665,7 +680,7 @@ internal sealed partial class World
             Faults.Add($"I14 {what} started on actor {actor.Id} while {trial[0].Message.Id} was on trial in partition {trial[0].Message.Target.Partition} of the same process");
     }
 
-    internal ValueTask<object?> Work(Actor actor, IJob job, CancellationToken cancel)
+    public ValueTask<object?> Work(Actor actor, SampleJob job, CancellationToken cancel)
     {
         Alone(actor, job.Instance.Id, $"job {job.Key} of {job.Instance}");
         var done = new TaskCompletionSource<object?>();
@@ -893,7 +908,7 @@ internal sealed partial class World
 }
 
 /// <summary>Chooses the next thing to happen from a seed.</summary>
-internal sealed class Generator(int seed, World world)
+public sealed class Generator(int seed, World world)
 {
     private static readonly string[] Bad = ["throw", "spoil", "die", "dierun"];
     private readonly Random _random = new(seed);

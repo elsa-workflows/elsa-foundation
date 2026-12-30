@@ -6,7 +6,7 @@ namespace Elsa.Actors.Persistence.Conformance;
 /// What a storage provider plugs into the conformance suite. The suite reads and writes only through
 /// <see cref="IWorkerStore"/>; everything here is the part it cannot do in a provider-neutral way.
 /// </summary>
-internal interface IStoreProvider
+public interface IStoreProvider
 {
     string Name { get; }
 
@@ -20,7 +20,10 @@ internal interface IStoreProvider
 /// <param name="BrokenFence">MUTATION: the commit ignores epoch and position. The stress test must fail with it.</param>
 /// <param name="Counting">The provider should count what goes on the wire, for <see cref="ProvidedStore.Counter"/>.</param>
 /// <param name="Flaws">A defect switched on in a store that has it, for a mutation's witness (the in-memory store's; others ignore it).</param>
-internal sealed record StoreSetup(bool BrokenFence = false, bool Counting = false, Flaw Flaws = Flaw.None);
+public sealed record StoreSetup(bool BrokenFence = false, bool Counting = false)
+{
+    internal Flaw Flaws { get; init; }
+}
 
 public abstract class ProvidedStore : IAsyncDisposable
 {
@@ -83,9 +86,6 @@ public abstract class ProvidedStore : IAsyncDisposable
     /// </summary>
     public virtual Func<string, Task>? DeleteNodeRecord => null;
 
-    /// <summary>Opens this store as a host does. Null when the store only runs workers.</summary>
-    internal virtual Task<HostSide>? OpenHost() => null;
-
     /// <summary>Things the store itself saw go wrong (the in-memory store's ghost list), checked after a stress run.</summary>
     public virtual IReadOnlyList<string> Ghosts => [];
 
@@ -97,26 +97,6 @@ public abstract class ProvidedStore : IAsyncDisposable
 
     public abstract ValueTask DisposeAsync();
 }
-
-/// <summary>What a host gets from its store.</summary>
-/// <param name="Deliveries">Takes starts, messages, operator commands, schedules and events.</param>
-/// <param name="Reads">Shows the workflows.</param>
-/// <param name="Jobs">Hands out the background jobs of the workflows.</param>
-/// <param name="Owner">Runs the workflows.</param>
-/// <param name="Adapt">Puts the code of a workflow and of a schedule behind the owner.</param>
-/// <param name="AcceptResult">Has the owner accept the result of a job.</param>
-internal sealed record HostSide(IDeliveryStore Deliveries, IReadStore Reads, IWorkerAssignmentStore Jobs, IWorkerStore Owner,
-    Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt, AcceptJobResult AcceptResult)
-{
-    internal const string Workflow = "workflow";
-    internal const string Schedule = "schedule";
-    /// <summary>The tenant whose events the host hands on to another system.</summary>
-    internal const string OutboxTenant = "acme";
-}
-
-/// <param name="result">Null stands for the result that the worker saved.</param>
-/// <param name="receiptRetention">How long the store remembers that it accepted the result.</param>
-internal delegate Task<WorkerResultDisposition> AcceptJobResult(Worker owner, WorkerJobGrant grant, JobFinished? result, TimeSpan receiptRetention);
 
 /// <summary>Counts the store's round trips. <see cref="Read"/> says what was counted since <see cref="Reset"/>.</summary>
 public interface ICostCounter
@@ -131,7 +111,7 @@ public interface ICostCounter
 public sealed record CostReading(int RoundTrips, int Commits, string Detail);
 
 /// <summary>The reference: <see cref="InMemoryStore"/> on a real clock.</summary>
-internal sealed class InMemoryProvider : IStoreProvider
+public sealed class InMemoryProvider : IStoreProvider
 {
     private static readonly long Origin = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private static readonly Stopwatch Watch = Stopwatch.StartNew();

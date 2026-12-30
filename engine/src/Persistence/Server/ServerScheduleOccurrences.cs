@@ -23,9 +23,9 @@ public static partial class ServerHosting
         var store = new DeliveryStore(create, requests?.Wake);
         await new RootSchedules(store, scheduleActorType).VerifyAsync(cancellationToken);
         if (pressure is null)
-            pressure = await EfStore.OpenStandaloneServerPressureAsync(create, cancellationToken);
+            pressure = await ActorOwners.OpenStandaloneServerPressureAsync(create, cancellationToken);
         else
-            await new EfStore(create) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(cancellationToken);
+            await ActorOwners.PrimeAdmissionPressureAsync(create, pressure, cancellationToken);
         return new RootSchedules(store, scheduleActorType, pressure).BindOccurrences(tenant, workflowType);
     }
 }

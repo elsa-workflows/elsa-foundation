@@ -75,7 +75,7 @@ internal static class LongTimerMemoryChecks
                 switch (message.Kind)
                 {
                     case "arm":
-                        turn.Send(turn.Instance.Ref, "firing", options: new SendOptions(DueAt: message.Read<long>()));
+                        turn.Send(turn.Instance.Ref, "firing", options: new SampleSend(DueAt: message.Read<long>()));
                         break;
                     case "firing":
                         state.Fired++;

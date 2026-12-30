@@ -25,9 +25,9 @@ internal sealed class MySqlSessionAbort : IDisposable
 
     // Connector/NET can keep waiting for a pooled connection after cancellation. The opening operation
     // must finish with its own context. No transaction or user code runs in the abandoned operation.
-    internal readonly struct Context(EngineDb db, MySqlSessionAbort? owner) : IAsyncDisposable
+    internal readonly struct Context(ActorDb db, MySqlSessionAbort? owner) : IAsyncDisposable
     {
-        internal EngineDb Database => db;
+        internal ActorDb Database => db;
 
         public ValueTask DisposeAsync()
         {
@@ -36,7 +36,7 @@ internal sealed class MySqlSessionAbort : IDisposable
             return ValueTask.CompletedTask;
         }
 
-        private static async Task DisposeAfterOpenAsync(Task opening, EngineDb database)
+        private static async Task DisposeAfterOpenAsync(Task opening, ActorDb database)
         {
             try { await opening.ConfigureAwait(false); }
             catch (Exception) { } // The caller already observed cancellation or expiry.
@@ -63,7 +63,7 @@ internal sealed class MySqlSessionAbort : IDisposable
     /// Opens the context's connection and covers its session until the result is disposed. Dispose it after the transaction
     /// and before the context: the connection stays checked out until then, so a late KILL cannot reach the pool's next user.
     /// </summary>
-    internal async Task<IAsyncDisposable> CoverAsync(EngineDb db, CancellationToken cancellationToken)
+    internal async Task<IAsyncDisposable> CoverAsync(ActorDb db, CancellationToken cancellationToken)
     {
         var connection = (MySqlConnection)db.Database.GetDbConnection();
         var settings = new MySqlConnectionStringBuilder(connection.ConnectionString)      // read before the open, which hides the password

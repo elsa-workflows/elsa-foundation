@@ -47,13 +47,13 @@ internal static class ParkR14AliasChecks
         protected override IEnumerable<Task> GetScheduledTasks() => Pending;
         public void Drain() { foreach (var task in Pending.ToArray()) { Pending.Remove(task); TryExecuteTask(task); } }
     }
-    private sealed class Probe : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "r14-alias";
         public int Entries;
         protected override void Turn(ITurn turn, List<string> state)
         { foreach (var message in turn.Inbox) { if (message.Kind == "spawn") turn.StartJob("work"); else state.Add(message.Kind); } }
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Interlocked.Increment(ref Entries);
             var pending = new TaskCompletionSource<object?>(); token.Register(() => pending.TrySetCanceled(token)); return new(pending.Task);

@@ -1,3 +1,4 @@
+using Elsa.Actors.Admissions;
 using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -5,8 +6,14 @@ namespace Elsa.Workflows.Engine.Actors;
 /// <summary>
 /// The engine provider supplies actor reads and workflow projections through one store.
 /// </summary>
-internal interface IReadStore : IActorReadStore
+internal interface IReadStore
 {
+    Task<Elsa.Actors.Core.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
+
+    Task<string?> ReadStartFingerprintAsync(string tenant, string reference, CancellationToken token);
+
+    ActorReads OpenActorReads(Elsa.Actors.Durable.FoundationReadCursor cursor, int pageSize);
+
     /// <summary>
     /// The first <paramref name="limit"/> workflows after the reference <paramref name="after"/>, in the order of the references, whose start was
     /// accepted and whose first turn has not committed.

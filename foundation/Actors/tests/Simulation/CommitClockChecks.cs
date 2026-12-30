@@ -270,10 +270,10 @@ sealed class ClockProbe(int version) : IExecutionModel, IModelMetadata
     public ValueTask MetadataAsync(ITurn turn, InstanceStatus status, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("older metadata reader must not execute opaque future state");
     public void TerminateMetadata(object state) { }
-    public bool ProtectsDeletion(object state, long now, ICommitClock clock) => false; // this clock probe promises no receipt retention
+    public bool ProtectsDeletion(object state, long now, SampleClock clock) => false; // this clock probe promises no receipt retention
     public object CreateState(StartSpec start) => new ClockState();
     public object UpgradeState(string state, int fromVersion) => Json.Read<ClockState>(state);
-    public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => new((object?)null);
+    public ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => new((object?)null);
     public ValueTask TurnAsync(ITurn turn, CancellationToken cancellationToken)
     {
         if (version == 1) throw new InvalidOperationException("older model must not execute future private state");
@@ -306,6 +306,6 @@ sealed class ShortClockModel : Model<List<string>>
     protected override void Turn(ITurn turn, List<string> state)
     {
         state.Add(turn.Clock.Capture());
-        turn.Send(turn.Instance.Ref, "later", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(50)));
+        turn.Send(turn.Instance.Ref, "later", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(50)));
     }
 }

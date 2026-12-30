@@ -79,7 +79,7 @@ internal static class FoundationClockChecks
         public int StateVersion => 1;
         public object CreateState(StartSpec start) => new ClockState();
         public object UpgradeState(string state, int fromVersion) => Json.Read<ClockState>(state);
-        public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => new((object?)null);
 
         public async ValueTask TurnAsync(ITurn turn, CancellationToken cancellationToken)
         {
@@ -92,7 +92,7 @@ internal static class FoundationClockChecks
                     Entered.SetResult();
                     await Proceed.Task.WaitAsync(cancellationToken);
                     state.After = turn.Now;
-                    turn.Send(turn.Instance.Ref, "firing", options: new SendOptions(DueAt: state.After + 100));
+                    turn.Send(turn.Instance.Ref, "firing", options: new SampleSend(DueAt: state.After + 100));
                 }
                 else if (message.Kind == "firing")
                     state.FiredAt = turn.Now;

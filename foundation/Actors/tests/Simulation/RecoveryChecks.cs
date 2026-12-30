@@ -3,106 +3,11 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Simulation;
 
-internal static class ContractNativeChecks
+/// <summary>Exercises the real worker, parked input and sweep paths with host-provided actors.</summary>
+public sealed class RecoveryChecks(Func<string, ScenarioActor> create, Func<string, string, bool> completedAsExpected,
+    string timerKind, string resumeKind, string cancelKind)
 {
-    public static async Task Run(Action<bool, string> check)
-    {
-        var direct = typeof(NativeExecutionModel).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
-        var graph = typeof(Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name);
-        var foundationAssembly = typeof(ActorCore.ActorRef).Assembly.GetName().Name;
-        var modelAssembly = typeof(Models.ITurn).Assembly.GetName().Name;
-        check(direct.Contains(foundationAssembly) && direct.Contains(modelAssembly) &&
-            direct.All(name => name == foundationAssembly || name == modelAssembly || name is "Elsa.Workflows.Runtime.Graph" or "Elsa.Workflows.Engine.Model.Activities" ||
-                name?.StartsWith("System.", StringComparison.Ordinal) == true) &&
-            graph.All(name => name?.StartsWith("System.", StringComparison.Ordinal) == true),
-            "the compiled Native execution model uses the public contracts and its layer-three libraries");
-        foreach (var mode in new[] { Modes.Balanced, Modes.Durable })
-        {
-            await Run((ok, label) => check(ok, $"{mode}: {label}"), mode);
-        }
-        await CompletedJobRestore(check);
-        await NativeDetachedHandleChecks.Run(check);
-        await DirectApprovalPreviewChecks.Run(check);
-    }
-
-    private static async Task Run(Action<bool, string> check, string mode)
-    {
-        const long initial = 1_701_800_000_000;
-        const long due = initial + 100;
-        var now = initial;
-        var store = new InMemoryStore(1, () => now);
-        var scope = ContractScopes.Bind("acme");
-        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("native-contract"), "native-contract");
-        ActorCore.IActorReads reads = new ActorList(store, 32);
-        var runtime = new PublicRuntime(ingress, reads);
-        var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("nested", Wf.Set("nested-output", "output", "child value")))
-            .Add(Wf.Workflow("main", TestWf.Sequence("sequence",
-                TestWf.Delay("delay", 100),
-                TestWf.Call("lookup", "pricing"),
-                TestWf.Dispatch("child", "nested", wait: true),
-                TestWf.Event("signal", "approval"),
-                TestWf.Post("send", "https://partner.invalid/notify"))));
-        var sent = new List<NativeOutbound>();
-        var model = new PrototypeEffectModel(new NativeExecutionModel(registry, new NativeOptions()), sent.Add);
-        var reference = (await runtime.StartAsync(scope, "start-native", NativeExecutionModel.Start("main", mode))).Actor!.Value;
-        var target = new ActorCore.Target.Ref(reference);
-        var owner = await Activate("native-first");
-        await Pump(owner);
-
-        var saved = State();
-        var (wait, timer) = saved.Waits.Single(item => item.Value.Kind == "timer");
-        var inputs = await runtime.InboxAsync(scope, reference);
-        var restore = model.RestoreWaits(new(reference, scope.Tenant, model.Key, "main", null), saved);
-        check(timer.Key.StartsWith('~') && timer.Due == due && inputs.Items is [{ Id: var id, Due: due }] && id == timer.Key &&
-            restore.Timers is [{ Id: var restored, Kind: NativeKinds.Timer, Due: due, Payload: var payload }] &&
-            restored == timer.Key && Json.Read<TimerFired>(payload!).Wait == wait,
-            "Native commits the original timer recipe and the same opaque handle returned to the model");
-
-        await ingress.SendAsync(scope, target, "forged-timer", NativeKinds.Timer, Json.Write(new TimerFired(wait)));
-        await Pump(owner);
-        check(State().Waits.ContainsKey(wait) && sent.Count == 0,
-            "an outside timer-shaped message cannot release the Native wait");
-        await ingress.SendAsync(scope, target, "malformed-timer", NativeKinds.Timer, "{");
-        await Pump(owner);
-        check(await reads.GetAsync(scope, reference) is { Header.Status: ActorCore.ActorStatus.Running, Park: null } &&
-            State().Waits.ContainsKey(wait), "an unauthenticated malformed timer is ignored before decoding");
-        await owner.DisposeAsync();
-
-        now = due - 1;
-        await using var successor = await Activate("native-next");
-        await Pump(successor);
-        check(State().Waits.ContainsKey(wait), "the Native timer remains dormant on the successor before its due reading");
-
-        now = due;
-        await Pump(successor);
-        var after = State();
-        check(after.Results.GetValueOrDefault("lookup")?.GetValue<string>() == "answer of pricing" &&
-            after.Results.GetValueOrDefault("child")?["Output"]?.GetValue<string>() == "child value" &&
-            after.Waits.Values.Any(item => item is { Kind: "event", Key: "event:approval" }),
-            "the same Native engine runs the timed resume, background activity and exact child completion through the contract");
-
-        await ingress.SendAsync(scope, new ActorCore.Target.Event("event:approval"), "approved", "published", "yes");
-        await Pump(successor);
-        var key = Models.EffectKey.For(reference.Id, "send", Models.EffectKey.RootPath, mode == Modes.Durable ? 1 : 0);
-        check(await reads.GetAsync(scope, reference) is { Header.Status: ActorCore.ActorStatus.Finished } &&
-            State().Results.GetValueOrDefault("signal")?["Payload"]?.GetValue<string>() == "yes" &&
-            sent is [{ Actor: var sender, EffectKey: var effect, Effect: HttpSendEffect http }] &&
-            sender == reference && effect == key && http.Request.Headers[SendHttpRequest.IdempotencyKeyHeader] == key,
-            "Native finishes from the contract event and its HTTP activity derives the effect key from the opaque actor ref");
-
-        async Task<IScopeActivation> Activate(string node)
-        {
-            var worker = new Worker(node, 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
-                new WorkerOptions { Monotonic = () => now - initial });
-            return (await new DurableHost([worker]).ActivateAsync(0))!;
-        }
-
-        NativeState State() => Json.Read<NativeState>(store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row.State);
-    }
-
-    internal static async Task CheckRecoveryTimers(Action<bool, string> check)
+    public async Task CheckRecoveryTimers(Action<bool, string> check)
     {
         await CheckRecoveredTimer(check);
         await CheckRearmedTimer(sweep: false, check);
@@ -116,7 +21,7 @@ internal static class ContractNativeChecks
         await CheckRetryAllSuppressedTimers(check);
     }
 
-    private static async Task CheckRetryAllSuppressedTimers(Action<bool, string> check)
+    private async Task CheckRetryAllSuppressedTimers(Action<bool, string> check)
     {
         const long initial = 1_701_800_026_000;
         var now = initial;
@@ -125,18 +30,16 @@ internal static class ContractNativeChecks
             ParkedRetentionWindow = TimeSpan.FromMinutes(1), IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100)
         };
         var scope = ContractScopes.Bind("native-retry-all");
-        Node Branch(string name) => TestWf.Sequence("sequence-" + name, TestWf.Delay("delay-" + name, 100), Wf.Set("set-" + name, name, true));
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("timers", TestWf.Parallel("pair", null, Branch("one"), Branch("two")))), new NativeOptions());
+        var scenario = create("timers");
         var faultAt = new HashSet<string>(["timers", "suppress-trip", "retry-all-trip"], StringComparer.Ordinal);
         var offeredTimers = new List<string>();
         var offeredTrips = new List<string>();
-        var worker = new Worker("native-retry-all", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported), new WorkerOptions
+        var worker = new Worker("native-retry-all", 0, store, scenario.Bind(store), new WorkerOptions
         {
             Monotonic = () => now - initial,
             OnTurn = (_, inbox, _) =>
             {
-                var timers = inbox.Where(message => message.Kind == NativeKinds.Timer).ToArray();
+                var timers = inbox.Where(message => message.Kind == timerKind).ToArray();
                 if (timers.Length > 0 && faultAt.Remove("timers")) throw new InvalidOperationException("fail with both due timers");
                 foreach (var trip in new[] { "suppress-trip", "retry-all-trip" })
                 {
@@ -149,12 +52,12 @@ internal static class ContractNativeChecks
         });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 10);
-        var runtime = new PublicRuntime(ingress, reads);
+        var start = scenario.Connect(ingress, reads, scope);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("timers", Modes.Balanced))).Actor!.Value;
+        var reference = await start("timers");
         var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
-        var timers = store.Messages.Values.Where(row => row.Message.Kind == NativeKinds.Timer).OrderBy(row => row.Seq).ToArray();
+        var timers = store.Messages.Values.Where(row => row.Message.Kind == timerKind).OrderBy(row => row.Seq).ToArray();
         if (timers.Length != 2)
         {
             check(false, "the real Native workflow arms both waits before Park");
@@ -223,10 +126,7 @@ internal static class ContractNativeChecks
             await Pump(owner);
         }
         var completed = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
-        var state = Json.Read<NativeState>(completed.Row.State);
-        check(completed is { Park: null, Row.Status: InstanceStatus.Finished } && state.Waits.Count == 0 &&
-            state.Variables.GetValueOrDefault("one")?.GetValue<bool>() == true &&
-            state.Variables.GetValueOrDefault("two")?.GetValue<bool>() == true &&
+        check(completed is { Park: null, Row.Status: InstanceStatus.Finished } && completedAsExpected("timers", completed.Row.State) &&
             offeredTimers.Order(StringComparer.Ordinal).SequenceEqual(timers.Select(timer => timer.Message.Id).Order(StringComparer.Ordinal)) &&
             offeredTrips.SequenceEqual(["suppress-trip", "retry-all-trip"]),
             "both Native frames resume exactly once and each interrupted Consumed input is replayed by RetryAll");
@@ -244,33 +144,30 @@ internal static class ContractNativeChecks
         }
     }
 
-    private static async Task CheckRecoveredTimer(Action<bool, string> check)
+    private async Task CheckRecoveredTimer(Action<bool, string> check)
     {
         const long initial = 1_701_800_015_000;
         var now = initial;
         var store = new InMemoryStore(1, () => now) { ParkedRetentionWindow = TimeSpan.FromMinutes(1) };
         var scope = ContractScopes.Bind("native-recovery");
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
-            TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
-        var model = new NativeExecutionModel(registry, new NativeOptions());
+        var scenario = create("timer");
         ActorCore.IActorReads reads = new ActorList(store, 10);
         var timerOffers = 0;
-        var worker = new Worker("native-recovery", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+        var worker = new Worker("native-recovery", 0, store, scenario.Bind(store),
             new WorkerOptions
             {
                 Monotonic = () => now - initial,
-                OnTurn = (_, inbox, _) => timerOffers += inbox.Count(message => message.Kind == NativeKinds.Timer)
+                OnTurn = (_, inbox, _) => timerOffers += inbox.Count(message => message.Kind == timerKind)
             });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
-        var runtime = new PublicRuntime(ingress, reads);
+        var start = scenario.Connect(ingress, reads, scope);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("timer", Modes.Balanced))).Actor!.Value;
+        var reference = await start("timer");
         var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
-        var timer = store.Messages.Values.Single(row => row.Message.Kind == NativeKinds.Timer);
+        var timer = store.Messages.Values.Single(row => row.Message.Kind == timerKind);
         var timerKey = timer.Message.InboxKey;
-        await ingress.SendAsync(scope, target, "invalid-resume", NativeKinds.Resume, "{");
+        await ingress.SendAsync(scope, target, "invalid-resume", resumeKind, "{");
         await Pump(owner);
         var parked = await reads.GetAsync(scope, reference);
         now += 100;
@@ -302,17 +199,16 @@ internal static class ContractNativeChecks
             await Pump(owner);
         }
         var checkpoint = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
-        var state = Json.Read<NativeState>(checkpoint.Row.State);
         check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && checkpoint is { Park: null, Row.Status: InstanceStatus.Finished } &&
-            state.Waits.Count == 0 && timerOffers == 1 && state.Variables.GetValueOrDefault("result")?.GetValue<string>() == "continued" &&
+            timerOffers == 1 && completedAsExpected("timer", checkpoint.Row.State) &&
             store.Messages.GetValueOrDefault(timerKey) is { Done: true, KeptBy: null } &&
-            store.Messages.Values.Count(row => row.Message.Kind == NativeKinds.Timer) == 1,
+            store.Messages.Values.Count(row => row.Message.Kind == timerKind) == 1,
             "qualified Resume delivers the kept timer under its original key and the Native handler advances its frame once");
     }
 
     private enum RearmedWhenSelected { Pending, Arrived, Consumed, Stale, StaleResume }
 
-    private static async Task CheckRearmedTimer(bool sweep, Action<bool, string> check, bool explicitSelection = false,
+    private async Task CheckRearmedTimer(bool sweep, Action<bool, string> check, bool explicitSelection = false,
         RearmedWhenSelected? testRepeat = null, bool keepMarker = false, bool preserveAfterSweep = false)
     {
         const long initial = 1_701_800_025_000;
@@ -322,9 +218,7 @@ internal static class ContractNativeChecks
             ParkedRetentionWindow = TimeSpan.FromMinutes(1), IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100)
         };
         var scope = ContractScopes.Bind("native-rearm");
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
-            TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
-        var model = new NativeExecutionModel(registry, new NativeOptions());
+        var scenario = create("timer");
         var firstFault = false;
         var secondFault = false;
         var rearmedFault = false;
@@ -334,8 +228,7 @@ internal static class ContractNativeChecks
         var timerOfferedDuringDrain = false;
         Message? siblingTimer = null;
         var siblingRefused = false;
-        Worker MakeWorker(string node) => new(node, 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported), new WorkerOptions
+        Worker MakeWorker(string node) => new(node, 0, store, scenario.Bind(store), new WorkerOptions
         {
             Monotonic = () => now - initial,
             OnPreparedCheckpoint = (opening, _, _) =>
@@ -357,7 +250,7 @@ internal static class ContractNativeChecks
             },
             OnTurn = (actor, inbox, _) =>
             {
-                if (!firstFault && inbox.Any(message => message.Kind == NativeKinds.Timer))
+                if (!firstFault && inbox.Any(message => message.Kind == timerKind))
                 {
                     firstFault = true;
                     throw new InvalidOperationException("fault with due timer");
@@ -376,7 +269,7 @@ internal static class ContractNativeChecks
                     }
                     retryArrivalOffers++;
                 }
-                if (inbox.Any(message => message.Kind == NativeKinds.Timer))
+                if (inbox.Any(message => message.Kind == timerKind))
                 {
                     if (failRestoredTimer)
                     {
@@ -391,12 +284,12 @@ internal static class ContractNativeChecks
         var worker = MakeWorker("native-rearm");
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 10);
-        var runtime = new PublicRuntime(ingress, reads);
+        var start = scenario.Connect(ingress, reads, scope);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("timer", Modes.Balanced))).Actor!.Value;
+        var reference = await start("timer");
         var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
-        var timer = store.Messages.Values.Single(row => row.Message.Kind == NativeKinds.Timer);
+        var timer = store.Messages.Values.Single(row => row.Message.Kind == timerKind);
         var envelope = timer.Message;
         var key = envelope.InboxKey;
         var seq = timer.Seq;
@@ -597,7 +490,7 @@ internal static class ContractNativeChecks
             }
             else if (staleTimer)
             {
-                await ingress.SendAsync(scope, target, "late-native-cancel", NativeKinds.Cancel);
+                await ingress.SendAsync(scope, target, "late-native-cancel", cancelKind);
                 late = store.Messages.Values.Single(row => row.Message.Id == "late-native-cancel");
                 late.Seq = rebuiltTimer.Seq - 2;
             }
@@ -626,11 +519,9 @@ internal static class ContractNativeChecks
         }
         else await Finish(owner);
         var checkpoint = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
-        var state = Json.Read<NativeState>(checkpoint.Row.State);
         check(checkpoint is { Park: null, Row: { Status: InstanceStatus.Finished, ParkTimerDispositions: null } } &&
             timerOfferedDuringDrain == (testRepeat is RearmedWhenSelected.Arrived or RearmedWhenSelected.Consumed or RearmedWhenSelected.Stale or RearmedWhenSelected.StaleResume) &&
-            timerOffers == 1 && state.Waits.Count == 0 &&
-            state.Variables.GetValueOrDefault("result")?.GetValue<string>() == "continued" &&
+            timerOffers == 1 && completedAsExpected("timer", checkpoint.Row.State) &&
             store.Messages.GetValueOrDefault(key) is null or { Done: true, KeptBy: null },
             $"{mode} offers the re-armed timer in the expected phase and resumes the real Native frame exactly once");
         if (testRepeat is { } finalVariant)
@@ -668,18 +559,15 @@ internal static class ContractNativeChecks
         }
     }
 
-    internal static async Task CheckRecoveredSubscription(Action<bool, string> check)
+    public async Task CheckRecoveredSubscription(Action<bool, string> check)
     {
         const long initial = 1_701_800_035_000;
         var now = initial;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-wait-recovery");
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("waiting", TestWf.Sequence("sequence",
-            TestWf.Event("wait", "approval"), Wf.Set("continue", "outcome", "matched"))));
-        var model = new NativeExecutionModel(registry, new NativeOptions());
+        var scenario = create("waiting");
         var siblingRefused = false;
-        var worker = new Worker("recover-subscription", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+        var worker = new Worker("recover-subscription", 0, store, scenario.Bind(store),
             new WorkerOptions
             {
                 Monotonic = () => now - initial,
@@ -702,14 +590,14 @@ internal static class ContractNativeChecks
             });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 10);
-        var runtime = new PublicRuntime(ingress, reads);
+        var start = scenario.Connect(ingress, reads, scope);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("waiting", Modes.Balanced))).Actor!.Value;
+        var reference = await start("waiting");
         var target = new ActorCore.Target.Ref(reference);
         var eventTarget = new ActorCore.Target.Event("event:approval");
         await Pump(owner);
         var initialWait = store.Subscriptions.Single();
-        await ingress.SendAsync(scope, target, "fault", NativeKinds.Resume, "{");
+        await ingress.SendAsync(scope, target, "fault", resumeKind, "{");
         await Pump(owner);
         var parked = await reads.GetAsync(scope, reference);
         await ingress.SendAsync(scope, eventTarget, "while-parked", "event", "before",
@@ -758,58 +646,8 @@ internal static class ContractNativeChecks
         await ingress.SendAsync(scope, eventTarget, "after-resume", "event", "after");
         await Pump(owner);
         var final = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
-        var state = Json.Read<NativeState>(final.Row.State);
-        check(final.Row.Status == InstanceStatus.Finished && state.Variables.GetValueOrDefault("outcome")?.GetValue<string>() == "matched" &&
-            state.Results.GetValueOrDefault("wait")?["Payload"]?.GetValue<string>() == "after",
+        check(final.Row.Status == InstanceStatus.Finished && completedAsExpected("waiting", final.Row.State),
             "a publication after Resume reaches the restored Native wait and completes its frame");
-    }
-
-    private static async Task CompletedJobRestore(Action<bool, string> check)
-    {
-        const long now = 1_701_800_000_000;
-        var store = new InMemoryStore(1, () => now);
-        var scope = ContractScopes.Bind("acme");
-        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("native-job-restore"), "native-job-restore");
-        ActorCore.IActorReads reads = new ActorList(store, 16);
-        var runtime = new PublicRuntime(ingress, reads);
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("job",
-            TestWf.Parallel("parallel", null, TestWf.Call("lookup", "pricing"), Wf.Set("first", "a", 1),
-                Wf.Set("second", "b", 2), TestWf.Event("wait", "signal")))), new NativeOptions());
-        var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("job", Modes.Durable))).Actor!.Value;
-        var instance = new Models.InstanceInfo(reference, scope.Tenant, model.Key, "job", null);
-        var pendingWasRestorable = false;
-        var queuedWasRestorable = false;
-        var sawQueuedCompletion = false;
-        var worker = new Worker("native-job-restore", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
-            new WorkerOptions { Monotonic = () => 0 });
-        await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        for (var pass = 0; pass < 30; pass++)
-        {
-            await Pump(owner, 1);
-            Observe();
-        }
-        var settled = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
-        var applied = Json.Read<NativeState>(settled.State).Results.GetValueOrDefault("lookup")?.GetValue<string>();
-        check(pendingWasRestorable && sawQueuedCompletion && !queuedWasRestorable && applied == "answer of pricing",
-            $"a Durable job restores while pending and its committed agenda result cannot restart it " +
-            $"(pending recipe {pendingWasRestorable}, queued result {sawQueuedCompletion}, queued recipe {queuedWasRestorable}, result {applied})");
-
-        void Observe()
-        {
-            if (store.ReadFoundationActor(scope.Tenant, reference.Id).Actor is not { Row: var row }) return;
-            var snapshot = Json.Read<NativeState>(row.State);
-            var job = snapshot.Waits.SingleOrDefault(wait => wait.Value.Kind == "job").Key;
-            if (job is null) return;
-            var restored = model.RestoreWaits(instance, snapshot).Jobs.Any(recipe => recipe.Key == job);
-            var hasTicket = row.Jobs is not null && DurableKeyJson.ReadKeys(row.Jobs).Contains(job);
-            if (hasTicket) pendingWasRestorable |= restored;
-            if (!hasTicket && snapshot.Agenda.Any(work => work is { Resume: true } && work.Wait == job))
-            {
-                sawQueuedCompletion = true;
-                queuedWasRestorable |= restored;
-            }
-        }
     }
 
     private static async Task Pump(IScopeActivation owner, int passes = 25)

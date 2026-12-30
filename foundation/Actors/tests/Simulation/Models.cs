@@ -9,7 +9,7 @@ internal abstract class Model<TState> : IExecutionModel where TState : class, ne
     public virtual int StateVersion => 1;
     public virtual object UpgradeState(string state, int fromVersion) => Json.Read<TState>(state);
     public virtual object CreateState(StartSpec start) => new TState();
-    public virtual ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => new((object?)null);
+    public virtual ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => new((object?)null);
     protected abstract void Turn(ITurn turn, TState state);
 
     public ValueTask TurnAsync(ITurn turn, CancellationToken cancellationToken)
@@ -21,7 +21,7 @@ internal abstract class Model<TState> : IExecutionModel where TState : class, ne
 
 // ---- a counter that records every message it applied: a duplicate, a gap or a wrong order is a violation ------------
 
-internal sealed class CounterState
+public sealed class CounterState
 {
     public List<string> Ids { get; set; } = [];
     public List<string> Tokens { get; set; } = [];
@@ -32,9 +32,9 @@ internal sealed class CounterState
     public List<string> Wrong { get; set; } = [];       // turns that saw another definition than the one it was bound to
 }
 
-internal sealed record Forward(string Target, string Token);
+public sealed record Forward(string Target, string Token);
 
-internal sealed record Add(string Token, string? ForwardTo = null, bool Hold = false);
+public sealed record Add(string Token, string? ForwardTo = null, bool Hold = false);
 
 /// <summary>Version 1 keeps tokens; version 2 also keeps their count, and upgrades a version-1 state by counting them.</summary>
 internal sealed class Counter(int version = 2) : Model<CounterState>
@@ -83,14 +83,14 @@ internal sealed class Counter(int version = 2) : Model<CounterState>
             if (add.ForwardTo is not { } target) continue;
             var forward = new Forward(target, add.Token + ">");
             state.Forwarded.Add(forward);
-            turn.Send(new InstanceRef(target), "add", new Add(forward.Token), new SendOptions(Start: Spec));
+            turn.Send(new InstanceRef(target), "add", new Add(forward.Token), new SampleSend(Start: Spec));
         }
     }
 }
 
 // ---- a parent that starts N children and waits for all of them; a child that finishes after a timer to itself ---------
 
-internal sealed class ParentState
+public sealed class ParentState
 {
     public bool Started { get; set; }
     public bool Cancelling { get; set; }
@@ -100,7 +100,7 @@ internal sealed class ParentState
 }
 
 /// <summary>A delay below zero: the children wait until they are cancelled. Spread: every other child in another partition.</summary>
-internal sealed record ParentInput(int Children, int DelayMs, bool Spread = false);
+public sealed record ParentInput(int Children, int DelayMs, bool Spread = false);
 
 /// <summary>
 /// Starts its children and waits for them. A cancel goes to every child it started, by its own list, so a child whose
@@ -137,7 +137,7 @@ internal sealed class Parent(bool knownOnly = false) : Model<ParentState>
     }
 }
 
-internal sealed class ChildState
+public sealed class ChildState
 {
     public int DelayMs { get; set; }
     public bool Armed { get; set; }
@@ -157,7 +157,7 @@ internal sealed class Child : Model<ChildState>
             {
                 state.Armed = true;
                 turn.Send(new InstanceRef(turn.Instance.Parent!), "started");
-                if (state.DelayMs >= 0) turn.Send(turn.Instance.Ref, "timer", null, new SendOptions(Delay: TimeSpan.FromMilliseconds(state.DelayMs)));
+                if (state.DelayMs >= 0) turn.Send(turn.Instance.Ref, "timer", null, new SampleSend(Delay: TimeSpan.FromMilliseconds(state.DelayMs)));
             }
             else if (message.Kind == "cancel") turn.SetStatus(InstanceStatus.Cancelled);
             else if (message.Kind == "timer")
@@ -207,7 +207,7 @@ internal sealed class Waiter : Model<WaiterState>
 
 // ---- a sequence of N no-op activities: ephemeral, balanced (one commit) or durable (a turn per activity) --------------
 
-internal sealed class SequenceState
+public sealed class SequenceState
 {
     public int Count { get; set; }
     public string Mode { get; set; } = "";
@@ -215,11 +215,15 @@ internal sealed class SequenceState
     public List<int> Done { get; set; } = [];
 }
 
-internal sealed record SequenceInput(int Count, string Mode);
+public sealed record SequenceInput(int Count, string Mode)
+{
+    public static StartSpec Spec(int count, string mode) => Sequence.Spec(count, mode);
+    public const string Ephemeral = "ephemeral", Balanced = "balanced", Durable = "durable";
+}
 
 internal sealed class Sequence : Model<SequenceState>
 {
-    public const string Ephemeral = "ephemeral", Balanced = "balanced", Durable = "durable";
+    public const string Ephemeral = SequenceInput.Ephemeral, Balanced = SequenceInput.Balanced, Durable = SequenceInput.Durable;
     public override string Key => "sequence";
 
     public static StartSpec Spec(int count, string mode) => new("sequence", "s", Json.Write(new SequenceInput(count, mode)), Ephemeral: mode == Ephemeral);
@@ -250,16 +254,16 @@ internal sealed class Sequence : Model<SequenceState>
 
 // ---- background jobs: start one, cancel it, take its result ----------------------------------------------------------------
 
-internal sealed class RunnerState
+public sealed class RunnerState
 {
     public List<string> Log { get; set; } = [];
 }
 
-internal sealed class Runner(Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<RunnerState>
+internal sealed class Runner(Func<SampleJob, CancellationToken, ValueTask<object?>> work) : Model<RunnerState>
 {
     public static readonly StartSpec Spec = new("runner", "r");
     public override string Key => "runner";
-    public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => work(job, cancellationToken);
+    public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => work(job, cancellationToken);
 
     protected override void Turn(ITurn turn, RunnerState state)
     {
@@ -287,19 +291,20 @@ internal sealed class Runner(Func<IJob, CancellationToken, ValueTask<object?>> w
 
 // ---- an instance that goes wrong: its turn throws, its row is refused, its turn or its background job kills the process ----
 
-internal sealed class FragileState
+public sealed class FragileState
 {
+    public const string Sour = "SOUR";
     public int Hits { get; set; }
     public string Note { get; set; } = "";
 }
 
 internal sealed class Fragile(Action die) : Model<FragileState>
 {
-    public const string Sour = "SOUR";
+    public const string Sour = FragileState.Sour;
     public static readonly StartSpec Spec = new("fragile", "f");
     public override string Key => "fragile";
 
-    public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
+    public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken)
     {
         die();      // a background job that kills the process as soon as it starts
         return new ValueTask<object?>((object?)null);
@@ -320,7 +325,7 @@ internal sealed class Fragile(Action die) : Model<FragileState>
 
 // ---- a workflow that handles an HTTP request and writes the response itself -------------------------------------------
 
-internal sealed class HttpState
+public sealed class HttpState
 {
     internal bool NewInstance;
     [System.Text.Json.Serialization.JsonIgnore]
@@ -332,24 +337,28 @@ internal sealed class HttpState
     public List<string> Ambient { get; set; } = [];     // which process saw the starter's ambient, in which turn
 }
 
-internal sealed record HttpInput(string Mode);
+public sealed record HttpInput(string Mode)
+{
+    public const string Respond = "respond", Early = "early", Timer = "timer", Work = "job", Wait = "wait";
+    public static readonly string[] Starts = [Respond, Early, Timer, Work];
+}
 
 /// <summary>
 /// respond: answers and finishes in its first turn. early: answers, then goes on for a turn. timer, job: waits for a
 /// short timer or a background job, then answers. wait: waits for a resume, which may come from another node with a reply
 /// address, then for a short timer, then answers. Every answer names the actor that ran the turn, so an answer from a turn that never committed shows.
 /// </summary>
-internal sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<HttpState>
+internal sealed class Http(int actor, Func<SampleJob, CancellationToken, ValueTask<object?>> work) : Model<HttpState>
 {
-    public const string Respond = "respond", Early = "early", Timer = "timer", Work = "job", Wait = "wait";
-    public static readonly string[] Starts = [Respond, Early, Timer, Work];
+    public const string Respond = HttpInput.Respond, Early = HttpInput.Early, Timer = HttpInput.Timer, Work = HttpInput.Work, Wait = HttpInput.Wait;
+    public static readonly string[] Starts = HttpInput.Starts;
     internal Action<ITurn, HttpState>? ObserveAmbient { get; init; }
     public override string Key => "http";
 
     internal static string StarterAmbient(InstanceRef target, long creation, int actor) => $"amb:{CreationAddress.Origin(target.Id, creation)}@{actor}";
     public static StartSpec Spec(string mode, bool ephemeral = false) => new("http", "h", Json.Write(new HttpInput(mode)), Ephemeral: ephemeral);
     public override object CreateState(StartSpec start) => new HttpState { Mode = Json.Read<HttpInput>(start.Input!).Mode, NewInstance = true };
-    public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => work(job, cancellationToken);
+    public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => work(job, cancellationToken);
 
     protected override void Turn(ITurn turn, HttpState state)
     {
@@ -366,11 +375,11 @@ internal sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<ob
                     if (state.Mode is Respond or Early) Answer(turn, state);
                     if (state.Mode == Respond) turn.SetStatus(InstanceStatus.Finished);
                     if (state.Mode == Early) turn.Send(turn.Instance.Ref, "continue");     // the response is out; the workflow goes on
-                    if (state.Mode == Timer) turn.Send(turn.Instance.Ref, "timer", null, new SendOptions(Delay: TimeSpan.FromMilliseconds(300)));
+                    if (state.Mode == Timer) turn.Send(turn.Instance.Ref, "timer", null, new SampleSend(Delay: TimeSpan.FromMilliseconds(300)));
                     if (state.Mode == Work) turn.StartJob("work");
                     break;
                 case "resume" when state.Mode == Wait:      // resumed, perhaps by a request on another node: a short wait, then the answer
-                    turn.Send(turn.Instance.Ref, "timer", null, new SendOptions(Delay: TimeSpan.FromMilliseconds(300)));
+                    turn.Send(turn.Instance.Ref, "timer", null, new SampleSend(Delay: TimeSpan.FromMilliseconds(300)));
                     break;
                 case "continue" or "timer" or Kinds.JobFinished:
                     if (state.Mode != Early) Answer(turn, state);
@@ -394,9 +403,9 @@ internal sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<ob
 
 // ---- a tree of instances that never ends by itself: only a terminate ends it ---------------------------------------------
 
-internal sealed record TreeInput(int Depth, int Fanout);
+public sealed record TreeInput(int Depth, int Fanout);
 
-internal sealed class TreeState
+public sealed class TreeState
 {
     public int Depth { get; set; }
     public int Fanout { get; set; }
@@ -406,13 +415,13 @@ internal sealed class TreeState
 }
 
 /// <summary>Inner nodes start children, every other one in another partition; a leaf holds a background job and a wait.</summary>
-internal sealed class Tree(Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<TreeState>
+internal sealed class Tree(Func<SampleJob, CancellationToken, ValueTask<object?>> work) : Model<TreeState>
 {
     public override string Key => "tree";
     public static StartSpec Spec(int depth, int fanout) => new("tree", "t", Json.Write(new TreeInput(depth, fanout)));
 
     public override object CreateState(StartSpec start) => Json.Read<TreeInput>(start.Input!) is var input ? new TreeState { Depth = input.Depth, Fanout = input.Fanout } : null!;
-    public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => work(job, cancellationToken);
+    public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => work(job, cancellationToken);
 
     protected override void Turn(ITurn turn, TreeState state)
     {

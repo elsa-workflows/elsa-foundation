@@ -34,7 +34,7 @@ public sealed class ActorDeliveryStoreTests
             return work(this, token);
         }
 
-        public Task<RootIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(new RootIssuer(new byte[32], 1));
+        public Task<ActorIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(new ActorIssuer(new byte[32], 1));
 
         public Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token)
         {

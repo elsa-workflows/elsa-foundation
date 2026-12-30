@@ -4,7 +4,8 @@ using Elsa.Actors.Storage;
 
 namespace Elsa.Actors.Durable;
 
-internal static class FoundationEventIdentity
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public static class FoundationEventIdentity
 {
     internal static string Match(EventRow publication, Guid incarnation)
     {
@@ -28,7 +29,7 @@ internal static class FoundationEventIdentity
         return "ev:" + Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    internal static string PublishId(EventRow publication, Guid incarnation)
+    public static string PublishId(EventRow publication, Guid incarnation)
     {
         using var hash = VersionedHash((byte)'P');
         AppendName(hash, publication.Key);

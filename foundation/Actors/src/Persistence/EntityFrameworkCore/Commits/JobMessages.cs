@@ -8,7 +8,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// The messages by which the workflow <paramref name="actor"/> waits for its background jobs: a job's ticket and its deadline, and then its result.
 /// They stay the same while the transaction holds the workflow's row.
 /// </summary>
-internal sealed class JobMessages(EngineDialect dialect, EngineDbContext engine, string actor)
+internal sealed class JobMessages(EngineDialect dialect, DbContext engine, string actor)
 {
     private readonly int _partition = new InstanceRef(actor).Partition;
 

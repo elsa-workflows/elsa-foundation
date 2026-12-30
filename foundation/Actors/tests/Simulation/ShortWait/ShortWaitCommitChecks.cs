@@ -11,7 +11,7 @@ internal static class ShortWaitCommitChecks
         public readonly List<(Reply Reply, bool Stored)> Seen = [];
         public void Send(string node, Reply reply) => Seen.Add((reply, store.Instances.ContainsKey("0/reply")));
     }
-    private sealed class Probe : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "short-wait-integration";
         public readonly JsonObject Entry = new() { ["value"] = "before" };
@@ -24,7 +24,7 @@ internal static class ShortWaitCommitChecks
                     state.Add("first"); turn.Record(Entry);
                     if (turn.Instance.Definition == "reply-start")
                     { turn.Reply(message, Request.Response, "ok"); turn.SetStatus(InstanceStatus.Finished); }
-                    else turn.Send(turn.Instance.Ref, "later", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(50)));
+                    else turn.Send(turn.Instance.Ref, "later", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(50)));
                 }
                 else if (message.Kind == "later") { state.Add("later"); turn.SetStatus(InstanceStatus.Finished); }
                 else if (message.Kind == "reply") { state.Add("reply"); turn.Reply(message, Request.Response, "ok"); }

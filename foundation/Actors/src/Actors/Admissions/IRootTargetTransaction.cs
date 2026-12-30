@@ -29,5 +29,6 @@ internal sealed record RootTarget(InstanceStatus Status, bool Suspended, Foundat
     bool Clearing);
 
 /// <summary>A message for an existing workflow, as its inbox stores it. A <paramref name="Due"/> of zero is due at once.</summary>
-internal sealed record InboxRow(string Id, int Partition, string Target, string Kind, string Header, string? Payload, long Due, long KeepUntil,
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed record InboxRow(string Id, int Partition, string Target, string Kind, string Header, string? Payload, long Due, long KeepUntil,
     string? ReplyTo);

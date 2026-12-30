@@ -4,9 +4,6 @@ using ContractActor = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Actors.Durable;
 
-/// <summary>The actor that runs a job and the name to offer to a scheduler, if any.</summary>
-internal readonly record struct JobRoute(ContractActor Actor, string? Name = null);
-
 /// <summary>
 /// Runs the background jobs of one host. The host's owners share it: the first one that starts runs the jobs of every
 /// partition, whichever host owns it, and each owner applies the results of the partitions it owns.

@@ -7,13 +7,13 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>
-/// Saves the first turn of a workflow in the open transaction of its <see cref="EngineDb"/>: it settles the message that started the
+/// Saves the first turn of a workflow in the open transaction of its <see cref="ActorDb"/>: it settles the message that started the
 /// workflow, and adds the workflow and its row in the list. The commit has already written the turn's journal, new messages and waits.
 /// </summary>
 internal static class FirstTurnWriter
 {
     /// <summary>False when the start is no longer what the turn ran on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, FirstRootCheckpoint first, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, FirstRootCheckpoint first, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
@@ -27,7 +27,7 @@ internal static class FirstTurnWriter
     }
 
     /// <summary>Puts <paramref name="failed"/> in the place of the start, so that a recovery delivers it before everything that arrived later.</summary>
-    private static async Task<bool> KeepFailedAsync(EngineDbContext engine, StoredMessage start, Message failed, CancellationToken token) =>
+    private static async Task<bool> KeepFailedAsync(DbContext engine, StoredMessage start, Message failed, CancellationToken token) =>
         await engine.Set<StoredMessage>().Where(row => row.Id == start.Id && row.InboxScope == start.InboxScope && !row.Done)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Id, failed.InboxKey.Id).SetProperty(row => row.InboxScope, RootSelfScope)
                 .SetProperty(row => row.Kind, failed.Kind).SetProperty(row => row.Payload, failed.Payload).SetProperty(row => row.Start, (string?)null)
@@ -35,7 +35,7 @@ internal static class FirstTurnWriter
                 .SetProperty(row => row.Done, true).SetProperty(row => row.Trial, 0)
                 .SetProperty(row => row.KeptBy, (short)ParkKeepReason.Consumed), token) == 1;
 
-    private static Task<StoredMessage?> ReadStartAsync(EngineDb db, EngineDbContext engine, FirstRootCheckpoint first, CancellationToken token)
+    private static Task<StoredMessage?> ReadStartAsync(ActorDb db, DbContext engine, FirstRootCheckpoint first, CancellationToken token)
     {
         var creator = first.Creator;
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
@@ -49,7 +49,7 @@ internal static class FirstTurnWriter
     }
 
     /// <summary>Adds the workflow and its row in the list, as they are after the first turn.</summary>
-    internal static void AddWorkflow(EngineDb db, EngineDbContext engine, FirstRootCheckpoint first)
+    internal static void AddWorkflow(ActorDb db, DbContext engine, FirstRootCheckpoint first)
     {
         var row = first.Row;
         var ended = !first.Parks && RootState.Ends(row.Status);
@@ -64,6 +64,6 @@ internal static class FirstTurnWriter
         if (first.Parks) (stored.ParkAt, stored.ParkRevision) = (db.FencedAt, row.Revision);
         engine.Add(stored);
         StageContributions(db, engine, first.Contributions, first.Tenant, first.Reference, first.JournalRevision);
-        engine.Add(HeldWorkflow.ListItem(EngineDialect.For(db), stored, listedAt: db.FencedAt));
+        engine.Add(HeldWorkflow.ListItem(db, stored, listedAt: db.FencedAt));
     }
 }

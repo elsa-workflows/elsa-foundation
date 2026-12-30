@@ -7,22 +7,22 @@ namespace Elsa.Actors.Durable;
 /// <summary>The opaque actor metadata budget, expressed in UTF-8 bytes before provider encoding.</summary>
 internal static class HeaderLimits
 {
-    internal const int MaxTypeDataBytes = Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.TypeDataBytes;
+    internal const int MaxTypeDataBytes = Elsa.Actors.Durable.FoundationMetadataLimits.TypeDataBytes;
     internal const int MaxLabels = 6;
     internal const int MaxLabelBytes = 1_024;
     internal const int VariableHeaderReserve = MaxTypeDataBytes + 2 * MaxLabels * MaxLabelBytes;
 
     internal static bool FitsStart(string type, string typeData, string? input) =>
-        FitsType(type) && FitsTypeData(typeData) && Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsContent(input, Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.StartContentBytes);
+        FitsType(type) && FitsTypeData(typeData) && Elsa.Actors.Durable.FoundationMetadataLimits.FitsContent(input, Elsa.Actors.Durable.FoundationMetadataLimits.StartContentBytes);
 
     internal static void ValidateStart(string type, string typeData, string? input)
     {
         RequireName(type, nameof(type));
         RequireContent(typeData, nameof(typeData), MaxTypeDataBytes);
-        RequireContent(input, nameof(input), Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.StartContentBytes);
+        RequireContent(input, nameof(input), Elsa.Actors.Durable.FoundationMetadataLimits.StartContentBytes);
     }
 
-    private static bool FitsType(string type) => Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(type);
+    private static bool FitsType(string type) => Elsa.Actors.Durable.FoundationMetadataLimits.FitsName(type);
 
     private static bool FitsTypeData(string typeData) => Encoding.UTF8.GetByteCount(typeData) <= MaxTypeDataBytes;
 
@@ -34,19 +34,19 @@ internal static class HeaderLimits
 
     internal static void RequireName(string value, string parameter, bool preservesCodeUnits = false)
     {
-        if (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(value, preservesCodeUnits))
-            throw new Contract.MetadataLimitExceeded(parameter, Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.NameBytes);
+        if (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsName(value, preservesCodeUnits))
+            throw new Contract.MetadataLimitExceeded(parameter, Elsa.Actors.Durable.FoundationMetadataLimits.NameBytes);
     }
 
     internal static void RequireKind(string value, string parameter)
     {
-        if (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsKind(value))
-            throw new Contract.MetadataLimitExceeded(parameter, Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.KindBytes);
+        if (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsKind(value))
+            throw new Contract.MetadataLimitExceeded(parameter, Elsa.Actors.Durable.FoundationMetadataLimits.KindBytes);
     }
 
-    internal static void RequireContent(string? value, string parameter, int limit = Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.MessageContentBytes)
+    internal static void RequireContent(string? value, string parameter, int limit = Elsa.Actors.Durable.FoundationMetadataLimits.MessageContentBytes)
     {
-        if (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsContent(value, limit))
+        if (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsContent(value, limit))
             throw new Contract.MetadataLimitExceeded(parameter, limit);
     }
 }

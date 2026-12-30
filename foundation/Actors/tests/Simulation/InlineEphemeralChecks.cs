@@ -47,7 +47,7 @@ internal static class InlineEphemeralChecks
             Worker MakeOwner(string node)
             {
                 var adapter = new ActorAdapter(store, actor, (requests, node));
-                IActorType router = new ActorTypeRouter(new Elsa.Workflows.Engine.SampleActors.WorkflowInstance([]),
+                IActorType router = new ActorTypeRouter(new Elsa.Actors.SampleActors.WorkflowInstance([]),
                     new Dictionary<string, IActorType> { [actor.Type] = adapter });
                 return new(node, 0, wire, router, options);
             }
@@ -287,7 +287,7 @@ internal static class InlineEphemeralChecks
         }
     }
 
-    private static async Task Pass(Elsa.Workflows.Engine.Partitions.IScopeActivation owner)
+    private static async Task Pass(Elsa.Actors.Partitions.IScopeActivation owner)
     {
         for (var i = 0; i < 10; i++)
         {

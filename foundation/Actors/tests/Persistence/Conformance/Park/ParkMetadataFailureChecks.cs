@@ -3,14 +3,14 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 internal static class ParkMetadataFailureChecks
 {
     private const string Actor = "0/metadata-failure";
-    private sealed class Probe(string mode) : Elsa.Workflows.Engine.Simulation.Model<List<string>>, IModelMetadata
+    private sealed class Probe(string mode) : Elsa.Actors.Simulation.Model<List<string>>, IModelMetadata
     {
         public override string Key => "metadata-failure";
         public readonly Dictionary<string, TaskCompletionSource<object?>> Pending = [];
         public int Queries;
         public int Version = 1;
         public override int StateVersion => Version;
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellation)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellation)
         {
             var result = new TaskCompletionSource<object?>();
             Pending.Add(job.Key, result);
@@ -39,7 +39,7 @@ internal static class ParkMetadataFailureChecks
             return ValueTask.CompletedTask;
         }
         public void TerminateMetadata(object state) { }
-        public bool ProtectsDeletion(object state, long now, ICommitClock clock) => false;
+        public bool ProtectsDeletion(object state, long now, SampleClock clock) => false;
     }
     private sealed class Transport(InMemoryStore store) : IReplyTransport
     {

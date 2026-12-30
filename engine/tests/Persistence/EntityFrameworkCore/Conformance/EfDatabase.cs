@@ -10,14 +10,14 @@ using Npgsql;
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 
 /// <summary>The database of one case, with the store in it and what the checks need to hold, watch and break its sessions.</summary>
-internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<EngineDb> open, ActorStore outside, string worker, string admin, string? file, Counting? counter) : ProvidedStore
+internal sealed class EfDatabase(EfProvider provider, IWorkerStore store, Func<EngineDb> open, ActorStore outside, string worker, string admin, string? file, Counting? counter) : ProvidedStore, IWorkflowTestStore
 {
     internal EngineDb CreateContext() => provider.Factory(admin)();
     internal string Admin => admin;
     internal string Worker => worker;
     internal DatabaseSessions Sessions { get; } = new(provider.Engine, provider.Factory(admin));
     /// <summary>The store itself. <see cref="Store"/> is the one that also takes the messages of the suite's actors.</summary>
-    internal EfStore Core => store;
+    internal IWorkerStore Core => store;
     public override IWorkerStore Store { get; } = new ActorStore(store, open);
     public override Needs Lacks => Needs.Events | Needs.AnyText;
     // The column of a server takes 512 characters. SQLite has no limit.
@@ -26,16 +26,17 @@ internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<Engine
     public override IWorkerStore NewClient() => outside;
     public override ICostCounter? Counter => counter;
 
-    internal override async Task<HostSide> OpenHost()
+    public async Task<HostSide> OpenHost()
     {
         await new RootAdmission(open, TimeSpan.Zero).VerifyOwnerAsync(HostSide.Schedule, default);
-        await store.PrepareOwnerAsync(default);
-        return new(new DeliveryStore(open), store.Reads, store.WorkerAssignments, store,
-            (workflow, schedule) => new ActorAdapter(store.WorkerHeaders(store.BindWorkerNode(workflow, schedule)), workflow, store.RootSelfIssuer,
-                store.RootJobHandle, store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, schedule,
-                supported: WorkflowContributions.Supported),
-            (owner, grant, result, receiptRetention) => owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, store.RootSelfIssuer, (fence, token) =>
-                store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token), default, out _));
+        var owner = await StoreFixture.OpenOwnerAsync(store, WorkflowContributionMappings.Mappings);
+        var inbox = new Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorInbox(open, TimeSpan.FromMinutes(5), null, null);
+        return new(new DeliveryStore(open), new ReadStore(open), owner,
+            (message, token) => inbox.SendAsync(message, token), (command, token) => inbox.OperateAsync(command, token),
+            async (tenant, reference) => await StoreFixture.ReadAsync(open, tenant, reference) is { } row
+                ? new TargetSnapshot(row.Status, row.Suspended, row.Terminal is { } end ? new(end.Revision, end.At) : null,
+                    row.Park is { } park ? new(park.Revision, park.At) : null) : null,
+            (tenant, reference, work) => StoreFixture.WithLockedRootAsync(open, tenant, reference, work));
     }
 
     internal Func<EngineDb> CreateAdmin(params IInterceptor[] interceptors) => provider.Factory(admin, interceptors);
@@ -59,7 +60,7 @@ internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<Engine
         // SQLite can block synchronously and has no independent lock-wait view. Bound the busy timeout
         // and keep the holder open until the contender reports the actual transient failure.
         var connection = new SqliteConnectionStringBuilder(admin) { DefaultTimeout = 1 }.ToString();
-        var contender = provider.Store(provider.Factory(connection), store.Unfenced);
+        var contender = provider.Store(provider.Factory(connection), StoreFixture.IsUnfenced(store));
         return Task.Run(async () => await contender.CommitAsync(batch));
     }
 

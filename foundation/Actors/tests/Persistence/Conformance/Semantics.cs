@@ -10,7 +10,7 @@ public enum Level { Required, Reference }
 
 /// <param name="Partitions">How many partitions the case's fresh store has.</param>
 /// <param name="Needs">What the case is about: a store that <see cref="ProvidedStore.Lacks"/> it skips the case.</param>
-internal sealed record Case(string Name, Level Level, Func<Context, Task> Body, int Partitions = 2, Needs Needs = Needs.None);
+public sealed record Case(string Name, Level Level, Func<Context, Task> Body, int Partitions = 2, Needs Needs = Needs.None);
 
 [Flags]
 public enum Needs
@@ -30,14 +30,14 @@ public sealed class ConformanceException(string message) : Exception(message);
 public sealed class SkipException(string message) : Exception(message);
 
 /// <summary>A fresh store for one case, with helpers.</summary>
-internal sealed class Context(ProvidedStore provided)
+public sealed class Context(ProvidedStore provided)
 {
     public ProvidedStore Provided => provided;
     public IWorkerStore S => provided.Store;
     public List<string> Notes { get; } = [];
 
     /// <summary>The defects the run switched on, for a case whose mutation lives in the case's own steps (<see cref="Flaw.StableNodeName"/>).</summary>
-    public Flaw Flaws { get; init; }
+    internal Flaw Flaws { get; init; }
 
     public static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
 
@@ -159,7 +159,7 @@ internal static class Semantics
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan PastShort = TimeSpan.FromMilliseconds(700);
 
-    public static IReadOnlyList<Case> Cases { get; } =
+    private static IReadOnlyList<Case> Cases(IReadOnlyList<Case> hostCases) =>
     [
         RetirementJournalChecks.Case,
         PhysicalRetirementChecks.Case,
@@ -177,9 +177,7 @@ internal static class Semantics
         StoredStateChecks.AbsentState,
         .. OwnedSetChecks.Cases,
         .. NodeLeaseChecks.Cases,
-        .. DeliveryChecks.Cases,
-        .. ReadChecks.Cases,
-        .. JobChecks.Cases,
+        .. hostCases,
         new("actor addressing: an unwritten workflow retains its identity, state and owed job on alias delivery", Level.Required, VirtualActorAliases.Run),
         new("actor addressing: ids that differ in case are different actors", Level.Required, async c =>
         {
@@ -1182,11 +1180,11 @@ internal static class Semantics
     }
 
     /// <summary>Run every case on a fresh store. Prints one line per case.</summary>
-    public static async Task<IReadOnlyList<Outcome>> RunAsync(IStoreProvider provider, StoreSetup? setup = null, Func<Case, bool>? filter = null, TextWriter? output = null)
+    public static async Task<IReadOnlyList<Outcome>> RunAsync(IStoreProvider provider, IReadOnlyList<Case> hostCases, StoreSetup? setup = null, Func<Case, bool>? filter = null, TextWriter? output = null)
     {
         output ??= Console.Out;
         var outcomes = new List<Outcome>();
-        foreach (var @case in Cases.Where(filter ?? (_ => true)))
+        foreach (var @case in Cases(hostCases).Where(filter ?? (_ => true)))
         {
             var watch = Stopwatch.StartNew();
             Outcome outcome;

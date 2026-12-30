@@ -12,7 +12,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// deletes its own rows. The rows are hints and live replies: the engine works without them, only later. Nodes in one process need no rows.
 /// </summary>
 /// <param name="local">The nodes in this process, by name. This one joins them while it runs.</param>
-internal sealed class NodeSignals(Func<EngineDb> create, string node, ConcurrentDictionary<string, NodeSignals> local, Action<Reply> receive,
+internal sealed class NodeSignals(Func<ActorDb> create, string node, ConcurrentDictionary<string, NodeSignals> local, Action<Reply> receive,
     Func<bool> awaitsReply, Action<Exception>? onFault) : ReplyRelay(onFault), IWakeSignal
 {
     private const int Page = 100;

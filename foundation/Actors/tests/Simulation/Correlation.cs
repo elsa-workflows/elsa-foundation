@@ -3,13 +3,13 @@ namespace Elsa.Actors.Simulation;
 // Correlation as an ordinary instance per key: a model on the engine, with no table, no engine message and no rule of
 // its own. Subscribing and publishing are messages to it. It holds the waits and the events it keeps, and forwards.
 
-internal sealed record Wait(string Instance, string Name, StartSpec? Start = null);
+public sealed record Wait(string Instance, string Name, StartSpec? Start = null);
 
-internal sealed record Kept(string Id, string? Payload);
+public sealed record Kept(string Id, string? Payload);
 
-internal sealed record Publish(string Id, string? Payload, int KeepMs);
+public sealed record Publish(string Id, string? Payload, int KeepMs);
 
-internal sealed class CorrelationState
+public sealed class CorrelationState
 {
     public List<Wait> Waits { get; set; } = [];
     public List<Kept> Events { get; set; } = [];
@@ -48,7 +48,7 @@ internal sealed class Correlation(bool forgets = false) : Model<CorrelationState
                     var e = new Kept(publish.Id, publish.Payload);
                     state.Events.Add(e);
                     foreach (var wait in state.Waits) Deliver(turn, wait, e);
-                    turn.Send(turn.Instance.Ref, "expire", publish.Id, new SendOptions(Delay: TimeSpan.FromMilliseconds(publish.KeepMs)));
+                    turn.Send(turn.Instance.Ref, "expire", publish.Id, new SampleSend(Delay: TimeSpan.FromMilliseconds(publish.KeepMs)));
                     break;
                 case "expire":
                     state.Events.RemoveAll(e => e.Id == message.Read<string>());
@@ -58,7 +58,7 @@ internal sealed class Correlation(bool forgets = false) : Model<CorrelationState
 
     // A wait may carry a start spec: then the event starts the instance it names. That is all "start on an event" is.
     private static void Deliver(ITurn turn, Wait wait, Kept e) =>
-        turn.Send(new InstanceRef(wait.Instance), Kinds.Event, e.Id, wait.Start is null ? null : new SendOptions(Start: wait.Start));
+        turn.Send(new InstanceRef(wait.Instance), Kinds.Event, e.Id, wait.Start is null ? null : new SampleSend(Start: wait.Start));
 }
 
 /// <summary>The waiter again, waiting through correlation instances instead of the subscription table.</summary>
@@ -75,13 +75,13 @@ internal sealed class CWaiter(int partitions) : Model<WaiterState>
             if (message.Kind == Kinds.Start && !state.Started)
             {
                 state.Started = true;
-                foreach (var key in state.Keys) turn.Send(Correlation.Of(key, partitions), "subscribe", me, new SendOptions(Start: Correlation.Spec));
+                foreach (var key in state.Keys) turn.Send(Correlation.Of(key, partitions), "subscribe", me, new SampleSend(Start: Correlation.Spec));
                 state.Waits.AddRange(state.Keys);
             }
             else if (message.Kind == Kinds.Event && state.Waits.Count > 0)
             {
                 state.Got.Add(message.Id);
-                foreach (var key in state.Waits) turn.Send(Correlation.Of(key, partitions), "unsubscribe", me, new SendOptions(Start: Correlation.Spec));
+                foreach (var key in state.Waits) turn.Send(Correlation.Of(key, partitions), "unsubscribe", me, new SampleSend(Start: Correlation.Spec));
                 state.Waits.Clear();
                 turn.SetStatus(InstanceStatus.Finished);
             }

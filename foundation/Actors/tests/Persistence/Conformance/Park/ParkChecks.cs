@@ -1,14 +1,14 @@
 namespace Elsa.Actors.Persistence.Conformance.Park;
 
 /// <summary>Park's committed lifecycle, exercised through actual workers and the storage contract.</summary>
-internal static class ParkChecks
+public static class ParkChecks
 {
     private sealed class ProbeState
     {
         public int Value { get; set; } = 7;
     }
 
-    private sealed class Probe(int version = 1) : Elsa.Workflows.Engine.Simulation.Model<ProbeState>
+    private sealed class Probe(int version = 1) : Elsa.Actors.Simulation.Model<ProbeState>
     {
         public override string Key => "park-probe";
         public override int StateVersion => version;
@@ -96,7 +96,7 @@ internal static class ParkChecks
         Require(!world.Store.Messages.ContainsKey("already-routed"), "an already-routed event must actually be consumed");
     }
 
-    public static async Task<int> RunAsync()
+    public static async Task<int> RunAsync(Func<string, Task<IWorkerStore>> createSqlite)
     {
         var failures = 0;
         var cases = 0;
@@ -190,9 +190,9 @@ internal static class ParkChecks
             await Case($"cancellation rollback {options}", () => JobPoisonChecks.CancellationAsync(options.Item1, options.Item2, options.Item3));
         foreach (var options in new[] { (false, false), (false, true), (true, false) })
         {
-            await Case($"held metadata unique snapshot {options}", () => ParkTicketChecks.HoldAsync(options.Item1, options.Item2));
+            await Case($"held metadata unique snapshot {options}", () => ParkTicketChecks.HoldAsync(createSqlite, options.Item1, options.Item2));
             foreach (var metadata in new[] { false, true })
-                await Case($"duplicate issuance rejected {options}/{metadata}", () => ParkTicketChecks.CopyAsync(options.Item1, options.Item2, metadata));
+                await Case($"duplicate issuance rejected {options}/{metadata}", () => ParkTicketChecks.CopyAsync(createSqlite, options.Item1, options.Item2, metadata));
         }
         foreach (var mode in new[] { "normal", "refused", "throw", "running", "finished", "future" })
             foreach (var qualified in new[] { false, true })

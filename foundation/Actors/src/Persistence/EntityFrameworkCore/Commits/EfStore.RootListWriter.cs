@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     /// <summary>The stored type and labels, plus their original pairs before provider-specific JSON normalization.</summary>
     internal sealed record RootListHeader(string Type, string Labels, KeyValuePair<string, string>[] Pairs);

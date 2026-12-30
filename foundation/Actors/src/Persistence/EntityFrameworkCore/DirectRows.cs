@@ -6,21 +6,9 @@ using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Actors.Admissions.RootAdmissionWire;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
-
-/// <summary>Reads the inbox rows back of messages that arrive from outside a workflow, except its first message and operator commands.</summary>
 internal static class DirectRows
 {
-    internal static bool IsDirect(string? value) => value?.StartsWith(DirectPrefix, StringComparison.Ordinal) == true ||
-        IsHeld(value) || IsAuthoredEvent(value) || IsPublicEvent(value);
-
-    private static bool IsAuthoredEvent(string? value) => value?.StartsWith(AuthoredEventDirectPrefix, StringComparison.Ordinal) == true;
-    private static bool IsHeldPublicEvent(string? value) => value?.StartsWith(HeldPublicEventDirectPrefix, StringComparison.Ordinal) == true;
-    private static bool IsPublicEvent(string? value) => value?.StartsWith(PublicEventDirectPrefix, StringComparison.Ordinal) == true ||
-        IsHeldPublicEvent(value);
-    internal static bool IsHeld(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
-        IsHeldPublicEvent(value);
-
-    internal static Message Decode(MessageEntity row, string reference)
+    internal static Message Decode(Commits.ActorDb db, Commits.MessageEntity row, string reference)
     {
         var held = IsHeld(row.Start);
         var authoredEvent = IsAuthoredEvent(row.Start);
@@ -38,7 +26,7 @@ internal static class DirectRows
             if (held || header.EventWait is not null || header.ExplicitZeroDue ||
                 row is not { Due: 0, KeepUntil: not null, Sender: null, InboxScope: InboxKey.OccurrenceScope, EventMatch: null })
                 throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
-            ScheduleControlIntent.RequireStored(control, header.Operation, kind, payload);
+            db.RequireScheduleControl(control, header.Operation, kind, payload);
         }
         EventMatch? match = null;
         if (kind == Kinds.Event || header.EventWait is not null || authoredEvent || publicEvent)
@@ -59,6 +47,16 @@ internal static class DirectRows
                 FoundationScheduleControl = header.ScheduleControl is { } trusted ? (trusted.Tenant, trusted.ActorType) : null
             }.WithInboxScope(row.InboxScope);
     }
+
+    internal static bool IsDirect(string? value) => value?.StartsWith(DirectPrefix, StringComparison.Ordinal) == true ||
+        IsHeld(value) || IsAuthoredEvent(value) || IsPublicEvent(value);
+
+    private static bool IsAuthoredEvent(string? value) => value?.StartsWith(AuthoredEventDirectPrefix, StringComparison.Ordinal) == true;
+    private static bool IsHeldPublicEvent(string? value) => value?.StartsWith(HeldPublicEventDirectPrefix, StringComparison.Ordinal) == true;
+    private static bool IsPublicEvent(string? value) => value?.StartsWith(PublicEventDirectPrefix, StringComparison.Ordinal) == true ||
+        IsHeldPublicEvent(value);
+    internal static bool IsHeld(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
+        IsHeldPublicEvent(value);
 
     private static StoredDirect ReadHeader(string? wire, string reference, string occurrence, bool authoredEvent, bool publicEvent)
     {

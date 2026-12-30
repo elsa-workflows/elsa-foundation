@@ -13,16 +13,16 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class ParentReferenceReadChecks
 {
     /// <summary>Verifies the exact parent of one child, and both read plans.</summary>
-    internal static async Task VerifyAsync(bool server, EfStore probe, Observation plans, string tenant,
+    internal static async Task VerifyAsync(bool server, ComposedStore probe, Observation plans, string tenant,
         string child, string parent, Action<bool, string> check, CancellationToken token)
     {
         plans.Clear();
-        var point = await probe.Reads.ReadActorAsync(tenant, child, token);
+        var point = await probe.Snapshot.ReadActorAsync(tenant, child, token);
         // The tenant can list more actors than one page holds, so page on until the child is found.
-        RootListItem? listed = null;
-        for (var after = default(ActorListBookmark); listed is null;)
+        SnapshotProbe.Item? listed = null;
+        for (var after = default(SnapshotProbe.Bookmark); listed is null;)
         {
-            var page = await probe.Reads.ListActorsAsync(tenant, new(), after, 1000, token);
+            var page = await probe.Snapshot.ListActorsAsync(tenant, new(), after, 1000, token);
             listed = page.Items.FirstOrDefault(item => item.Reference == child);
             if (page.Items.Count == 0) break;
             after = new(0, page.Items[^1].Reference);

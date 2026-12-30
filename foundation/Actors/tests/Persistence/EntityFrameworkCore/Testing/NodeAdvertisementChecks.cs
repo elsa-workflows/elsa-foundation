@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class NodeAdvertisementChecks
+public static class NodeAdvertisementChecks
 {
-    internal static async Task Run(Func<EngineDb> create, IWorkerStore store)
+    public static async Task Run(Func<ActorDb> create, IWorkerStore store)
     {
         var lease = TimeSpan.FromMinutes(1);
         const string owner = "format-owner";

@@ -3,7 +3,9 @@ namespace Elsa.Actors.Simulation;
 /// <summary>Deterministic delayed acknowledgement and in-flight effect witnesses, against the real worker and store.</summary>
 internal static class LeaseChecks
 {
-    public static async Task<int> Run(Flaw flaw)
+    public static async Task<int> Run(Flaw flaw, Func<Action<bool, string>, Task> nativeChecks,
+        Func<Action<bool, string>, Task> recoveryTimers, Func<Action<bool, string>, Task> cascadePages,
+        Func<Action<bool, string>, Task> contributions)
     {
         int failures = 0;
         void Check(bool ok, string name) { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); if (!ok) failures++; }
@@ -31,8 +33,8 @@ internal static class LeaseChecks
         await OperatorIngressChecks.Run(Check);
         await OperatorIngressChecks.Fallback(Check);
         await FoundationMigrationDispatchChecks.Run(Check);
-        await ContractNativeChecks.Run(Check);
-        await ContractNativeChecks.CheckRecoveryTimers(Check);
+        await nativeChecks(Check);
+        await recoveryTimers(Check);
         await PassTurnBudgetChecks.Run(Check);
         await FlushSizeChecks.Run(Check);
         await TenantPassChecks.Run(Check);
@@ -55,11 +57,11 @@ internal static class LeaseChecks
         await CommandAuthorityChecks.Run(Check);
         await CommandAuthorityChecks.RunActor(Check);
         await CommandAuthorityChecks.RunCascade(Check);
-        await CascadePageChecks.Run(Check);
+        await cascadePages(Check);
         await RetirementCascadeChecks.Run(Check);
         await ParkDeleteChecks.Run(Check);
         await DelayedDeleteChecks.Run(Check);
-        await FoundationValueChecks.Run(Check);
+        await contributions(Check);
         await ParkDrainCascadeChecks.Run(Check);
         await ParkCohortTupleChecks.Run(Check);
         await NodeLeaseChecks.Run(Check);
@@ -89,7 +91,7 @@ internal static class LeaseChecks
         var store = new InMemoryStore(1, () => time);
         var wire = new DelayedCommit(store);
         int oldTurns = 0, newTurns = 0, oldJobs = 0, newJobs = 0, oldEffects = 0;
-        IJob? oldContext = null, newContext = null;
+        SampleJob? oldContext = null, newContext = null;
         var effectFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var newWork = new TaskCompletionSource<object?>();
         var oldWork = new TaskCompletionSource<object?>();

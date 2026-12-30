@@ -28,7 +28,7 @@ public sealed record StartSpec(string Model, string Definition, string? Input = 
     public string? ExclusiveKey { get; init; }
 
     /// <summary>The durable root that a caller asks for, with its labels as <see cref="StartLabels"/> encoded them.</summary>
-    internal static StartSpec ForRoot(Elsa.Actors.Core.StartSpec spec, string? labels) =>
+    public static StartSpec ForRoot(Elsa.Actors.Core.StartSpec spec, string? labels) =>
         new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels) { ExclusiveKey = spec.ExclusiveKey };
 
     internal string? FoundationInlineTenant { get; init; }

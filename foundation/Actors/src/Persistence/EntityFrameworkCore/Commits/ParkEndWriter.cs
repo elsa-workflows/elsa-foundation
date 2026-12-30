@@ -8,10 +8,10 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Ends a parked workflow, in the open transaction of <paramref name="db"/>, and clears what it kept. When that is too much for one transaction, this
 /// one clears the first page and sends the workflow a command that clears the next one.
 /// </summary>
-internal sealed class ParkEndWriter(EngineDb db, EngineDbContext engine, RootParkedTerminate end)
+internal sealed class ParkEndWriter(ActorDb db, DbContext engine, RootParkedTerminate end)
 {
     /// <summary>False when the workflow is no longer what the command was decided on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, RootParkedTerminate end, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, RootParkedTerminate end, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new ParkEndWriter(db, engine, end).TrySaveAsync(token);

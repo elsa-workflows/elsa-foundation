@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using ActorCore = Elsa.Actors.Core;
@@ -37,7 +37,7 @@ internal static class ServerShippedFormatChecks
         await using (var db = Open())
             Require(await ServerDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty database");
         if (ServerDatabase.IsPostgreSql) await CheckStartupWithActiveReadersAsync(connection, stop);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
         await ProductStore.PrepareAsync(Open, stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
@@ -116,8 +116,8 @@ internal static class ServerShippedFormatChecks
             await RunningAsync(waiting);
             Require((await store.LoadAsync([waitingActor, fetchedActor, waitingActor], stop)).OrderBy(row => row.Status).ToArray() is
                 [{ Status: InstanceStatus.Running } live, { Status: InstanceStatus.Finished } ended] &&
-                live.Id == waitingActor && live.FoundationDispatchHeader?.Reference == waiting.Id &&
-                ended.Id == fetchedActor && ended.FoundationDispatchHeader?.Reference == answered.Id,
+                live.Id == waitingActor && live.DispatchReference() == waiting.Id &&
+                ended.Id == fetchedActor && ended.DispatchReference() == answered.Id,
                 "one worker load restores each requested checkpoint once");
             var running = (await foundation.GetAsync(scope, waiting, stop))!;
             Require((await operators.SendAsync(scope, new ActorCore.Target.Ref(waiting), "terminate-1", ActorCore.Kinds.Terminate,
@@ -178,7 +178,7 @@ internal static class ServerShippedFormatChecks
             Require(true, $"the Delete retires {what}");
         }
 
-        async Task<EfStore.RootImage> RunningImageAsync(ActorCore.ActorRef root)
+        async Task<StoreProbe.RootSnapshot> RunningImageAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; ; attempt++)
             {
@@ -201,7 +201,7 @@ internal static class ServerShippedFormatChecks
             (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start(workflow)), id, ActorCore.Kinds.Start, cancellationToken: stop)) is
                 { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } root } ? root : throw new InvalidOperationException($"'{id}' started no root.");
 
-        async Task<EfStore.RootImage?> SettledAsync(ActorCore.ActorRef root)
+        async Task<StoreProbe.RootSnapshot?> SettledAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; attempt < 500; attempt++)
             {
@@ -270,7 +270,7 @@ internal static class ServerShippedFormatChecks
         }
     }
 
-    private static async Task CheckQueuedCreatorRecoveryAsync(Func<EngineDb> open, EfStore store, CancellationToken token)
+    private static async Task CheckQueuedCreatorRecoveryAsync(Func<EngineDb> open, ComposedStore store, CancellationToken token)
     {
         var actor = new QueuedCreatorActor();
         var scope = EmbeddedActorTenant.Bind("shipped");
@@ -281,7 +281,7 @@ internal static class ServerShippedFormatChecks
         await using var owner = await ServerHosting.StartAsync(open, node, actor,
             reason => throw new InvalidOperationException(reason), new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) },
             token, onFault: null, replies: requests,
-            jobWorkers: CheckJobWorkers.For(scope.Tenant, actor));
+            jobWorkers: RoutedJob.For(scope.Tenant, actor));
 
         async Task<ActorCore.Admission> StartAsync(string id) =>
             await foundation.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, id)), id, ActorCore.Kinds.Start, cancellationToken: token);
@@ -316,7 +316,7 @@ internal static class ServerShippedFormatChecks
         Require(await WaitForRevisionAsync(nullable, 3) is { Status: InstanceStatus.Running, ParkAt: null },
             "a later null checkpoint uses its ordinary recovery plan");
 
-        async Task<EfStore.RootImage> WaitForRevisionAsync(ActorCore.ActorRef reference, long revision)
+        async Task<StoreProbe.RootSnapshot> WaitForRevisionAsync(ActorCore.ActorRef reference, long revision)
         {
             while (true)
             {
@@ -358,32 +358,31 @@ internal static class ServerShippedFormatChecks
         Require(installed.Count == 0, $"the shipped store has no triggers and no trigger functions ({string.Join(", ", installed)})");
     }
 
-    private static async Task CheckFormatMarkerAsync(Func<EngineDb> open, EfStore store, CancellationToken token)
+    private static async Task CheckFormatMarkerAsync(Func<EngineDb> open, ComposedStore store, CancellationToken token)
     {
         await using var db = open();
-        var expected = await db.StoreVersions.AsNoTracking().SingleAsync(token);
-        var marker = db.StoreVersions.Where(row => row.Id == expected.Id);
-        Require(await marker.ExecuteDeleteAsync(token) == 1, "a new store has one format marker");
+        var expected = await StoreMarker.OnlyAsync(db, token);
+        Require(await StoreMarker.DeleteAsync(db, token, expected.Id) == 1, "a new store has one format marker");
         await RequireMarkerRefusedAsync(db, "the host refuses a store without its format marker", token);
-        db.StoreVersions.Add(expected);
+        expected.AddTo(db);
         await db.SaveChangesAsync(token);
-        await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol + 1), token);
+        await StoreMarker.SetProtocolAsync(db, expected.MessageProtocol + 1, token, expected.Id);
         try
         {
             await RequireMarkerRefusedAsync(db, "the host refuses a store of another format", token);
             await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
-            await RefusesFormatAsync(() => store.Reads.ReadActorAsync("tenant", "missing", token));
-            await RefusesFormatAsync(() => store.Reads.ListActorsAsync("tenant", new(), default, 1, token));
+            await RefusesFormatAsync(() => store.Snapshot.ReadActorAsync("tenant", "missing", token));
+            await RefusesFormatAsync(() => store.Snapshot.ListActorsAsync("tenant", new(), default, 1, token));
             var policies = new RootRetention(new DeliveryStore(open), "workflow");
             await RefusesFormatAsync(() => policies.ReadRetentionPolicyAsync(ContractScopes.Bind("tenant"), token).AsTask());
             await RefusesFormatAsync(() => policies.TryApplyRetentionPolicyAsync(ContractScopes.Bind("tenant"), 0, new(), 0, cancellationToken: token).AsTask());
-            await RefusesFormatAsync(() => store.Reads.ReadJournalAsync("tenant", "missing", 1, 1, token));
-            await RefusesFormatAsync(() => store.Reads.ReadInboxAsync("tenant", "missing", 0, 1, token));
+            await RefusesFormatAsync(() => store.Snapshot.ReadJournalAsync("tenant", "missing", 1, 1, token));
+            await RefusesFormatAsync(() => store.Snapshot.ReadInboxAsync("tenant", "missing", 0, 1, token));
             Require(true, "the owner and all shipped snapshot readers refuse a store of another format");
         }
         finally
         {
-            await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol), token);
+            await StoreMarker.SetProtocolAsync(db, expected.MessageProtocol, token, expected.Id);
         }
 
         // An operation that waits for the format lock must see the format committed by the locker.
@@ -407,7 +406,7 @@ internal static class ServerShippedFormatChecks
         }
         finally
         {
-            await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol), token);
+            await StoreMarker.SetProtocolAsync(db, expected.MessageProtocol, token, expected.Id);
         }
 
         static async Task RefusesFormatAsync(Func<Task> query)
@@ -427,7 +426,7 @@ internal static class ServerShippedFormatChecks
         await using var migrating = open();
         await using (var migration = await migrating.Database.BeginTransactionAsync(token))
         {
-            await using (var held = await EngineDialect.For(working).BeginHoldingFormatAsync(working, readOnly: true, token))
+            await using (var held = await FormatFixture.BeginReadAsync(working, token))
             {
                 Require(await working.Database.SqlQueryRaw<bool>(
                         """SELECT pg_catalog.txid_current_if_assigned() IS NULL AS "Value" """).SingleAsync(token),
@@ -440,7 +439,7 @@ internal static class ServerShippedFormatChecks
             }
             await using var next = open();
             await using var waiting = await next.Database.BeginTransactionAsync(token);
-            var pinning = EngineDialect.For(next).HoldFormatAsync(next, token);
+            var pinning = FormatFixture.HoldFormatAsync(next, token);
             await BlockedByAsync(pinning, migrating);
             Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
             await migration.CommitAsync(token);
@@ -452,7 +451,7 @@ internal static class ServerShippedFormatChecks
             await ServerDatabase.HoldFormatAsync(migrating, token);
             await using var strict = open();
             await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
-            var pinning = EngineDialect.For(strict).HoldFormatAsync(strict, token);
+            var pinning = FormatFixture.HoldFormatAsync(strict, token);
             await BlockedByAsync(pinning, migrating);
             Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
             await migration.RollbackAsync(token);
@@ -472,37 +471,27 @@ internal static class ServerShippedFormatChecks
         }
     }
 
-    private static async Task CheckCreatorWitnessRollbackAsync(Func<EngineDb> open, EfStore store, string tenant,
+    private static async Task CheckCreatorWitnessRollbackAsync(Func<EngineDb> open, ComposedStore store, string tenant,
         string reference, string actor, CancellationToken token)
     {
         var leaseTime = TimeSpan.FromSeconds(15);
         var partition = new InstanceRef(actor).Partition;
         var lease = await store.TakeAsync(partition, "creator-witness-owner", leaseTime, token)
             ?? throw new InvalidOperationException("The creator-witness fixture could not take its partition.");
-        IOwnerPollLookups ownerRead = store;
-        var projected = await ownerRead.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor], token);
+        var projected = await store.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor], token);
         Require(projected.Lookups is [{ Row: null } lookup] && lookup.Requested == actor && lookup.Canonical == actor,
             "the pinned owner poll projects exact absence for a pending birth");
         var unknown = InstanceRef.In(partition, "unadmitted").Id;
-        var both = await ownerRead.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor, unknown], token);
+        var both = await store.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor, unknown], token);
         Require(both.Lookups is [{ Row: null }, { Row: null } absent] && absent.Requested == unknown &&
             both.Poll.Messages.Select(row => (row.Seq, row.Message)).SequenceEqual(projected.Poll.Messages.Select(row => (row.Seq, row.Message))),
             "the pinned owner poll projects an actor without a birth as absent and preserves the inbox page");
         var admitted = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor);
         var creator = admitted.Message;
-        Require(admitted.RootCreator is { } witness && ReferenceEquals(witness.Envelope, creator),
+        Require(admitted.WitnessEnvelope() is { } envelope && ReferenceEquals(envelope, creator),
             "the poll issues a witness for its exact admitted creator");
 
-        var start = creator.Start!;
-        var header = new FoundationHeaderChange(start.Definition, new Dictionary<string, string>());
-        var row = new InstanceRow(actor, start.Model, start.Definition, InstanceStatus.Running, "null", 1, null,
-            History: start.History, StateVersion: 1, Creation: 1, StartIntent: CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload))
-        {
-            NextJobGeneration = 0,
-            FoundationDispatchHeader = new(tenant, reference, header)
-        };
-        var turn = new TurnCommit(actor, row, null, [creator.InboxKey], [], [], [], [], "[]")
-            { Header = header, RootCreator = admitted.RootCreator, Command = new StartActor() };
+        var turn = FormatFixture.Birth(tenant, reference, creator, "null", admitted);
         var batch = new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
 
         // The birth fingerprint omits the reply route. Drift after the poll must reach the full envelope comparison.
@@ -522,7 +511,7 @@ internal static class ServerShippedFormatChecks
         await store.ReleaseAsync(partition, lease.Epoch, token);
     }
 
-    private static async Task CheckRootTrialTakeoverAsync(Func<EngineDb> open, EfStore store, string actor, string neighbor,
+    private static async Task CheckRootTrialTakeoverAsync(Func<EngineDb> open, ComposedStore store, string actor, string neighbor,
         CancellationToken token)
     {
         const string departing = "trial-mark-departing";
@@ -587,14 +576,14 @@ internal static class ServerShippedFormatChecks
 
     private static async Task RequireMarkerRefusedAsync(EngineDb db, string description, CancellationToken stop)
     {
-        try { await EfStore.RequireStoreVersionsAsync(db, stop); }
+        try { await StoreMarker.RequireAsync(db, stop); }
         catch (StoreFormatException) { Console.WriteLine($"ok {description}"); return; }
         throw new InvalidOperationException(description);
     }
 
     private static ActorCore.StartSpec Start(string workflow) => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(workflow));
 
-    private static string? Variable(EfStore.RootImage image, string name) =>
+    private static string? Variable(StoreProbe.RootSnapshot image, string name) =>
         image.State is { } state && Json.Read<NativeState>(state).Variables.GetValueOrDefault(name) is JsonValue value ? value.ToString() : null;
 
     // A send, then one variable assignment per outcome, which names the outcome it followed.

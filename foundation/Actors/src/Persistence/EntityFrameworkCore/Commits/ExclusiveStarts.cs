@@ -54,7 +54,7 @@ internal static class ExclusiveStarts
     private static string Digest(string exclusiveKey) => FoundationRootCreator.OperationDigest(exclusiveKey);
 
     // A workflow has no actor before its first turn, and one that failed but can be resumed has not ended.
-    private static Task<bool> IsActiveAsync(EngineDbContext engine, string reference, CancellationToken token) =>
+    private static Task<bool> IsActiveAsync(DbContext engine, string reference, CancellationToken token) =>
         engine.Set<RootBirthEntity>().AnyAsync(birth => birth.Reference == reference && !engine.Set<StoredActor>().Any(actor =>
             actor.Id == birth.Actor && actor.Partition == birth.Partition && (actor.TerminalAt != null || actor.Retired)), token);
 }

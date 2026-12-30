@@ -20,7 +20,6 @@ internal sealed class MySqlDialect : EngineDialect
     // Names that share a row only wait for each other longer than they have to.
     private const int NameLocks = 4096;
 
-    private readonly SharedOptions<EngineMySqlDbContext> _options = new(options => options.UseMySQL());
 
     internal override CommitDialect Commit { get; } = new MySqlCommitDialect();
 
@@ -78,12 +77,12 @@ internal sealed class MySqlDialect : EngineDialect
     internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
         connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
 
-    internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token) =>
+    internal override Task<StoreHead> HoldFormatAsync(ActorDb db, CancellationToken token) =>
         HoldFormatAsync(db, hint: "", ending: "FOR SHARE OF version", token);
 
     // MySQL's own named locks belong to the session, not to the transaction. A row that another transaction holds makes the insert wait. One
     // call takes its rows in the order of their numbers.
-    internal override async Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token)
+    internal override async Task LockKeysAsync(ActorDb db, string[] keys, CancellationToken token)
     {
         if (keys.Length == 0) return;
         var rows = keys.Select(NameLock).Distinct().Order().Select(row => FormattableString.Invariant($"({row})"));
@@ -94,19 +93,19 @@ internal sealed class MySqlDialect : EngineDialect
     private static int NameLock(string key) =>
         BinaryPrimitives.ReadUInt16LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(key))) % NameLocks;
 
-    internal override Task SaveMessagesAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) =>
+    internal override Task SaveMessagesAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) =>
         SaveMessagesInOrderAsync(context, messages, token);
 
-    internal override IQueryable<StoredMessage> MessagesByDue(EngineDbContext context) => MessagesBy(context, "Partition_Due");
+    internal override IQueryable<StoredMessage> MessagesByDue(DbContext context) => MessagesBy(context, "Partition_Due");
 
-    internal override IQueryable<StoredMessage> MessagesByTarget(EngineDbContext context) => MessagesBy(context, "Partition_Target_Seq");
+    internal override IQueryable<StoredMessage> MessagesByTarget(DbContext context) => MessagesBy(context, "Partition_Target_Seq");
 
     // MySQL uses the index on the computed column only for a condition that names that column.
-    internal override IQueryable<StoredMessage> CommandsByTarget(EngineDbContext context) => MessagesBy(context, "Pending", "WHERE `IsCommand` = 1");
+    internal override IQueryable<StoredMessage> CommandsByTarget(DbContext context) => MessagesBy(context, "Pending", "WHERE `IsCommand` = 1");
 
     // MySQL plans by statistics that can be minutes old. When many messages arrive after a quiet time, they still say that there are hardly any,
     // and MySQL would read all pending messages for every partition.
-    private static IQueryable<StoredMessage> MessagesBy(EngineDbContext context, string index, string condition = "") =>
+    private static IQueryable<StoredMessage> MessagesBy(DbContext context, string index, string condition = "") =>
         context.Set<StoredMessage>().FromSqlRaw($"SELECT * FROM `elsa_engine_message` FORCE INDEX (`IX_elsa_engine_message_{index}`) {condition}");
 
     internal override string AddEventHorizon =>
@@ -119,7 +118,7 @@ internal sealed class MySqlDialect : EngineDialect
     internal override Expression<Func<ActorListItemEntity, bool>> HasLabel(string label)
     {
         var labels = "[" + label + "]";
-        return run => EngineMySqlDbContext.JsonContains(run.Labels, labels);
+        return run => Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.JsonContains(run.Labels, labels);
     }
 
     internal override string WorkerAssignmentIndexes => """
@@ -131,5 +130,4 @@ internal sealed class MySqlDialect : EngineDialect
         GROUP BY INDEX_NAME
         """;
 
-    protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineMySqlDbContext(_options.For(host));
 }

@@ -20,7 +20,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// </summary>
 internal abstract partial class EngineDialect
 {
-    internal static EngineDialect For(EngineDb db) =>
+    internal static EngineDialect For(ActorDb db) =>
         db.Database.IsNpgsql() ? PostgreSqlDialect.Instance
         : db.Database.IsSqlite() ? SqliteDialect.Instance
         : db.Database.IsSqlServer() ? SqlServerDialect.Instance
@@ -61,9 +61,9 @@ internal abstract partial class EngineDialect
         """INSERT INTO "elsa_engine_event_horizon" ("Tenant", "Through") VALUES ({0}, 0) ON CONFLICT ("Tenant") DO NOTHING""";
 
     /// <summary>A context on the engine's tables that takes part in the connection and the transaction of <paramref name="db"/>.</summary>
-    internal EngineDbContext Open(EngineDb db)
+    internal DbContext Open(ActorDb db)
     {
-        var context = Create(db.HostOptions);
+        var context = db.OpenStoreContext();
         context.Database.SetDbConnection(db.Database.GetDbConnection());
         context.Database.SetCommandTimeout(db.Database.GetCommandTimeout());
         context.Database.AutoSavepointsEnabled = false;
@@ -76,24 +76,24 @@ internal abstract partial class EngineDialect
     /// The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. They don't change until the transaction ends, and
     /// others can hold them too.
     /// </summary>
-    internal IQueryable<T> HoldShared<T>(EngineDbContext context, string where, params object[] values) where T : class =>
+    internal IQueryable<T> HoldShared<T>(DbContext context, string where, params object[] values) where T : class =>
         context.Set<T>().FromSqlRaw(Sql(SelectHeld(Table<T>(context), where, RowHold.Shared)), values);
 
     /// <summary>The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. Nobody else holds or changes them until the transaction ends.</summary>
-    internal IQueryable<T> Hold<T>(EngineDbContext context, string where, params object[] values) where T : class =>
+    internal IQueryable<T> Hold<T>(DbContext context, string where, params object[] values) where T : class =>
         context.Set<T>().FromSqlRaw(Sql(SelectHeld(Table<T>(context), where, RowHold.Alone)), values);
 
     /// <summary>
     /// The first <paramref name="count"/> rows of <typeparamref name="T"/> by <paramref name="order"/> that <paramref name="where"/> finds and nobody
     /// else holds. Nobody else holds or changes them until the transaction ends.
     /// </summary>
-    internal IQueryable<T> HoldFree<T>(EngineDbContext context, string where, string order, int count, params object[] values) where T : class =>
+    internal IQueryable<T> HoldFree<T>(DbContext context, string where, string order, int count, params object[] values) where T : class =>
         context.Set<T>().FromSqlRaw(Sql(SelectFree(Table<T>(context), where, order, count)), values);
 
-    private static string Table<T>(EngineDbContext context) => $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
+    private static string Table<T>(DbContext context) => $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
 
     /// <summary>The rows of <typeparamref name="T"/> that belong to the workflows <paramref name="ids"/>, by its columns Partition and Actor.</summary>
-    internal virtual IQueryable<T> OfWorkflows<T>(EngineDbContext context, string[] ids) where T : class
+    internal virtual IQueryable<T> OfWorkflows<T>(DbContext context, string[] ids) where T : class
     {
         var workflows = context.Set<StoredActor>().Where(workflow => ids.Contains(workflow.Id));
         return context.Set<T>().Where(row => workflows.Any(workflow =>
@@ -102,13 +102,13 @@ internal abstract partial class EngineDialect
     }
 
     /// <summary>The messages, for a query that finds the pending ones of a partition by the time at which they are due.</summary>
-    internal virtual IQueryable<StoredMessage> MessagesByDue(EngineDbContext context) => context.Set<StoredMessage>();
+    internal virtual IQueryable<StoredMessage> MessagesByDue(DbContext context) => context.Set<StoredMessage>();
 
     /// <summary>The messages, for a query that finds the pending ones of a workflow.</summary>
-    internal virtual IQueryable<StoredMessage> MessagesByTarget(EngineDbContext context) => context.Set<StoredMessage>();
+    internal virtual IQueryable<StoredMessage> MessagesByTarget(DbContext context) => context.Set<StoredMessage>();
 
     /// <summary>The messages, for a query that finds the pending commands of an operator for a workflow. It may leave out all others.</summary>
-    internal virtual IQueryable<StoredMessage> CommandsByTarget(EngineDbContext context) => context.Set<StoredMessage>();
+    internal virtual IQueryable<StoredMessage> CommandsByTarget(DbContext context) => context.Set<StoredMessage>();
 
     /// <summary>Whether nodes reach each other through a table, because the database can't notify its clients.</summary>
     internal virtual bool HasNodeSignals => false;
@@ -135,7 +135,7 @@ internal abstract partial class EngineDialect
     internal sealed record InstalledIndex(string Name, string Columns, bool Unique);
 
     /// <summary>Refuses a connection on which the database would not keep the store's promises, whatever the store's format is.</summary>
-    internal virtual Task RequireSafeConnectionAsync(EngineDb db, CancellationToken token) => Task.CompletedTask;
+    internal virtual Task RequireSafeConnectionAsync(ActorDb db, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>Begins a transaction whose queries all see the store as it is at the first one.</summary>
     internal abstract ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token);
@@ -147,7 +147,7 @@ internal abstract partial class EngineDialect
     /// The first query of a snapshot: the time of the database, in Unix milliseconds. It refuses a store of another format.
     /// </summary>
     /// <param name="keepPlans">Whether the snapshot's queries keep one plan, whatever their parameters are.</param>
-    internal virtual async Task<long> ReadSnapshotTimeAsync(EngineDb db, bool keepPlans, CancellationToken token)
+    internal virtual async Task<long> ReadSnapshotTimeAsync(ActorDb db, bool keepPlans, CancellationToken token)
     {
         try
         {
@@ -168,11 +168,11 @@ internal abstract partial class EngineDialect
 
     /// <summary>Begins a transaction in which each query sees what is committed by then.</summary>
     /// <param name="readOnly">Whether the transaction writes nothing.</param>
-    internal virtual Task<IDbContextTransaction> BeginAsync(EngineDb db, bool readOnly, CancellationToken token) =>
+    internal virtual Task<IDbContextTransaction> BeginAsync(ActorDb db, bool readOnly, CancellationToken token) =>
         db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
 
     /// <summary>Begins such a transaction on a store of this format, which does not change until the transaction ends.</summary>
-    internal async Task<IDbContextTransaction> BeginHoldingFormatAsync(EngineDb db, bool readOnly, CancellationToken token)
+    internal async Task<IDbContextTransaction> BeginHoldingFormatAsync(ActorDb db, bool readOnly, CancellationToken token)
     {
         var transaction = await BeginAsync(db, readOnly, token);
         try
@@ -188,10 +188,10 @@ internal abstract partial class EngineDialect
     }
 
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
-    internal abstract Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token);
+    internal abstract Task<StoreHead> HoldFormatAsync(ActorDb db, CancellationToken token);
 
     /// <summary>The same, and finds the workflows with these <paramref name="actors"/> or <paramref name="references"/>.</summary>
-    internal virtual async Task<IReadOnlyList<WorkerRoot>> HoldFormatAndFindAsync(EngineDb db, string[] actors, string[] references, CancellationToken token)
+    internal virtual async Task<IReadOnlyList<WorkerRoot>> HoldFormatAndFindAsync(ActorDb db, string[] actors, string[] references, CancellationToken token)
     {
         await HoldFormatAsync(db, token);
         await using var engine = Open(db);
@@ -199,7 +199,7 @@ internal abstract partial class EngineDialect
     }
 
     /// <summary>Holds the format in one query, which holds the version as <paramref name="hint"/> after the table or <paramref name="ending"/> says.</summary>
-    protected async Task<StoreHead> HoldFormatAsync(EngineDb db, string hint, string ending, CancellationToken token)
+    protected async Task<StoreHead> HoldFormatAsync(ActorDb db, string hint, string ending, CancellationToken token)
     {
         try
         {
@@ -220,22 +220,22 @@ internal abstract partial class EngineDialect
     private sealed record HeldFormat(int StoreSchema, int MessageProtocol, int JournalCodec, long Now, byte[]? Key, int? PartitionCount);
 
     /// <summary>Holds names that need not be rows, such as the key of an event, until the transaction ends.</summary>
-    internal abstract Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token);
+    internal abstract Task LockKeysAsync(ActorDb db, string[] keys, CancellationToken token);
 
     /// <summary>The time of the database, in Unix milliseconds.</summary>
-    internal Task<long> ReadTimeAsync(EngineDb db, CancellationToken token) =>
+    internal Task<long> ReadTimeAsync(ActorDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>(Sql($"SELECT {Clock} AS \"Value\"")).SingleAsync(token);
 
     /// <summary>
     /// Gives messages that are about to be added their place behind all others, on a database that does not number every new row itself.
     /// </summary>
-    internal virtual Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
+    internal virtual Task NumberAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>
     /// Adds messages behind all others, and saves everything else that changed in <paramref name="context"/>. A workflow gets its messages in the
     /// order of <paramref name="messages"/>.
     /// </summary>
-    internal virtual async Task SaveMessagesAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    internal virtual async Task SaveMessagesAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         await NumberAsync(context, messages, token);
         context.AddRange(messages);
@@ -246,7 +246,7 @@ internal abstract partial class EngineDialect
     /// The same for a database that numbers every new row when it gets it. EF sends the rows of one save in any order, so each save has at most
     /// one message for a workflow.
     /// </summary>
-    protected static async Task SaveMessagesInOrderAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    protected static async Task SaveMessagesInOrderAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         var places = messages.GroupBy(message => message.Target).SelectMany(own => own.Select((message, place) => (message, place)))
             .ToLookup(row => row.place, row => row.message);
@@ -281,23 +281,4 @@ internal abstract partial class EngineDialect
     /// </summary>
     internal virtual Expression<Func<ActorListItemEntity, bool>> HasLabel(string label) => run => run.Labels.Contains(label);
 
-    protected abstract EngineDbContext Create(DbContextOptions<EngineDb> host);
-
-    /// <summary>
-    /// The options of the engine's context, with the interceptors and the logging of the host's context. They are made once for a host,
-    /// because EF takes long to compare new ones.
-    /// </summary>
-    private protected sealed class SharedOptions<TContext>(Action<DbContextOptionsBuilder<TContext>> useDatabase) where TContext : DbContext
-    {
-        private readonly ConditionalWeakTable<DbContextOptions<EngineDb>, DbContextOptions<TContext>> _options = new();
-
-        internal DbContextOptions<TContext> For(DbContextOptions<EngineDb> host) => _options.GetValue(host, host =>
-        {
-            var shared = host.FindExtension<CoreOptionsExtension>()!;
-            var options = new DbContextOptionsBuilder<TContext>().UseLoggerFactory(shared.LoggerFactory);
-            if (shared.Interceptors is { } interceptors) options.AddInterceptors(interceptors);
-            useDatabase(options);
-            return options.Options;
-        });
-    }
 }

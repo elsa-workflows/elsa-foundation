@@ -1,7 +1,7 @@
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal sealed record RootTurnCheckpoint(string Tenant, string Reference, RootImage Current, InstanceStatus Status,
         string State, string Header, byte[]? Wire, long Growth, int StateVersion, Message[] Inputs, FoundationSelfIssuer? Issue, string[]? Recalls,
@@ -15,11 +15,11 @@ public sealed partial class EfStore
         /// <summary>The registry of background jobs that the turn leaves.</summary>
         internal string? Jobs => JobState is null ? Current.Jobs : JobState.Jobs;
 
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
-    internal static Message DecodeRootInput(MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
+    internal static Message DecodeRootInput(ActorDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
         row.InboxScope switch
         {
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
@@ -32,7 +32,7 @@ public sealed partial class EfStore
                 DecodeChildCascadeControl(row, reference),
             _ => OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
                 ? OperatorRows.Decode(row, reference)
-                : DirectRows.Decode(row, reference)
+                : DirectRows.Decode(db, row, reference)
         };
 
     private PreparedRoot PrepareRootTurn(string tenant, string reference, RootImage current,

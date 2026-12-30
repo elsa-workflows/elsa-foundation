@@ -5,45 +5,45 @@ namespace Elsa.Actors.Durable;
 
 internal sealed partial class ActorAdapter
 {
-    Elsa.Workflows.Engine.Durable.ParkPageCursor? Elsa.Workflows.Engine.Durable.IActorType.FirstUnheldRecoveryInput(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.ParkRelease release,
+    Elsa.Actors.Durable.ParkPageCursor? Elsa.Actors.Durable.IActorType.FirstUnheldRecoveryInput(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.ParkRelease release,
         Predicate<Elsa.Actors.Storage.InboxKey> isHeld) => store.FirstUnheldRecoveryInput(row, release, isHeld);
-    bool Elsa.Workflows.Engine.Durable.IActorType.OwnsParkCatchUp(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Message ticket) => store.OwnsParkCatchUp(row, ticket);
+    bool Elsa.Actors.Durable.IActorType.OwnsParkCatchUp(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Message ticket) => store.OwnsParkCatchUp(row, ticket);
 
-    private Elsa.Workflows.Engine.Durable.TurnOutcome OpenRecover(Elsa.Workflows.Engine.Durable.TurnInput input)
+    private Elsa.Actors.Durable.TurnOutcome OpenRecover(Elsa.Actors.Durable.TurnInput input)
     {
         var delivery = input.Taken[input.From];
-        if (input.Row is not { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Faulted, ParkDiscard: null, ParkRecovery: null } row ||
+        if (input.Row is not { Status: Elsa.Actors.Durable.InstanceStatus.Faulted, ParkDiscard: null, ParkRecovery: null } row ||
             delivery.Message.Operator is not { Selection: { } selection, RecoverMode: { } mode } request)
-            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "StaleSelection");
+            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "StaleSelection");
         var checkpoint = store.FoundationTurnHeader(row);
         var header = Header(checkpoint);
         if (checkpoint.Park is not { } park || !store.MatchesFoundationSelection(header.Tenant, header.Ref.Id, selection))
-            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         var expiry = store.FoundationExpiry(row);
 
-        Elsa.Workflows.Engine.Durable.ParkTimerRecipe[] timerRecipes;
-        Elsa.Workflows.Engine.Durable.ParkJobRecipe[] jobRecipes;
-        Elsa.Workflows.Engine.Durable.ParkSubscriptionRecipe[] subscriptionRecipes;
+        Elsa.Actors.Durable.ParkTimerRecipe[] timerRecipes;
+        Elsa.Actors.Durable.ParkJobRecipe[] jobRecipes;
+        Elsa.Actors.Durable.ParkSubscriptionRecipe[] subscriptionRecipes;
         bool withholds;
         try
         {
             var plan = actor.RestoreWaits(header, row.State);
             const int sample = ParkLimits.MaxRestoreWaits + 1;
-            subscriptionRecipes = plan.Subscriptions.Take(sample).Select(wait => new Elsa.Workflows.Engine.Durable.ParkSubscriptionRecipe(wait.Key, wait.Wait, wait.Keep)).ToArray();
-            timerRecipes = plan.Timers.Take(sample).Select(timer => new Elsa.Workflows.Engine.Durable.ParkTimerRecipe(timer.Id, timer.Kind, timer.Payload, timer.Due)).ToArray();
-            jobRecipes = plan.Jobs.Take(sample).Select(job => new Elsa.Workflows.Engine.Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline, job.Pool)).ToArray();
+            subscriptionRecipes = plan.Subscriptions.Take(sample).Select(wait => new Elsa.Actors.Durable.ParkSubscriptionRecipe(wait.Key, wait.Wait, wait.Keep)).ToArray();
+            timerRecipes = plan.Timers.Take(sample).Select(timer => new Elsa.Actors.Durable.ParkTimerRecipe(timer.Id, timer.Kind, timer.Payload, timer.Due)).ToArray();
+            jobRecipes = plan.Jobs.Take(sample).Select(job => new Elsa.Actors.Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline, job.Pool)).ToArray();
             withholds = actor.Withholds(header with { Status = Contract.ActorStatus.Running, Fault = null, EndedAt = null });
         }
         catch (Exception) { return InvalidPlan(); }
         if (timerRecipes.Length + jobRecipes.Length + subscriptionRecipes.Length > ParkLimits.MaxRestoreWaits) return InvalidPlan();
-        Elsa.Workflows.Engine.Durable.ParkRetryOpen? retry = null;
-        if (mode == Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry)
+        Elsa.Actors.Durable.ParkRetryOpen? retry = null;
+        if (mode == Elsa.Actors.Durable.ParkRecoveryMode.Retry)
         {
             retry = store.PlanFoundationRetry(row, header.Tenant, header.Ref.Id, park, request.RecoverHandles, timerRecipes);
             if (retry is null)
             {
-                var refusal = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidRetrySelection");
-                refusal.Journal = Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "refused", Operation = delivery.Message.Id, Reason = "selection" });
+                var refusal = Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidRetrySelection");
+                refusal.Journal = Elsa.Actors.Durable.Json.Write(new { Outcome = "refused", Operation = delivery.Message.Id, Reason = "selection" });
                 return refusal;
             }
         }
@@ -54,11 +54,11 @@ internal sealed partial class ActorAdapter
         var subscriptions = store.PlanFoundationSubscriptions(row, header.Tenant, subscriptionRecipes, jobs.Bytes);
         if (subscriptions is null) return InvalidPlan();
 
-        Elsa.Workflows.Engine.Durable.TurnOutcome InvalidPlan() => Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "Plan");
+        Elsa.Actors.Durable.TurnOutcome InvalidPlan() => Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "Plan");
 
         var next = row with
         {
-            Status = Elsa.Workflows.Engine.Durable.InstanceStatus.Running,
+            Status = Elsa.Actors.Durable.InstanceStatus.Running,
             Fault = null,
             ParkCohort = null,
             ParkTimerDispositions = timers.Dispositions,
@@ -68,7 +68,7 @@ internal sealed partial class ActorAdapter
             ParkResolutionGeneration = checked(row.ParkResolutionGeneration + 1)
         };
         var serial = checked((expiry?.Serial ?? 0) + 1);
-        var control = Elsa.Workflows.Engine.Durable.ParkDrainEnvelope.For(next, park).Issue(next, serial);
+        var control = Elsa.Actors.Durable.ParkDrainEnvelope.For(next, park).Issue(next, serial);
         next = next with
         {
             ParkRecovery = new(delivery.Message.Id, mode, null, serial, control.InboxKey)
@@ -88,35 +88,35 @@ internal sealed partial class ActorAdapter
         return outcome;
     }
 
-    private Elsa.Workflows.Engine.Durable.TurnOutcome ContinueRecover(Elsa.Workflows.Engine.Durable.TurnInput input)
+    private Elsa.Actors.Durable.TurnOutcome ContinueRecover(Elsa.Actors.Durable.TurnInput input)
     {
         var delivery = input.Taken[input.From];
         if (input.Row is not { ParkRecovery: { } drain } row || store.FoundationTurnHeader(row) is not { Park: { } park } checkpoint)
-            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
-        var envelope = Elsa.Workflows.Engine.Durable.ParkDrainEnvelope.For(row, park);
+            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
+        var envelope = Elsa.Actors.Durable.ParkDrainEnvelope.For(row, park);
         if (!envelope.Matches(delivery.Message, row, drain.Control))
-            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
         var serial = checked(drain.Serial + 1);
-        var running = row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running;
+        var running = row.Status == Elsa.Actors.Durable.InstanceStatus.Running;
         var credit = running ? store.FoundationRecoveryCredit(row, input.RecoveryHandedOff) : default;
         if (running && (row.Suspended || RecoveryWithholds(Header(checkpoint)) || !credit.CanRead))
             return NextPage(envelope.Issue(row, serial, drainAt: checked(input.Services.Now + 10)), drain, null);
 
-        var release = new Elsa.Workflows.Engine.Durable.ParkRelease(row.Creation, row.ParkResolutionGeneration);
+        var release = new Elsa.Actors.Durable.ParkRelease(row.Creation, row.ParkResolutionGeneration);
         var address = new Elsa.Actors.Addressing.CreationAddress(row.Id, row.Creation);
         var page = store.ReadFoundationRecoveryPage(address, park, release.Generation, drain.Cursor);
         if (page is not { Count: > 0 })
         {
-            if (page is null) return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+            if (page is null) return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
             if (!running)
             {
                 var terminal = store.ReadEndedFoundationRecoveryPage(address, park, release.Generation);
-                if (terminal is null) return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+                if (terminal is null) return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
                 if (terminal.Count != 0)
                     return NextPage(envelope.Issue(row, serial), drain with { Gate = null }, new(park, terminal, TerminalInputs: true));
             }
             var cohort = running && store.FirstUnheldRecoveryInput(row, release, _ => false) is not null
-                ? release : (Elsa.Workflows.Engine.Durable.ParkRelease?)null;
+                ? release : (Elsa.Actors.Durable.ParkRelease?)null;
             var completed = ParkCheckpoint(input, row, row with
             {
                 ParkRecovery = null, ParkTimerDispositions = null, ParkRestartedJobs = null, ParkCohort = cohort, EndedDuringParkRecovery = !running
@@ -125,14 +125,14 @@ internal sealed partial class ActorAdapter
                 DeletionRefusal(Header(checkpoint), row.State, input.Services.Now) is null;
             if (retire)
             {
-                completed.Row = Elsa.Workflows.Engine.Durable.CreationProtocol.Retire(row, Elsa.Workflows.Engine.Durable.CascadeRegistry.ForRetirement(row));
+                completed.Row = Elsa.Actors.Durable.CreationProtocol.Retire(row, Elsa.Actors.Durable.CascadeRegistry.ForRetirement(row));
                 completed.Delete = completed.Unsubscribe = true;
             }
-            completed.Journal = Elsa.Workflows.Engine.Durable.InMemoryStore.RecoveryCompleteJournal(drain, retire);
+            completed.Journal = Elsa.Actors.Durable.InMemoryStore.RecoveryCompleteJournal(drain, retire);
             return completed;
         }
 
-        var admitted = new List<Elsa.Workflows.Engine.Durable.ParkPageRow>(page.Count);
+        var admitted = new List<Elsa.Actors.Durable.ParkPageRow>(page.Count);
         var restored = 0;
         var written = 0;
         var (rows, bytes) = (credit.Rows, credit.Bytes);
@@ -141,10 +141,10 @@ internal sealed partial class ActorAdapter
         {
             if (drain.Restores(item, row.Status))
             {
-                if (running && !Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.IsTicket(item.Kind))
+                if (running && !Elsa.Actors.Durable.ParkRecoveryCredit.IsTicket(item.Kind))
                 {
-                    var charged = Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.StoredBytes(item.PayloadBytes);
-                    if (rows > 0 && (rows >= ParkLimits.PageRows || bytes + charged > Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.LimitBytes)) break;
+                    var charged = Elsa.Actors.Durable.ParkRecoveryCredit.StoredBytes(item.PayloadBytes);
+                    if (rows > 0 && (rows >= ParkLimits.PageRows || bytes + charged > Elsa.Actors.Durable.ParkRecoveryCredit.LimitBytes)) break;
                     rows++;
                     bytes += charged;
                 }
@@ -166,12 +166,12 @@ internal sealed partial class ActorAdapter
         };
         return NextPage(envelope.Issue(row, serial), continued, new(park, admitted));
 
-        Elsa.Workflows.Engine.Durable.TurnOutcome NextPage(Elsa.Workflows.Engine.Durable.Message next, Elsa.Workflows.Engine.Durable.ParkRecoveryDrain state, Elsa.Workflows.Engine.Durable.ParkRecoveryPage? change)
+        Elsa.Actors.Durable.TurnOutcome NextPage(Elsa.Actors.Durable.Message next, Elsa.Actors.Durable.ParkRecoveryDrain state, Elsa.Actors.Durable.ParkRecoveryPage? change)
         {
             var outcome = ParkCheckpoint(input, row, row with
             {
                 ParkRecovery = state with { Serial = serial, Control = next.InboxKey },
-                Jobs = Elsa.Workflows.Engine.Durable.InMemoryStore.JobsAfterRecoveryPage(row, change)
+                Jobs = Elsa.Actors.Durable.InMemoryStore.JobsAfterRecoveryPage(row, change)
             });
             outcome.Sent.Add(next);
             outcome.FoundationRecoveryPage = change;
@@ -179,7 +179,7 @@ internal sealed partial class ActorAdapter
         }
     }
 
-    private Elsa.Workflows.Engine.Durable.TurnOutcome TakeOverEndedRecovery(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row, string? selection,
+    private Elsa.Actors.Durable.TurnOutcome TakeOverEndedRecovery(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, string? selection,
         bool thenDelete = false)
     {
         var delivery = input.Taken[input.From];
@@ -187,25 +187,25 @@ internal sealed partial class ActorAdapter
         var authorized = thenDelete && store.AuthorizesEndedRecoverThenDelete(row, delivery.Message);
         if (drain.Deletion is { } prior)
         {
-            var refusal = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InProgress", prior.Operation);
+            var refusal = Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InProgress", prior.Operation);
             if (!authorized || row.Cascade is not null) return refusal;
-            var registry = Elsa.Workflows.Engine.Durable.CascadeRegistry.From(row);
+            var registry = Elsa.Actors.Durable.CascadeRegistry.From(row);
             if (registry.Count == 0) return refusal;
             refusal.Row = row with { Revision = checked(row.Revision + 1) };
             refusal.Expected = row.Revision;
             refusal.Revision = refusal.Row.Revision;
-            return Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(refusal, registry);
+            return Elsa.Actors.Durable.CascadeProtocol.Open(refusal, registry);
         }
         if (thenDelete && !authorized)
-            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         var protection = DeletionRefusal(Header(store.FoundationTurnHeader(row)), row.State, input.Services.Now);
         if (protection is not null)
-            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, protection);
+            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, protection);
 
         var next = row with { ParkRecovery = drain with { Deletion = new(delivery.Message.Id, selection, thenDelete) } };
         var outcome = ParkCheckpoint(input, row, next);
         outcome.ReplyTo(delivery, "started");
-        return thenDelete && row.Cascade is null ? Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(outcome, Elsa.Workflows.Engine.Durable.CascadeRegistry.From(row)) : outcome;
+        return thenDelete && row.Cascade is null ? Elsa.Actors.Durable.CascadeProtocol.Open(outcome, Elsa.Actors.Durable.CascadeRegistry.From(row)) : outcome;
     }
 
     private bool RecoveryWithholds(Contract.ActorHeader header)

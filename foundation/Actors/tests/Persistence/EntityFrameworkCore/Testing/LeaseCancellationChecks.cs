@@ -6,12 +6,12 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class LeaseCancellationChecks
+public static class LeaseCancellationChecks
 {
     private static readonly TimeSpan Lease = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
-    internal static async Task Run(Func<EngineDb> create, Func<IInterceptor, EfStore> withInterceptor, EfStore store)
+    public static async Task Run(Func<ActorDb> create, Func<IInterceptor, IWorkerStore> withInterceptor, IWorkerStore store)
     {
         await CheckIndependentDispatchAsync();
 
@@ -50,7 +50,7 @@ internal static class LeaseCancellationChecks
             throw new InvalidOperationException("Cancelling membership must preserve the already committed heartbeat.");
         Console.WriteLine("ok cancelled membership leaves the already committed renewal intact");
 
-        async Task CheckCallerAsync(string path, Func<EfStore, CancellationToken, Task> run, int opening = 1, bool registerLate = false)
+        async Task CheckCallerAsync(string path, Func<IWorkerStore, CancellationToken, Task> run, int opening = 1, bool registerLate = false)
         {
             using var caller = new CancellationTokenSource();
             var callback = new ThrowingCallback(registerLate);

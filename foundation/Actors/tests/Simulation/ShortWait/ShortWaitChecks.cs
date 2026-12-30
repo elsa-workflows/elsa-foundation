@@ -16,9 +16,9 @@ internal static partial class ShortWaitChecks
         {
             foreach (var m in turn.Inbox)
                 if (m.Kind == Kinds.Start)
-                { turn.Send(turn.Instance.Ref, "A", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(20))); turn.Send(turn.Instance.Ref, "wake", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(10))); }
+                { turn.Send(turn.Instance.Ref, "A", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(20))); turn.Send(turn.Instance.Ref, "wake", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(10))); }
                 else if (m.Kind == "wake")
-                { turn.Send(turn.Instance.Ref, "B", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(10))); turn.Subscribe("outside", "wait"); }
+                { turn.Send(turn.Instance.Ref, "B", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(10))); turn.Subscribe("outside", "wait"); }
                 else if (m.Kind is "A" or "B") state.Add(m.Kind);
         }
     }
@@ -28,7 +28,7 @@ internal static partial class ShortWaitChecks
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var m in turn.Inbox)
-                if (m.Kind == Kinds.Start) turn.Send(turn.Instance.Ref, "timer", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(10)));
+                if (m.Kind == Kinds.Start) turn.Send(turn.Instance.Ref, "timer", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(10)));
                 else if (m.Kind is "older" or "timer") state.Add(m.Kind);
         }
     }
@@ -38,7 +38,7 @@ internal static partial class ShortWaitChecks
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var m in turn.Inbox)
-                if (m.Kind == Kinds.Start) { turn.Send(turn.Instance.Ref, "future", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(50))); turn.Send(turn.Instance.Ref, "promote"); }
+                if (m.Kind == Kinds.Start) { turn.Send(turn.Instance.Ref, "future", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(50))); turn.Send(turn.Instance.Ref, "promote"); }
                 else if (m.Kind == "promote") turn.Subscribe("future", "wait");
                 else if (m.Kind is "now" or "future") state.Add(m.Kind);
         }
@@ -49,7 +49,7 @@ internal static partial class ShortWaitChecks
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var m in turn.Inbox)
-                if (m.Kind == Kinds.Start) turn.Send(turn.Instance.Ref, kind, options: new SendOptions(Delay: TimeSpan.FromMilliseconds(50)));
+                if (m.Kind == Kinds.Start) turn.Send(turn.Instance.Ref, kind, options: new SampleSend(Delay: TimeSpan.FromMilliseconds(50)));
                 else if (m.Kind == "outside") state.Add("outside");
         }
     }

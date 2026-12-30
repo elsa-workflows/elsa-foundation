@@ -4,12 +4,12 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 
 internal static class ParkR13Checks
 {
-    private sealed class Probe(string ending) : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe(string ending) : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "end-order";
         public readonly List<string> Entries = [];
         public TaskCompletionSource<object?>? LastFirst;
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Entries.Add(job.Key);
             var completion = new TaskCompletionSource<object?>();

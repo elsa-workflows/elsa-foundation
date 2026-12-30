@@ -4,14 +4,17 @@ using Xunit;
 
 namespace Elsa.Actors.Conformance;
 
-public sealed partial class ActorContributionTests
+public abstract partial class ActorContributionTests<TValue, TOutput, TSamples>
+    where TValue : class
+    where TOutput : class
+    where TSamples : IContributionSamples<TValue, TOutput>
 {
     [Fact]
     public void Snapshot_rules_alone_do_not_register_in_memory_mappers()
     {
         var store = new InMemoryStore(1, () => 1);
         var actor = new Contributor(_ => { });
-        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor, supported: WorkflowContributions.Supported));
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor, supported: TSamples.Supported));
         _ = new ActorAdapter(store, new Actor(actor.Type, _ => { }));
     }
 
@@ -21,19 +24,19 @@ public sealed partial class ActorContributionTests
         var store = new InMemoryStore(1, () => 1);
         var actor = new Contributor(_ => { });
         var mapper = new Mapper((_, _, rows) => rows.Stage(new MutableRow([1])));
-        var mapping = InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value, mapper);
+        var mapping = InMemoryContributionMapping.For<TValue, MutableRow>(TSamples.Value, mapper);
 
-        Assert.Throws<ArgumentException>(() => InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Output, mapper));
+        Assert.Throws<ArgumentException>(() => InMemoryContributionMapping.For<TValue, MutableRow>(TSamples.Output, mapper));
         Assert.Throws<NotSupportedException>(() => Register(mapping, mapping));
         Register(mapping);
         Assert.Throws<NotSupportedException>(() => Register(
-            InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value, new Mapper((_, _, _) => { }))));
+            InMemoryContributionMapping.For<TValue, MutableRow>(TSamples.Value, new Mapper((_, _, _) => { }))));
         Assert.Throws<NotSupportedException>(() => Register(
-            InMemoryContributionMapping.For<ActorValueRecord, CounterRow>(WorkflowContributions.Value, mapper)));
+            InMemoryContributionMapping.For<TValue, CounterRow>(TSamples.Value, mapper)));
         Register(mapping);
 
         void Register(params ReadOnlySpan<InMemoryContributionMapping> mappings) =>
-            _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: mappings);
+            _ = new ActorAdapter(store, actor, supported: TSamples.Supported, mappings: mappings);
     }
 
     [Fact]
@@ -80,11 +83,11 @@ public sealed partial class ActorContributionTests
         var declaring = new Contributor(_ => { });
         var ordinary = new Actor(declaring.Type, _ => { });
         _ = new ActorAdapter(store, contributes ? declaring : ordinary,
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
+            supported: TSamples.Supported, mappings: Mappings);
         _ = new ActorAdapter(store, contributes ? declaring : ordinary,
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
+            supported: TSamples.Supported, mappings: Mappings);
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, contributes ? ordinary : declaring,
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
+            supported: TSamples.Supported, mappings: Mappings));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
     }
 
@@ -94,9 +97,9 @@ public sealed partial class ActorContributionTests
         var plain = new Actor("counter", _ => { });
         var recording = new Contributor(_ => { });
         var mapper = new Mapper((_, _, _) => { });
-        var binding = ContributionMapper.For<ActorValueRecord, string>(recording.Type, WorkflowRules, mapper);
-        var unknown = ContributionMapper.For<ActorValueRecord, string>("Recording", WorkflowRules, mapper);
-        var undeclared = ContributionMapper.For<ActorValueRecord, string>(plain.Type, WorkflowRules, mapper);
+        var binding = ContributionMapper.For<TValue, string>(recording.Type, HostRules, mapper);
+        var unknown = ContributionMapper.For<TValue, string>("Recording", HostRules, mapper);
+        var undeclared = ContributionMapper.For<TValue, string>(plain.Type, HostRules, mapper);
 
         Assert.Throws<NotSupportedException>(() => new ContributionBindings([recording], []));
         Assert.Throws<NotSupportedException>(() => new ContributionBindings([recording], [binding, binding]));
@@ -105,7 +108,7 @@ public sealed partial class ActorContributionTests
         Assert.Throws<ArgumentException>(() => new ContributionBindings([recording, recording], [binding]));
         var other = new Contributor(_ => { }) { ContributionTypes = [typeof(CounterSample)] };
         Assert.Throws<NotSupportedException>(() => new ContributionBindings([other], [binding]));
-        var both = new Contributor(_ => { }) { ContributionTypes = [typeof(ActorValueRecord), typeof(CounterSample)] };
+        var both = new Contributor(_ => { }) { ContributionTypes = [typeof(TValue), typeof(CounterSample)] };
         Assert.Throws<NotSupportedException>(() => new ContributionBindings([both], [binding]));
 
         var bindings = new ContributionBindings([plain, recording], [binding]);
@@ -126,10 +129,10 @@ public sealed partial class ActorContributionTests
             Assert.Throws<InvalidOperationException>(() => rows.Stage(123));
             Assert.Throws<InvalidOperationException>(() => rows.Stage<object>("wrong generic type"));
             Assert.Throws<ArgumentNullException>(() => rows.Stage<string>(null!));
-            Assert.Equal(new ActorContributionContext("tenant", "exact", 7, 1234, data.Key == "first" ? 1 : 2), context);
-            rows.Stage(data.Key);
+            Assert.Equal(new ActorContributionContext("tenant", "exact", 7, 1234, TSamples.Key(data) == "first" ? 1 : 2), context);
+            rows.Stage(TSamples.Key(data));
         });
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<TValue, string>(actor.Type, HostRules, mapper)]);
         var rows = new List<object>();
         bindings.Stage(Values(actor.Type), "tenant", "exact", 7, 1234, rows.Add);
         Assert.Throws<InvalidOperationException>(() => previous!.Stage("late"));
@@ -147,9 +150,9 @@ public sealed partial class ActorContributionTests
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
             Assert.IsType<InvalidOperationException>(rejected);
-            rows.Stage(data.Key);
+            rows.Stage(TSamples.Key(data));
         });
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<TValue, string>(actor.Type, HostRules, mapper)]);
         var staged = new List<object>();
         bindings.Stage(Values(actor.Type), "tenant", "ref", 7, 1234, staged.Add);
         Assert.Equal(new object[] { "first", "second" }, staged);
@@ -165,7 +168,7 @@ public sealed partial class ActorContributionTests
             retained = rows;
             throw new FormatException();
         });
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<TValue, string>(actor.Type, HostRules, mapper)]);
         var staged = new List<object>();
         Assert.Throws<FormatException>(() => bindings.Stage(Values(actor.Type), "tenant", "ref", 7, 1234, staged.Add));
         Assert.Throws<InvalidOperationException>(() => retained!.Stage("late"));
@@ -175,14 +178,14 @@ public sealed partial class ActorContributionTests
     private static TurnContributions Values(string actor)
     {
         var buffer = new TurnContributions.Builder();
-        buffer.Add(WorkflowRules, Omission with { Key = "first" });
-        buffer.Add(WorkflowRules, Omission with { Key = "second" });
+        buffer.Add(HostRules, TSamples.Omitted("first"));
+        buffer.Add(HostRules, TSamples.Omitted("second"));
         return buffer.Seal(new InstanceRow("id", actor, "data", InstanceStatus.Running, "1", 7, null, Creation: 1));
     }
 
-    private sealed class Mapper(Action<ActorValueRecord, ActorContributionContext, IActorRowStager> map)
-        : IActorContributionMapper<ActorValueRecord>
+    private sealed class Mapper(Action<TValue, ActorContributionContext, IActorRowStager> map)
+        : IActorContributionMapper<TValue>
     {
-        public void Map(ActorValueRecord data, ActorContributionContext context, IActorRowStager rows) => map(data, context, rows);
+        public void Map(TValue data, ActorContributionContext context, IActorRowStager rows) => map(data, context, rows);
     }
 }

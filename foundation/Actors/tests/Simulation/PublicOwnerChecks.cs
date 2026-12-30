@@ -56,7 +56,7 @@ internal static class PublicOwnerChecks
             .Select(entry => Json.Read<string>(entry.Entry)).Where(entry => entry.Contains(':')).ToArray();
     }
 
-    private static async Task Pass(Elsa.Workflows.Engine.Partitions.IScopeActivation owner)
+    private static async Task Pass(Elsa.Actors.Partitions.IScopeActivation owner)
     {
         for (var i = 0; i < 16; i++)
         {

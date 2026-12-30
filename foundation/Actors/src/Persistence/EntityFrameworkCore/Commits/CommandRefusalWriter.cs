@@ -5,12 +5,12 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>
-/// Refuses an operator's command, in the open transaction of its <see cref="EngineDb"/>: the command is settled, and the workflow goes on as it was.
+/// Refuses an operator's command, in the open transaction of its <see cref="ActorDb"/>: the command is settled, and the workflow goes on as it was.
 /// Each method returns false when the workflow is no longer what the refusal was decided on. The caller then rolls back.
 /// </summary>
 internal static class CommandRefusalWriter
 {
-    internal static Task<bool> TrySaveAsync(EngineDb db, RecoveredParkRefusal refusal, CancellationToken token) =>
+    internal static Task<bool> TrySaveAsync(ActorDb db, RecoveredParkRefusal refusal, CancellationToken token) =>
         TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, refusal.Suspended || refusal.WithheldInputs,
             row => row.Revision == refusal.Expected && row.Status == (int)InstanceStatus.Running && row.ParkAt is null &&
                 row.Suspended == refusal.Suspended,
@@ -20,13 +20,13 @@ internal static class CommandRefusalWriter
                 return Task.CompletedTask;
             }, token);
 
-    internal static Task<bool> TrySaveAsync(EngineDb db, LiveCompoundRefusal refusal, CancellationToken token) =>
+    internal static Task<bool> TrySaveAsync(ActorDb db, LiveCompoundRefusal refusal, CancellationToken token) =>
         TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, refusal.Current.Suspended || refusal.Withheld,
             row => row.Status == (int)InstanceStatus.Running && row.ParkAt is null && refusal.Current ==
                 new LiveCompoundRoot(row.Revision, row.Suspended, row.Jobs!, row.NextJobGeneration, row.Header!, row.Fault),
             (_, _) => Task.CompletedTask, token);
 
-    internal static Task<bool> TrySaveAsync(EngineDb db, RootParkedRefusal refusal, CancellationToken token) =>
+    internal static Task<bool> TrySaveAsync(ActorDb db, RootParkedRefusal refusal, CancellationToken token) =>
         TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, commandsOnly: false,
             row => row.Revision == refusal.Expected && row.ParkAt is not null,
             async (row, inbox) =>
@@ -37,7 +37,7 @@ internal static class CommandRefusalWriter
                     await inbox.AddAsync(NextAttempt(db, refusal.Root, refusal.Command, ParkRetryDelay(refusals)), token);
             }, token);
 
-    private static async Task<bool> TrySaveAsync(EngineDb db, WorkerRoot root, Message command, FoundationSelfIssuer? issuer, bool commandsOnly,
+    private static async Task<bool> TrySaveAsync(ActorDb db, WorkerRoot root, Message command, FoundationSelfIssuer? issuer, bool commandsOnly,
         Func<StoredActor, bool> isExpected, Func<StoredActor, WorkflowInbox, Task> update, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
@@ -51,7 +51,7 @@ internal static class CommandRefusalWriter
     }
 
     /// <summary>The message that lets the end of a parked workflow go on after <paramref name="delay"/>, with the next page of what it kept.</summary>
-    internal static StoredMessage NextAttempt(EngineDb db, WorkerRoot root, Message command, long delay)
+    internal static StoredMessage NextAttempt(ActorDb db, WorkerRoot root, Message command, long delay)
     {
         var (mark, window) = (command.Operator!.RootParkMark!, command.Operator.RootParkWindow!.Value);
         var (id, header) = OperatorEnvelope.ClearControl(root.Reference, command.Id, command.Kind, mark, window, command.Operator.RootThenDelete);

@@ -11,32 +11,34 @@ namespace Elsa.Actors.Persistence.Conformance;
 /// workflows that run on the same store. The checks of the hosts (engine/tests/Model/Checks) cover jobs that a workflow started on behalf of
 /// another one, jobs whose deadline passes, and jobs that are offered to another scheduler.
 /// </summary>
-internal static class JobChecks
+public static class JobChecks
 {
-    private const string Tenant = HostSide.OutboxTenant;
+    public const string Tenant = "acme";
     private static readonly JobQueue Queue = new(Tenant, JobPool.Default);
     private static readonly TimeSpan Lease = TimeSpan.FromSeconds(30), ShortLease = TimeSpan.FromSeconds(1);
 
-    internal static IReadOnlyList<Case> Cases { get; } =
-    [
-        New("one of many workers gets a waiting job", ConcurrentWorkers),
-        New("the jobs of a workflow share its slots", Slots),
-        New("a workflow gets the result of its job once", Result),
-        New("a result goes to the workflow without being saved first", DirectResult),
-        New("the receipt of a result goes once its time is over", ExpiredReceipt),
-        New("the job of a lost worker waits again", LostWorker),
-        New("a worker keeps its job while it renews its lease", RenewedLease),
-        New("a failed job waits for its next attempt", Retry),
-        New("a suspended workflow starts no job, but keeps those that run", Suspended),
-        New("a job ends with its workflow", EndedWorkflow),
-        New("a workflow does not end while a worker takes its job", NoEndMeanwhile),
-        New("the job of a child starts only while its parent has the child", JobOfChild),
-        New("jobs are found page by page", Pages),
-    ];
+    public static IReadOnlyList<Case> Cases(Func<string, Func<JobHost, Task>, Case> create)
+    {
+        Case New(string name, Func<JobHost, Task> body) => create("jobs: " + name, body);
+        return
+        [
+            New("one of many workers gets a waiting job", ConcurrentWorkers),
+            New("the jobs of a workflow share its slots", Slots),
+            New("a workflow gets the result of its job once", Result),
+            New("a result goes to the workflow without being saved first", DirectResult),
+            New("the receipt of a result goes once its time is over", ExpiredReceipt),
+            New("the job of a lost worker waits again", LostWorker),
+            New("a worker keeps its job while it renews its lease", RenewedLease),
+            New("a failed job waits for its next attempt", Retry),
+            New("a suspended workflow starts no job, but keeps those that run", Suspended),
+            New("a job ends with its workflow", EndedWorkflow),
+            New("a workflow does not end while a worker takes its job", NoEndMeanwhile),
+            New("the job of a child starts only while its parent has the child", JobOfChild),
+            New("jobs are found page by page", Pages),
+        ];
+    }
 
-    private static Case New(string name, Func<TestHost, Task> body) => TestHost.Case("jobs: " + name, body);
-
-    private static async Task ConcurrentWorkers(TestHost host)
+    private static async Task ConcurrentWorkers(JobHost host)
     {
         await StartAsync(host, "order", "mail");
         var (job, dispatch) = await FindAsync(host, "mail");
@@ -48,7 +50,7 @@ internal static class JobChecks
         Equal(new(0, 1), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
     }
 
-    private static async Task Slots(TestHost host)
+    private static async Task Slots(JobHost host)
     {
         await StartAsync(host, "order", "1", "2", "3");
         Equal(2, (await host.Jobs.CountWorkerJobsAsync(Queue, 10, jobsPerWorkflow: 2, default)).Waiting, "jobs that can start");
@@ -65,7 +67,7 @@ internal static class JobChecks
         Equal(1, (await GrantAsync(host, next)).Slot, "the slot of the job that was given back");
     }
 
-    private static async Task Result(TestHost host)
+    private static async Task Result(JobHost host)
     {
         var workflow = await StartAsync(host, "order", "mail");
         var (grant, dispatch) = await TakeAsync(host, "mail");
@@ -87,7 +89,7 @@ internal static class JobChecks
         await ReceivesAsync(host, workflow, "sent");
     }
 
-    private static async Task DirectResult(TestHost host)
+    private static async Task DirectResult(JobHost host)
     {
         var workflow = await StartAsync(host, "order", "mail");
         var (grant, dispatch) = await TakeAsync(host, "mail");
@@ -98,7 +100,7 @@ internal static class JobChecks
         await ReceivesAsync(host, workflow, "sent");
     }
 
-    private static async Task ExpiredReceipt(TestHost host)
+    private static async Task ExpiredReceipt(JobHost host)
     {
         await StartAsync(host, "order", "mail", "print");
         foreach (var (key, retention) in new[] { ("mail", TimeSpan.FromMilliseconds(1)), ("print", TimeSpan.FromMinutes(5)) })
@@ -115,7 +117,7 @@ internal static class JobChecks
         Equal(0, await host.Jobs.SweepWorkerReceiptsAsync(Tenant, 10, default), "receipts that are left");
     }
 
-    private static async Task LostWorker(TestHost host)
+    private static async Task LostWorker(JobHost host)
     {
         await StartAsync(host, "order", "mail");
         var (grant, dispatch) = await TakeAsync(host, "mail", ShortLease);
@@ -135,7 +137,7 @@ internal static class JobChecks
         That(!await host.Jobs.TryReleaseWorkerGrantAsync(grant, default), "the lost worker gave the job back");
     }
 
-    private static async Task RenewedLease(TestHost host)
+    private static async Task RenewedLease(JobHost host)
     {
         await StartAsync(host, "order", "mail");
         var (grant, _) = await TakeAsync(host, "mail", ShortLease);
@@ -146,7 +148,7 @@ internal static class JobChecks
         Equal(0, (await ExpiredAsync(host)).Length, "lost jobs after the renewal");
     }
 
-    private static async Task Retry(TestHost host)
+    private static async Task Retry(JobHost host)
     {
         await StartAsync(host, "order", "mail");
         var (grant, dispatch) = await TakeAsync(host, "mail");
@@ -162,13 +164,13 @@ internal static class JobChecks
         That((await EnterAsync(host, next, nextDispatch)).Entered is { FailedAttempts: 1 }, "the failure did not count");
     }
 
-    private static async Task Suspended(TestHost host)
+    private static async Task Suspended(JobHost host)
     {
         var workflow = await StartAsync(host, "order", "mail", "print");
         var (running, dispatch) = await TakeAsync(host, "mail");
         await EnterAsync(host, running, dispatch);
         var (waiting, _) = await FindAsync(host, "print");
-        await host.CommandAsync(workflow, "suspend", Kinds.Suspend);
+        await host.ControlAsync(workflow, "suspend", Kinds.Suspend);
         await host.RunUntilAsync(async () => await host.Jobs.ReadQueuedWorkerDispatchAsync(waiting, null, default) is null);
 
         var renewed = await host.Jobs.TryRenewWorkerGrantAsync(running, Lease * 2, default);
@@ -177,32 +179,32 @@ internal static class JobChecks
         Equal(0, (await host.Jobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 10, default)).Grants.Length, "results that the suspended workflow takes");
         Equal(WorkerResultDisposition.Refused, await host.AcceptAsync(running), "the result while the workflow is suspended");
 
-        await host.CommandAsync(workflow, "resume", Kinds.Resume);
+        await host.ControlAsync(workflow, "resume", Kinds.Resume);
         await host.RunUntilAsync(async () => await host.Jobs.ReadQueuedWorkerDispatchAsync(waiting, null, default) is not null);
         Equal(WorkerResultDisposition.Accepted, await host.AcceptAsync(running), "the result afterwards");
         await ReceivesAsync(host, workflow, "sent");
     }
 
-    private static async Task EndedWorkflow(TestHost host)
+    private static async Task EndedWorkflow(JobHost host)
     {
         var workflow = await StartAsync(host, "order", "mail", "print");
         var (grant, dispatch) = await TakeAsync(host, "mail");
         await EnterAsync(host, grant, dispatch);
-        await host.TellAsync(workflow, "stop", TestWorkflow.End);
+        await host.TellAsync(workflow, "stop", host.EndKind);
         Equal(0, (await WaitingAsync(host)).Length, "jobs that wait");
         That(await host.Jobs.TryRenewWorkerGrantAsync(grant, Lease, default) is null, "the worker kept the job");
         Equal(StageWorkerCompletion.Refused, await host.Jobs.StageWorkerCompletionAsync(grant, Sent, default), "the result of the job");
         Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
     }
 
-    private static async Task NoEndMeanwhile(TestHost host)
+    private static async Task NoEndMeanwhile(JobHost host)
     {
         var workflow = await StartAsync(host, "order", "mail");
         var (job, _) = await FindAsync(host, "mail");
         var mayEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        host.Workflows.MayEnd = mayEnd.Task;
-        await host.SendAsync(workflow, "stop", TestWorkflow.End);
-        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == TestWorkflow.End));
+        host.MayEnd = mayEnd.Task;
+        await host.SendStopAsync(workflow, "stop", host.EndKind);
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == host.EndKind));
         Task? ends = null;
         await host.JobStore.WriteAsync(async (jobs, token) =>
         {
@@ -210,7 +212,7 @@ internal static class JobChecks
             mayEnd.TrySetResult();
             // This read takes no lock, so only the commit of the workflow waits for the worker.
             ends ??= Task.Run(() => host.RunUntilAsync(async () =>
-                await host.Reads.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is ActorStatus.Finished), token);
+                await host.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is ActorStatus.Finished), token);
             await Task.WhenAny(ends, Task.Delay(300, token));
             That(!ends.IsCompleted, "the workflow ended while a worker held its job");
             return true;
@@ -218,10 +220,10 @@ internal static class JobChecks
         await ends!;
     }
 
-    private static async Task JobOfChild(TestHost host)
+    private static async Task JobOfChild(JobHost host)
     {
-        var parent = await host.StartAsync("order");
-        await host.TellAsync(parent, "1", TestWorkflow.Child, "mail");
+        var parent = await host.StartJobActorAsync("order");
+        await host.TellAsync(parent, "1", host.ChildKind, "mail");
         await host.RunUntilAsync(async () => (await WaitingAsync(host)).Length == 1);
         var (_, dispatch) = await FindAsync(host, "mail");
         That(dispatch.Binding.Generated?.Parent is { } attached && attached.Reference == parent.Actor!.Value.Id, "the worker did not hear of the parent");
@@ -234,7 +236,7 @@ internal static class JobChecks
         That((await EnterAsync(host, grant, dispatch)).Entered is not null, "the job did not begin");
     }
 
-    private static async Task Pages(TestHost host)
+    private static async Task Pages(JobHost host)
     {
         await StartAsync(host, "first", "1", "2", "3");
         await StartAsync(host, "second", "4", "5");
@@ -288,39 +290,39 @@ internal static class JobChecks
     private static readonly JobFinished Sent = new("mail", "\"sent\"", null);
 
     /// <summary>Starts a workflow that asks for these jobs.</summary>
-    private static async Task<Admission> StartAsync(TestHost host, string operation, params string[] jobs)
+    private static async Task<Admission> StartAsync(JobHost host, string operation, params string[] jobs)
     {
-        var workflow = await host.StartAsync(operation);
-        foreach (var job in jobs) await host.TellAsync(workflow, job, TestWorkflow.Job);
+        var workflow = await host.StartJobActorAsync(operation);
+        foreach (var job in jobs) await host.TellAsync(workflow, job, host.JobKind);
         return workflow;
     }
 
-    private static async Task<QueuedWorkerJob[]> WaitingAsync(TestHost host) => (await host.Jobs.ReadQueuedWorkerJobsAsync(Queue, 0, null, 100, default)).Jobs;
+    private static async Task<QueuedWorkerJob[]> WaitingAsync(JobHost host) => (await host.Jobs.ReadQueuedWorkerJobsAsync(Queue, 0, null, 100, default)).Jobs;
 
-    private static async Task<(QueuedWorkerJob Job, QueuedWorkerDispatch Dispatch)> FindAsync(TestHost host, string key)
+    private static async Task<(QueuedWorkerJob Job, QueuedWorkerDispatch Dispatch)> FindAsync(JobHost host, string key)
     {
         var job = (await WaitingAsync(host)).Single(job => job.Job.Key == key);
         return (job, (await host.Jobs.ReadQueuedWorkerDispatchAsync(job, null, default))!);
     }
 
-    private static async Task<(WorkerJobGrant Grant, QueuedWorkerDispatch Dispatch)> TakeAsync(TestHost host, string key, TimeSpan? lease = null)
+    private static async Task<(WorkerJobGrant Grant, QueuedWorkerDispatch Dispatch)> TakeAsync(JobHost host, string key, TimeSpan? lease = null)
     {
         var (job, dispatch) = await FindAsync(host, key);
         return (await GrantAsync(host, job, lease), dispatch);
     }
 
-    private static async Task<WorkerJobGrant> GrantAsync(TestHost host, QueuedWorkerJob job, TimeSpan? lease = null) =>
+    private static async Task<WorkerJobGrant> GrantAsync(JobHost host, QueuedWorkerJob job, TimeSpan? lease = null) =>
         await host.Jobs.TryGrantDispatchedWorkerJobAsync((await host.Jobs.ReadQueuedWorkerDispatchAsync(job, null, default))!, "worker", 4, lease ?? Lease, default) ??
         throw new ConformanceException($"the worker did not get the job {job.Job.Key}");
 
-    private static Task<WorkerEntryResult> EnterAsync(TestHost host, WorkerJobGrant grant, QueuedWorkerDispatch dispatch) =>
+    private static Task<WorkerEntryResult> EnterAsync(JobHost host, WorkerJobGrant grant, QueuedWorkerDispatch dispatch) =>
         host.Jobs.TryEnterAsync(grant, dispatch.Binding, dispatch.TicketPayload, default);
 
     /// <summary>The first page of the jobs whose worker is lost.</summary>
-    private static async Task<WorkerJobGrant[]> ExpiredAsync(TestHost host) =>
+    private static async Task<WorkerJobGrant[]> ExpiredAsync(JobHost host) =>
         (await host.Jobs.ReadExpiredWorkerGrantsAsync(Tenant, 0, null, 100, default)).Grants;
 
-    private static async Task ReceivesAsync(TestHost host, Admission workflow, string result)
+    private static async Task ReceivesAsync(JobHost host, Admission workflow, string result)
     {
         await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == Kinds.JobFinished));
         await host.RunAsync();

@@ -6,7 +6,7 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal sealed record LiveCompoundRoot(long Revision, bool Suspended, string Jobs, long? NextJobGeneration, string Header, string? Fault);
 
@@ -14,10 +14,10 @@ public sealed partial class EfStore
     internal sealed record LiveCompoundRefusal(WorkerRoot Root, LiveCompoundRoot Current, Message Command, FoundationSelfIssuer? Issue, bool Withheld)
         : QualifiedRootCheckpoint(0)
     {
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
-    private static Task<LiveCompoundRoot?> ReadLiveCompoundRootAsync(EngineDbContext engine, WorkerRoot root, CancellationToken token) =>
+    private static Task<LiveCompoundRoot?> ReadLiveCompoundRootAsync(DbContext engine, WorkerRoot root, CancellationToken token) =>
         engine.Set<StoredActor>().Where(row => row.Id == root.Actor && row.Partition == root.Partition && row.Tenant == root.Tenant &&
                 row.Reference == root.Reference && row.Status == (int)InstanceStatus.Running && !row.Retired && row.Jobs != null && row.ParkAt == null)
             .Select(row => new LiveCompoundRoot(row.Revision, row.Suspended, row.Jobs!, row.NextJobGeneration, row.Header!, row.Fault))
@@ -31,7 +31,7 @@ public sealed partial class EfStore
         var row = await snapshot.Engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
             message.Target == root.Actor && message.InboxScope == InboxKey.OccurrenceScope && message.Id == key.Id && !message.Done &&
             message.Kind == Kinds.Terminate, token);
-        if (row is null || DecodeRootInput(WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
+        if (row is null || DecodeRootInput(snapshot.Db, WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
             { Operator: { RootThenDelete: true, RootParkMark: null } } command ||
             (held is not null ? command != held : command.ReplyTo is not null)) return null;
         var current = await ReadLiveCompoundRootAsync(snapshot.Engine, root, token);
@@ -47,7 +47,7 @@ public sealed partial class EfStore
     internal sealed record RootRetirement(WorkerRoot Root, RootImage Current, Message Command, long Position = 0,
         bool WithheldInputs = false) : QualifiedRootCheckpoint(-1)
     {
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => DeletionWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => DeletionWriter.TrySaveAsync(db, this, token);
     }
 
     private async Task<PreparedRoot?> PrepareRootRetirementAsync(WorkerRoot root, TurnCommit turn, DeleteActor delete, CancellationToken token)

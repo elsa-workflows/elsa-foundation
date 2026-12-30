@@ -4,7 +4,7 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 
 internal static class ParkR11Checks
 {
-    private sealed class Probe(InstanceStatus childStatus = InstanceStatus.Finished) : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe(InstanceStatus childStatus = InstanceStatus.Finished) : Elsa.Actors.Simulation.Model<List<string>>
     {
         public const string ModelKey = "r11-deferred";
         public override string Key => ModelKey;

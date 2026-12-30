@@ -20,7 +20,7 @@ public static class WorkflowKinds
 /// An execution model: native, BPMN, ETL, agents, the simulation's toy models. A workflow instance
 /// (<see cref="WorkflowInstance"/>) runs one for everything the instance does not own itself.
 /// </summary>
-internal interface IExecutionModel
+public interface IExecutionModel
 {
     string Key { get; }
     Type StateType { get; }
@@ -33,25 +33,25 @@ internal interface IExecutionModel
     /// </summary>
     object UpgradeState(string state, int fromVersion);
     ValueTask TurnAsync(ITurn turn, CancellationToken cancellationToken);
-    ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken);
+    ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken);
 }
 
 public sealed record ModelMetadataUnavailable(string Actor, string Model, int StoredVersion, int AvailableVersion);
 
 /// <summary>Optional model-owned metadata; the workflow actor keeps command and commit authority.</summary>
-internal interface IModelMetadata
+public interface IModelMetadata
 {
     bool HandlesMetadata(Message message);
     ValueTask MetadataAsync(ITurn turn, InstanceStatus status, CancellationToken cancellationToken);
     void TerminateMetadata(object state);
-    bool ProtectsDeletion(object state, long now, ICommitClock clock);
+    bool ProtectsDeletion(object state, long now, SampleClock clock);
 }
 
 /// <summary>Explicit opt-in: return false if future terminal metadata needs any model checkpoint.
 /// The state-free callbacks own deletion protection and future metadata without reconstructing StateType.</summary>
 internal interface IStateFreeTerminalMetadata : IModelMetadata
 {
-    bool CanUseIdentityOnly(object state, InstanceStatus status, ICommitClock clock);
+    bool CanUseIdentityOnly(object state, InstanceStatus status, SampleClock clock);
     /// <summary>Observation-only protection predicate. Metadata-message turns own clock changes.</summary>
     bool ProtectsIdentityDeletion(TerminalIdentity identity, long now, ICommitClockObservation clock);
     ValueTask IdentityMetadataAsync(IIdentityMetadataTurn turn, CancellationToken cancellationToken);
@@ -66,17 +66,17 @@ internal interface IIdentityMetadataTurn
 {
     TerminalIdentity Identity {get;}
     long Now {get;}
-    ICommitClock Clock {get;}
+    SampleClock Clock {get;}
     IReadOnlyList<Message> Inbox {get;}
     void Reply(Message message,object? value);
     void Refuse(Message message);
 }
 
-internal interface ITurn
+public interface ITurn
 {
     InstanceInfo Instance { get; }
     long Now { get; } // the existing database-anchored owner clock
-    ICommitClock Clock { get; }
+    SampleClock Clock { get; }
     IReadOnlyList<Message> Inbox { get; }
     object State { get; set; }
     object? Ambient { get; }                    // what the starter on this node gave: this activation only, never stored
@@ -91,7 +91,7 @@ internal interface ITurn
     void Reply(Message request, string channel, object? item);
 
     /// <summary>Returns the message's id, derived from this instance and its revision: what <see cref="Recall"/> takes.</summary>
-    string Send(InstanceRef target, string kind, object? payload = null, SendOptions? options = null);
+    string Send(InstanceRef target, string kind, object? payload = null, SampleSend? options = null);
 
     /// <summary>
     /// Takes back a message this instance sent to itself and has not been given yet: a timer, a retry (merge, friction

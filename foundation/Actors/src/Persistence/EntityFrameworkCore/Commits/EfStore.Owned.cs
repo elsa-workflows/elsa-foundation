@@ -12,7 +12,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// statements, so there is nothing to retry. Rows of one kind are written as one statement, so a batch of n workflows is a
 /// handful of statements, not 3n.
 /// </summary>
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     /// <summary>MUTATION, for the fence pins: the owned fence does not compare its matched rows with the rows it fenced.</summary>
     internal bool FenceIgnoresCount { get; init; }
@@ -69,7 +69,7 @@ public sealed partial class EfStore
             await Database.LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
-            await RootPublicEventLiveWaits.NewAsync(db, keeping, cancellationToken);
+            await db.NewWaitsAsync( keeping, cancellationToken);
         if (root is RootPublicationCheckpoint eventCheckpoint)
             await eventCheckpoint.PrepareAsync(db, cancellationToken);
         // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
@@ -89,7 +89,7 @@ public sealed partial class EfStore
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
             : dialect.EpochOfPartition(c, [.. epochs]));
 
-        var rows = new RowGroups(dialect, db.Model, PlaybackBatch.Write);
+        var rows = new RowGroups(dialect, db.Model, (command, sql, appends) => projection?.Write(command, sql, appends));
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
         // command when the batch is gathered.
@@ -158,10 +158,10 @@ public sealed partial class EfStore
         if (!await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
             return new Committed(false, 0, []);
         if (newKeeping.Count != 0)
-            await RootPublicEventLiveWaits.CaptureAsync(db, newKeeping, now, cancellationToken);
+            await db.CaptureWaitsAsync( newKeeping, now, cancellationToken);
         if (publications is { Count: > 0 })
         {
-            var bridgeTenant = await RootAuthoredStandaloneEvents.ReadTenantAsync(db, cancellationToken);
+            var bridgeTenant = await db.ReadBridgeTenantAsync(cancellationToken);
             await using var engine = Database.Open(db);
             var tickets = new List<StoredMessage>(publications.Count);
             var authorities = FoundationMetadataLimits.MaxTurnSends;
@@ -169,12 +169,12 @@ public sealed partial class EfStore
             foreach (var publication in publications)
             {
                 var ticket = RootPublicEventTicket.Authored(publication.Event, publication.Ticket, now);
-                var staged = await RootEventStarts.StageMatchesAsync(engine, publication.Event.Tenant!, ticket, authorities,
+                var staged = await db.StageMatchesAsync(engine, publication.Event.Tenant!, ticket.Info, authorities,
                     authorityBytes, cancellationToken);
                 authorities -= staged.Count;
                 authorityBytes -= staged.Bytes;
                 tickets.Add(ticket.NewMessage());
-                if (publication.Root.Tenant == bridgeTenant) RootAuthoredStandaloneEvents.Capture(engine, publication.Root, ticket);
+                if (publication.Root.Tenant == bridgeTenant) db.CaptureAuthored(engine, publication.Root.Tenant, publication.Root.Reference, publication.Root.Partition, ticket.Info);
             }
             db.InboxWrites.UnionWith(tickets.Select(ticket => ticket.Partition));
             await Database.SaveMessagesAsync(engine, tickets, cancellationToken);
@@ -202,7 +202,7 @@ public sealed partial class EfStore
     }
 
     /// <summary>After a refused owned batch: whether one of its bound keys names a message row outside the fenced partitions (rows never change partition).</summary>
-    private async Task<bool> OutsideAsync(EngineDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
+    private async Task<bool> OutsideAsync(ActorDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
     {
         var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).Select(key => (key.Id, key.Scope)).ToHashSet();
         var ids = keys.Select(key => key.Id).Distinct().ToArray();
@@ -216,7 +216,7 @@ public sealed partial class EfStore
     private readonly record struct Ran(bool Landed, bool FenceHeld, long Now, List<long> Seqs);
 
     /// <summary>Runs one command and reads its result sets in order. Not landed when a count did not match.</summary>
-    private async Task<Ran> RunAsync(EngineDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
+    private async Task<Ran> RunAsync(ActorDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
     {
         var (relational, parameters) = command.Build(db);
         var (now, seqs, landed, held) = (0L, new List<long>(), true, false);
@@ -306,13 +306,13 @@ public sealed partial class EfStore
 
     // Every transaction locks partitions in the order of their ids, so that no two of them wait for each other. They are then saved one by one:
     // for one UPDATE of all of them, SQL Server can read the whole table and wait for the partitions of others.
-    private async Task<List<StoredPartition>> HoldPartitionsAsync(EngineDbContext engine, IReadOnlyCollection<int> ids, CancellationToken token) =>
+    private async Task<List<StoredPartition>> HoldPartitionsAsync(DbContext engine, IReadOnlyCollection<int> ids, CancellationToken token) =>
         ids.Count == 0 ? [] : await Database.Hold<StoredPartition>(engine, $"""
             "Id" IN ({string.Join(", ", ids)}) ORDER BY "Id"
             """).ToListAsync(token);
 
     /// <summary>One more attempt for every unfinished message that the last owner of <paramref name="partitions"/>, which have a new epoch, had on trial.</summary>
-    private static async Task CountDeathsAsync(EngineDbContext engine, int[] partitions, CancellationToken token)
+    private static async Task CountDeathsAsync(DbContext engine, int[] partitions, CancellationToken token)
     {
         if (partitions.Length == 0) return;
         await engine.Set<StoredMessage>().Where(message => !message.Done && partitions.Contains(message.Partition) &&

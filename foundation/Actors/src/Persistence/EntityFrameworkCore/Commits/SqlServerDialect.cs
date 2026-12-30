@@ -19,7 +19,6 @@ internal sealed class SqlServerDialect : EngineDialect
 
     internal static readonly SqlServerDialect Instance = new();
 
-    private readonly SharedOptions<EngineSqlServerDbContext> _options = new(options => options.UseSqlServer());
 
     internal override CommitDialect Commit { get; } = new SqlServerCommitDialect();
 
@@ -81,9 +80,9 @@ internal sealed class SqlServerDialect : EngineDialect
         }
     }
 
-    internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token) => HoldFormatAsync(db, SharedHoldHint, ending: "", token);
+    internal override Task<StoreHead> HoldFormatAsync(ActorDb db, CancellationToken token) => HoldFormatAsync(db, SharedHoldHint, ending: "", token);
 
-    internal override async Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token)
+    internal override async Task LockKeysAsync(ActorDb db, string[] keys, CancellationToken token)
     {
         if (keys.Length == 0) return;
         var locks = keys.Select(LockName).Distinct().Order(StringComparer.Ordinal).ToArray();
@@ -97,7 +96,7 @@ internal sealed class SqlServerDialect : EngineDialect
     // A key can be longer than the name of a lock.
     private static string LockName(string key) => "elsa_engine:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    internal override Task SaveMessagesAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) =>
+    internal override Task SaveMessagesAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) =>
         SaveMessagesInOrderAsync(context, messages, token);
 
     internal override bool IsConflict(Exception error) => base.IsConflict(error) || error.GetBaseException() is SqlException { Number: LockRefused };
@@ -116,5 +115,4 @@ internal sealed class SqlServerDialect : EngineDialect
         FROM sys.indexes i WHERE i.object_id = OBJECT_ID('elsa_engine_worker_assignment') AND i.is_disabled = 0 AND i.name IS NOT NULL
         """;
 
-    protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineSqlServerDbContext(_options.For(host));
 }

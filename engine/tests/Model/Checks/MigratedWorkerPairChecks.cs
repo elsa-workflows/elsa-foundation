@@ -83,13 +83,13 @@ internal static class MigratedWorkerPairChecks
             else await ProductStore.InstallSqliteAsync(path, Kind, token);
         }
 
-        var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind(Tenant);
+        var scope = Elsa.Actors.Testing.ContractScopes.Bind(Tenant);
         var node = replay is null ? "pair-first" : "pair-cold";
         var actor = new PairActor(replay is not null);
         var errors = new ConcurrentQueue<Exception>();
-        var pickup = CheckJobWorkers.For(scope.Tenant, actor, (dispatch, _) => ValueTask.FromResult(
-            dispatch.Queued.Job.Tenant == scope.Tenant && dispatch.Queued.Job.Key is "a" or "b" &&
-            dispatch.Model == Kind && dispatch.Binding.TypeData == "pair"));
+        var pickup = RoutedJob.For(scope.Tenant, actor, (dispatch, _) => ValueTask.FromResult(
+            dispatch.Tenant == scope.Tenant && dispatch.Key is "a" or "b" &&
+            dispatch.Model == Kind && dispatch.TypeData == "pair"));
         var remote = server ? ServerHosting.CreateRequests(open, node, Kind, protectRootStart: Protect) : null;
         var local = server ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
         var starts = server ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);

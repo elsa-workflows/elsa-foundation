@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
@@ -7,9 +8,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed partial class DeliveryTransaction
 {
-    [CrossesPartitions(CrossPartitionWork.EventStartRegistration)]
     public Task LockEventSlotAsync(string tenant, string slot, CancellationToken token) =>
-        store.Dialect.LockKeysAsync(store.Db, [$"event-start-slot:{tenant}_{slot}"], token);
+        store.LockEventRegistrationAsync([$"event-start-slot:{tenant}_{slot}"], token);
 
     public Task<EventSlot?> FindEventSlotAsync(string tenant, string slot, CancellationToken token) =>
         store.Engine.Set<EventStartSlotEntity>().Where(row => row.Tenant == tenant && row.Slot == slot)
@@ -31,7 +31,7 @@ internal sealed partial class DeliveryTransaction
 
     public async Task<StoredEventStart?> FindEventStartAsync(string tenant, string id, bool exclusive, CancellationToken token)
     {
-        var starts = exclusive ? store.Dialect.Hold<EventStartTargetEntity>(store.Engine, "\"Tenant\" = {0} AND \"Id\" = {1}", tenant, id)
+        var starts = exclusive ? store.Db.Hold<EventStartTargetEntity>(store.Engine, "\"Tenant\" = {0} AND \"Id\" = {1}", tenant, id)
             : store.Engine.Set<EventStartTargetEntity>().Where(row => row.Tenant == tenant && row.Id == id);
         if (await starts.AsNoTracking().SingleOrDefaultAsync(token) is not { } row) return null;
         // A birth outlives the ordinary start receipt and remains until the final sweep.
@@ -48,7 +48,7 @@ internal sealed partial class DeliveryTransaction
         var ordered = PendingEventStarts(tenant).Where(row => row.Ordinal > after && row.Ordinal <= through).OrderBy(row => row.Ordinal)
             .Select(row => new SizedRow<EventStartTargetEntity>
             {
-                Row = row, Bytes = (long)EngineDbContext.ByteCount(row.Authority!) + EngineDbContext.ByteCount(row.Payload ?? "")
+                Row = row, Bytes = (long)ActorMappings.ByteCount(row.Authority!) + ActorMappings.ByteCount(row.Payload ?? "")
             });
         var page = await BoundedPage.ReadAsync(ordered, limit, FoundationMetadataLimits.MessageContentBytes, token);
         return page.Rows.ConvertAll(row => ToEventStart(row, isBorn: false));

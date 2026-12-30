@@ -13,22 +13,28 @@ public sealed partial class EfStore
     /// Writes the starting rows of a new store, or checks that an existing store belongs to this host. It creates no database
     /// objects, so a host that validates its migrations needs no permission to.
     /// </summary>
-    internal static async Task PrepareMigratedStoreAsync(EngineDb db, int partitions, CancellationToken token)
+    internal static Task PrepareMigratedStoreAsync(EngineDb db, int partitions, CancellationToken token) =>
+        db.PrepareAsync(partitions, token);
+}
+
+public partial class EngineDb
+{
+    internal Task PrepareAsync(int partitions, CancellationToken token) => PrepareStoreAsync<StoredVersion>(partitions, token);
+
+    protected override async Task InstallHostAsync(bool create, CancellationToken token)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(partitions, FoundationRootCreator.MaxPartitions);
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginAsync(db, readOnly: false, token);
-        await dialect.RequireSafeConnectionAsync(db, token);
-        await RequireStoreVersionsAsync(db, token);
-        await using var engine = dialect.Open(db);
-        // One host prepares at a time. The next one then has to see what the previous one wrote.
-        await dialect.Hold<StoredVersion>(engine, "\"Id\" = {0}", StoreVersionEntity.MarkerId).AsNoTracking().SingleAsync(token);
-        await RequireWorkerIndexesAsync(db, token);
-        var create = await StoreIssuer.InstallIfEmptyAsync(db, engine, partitions, token);
-        await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, create, token);
-        await RootAuthoredStandaloneEvents.InstallAsync(db, create, token);
-        await StoreIssuer.RequirePartitionsAsync(engine, (await StoreIssuer.ReadAsync(db, token)).PartitionCount, token);
-        await transaction.CommitAsync(token);
+        await RootPublicEventHost.InstallAsync(this, PublicEventHost, create, token);
+        await RootAuthoredStandaloneEvents.InstallAsync(this, create, token);
     }
+
+    internal Schema.EntityFrameworkCore.EngineDbContext Open() => (Schema.EntityFrameworkCore.EngineDbContext)OpenProjection();
+    internal Task<long> TimeAsync(CancellationToken token) => ReadTimeAsync(token);
+    internal new IQueryable<T> HoldShared<T>(DbContext context, string where, params object[] values) where T : class =>
+        base.HoldShared<T>(context, where, values);
+    internal new IQueryable<T> Hold<T>(DbContext context, string where, params object[] values) where T : class =>
+        base.Hold<T>(context, where, values);
+    internal new IQueryable<T> HoldFree<T>(DbContext context, string where, string order, int count, params object[] values) where T : class =>
+        base.HoldFree<T>(context, where, order, count, values);
+    internal new string AddEventHorizon => base.AddEventHorizon;
+    internal static string TenantOf(SubscriptionRow wait) => SubscriptionTenant(wait)!;
 }

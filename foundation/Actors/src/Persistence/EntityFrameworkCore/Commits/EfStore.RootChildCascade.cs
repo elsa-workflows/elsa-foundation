@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal const string RootChildCascadeWire = ChildWirePrefix + "cascade/1";
     internal sealed record RootCascadeJobs(JobRegistration[] Entries);
@@ -50,7 +50,7 @@ public sealed partial class EfStore
     }
 
     /// <summary>The live child occurrences a turn consumes, decoded from their stored rows; null when one of them is gone.</summary>
-    private async Task<Message[]?> ReadConsumedChildInputsAsync(WorkerRoot root, IReadOnlyList<InboxKey> consumed, EngineDb? pinnedScope,
+    private async Task<Message[]?> ReadConsumedChildInputsAsync(WorkerRoot root, IReadOnlyList<InboxKey> consumed, ActorDb? pinnedScope,
         CancellationToken token)
     {
         var ids = consumed.Where(key => IsChildOccurrence(root, key)).Select(key => key.Id).Distinct().ToArray();
@@ -60,7 +60,7 @@ public sealed partial class EfStore
             m.InboxScope == InboxKey.OccurrenceScope && m.EventMatch == null && ids.Contains(m.Id) && !m.Done)
             .OrderBy(m => m.Seq).ToListAsync(token);
         return rows.Count == ids.Length
-            ? [.. rows.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer))] : null;
+            ? [.. rows.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer))] : null;
     }
 
     // A worker-assignment store counts one logical job per entry, independent of how many physical rows represent it.

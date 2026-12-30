@@ -55,23 +55,23 @@ internal sealed partial class ActorAdapter
 
     private class ActorTurn : ActorCore.IActorTurn, ActorCore.IRetainedRootResponseTurn
     {
-        private readonly Elsa.Workflows.Engine.Durable.InMemoryStore? _inMemory;
+        private readonly Elsa.Actors.Durable.InMemoryStore? _inMemory;
         private readonly IRootDispatchHeaders? _roots;
-        private readonly Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? _issueSelf;
+        private readonly Elsa.Actors.Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
         private readonly bool _rootTimedJobs;
         private readonly string? _primaryChildType;
         private TurnContributions.Builder? _contributions;
-        private Elsa.Workflows.Engine.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
-        private readonly Elsa.Workflows.Engine.Durable.TurnInput _input;
-        private readonly Elsa.Workflows.Engine.Durable.DurableTurn _turn;
+        private Elsa.Actors.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
+        private readonly Elsa.Actors.Durable.TurnInput _input;
+        private readonly Elsa.Actors.Durable.DurableTurn _turn;
         private readonly List<Elsa.Actors.Addressing.CreationAddress> _children;
         private readonly Dictionary<ActorCore.ActorRef, Elsa.Actors.Addressing.CreationAddress> _stagedChildren = [];
-        private readonly Dictionary<ActorCore.Message, Elsa.Workflows.Engine.Durable.Message> _messages = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ActorCore.Message, Elsa.Actors.Durable.Message> _messages = new(ReferenceEqualityComparer.Instance);
         private readonly List<object> _entries = [];
         private readonly HashSet<Elsa.Actors.Storage.InboxKey> _repliedAfterEmit = [];
-        private readonly Elsa.Workflows.Engine.Durable.InstanceRow _row;
-        private Elsa.Workflows.Engine.Durable.FoundationHeaderChange? _header;
+        private readonly Elsa.Actors.Durable.InstanceRow _row;
+        private Elsa.Actors.Durable.FoundationHeaderChange? _header;
         private ActorCore.ActorStatus _status;
         private object? _output;
         private string? _childNoticeMetadata;
@@ -96,7 +96,7 @@ internal sealed partial class ActorAdapter
             State = _row.FoundationNullState ? null : _row.State;
             Memory = input.Memory;
             _status = header.Status;
-            _children = Elsa.Workflows.Engine.Durable.ChildRegistry.Read(_row.Children);
+            _children = Elsa.Actors.Durable.ChildRegistry.Read(_row.Children);
             var inbox = new List<ActorCore.Message>();
             foreach (var entry in _turn.Inbox)
             {
@@ -157,7 +157,7 @@ internal sealed partial class ActorAdapter
             if (target != Header.Ref && _roots?.ChildMessageHandle is { } issue)
             {
                 if (!_children.Contains(address) || dueAt is not null ||
-                    !(Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.IsOrdinaryKind(kind) || kind == ActorCore.Kinds.Terminate && payload is null))
+                    !(Elsa.Actors.Durable.FoundationMetadataLimits.IsOrdinaryKind(kind) || kind == ActorCore.Kinds.Terminate && payload is null))
                     throw new NotSupportedException("A root sends only immediate ordinary inputs or Terminate to an attached child.");
                 return _turn.SendFromActor(issue, new(address.Id), address.Creation, kind, payload, dueAt, rootChild: true);
             }
@@ -187,8 +187,8 @@ internal sealed partial class ActorAdapter
             var destination = placement == ActorCore.Placement.Spread
                 ? InstanceRef.Spread(FormattableString.Invariant($"{Header.Ref.Id}/{_turn.Revision}/{_turn.Ordinal}"), _input.Services.Partitions)
                 : _turn.Actor.Partition;
-            var creator = new Elsa.Workflows.Engine.Durable.StartSpec(spec.Type, spec.TypeData, spec.Input, detached ? null : _row.Id, spec.Ephemeral,
-                (Elsa.Workflows.Engine.Durable.History)spec.History, ParentCreation: detached ? 0 : _row.Creation, Labels: StartLabels.Encode(spec.Labels));
+            var creator = new Elsa.Actors.Durable.StartSpec(spec.Type, spec.TypeData, spec.Input, detached ? null : _row.Id, spec.Ephemeral,
+                (Elsa.Actors.Durable.History)spec.History, ParentCreation: detached ? 0 : _row.Creation, Labels: StartLabels.Encode(spec.Labels));
             var child = new Elsa.Actors.Addressing.CreationAddress(_turn.StartFoundationChild(creator, destination).Id, 1);
             var reference = new ActorCore.ActorRef(_roots?.ChildReference(Header.Tenant, child) ??
                 Store.ReferenceFor(Header.Tenant, child));
@@ -205,7 +205,7 @@ internal sealed partial class ActorAdapter
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
             try { _turn.StartJobWithPayload(key, arguments, deadline, pool, boundMessage: true); }
-            catch (Elsa.Workflows.Engine.Durable.MetadataLimitExceeded error)
+            catch (Elsa.Actors.Durable.MetadataLimitExceeded error)
             {
                 throw new ActorCore.MetadataLimitExceeded(error.ParamName, error.LimitBytes);
             }
@@ -224,8 +224,8 @@ internal sealed partial class ActorAdapter
             }
             var ticketKey = Elsa.Actors.Storage.InboxKey.Ticket(_row.Id, key, _row.Creation, generation);
             var ticket = Store.FoundationJob(_row.Id, _row.Creation, key, generation).Ticket;
-            if (ticket is null && _input.VolatileMessage(ticketKey) is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Job } local)
-                ticket = local.Read<Elsa.Workflows.Engine.Durable.JobTicket>();
+            if (ticket is null && _input.VolatileMessage(ticketKey) is { Kind: Elsa.Actors.Durable.Kinds.Job } local)
+                ticket = local.Read<Elsa.Actors.Durable.JobTicket>();
 
             var pending = ticket is null ? (Elsa.Actors.Storage.InboxKey?)null : ticketKey;
             if (Store.HasFoundationJobResult(_row.Id, _row.Creation, key, generation))
@@ -233,7 +233,7 @@ internal sealed partial class ActorAdapter
 
             var deadline = ticket?.Timer;
             if (deadline is not null && !Store.HasStoredJobDeadline(_row.Id, _row.Creation, deadline) &&
-                _input.VolatileMessage(Elsa.Actors.Storage.InboxKey.Issued(deadline)) is not { Kind: Elsa.Workflows.Engine.Durable.Kinds.JobDeadline })
+                _input.VolatileMessage(Elsa.Actors.Storage.InboxKey.Issued(deadline)) is not { Kind: Elsa.Actors.Durable.Kinds.JobDeadline })
                 deadline = null;
 
             _turn.CancelJob(key, pending, deadline);
@@ -256,17 +256,17 @@ internal sealed partial class ActorAdapter
         private void RequireLiveWait(string key, string wait)
         {
             if (_roots is null) return;
-            if (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsLiveWaitName(key) || !Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsLiveWaitName(wait))
+            if (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsLiveWaitName(key) || !Elsa.Actors.Durable.FoundationMetadataLimits.FitsLiveWaitName(wait))
                 throw new ArgumentException("The live event key and wait name must fit the relational text encoding.");
         }
 
         public string Publish(string key, string? payload, TimeSpan keepFor)
         {
             HeaderLimits.RequireName(key, nameof(key));
-            HeaderLimits.RequireContent(payload, nameof(payload), Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.EventContentBytes);
+            HeaderLimits.RequireContent(payload, nameof(payload), Elsa.Actors.Durable.FoundationMetadataLimits.EventContentBytes);
             if (_roots is not null && _issueSelf is { } issuer)
             {
-                if (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsLiveWaitName(key))
+                if (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsLiveWaitName(key))
                     throw new ArgumentException("The event key must fit the relational text encoding.", nameof(key));
                 return _turn.Publish(Qualify(key), payload, keepFor, issuer.Handle, Header.Tenant);
             }
@@ -280,7 +280,7 @@ internal sealed partial class ActorAdapter
                 _migrated = true;
                 return;
             }
-            if (_row.History == Elsa.Workflows.Engine.Durable.History.Full) _entries.Add(System.Text.Json.JsonSerializer.SerializeToElement(entry));
+            if (_row.History == Elsa.Actors.Durable.History.Full) _entries.Add(System.Text.Json.JsonSerializer.SerializeToElement(entry));
         }
 
         public void End(ActorCore.ActorStatus status, object? output = null)
@@ -292,14 +292,14 @@ internal sealed partial class ActorAdapter
 
         public void EndWithChildNotice(ActorCore.ActorStatus status, object? output, string noticeMetadata)
         {
-            Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.RequireContent(noticeMetadata, nameof(noticeMetadata), limit: 4096);
+            Elsa.Actors.Durable.FoundationMetadataLimits.RequireContent(noticeMetadata, nameof(noticeMetadata), limit: 4096);
             End(status, output);
             _childNoticeMetadata = noticeMetadata;
         }
 
         internal void EnsureTerminated()
         {
-            if (_row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && _status != ActorCore.ActorStatus.Cancelled)
+            if (_row.Status == Elsa.Actors.Durable.InstanceStatus.Running && _status != ActorCore.ActorStatus.Cancelled)
             {
                 (_status, _output) = (ActorCore.ActorStatus.Cancelled, null);
                 _childNoticeMetadata = null;
@@ -322,15 +322,15 @@ internal sealed partial class ActorAdapter
             _contributions = buffer;
         }
 
-        public Elsa.Workflows.Engine.Durable.TurnOutcome Seal()
+        public Elsa.Actors.Durable.TurnOutcome Seal()
         {
-            var wasRunning = _row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running;
+            var wasRunning = _row.Status == Elsa.Actors.Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != ActorCore.ActorStatus.Running;
             // A Cancelled run never starts a child it would have waited for: one this turn started goes with its unsent start, as
             // a job does (#6923). A detached child is a run of its own and starts.
             if (ended && _status == ActorCore.ActorStatus.Cancelled)
                 foreach (var child in _stagedChildren.Values.Where(_children.Remove)) _turn.WithdrawChild(child);
-            var outcome = _turn.Outcome((Elsa.Workflows.Engine.Durable.InstanceStatus)_status);
+            var outcome = _turn.Outcome((Elsa.Actors.Durable.InstanceStatus)_status);
             outcome.Memory = new(Memory);
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == ActorCore.Kinds.Terminate) ||
@@ -346,27 +346,27 @@ internal sealed partial class ActorAdapter
             foreach (var notice in outcome.Consumed.Where(entry => entry.Message.Kind == ActorCore.Kinds.ChildFinished))
             {
                 var message = notice.Message;
-                if (message.Read<Elsa.Workflows.Engine.Durable.FoundationChildNotice>().Final) _children.Remove(new(message.Sender!, message.SenderCreation));
+                if (message.Read<Elsa.Actors.Durable.FoundationChildNotice>().Final) _children.Remove(new(message.Sender!, message.SenderCreation));
             }
 
-            var cascade = cascades ? new Elsa.Workflows.Engine.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), [.. _children])
-                : settlesJobs ? new Elsa.Workflows.Engine.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), []) : null;
-            var row = _row.WithFoundationState(State) with { Revision = _turn.Revision, Status = (Elsa.Workflows.Engine.Durable.InstanceStatus)_status, Jobs = _turn.Jobs(),
-                Children = cascades ? null : Elsa.Workflows.Engine.Durable.ChildRegistry.Write(_children) };
+            var cascade = cascades ? new Elsa.Actors.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), [.. _children])
+                : settlesJobs ? new Elsa.Actors.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), []) : null;
+            var row = _row.WithFoundationState(State) with { Revision = _turn.Revision, Status = (Elsa.Actors.Durable.InstanceStatus)_status, Jobs = _turn.Jobs(),
+                Children = cascades ? null : Elsa.Actors.Durable.ChildRegistry.Write(_children) };
             _contributions?.ValidateCompletion(ended && _status == ActorCore.ActorStatus.Finished);
             if (ended)
             {
                 if (row.Parent is not null)
-                    _turn.AddTerminalNotice(Elsa.Workflows.Engine.Durable.FoundationChildNotice.Create(row,
-                        _output is null ? null : Elsa.Workflows.Engine.Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
+                    _turn.AddTerminalNotice(Elsa.Actors.Durable.FoundationChildNotice.Create(row,
+                        _output is null ? null : Elsa.Actors.Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
             }
             if (_input.Row is null) _entries.Insert(0, "start");
             if (ended) _entries.Add("end");
             if (_migrated && outcome.Consumed.Any(delivery => delivery.Message.Kind == ActorCore.Kinds.Migrate)) _entries.Add("migrate");
             var entries = _input.Pending is List<object> pending ? [.. pending, .. _entries] : _entries;
-            var journal = entries.Count > 0 ? Elsa.Workflows.Engine.Durable.Json.Write(entries) :
-                _row.History == Elsa.Workflows.Engine.Durable.History.State && State != (_row.FoundationNullState ? null : _row.State) ? "[]" : null;
+            var journal = entries.Count > 0 ? Elsa.Actors.Durable.Json.Write(entries) :
+                _row.History == Elsa.Actors.Durable.History.State && State != (_row.FoundationNullState ? null : _row.State) ? "[]" : null;
             outcome.Header = _header ?? _row.FoundationInlineHeader ?? (_input.Row is null ? InitialHeader(Header.TypeData, _input.Spec?.Labels) : null);
             if (row.FoundationInlineBirth is not null)
             {
@@ -397,7 +397,7 @@ internal sealed partial class ActorAdapter
             outcome.Contributions = _contributions?.Seal(row);
             var sealedTurn = _turn.Seal(outcome, row, State, journal);
             if (cascade is null) return sealedTurn;
-            var opened = Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(sealedTurn, cascade);
+            var opened = Elsa.Actors.Durable.CascadeProtocol.Open(sealedTurn, cascade);
             // Opening a cascade clears the row's registries; a jobs-only one leaves its children where they were.
             if (settlesJobs && opened.Row is { } settled) opened.Row = settled with { Children = row.Children };
             return opened;
@@ -407,11 +407,11 @@ internal sealed partial class ActorAdapter
         {
             var configured = checked(Now + (long)_input.Services.ShortWait.TotalMilliseconds);
             return _input.Taken[_input.From].Message.ReplyTo is { } reply
-                ? Math.Min(configured, Elsa.Workflows.Engine.Durable.ReplyTo.Parse(reply).Deadline)
+                ? Math.Min(configured, Elsa.Actors.Durable.ReplyTo.Parse(reply).Deadline)
                 : configured;
         }
 
-        private Elsa.Workflows.Engine.Durable.Message Received(ActorCore.Message message) =>
+        private Elsa.Actors.Durable.Message Received(ActorCore.Message message) =>
             _messages.TryGetValue(message, out var received) ? received :
                 throw new ArgumentException("The message was not received in this turn.", nameof(message));
 
@@ -421,12 +421,12 @@ internal sealed partial class ActorAdapter
             _roots is null ? Store.FoundationReferenceOf(Header.Tenant, sender, creation) :
                 _roots.ChildReference(Header.Tenant, new(sender, creation));
 
-        private ActorCore.Message Project(Elsa.Workflows.Engine.Durable.Message message)
+        private ActorCore.Message Project(Elsa.Actors.Durable.Message message)
         {
             if (_roots is not null && _issueSelf is { } issuer &&
-                Elsa.Workflows.Engine.Durable.FailedStart.Matches(issuer, _row, message))
+                Elsa.Actors.Durable.FailedStart.Matches(issuer, _row, message))
             {
-                var starter = Elsa.Workflows.Engine.Durable.FailedStart.Starter(message);
+                var starter = Elsa.Actors.Durable.FailedStart.Starter(message);
                 return new(message.Id, ActorCore.Kinds.Start, message.Payload,
                     starter is { } address && SenderReference(address.Id, address.Creation) is { } parent ? new ActorCore.ActorRef(parent) : null);
             }
@@ -435,12 +435,12 @@ internal sealed partial class ActorAdapter
                     ? new ActorCore.ActorRef(reference) : (ActorCore.ActorRef?)null;
             var logicalId = message.Kind == ActorCore.Kinds.JobFinished && !message.FoundationJobResult ? message.Id + "/result" : message.Id;
             var id = _roots?.SupportsChildren == true && (message.BindFoundationChild || message.FoundationRootChildNotice)
-                ? "~" + Elsa.Workflows.Engine.Durable.FoundationRootCreator.OperationDigest(message.Id)
+                ? "~" + Elsa.Actors.Durable.FoundationRootCreator.OperationDigest(message.Id)
                 : (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Actors.Storage.InboxKey.EventCreatorScope) && message.StorageId is null
                 ? message.Kind == ActorCore.Kinds.JobFinished && _rootJobHandle is { } handle
                     ? handle("inbox:" + logicalId) : Store.MessageHandle("inbox:" + logicalId)
                 : message.Id;
-            if (message.Start is null && Elsa.Workflows.Engine.Durable.EventRouting.MatchFor(message) is { } match)
+            if (message.Start is null && Elsa.Actors.Durable.EventRouting.MatchFor(message) is { } match)
             {
                 if (!match.Key.StartsWith(Qualify(""), StringComparison.Ordinal))
                     throw new InvalidOperationException("An event from another scope reached this turn.");
@@ -450,8 +450,8 @@ internal sealed partial class ActorAdapter
             }
             if (message.Kind == ActorCore.Kinds.ChildFinished)
             {
-                var result = message.Read<Elsa.Workflows.Engine.Durable.FoundationChildNotice>();
-                var payload = Elsa.Workflows.Engine.Durable.Json.Write(new ActorCore.ChildFinished(sender!.Value, (ActorCore.ActorStatus)result.Status, result.Output, result.Final)
+                var result = message.Read<Elsa.Actors.Durable.FoundationChildNotice>();
+                var payload = Elsa.Actors.Durable.Json.Write(new ActorCore.ChildFinished(sender!.Value, (ActorCore.ActorStatus)result.Status, result.Output, result.Final)
                 {
                     NoticeMetadata = result.NoticeMetadata
                 });

@@ -4,7 +4,7 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
 
-internal static partial class WorkerStagedWakeChecks
+public static partial class WorkerStagedWakeChecks
 {
     private const string Tenant = "staged-wake";
     private const string Model = "staged-wake-probe";
@@ -15,7 +15,7 @@ internal static partial class WorkerStagedWakeChecks
     private static readonly WorkerJobIdentity Missed = Job(8, "missed");
     private static readonly WorkerJobIdentity Remote = Job(TailScope, "remote");
 
-    internal static async Task<int> RunAsync()
+    public static async Task<int> RunAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);

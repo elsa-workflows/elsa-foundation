@@ -3,7 +3,7 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 // Natural parent/child notices from real starts; no fabricated completion or seeded lifecycle row.
 internal static class ParkR10Checks
 {
-    private sealed class Probe(bool hold, InstanceStatus childStatus, int children) : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe(bool hold, InstanceStatus childStatus, int children) : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "r10-child-notice";
         public int ChildEntries, NoticeTurns, Accepted, Releases;

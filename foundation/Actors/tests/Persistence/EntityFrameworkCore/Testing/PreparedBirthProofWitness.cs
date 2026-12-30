@@ -5,9 +5,9 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class PreparedBirthProofWitness
+public static class PreparedBirthProofWitness
 {
-    internal static async Task<string> DifferentDigestAsync(EngineDb db, Contract.BoundScope scope, PendingRootStart offer,
+    public static async Task<string> DifferentDigestAsync(ActorDb db, Contract.BoundScope scope, PendingRootStart offer,
         CancellationToken token)
     {
         var (stage, key) = await ReadIssuanceAsync(db, scope, offer, token);
@@ -15,7 +15,7 @@ internal static class PreparedBirthProofWitness
         return PreparedStartRules.Offer(changed, new StartSpec(offer.Type, offer.TypeData), key).Issuance;
     }
 
-    internal static async Task ExpireReceiptAsync(EngineDb db, Contract.BoundScope scope, PendingRootStart offer,
+    public static async Task ExpireReceiptAsync(ActorDb db, Contract.BoundScope scope, PendingRootStart offer,
         CancellationToken token)
     {
         var (stage, _) = await ReadIssuanceAsync(db, scope, offer, token);
@@ -32,7 +32,7 @@ internal static class PreparedBirthProofWitness
         await transaction.CommitAsync(token);
     }
 
-    private static async Task<(PreparedRootStart Stage, byte[] Key)> ReadIssuanceAsync(EngineDb db, Contract.BoundScope scope,
+    private static async Task<(PreparedRootStart Stage, byte[] Key)> ReadIssuanceAsync(ActorDb db, Contract.BoundScope scope,
         PendingRootStart offer, CancellationToken token)
     {
         var key = await db.Database.SqlQueryRaw<byte[]>("""SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" """).SingleAsync(token);

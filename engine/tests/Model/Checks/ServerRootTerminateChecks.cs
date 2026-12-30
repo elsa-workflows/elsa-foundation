@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
 using PublicModel = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -28,7 +27,7 @@ internal static class ServerRootTerminateChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using var contenders = new AdmissionSchedule(stop);
@@ -62,7 +61,7 @@ internal static class ServerRootTerminateChecks
         CommandPause? latePause = null;
         Task<ActorCore.Admission>? lateReceipt = null;
         var secondActor = (await runtime.StartAsync(tenant, "other-selection", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
-        EfStore.RootImage prior;
+        StoreProbe.RootSnapshot prior;
         Message held;
         long priorEpoch;
         EncodedContent before;
@@ -77,11 +76,11 @@ internal static class ServerRootTerminateChecks
             Check((await Control(tenant, "pause", ActorCore.Kinds.Suspend)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the preceding writer accepts Suspend");
             prior = await Drive(owner, image => image is { Revision: 3, Suspended: true });
-            priorEpoch = ((Worker)owner).Epoch;
+            priorEpoch = ((OwnerDriver)owner).Epoch;
             Check(Enumerable.Range(1, 3).All(revision => declaredGrowth.GetValueOrDefault(revision) > 0),
                 "the workflow actor carries the model's nonzero growth declaration on birth, update and Suspend");
             chosen = await reads.GetAsync(tenant, actor, stop);
-            Check(chosen is { Header.EndedAt: null } && RootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
+            Check(chosen is { Header.EndedAt: null } && ParkedOperatorSelections.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
                 "the running projection carries a running selection");
             before = await ReadEncodedContent(prior.Actor.Id);
             Check(Version(prior) == writer.StateVersion && ReceiptModel.IsOpen(Json.Read<NativeState>(prior.State!)) &&
@@ -124,7 +123,7 @@ internal static class ServerRootTerminateChecks
                   (await Propose(Wire(new(selected.Selection, ThenDelete: true, ExpectedTarget: actor)))).Outcome == ActorCore.AdmissionOutcome.Refused &&
                   (await Propose(Wire(new(selected.Selection, ExpectedTarget: other)))) is
                     { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch } &&
-                  (await Propose(Wire(new(RootSelection.SealRunning(cursor, "other", actor.Id))))).Outcome == ActorCore.AdmissionOutcome.Refused &&
+                  (await Propose(Wire(new(ParkedOperatorSelections.SealRunning(cursor, "other", actor.Id))))).Outcome == ActorCore.AdmissionOutcome.Refused &&
                   await admission.AdmitRootOperatorAsync(tenant.Tenant, actor.Id, operation, ActorCore.Kinds.Terminate, null, null, stop) is null &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop) is null &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
@@ -167,7 +166,7 @@ internal static class ServerRootTerminateChecks
         var successor = withoutModel ? new PublicActor([]) : upgradedActor;
         await using (var owner = await Own("reader", successor))
         {
-            Check(((Worker)owner).Epoch > priorEpoch, "the successor acquired a later fence");
+            Check(((OwnerDriver)owner).Epoch > priorEpoch, "the successor acquired a later fence");
             var ended = await Drive(owner, image => image?.Status == InstanceStatus.Cancelled);
             Check(ended is { Revision: 4, TerminalRevision: 4, TerminalAt: > 0 } && reader.OrdinaryTurns == 0,
                 "the terminal checkpoint lands before any ordinary upgraded turn");
@@ -236,7 +235,7 @@ internal static class ServerRootTerminateChecks
         }
 
         bool Selects(string? selection, string scope, string reference, long revision, long at) =>
-            RootSelection.OpenTerminal(cursor, selection, scope, reference) is { } stamp && stamp.Revision == revision && stamp.At == at;
+            ParkedOperatorSelections.OpenTerminal(cursor, selection, scope, reference) is { } stamp && stamp.Revision == revision && stamp.At == at;
 
         async Task CheckTerminalSelections()
         {
@@ -253,7 +252,7 @@ internal static class ServerRootTerminateChecks
                   !Selects(point.Selection, tenant.Tenant, actor.Id, revision, endedAt + 1) &&
                   !Selects(point.Selection, "other", actor.Id, revision, endedAt) &&
                   !Selects(point.Selection, tenant.Tenant, actor.Id + "-other", revision, endedAt) &&
-                  await cold.Reads.ReadActorAsync("other", actor.Id, stop) is null,
+                  await cold.Snapshot.ReadActorAsync("other", actor.Id, stop) is null,
                 "the selection is qualified to the actor, scope and complete terminal mark");
 
             var instant = (await runtime.StartAsync(tenant, "instant", NativeExecutionModel.Start(instantDefinition), cancellationToken: stop)).Actor!.Value;
@@ -279,21 +278,14 @@ internal static class ServerRootTerminateChecks
                 "the actual upgraded terminal state alone exceeds the encoded content budget");
             var probe = Store();
             await using var probeOwner = await Own("size-probe", upgradedActor, probe);
-            var fence = ((Worker)probeOwner).Fences.Single();
+            var fence = ((OwnerDriver)probeOwner).Fences.Single();
             Check(fence.Epoch > priorEpoch, "the oversized candidate uses a current fence");
             var stored = (await probe.LoadAsync([prior.Actor.Id], stop)).Single();
             var header = JsonNode.Parse(prior.TypeData)!.AsObject();
             header["Version"] = reader.StateVersion;
             var labels = prior.Labels.ToDictionary(StringComparer.Ordinal);
             labels["version"] = reader.StateVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var change = new FoundationHeaderChange(header.ToJsonString(), labels);
-            var expanded = stored.WithFoundationState(expandedState) with
-            {
-                Status = InstanceStatus.Cancelled, Revision = stored.Revision + 1,
-                FoundationDispatchHeader = stored.FoundationDispatchHeader! with { Header = change }
-            };
-            TurnCommit candidate = new(stored.Id, expanded, stored.Revision, [], [command.InboxKey], [], [], [], """["end"]""", Unsubscribe: true)
-                { Command = new ApplyOperatorCommand(command), Header = change };
+            var candidate = ParkedOperatorCommands.Terminate(stored, command, expandedState, header.ToJsonString(), labels);
             var commandWire = Json.Write(await HeldRow(command.InboxKey));
             var heldWire = Json.Write(await HeldRow(held.InboxKey));
             var journal = await cold.ReadJournalOfAsync(fence.Partition, stored.Id, 0, stop);
@@ -333,19 +325,19 @@ internal static class ServerRootTerminateChecks
                 ? selectedRuntime.TerminateAsync(scope, id, chosen!, cancellationToken: stop)
                 : api.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, cancellationToken: stop);
 
-        async Task<IScopeActivation> Own(string node, PublicActor model, EfStore? existingStore = null)
+        async Task<OwnerActivation> Own(string node, PublicActor model, ComposedStore? existingStore = null)
         {
             var store = existingStore ?? Store();
             await store.PrepareOwnerAsync(stop);
-            IActorType adapter = ProductStore.Adapter(store, store.BindWorkerNode(model, null), model);
+            var adapter = ProductStore.Adapter(store, store.BindWorkerNode(model, null), model);
             if (node == "writer")
-                adapter = new ObserveGrowth(adapter, actor.Id, declaredGrowth);
-            var host = new DurableHost([new Worker(node, 0, store, adapter, new() { Partitions = 1 })]);
+                adapter = adapter.ObserveGrowthOf(actor.Id, declaredGrowth);
+            var host = new OwnerHost([new OwnerDriver(node, 0, store.WorkerStore, adapter, new() { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("Expected the partition owner.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Func<EfStore.RootImage?, bool> expected, ActorCore.ActorRef? reference = null)
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerActivation owner, Func<StoreProbe.RootSnapshot?, bool> expected, ActorCore.ActorRef? reference = null)
         {
             await owner.WokenAsync(null, stop);
             do
@@ -361,8 +353,8 @@ internal static class ServerRootTerminateChecks
         async Task<EncodedContent> ReadEncodedContent(string id)
         {
             await using var db = Open();
-            await using var engine = EngineDialect.For(db).Open(db);
-            var row = await engine.Set<StoredActor>().AsNoTracking().SingleAsync(row => row.Id == id, stop);
+            await using var engine = db.OpenActorContext();
+            var row = await engine.InstanceRows().SingleAsync(row => row.Id == id, stop);
             var wire = row.StateWire ?? [];
             return new(row.State, row.Header, Convert.ToBase64String(wire),
                 Encoding.UTF8.GetByteCount(row.State) + Encoding.UTF8.GetByteCount(row.Header ?? "") + wire.Length);
@@ -431,29 +423,9 @@ internal static class ServerRootTerminateChecks
         }
     }
 
-    private sealed class ObserveGrowth(IActorType actor, string reference, IDictionary<long, long> growth) : IActorType
-    {
-        bool IActorType.AcceptsFoundationOperator(InstanceRow? row, Message message) => actor.AcceptsFoundationOperator(row, message);
-        public bool SelectsAlone(string? model, InstanceRow? row, Delivery delivery) => actor.SelectsAlone(model, row, delivery);
-        public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => actor.RevisitsHeld(model, row, delivery);
-        public bool Withholds(InstanceRow row, ITurnServices services) => actor.Withholds(row, services);
-        public TurnOutcome? Command(TurnInput input) => Observe(actor.Command(input));
-        public async ValueTask<TurnOutcome> TurnAsync(TurnInput input) => Observe(await actor.TurnAsync(input))!;
-        public TurnOutcome Park(InstanceRow? row, string address, IReadOnlyList<Delivery> taken, StartSpec? spec, string error) =>
-            actor.Park(row, address, taken, spec, error);
-        public ValueTask<object?> ExecuteJobAsync(string model, IJob job, CancellationToken token) => actor.ExecuteJobAsync(model, job, token);
-
-        private TurnOutcome? Observe(TurnOutcome? outcome)
-        {
-            if (outcome?.Row is { FoundationDispatchHeader: { } header } row && header.Reference == reference)
-                growth[row.Revision] = header.TerminalGrowth;
-            return outcome;
-        }
-    }
-
     private sealed record EncodedContent(string State, string? Header, string Wire, int Bytes);
 
-    private static int Version(EfStore.RootImage image) => Json.Read<JsonElement>(image.TypeData).GetProperty("Version").GetInt32();
+    private static int Version(StoreProbe.RootSnapshot image) => Json.Read<JsonElement>(image.TypeData).GetProperty("Version").GetInt32();
 
     private static void Check(bool pass, string description)
     {

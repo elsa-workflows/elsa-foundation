@@ -10,9 +10,8 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 internal static class AddedRows
 {
     /// <summary>Fails with the driver's <see cref="DbException"/>, also for a key that exists already.</summary>
-    internal static Task SaveAsync(EngineDb db, EngineDbContext engine, CancellationToken token)
+    internal static Task SaveAsync(DbContext db, DbContext engine, CommitDialect dialect, CancellationToken token)
     {
-        var dialect = EngineDialect.For(db).Commit;
         var command = new OwnedCommand(dialect, db.Model);
         foreach (var table in engine.ChangeTracker.Entries().GroupBy(row => row.Metadata))
         {

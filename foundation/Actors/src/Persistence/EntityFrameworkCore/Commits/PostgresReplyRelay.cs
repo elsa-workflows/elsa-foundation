@@ -9,12 +9,12 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// <summary>
 /// Carries live replies through a PostgreSQL listener, without storing them. A disconnected receiver has no replay to catch up.
 /// </summary>
-internal sealed class PostgresReplyRelay(Func<EngineDb> create, string node, PostgresReplyFrames frames,
+internal sealed class PostgresReplyRelay(Func<ActorDb> create, string node, PostgresReplyFrames frames,
     Action<Reply> receive, Action<Exception>? onFault = null) : ReplyRelay(onFault)
 {
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal static async Task<PostgresReplyRelay> OpenAsync(Func<EngineDb> create, string node,
+    internal static async Task<PostgresReplyRelay> OpenAsync(Func<ActorDb> create, string node,
         Action<Reply> receive, Action<Exception>? onFault, CancellationToken token)
     {
         byte[] issuer;

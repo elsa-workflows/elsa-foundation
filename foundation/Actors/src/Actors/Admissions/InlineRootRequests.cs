@@ -8,7 +8,7 @@ namespace Elsa.Actors.Admissions;
 public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorType,
     Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
-    internal string ActorType => actorType;
+    public string ActorType => actorType;
 
     /// <summary>When set, <see cref="StartCommittedAsync"/> commits a first turn together with its executable protection.</summary>
     public ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
@@ -220,7 +220,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         {
             // Holding the caller reads the database's clock, so it also fails in an outage that only keeps a fault from being saved.
             if (e is not OperationCanceledException && offer is { Accepted.Result: { } ended, Receipt: { } receipt } &&
-                await Task.WhenAny(ended, Task.Delay(ProtectedStartRules.OneWayBudget, token)) == ended && LeavesUnanswered(await ended))
+                await Task.WhenAny(ended, Task.Delay(InlineStartRules.OneWayBudget, token)) == ended && LeavesUnanswered(await ended))
                 return new(await receipt.WaitAsync(token), null);
             if (!enteredIssue || issued && offer.Accepted is null) await settleUnqueued(offer.Unqueued);
             throw;
@@ -273,7 +273,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
             return outcome;
         }
 
-        try { return await receipt.WaitAsync(ProtectedStartRules.OneWayBudget, token); }
+        try { return await receipt.WaitAsync(InlineStartRules.OneWayBudget, token); }
         catch (TimeoutException)
         {
             token.ThrowIfCancellationRequested();
@@ -290,7 +290,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
     {
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
-        if (start.Type != actorType || ProtectedStartRules.CreateInlineSpec(operationId, start) is not { } trusted || !validate(start, material))
+        if (start.Type != actorType || InlineStartRules.CreateInlineSpec(operationId, start) is not { } trusted || !validate(start, material))
             return new(new(InlineStartDisposition.Refused));
         lock (_gate)
         {
@@ -320,7 +320,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
                 return new(new(InlineStartDisposition.Unavailable)
                     { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
             }
-            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? ProtectedStartRules.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
+            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? InlineStartRules.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();

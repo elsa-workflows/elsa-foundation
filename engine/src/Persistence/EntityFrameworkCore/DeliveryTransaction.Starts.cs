@@ -2,32 +2,18 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed partial class DeliveryTransaction
 {
     public Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token) =>
-        store.Engine.Set<StartReceiptEntity>()
-            .Where(receipt => receipt.Tenant == tenant && receipt.Operation == operationDigest && receipt.Until >= store.Now)
-            .Select(receipt => receipt.Reference).SingleOrDefaultAsync(token);
+        store.FindStartedAsync(tenant, operationDigest, token);
 
-    public async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token)
-    {
-        var exclusiveKey = root.Creator.Start!.ExclusiveKey;
-        // A repeated start gets the workflow that it created before, also when that one still holds the key.
-        if (exclusiveKey is not null) await ExclusiveStarts.LockAsync(store, tenant, exclusiveKey, token);
-        var receipt = await store.Dialect.Hold<StartReceiptEntity>(store.Engine, "\"Tenant\" = {0} AND \"Operation\" = {1}", tenant, operationDigest)
-            .SingleOrDefaultAsync(token);
-        if (receipt?.Until >= store.Now) return receipt.Reference;
-        if (exclusiveKey is not null) await ExclusiveStarts.RequireAsync(store, tenant, exclusiveKey, root.Reference, token);
+    public Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token) =>
+        store.TryCreateRootAsync(tenant, operationDigest, root, keepFor, token);
 
-        if (receipt is null) store.Engine.Add(receipt = new() { Tenant = tenant, Operation = operationDigest });
-        (receipt.Reference, receipt.Until) = (root.Reference, checked(store.Now + (long)keepFor.TotalMilliseconds));
-        await CreateRootAsync(tenant, root, token);
-        return null;
-    }
+    private Task CreateRootAsync(string tenant, RootCreation root, CancellationToken token) => store.CreateRootAsync(tenant, root, token);
 
     public Task RecordPreparationAsync(PreparedRootStart prepared, string? executable, CancellationToken token) =>
         PreparedStarts.RecordAsync(store.Engine, prepared, executable, token);
@@ -48,21 +34,4 @@ internal sealed partial class DeliveryTransaction
 
     public Task<PreparedRootResponse?> ReadResponseAsync(PreparedRootStart prepared, string key, CancellationToken token) =>
         EfStore.ReadRetainedRootResponseAsync(store.Engine, prepared, key, token);
-
-    /// <summary>Writes the birth of a workflow and its first message, together with what else changed in the transaction.</summary>
-    private async Task CreateRootAsync(string tenant, RootCreation root, CancellationToken token)
-    {
-        var creator = root.Creator;
-        var (header, payload) = root.Encode();
-        store.Engine.Add(new RootBirthEntity
-        {
-            Tenant = tenant, Reference = root.Reference, Actor = creator.Target.Id, Partition = creator.Target.Partition, Creation = 1,
-            Creator = creator.InboxKey.Id, FirstRevision = 1, Fingerprint = root.Fingerprint, Executable = StartLabels.Executable(creator.Start!)
-        });
-        await SendAsync(new()
-        {
-            Id = creator.InboxKey.Id, Target = creator.Target.Id, Partition = creator.Target.Partition, Kind = creator.Kind, Start = header,
-            Payload = payload, Due = creator.Due ?? 0, ReplyTo = creator.ReplyTo
-        }, token);
-    }
 }

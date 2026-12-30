@@ -6,9 +6,12 @@ using Xunit;
 
 namespace Elsa.Actors.Conformance;
 
-public sealed partial class ActorContributionTests
+public abstract partial class ActorContributionTests<TValue, TOutput, TSamples>
+    where TValue : class
+    where TOutput : class
+    where TSamples : IContributionSamples<TValue, TOutput>
 {
-    private static readonly WorkflowOutputProjection NamesOnly = new("""["key"]""", null);
+    private static readonly TOutput NamesOnly = TSamples.Projection("""["key"]""", null);
 
     [Fact]
     public async Task Ordinary_json_completion_is_opaque_and_does_not_contribute()
@@ -22,7 +25,7 @@ public sealed partial class ActorContributionTests
     [Fact]
     public async Task The_selected_declaration_is_fixed_before_the_first_turn()
     {
-        Type[] types = [typeof(WorkflowOutputProjection)];
+        Type[] types = [typeof(TOutput)];
         var actor = new Contributor(turn =>
         {
             var sink = (IActorContributionSink)turn;
@@ -33,15 +36,15 @@ public sealed partial class ActorContributionTests
             turn.End(ActorStatus.Finished);
         }) { ContributionTypes = types };
         var adapter = new ActorAdapter(new Headers(), new Actor("plain", _ => { }), auxiliaryActor: actor,
-            supported: WorkflowContributions.Supported);
-        types[0] = typeof(ActorValueRecord);
+            supported: TSamples.Supported);
+        types[0] = typeof(TValue);
         var outcome = await Invoke(adapter, actor.Type);
         var entry = Assert.Single(outcome.Contributions!.Entries);
-        Assert.Null(Assert.IsType<WorkflowOutputProjection>(entry.Data).Value);
+        Assert.Null(TSamples.Body(Assert.IsType<TOutput>(entry.Data)));
         var valuesOnly = new Contributor(turn =>
             Assert.Throws<InvalidOperationException>(() => ((IActorContributionSink)turn).Add(NamesOnly)));
         Assert.Null((await Invoke(new ActorAdapter(new Headers(), valuesOnly,
-            supported: WorkflowContributions.Supported), valuesOnly.Type)).Contributions);
+            supported: TSamples.Supported), valuesOnly.Type)).Contributions);
     }
 
     [Fact]
@@ -49,10 +52,10 @@ public sealed partial class ActorContributionTests
     {
         var store = new InMemoryStore(1, () => 1);
         _ = new ActorAdapter(store, new Contributor(_ => { }),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
-        var changed = new Contributor(_ => { }) { ContributionTypes = [typeof(WorkflowOutputProjection)] };
+            supported: TSamples.Supported, mappings: Mappings);
+        var changed = new Contributor(_ => { }) { ContributionTypes = [typeof(TOutput)] };
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, changed,
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
+            supported: TSamples.Supported, mappings: Mappings));
     }
 
     [Theory]
@@ -68,11 +71,11 @@ public sealed partial class ActorContributionTests
         var actor = new Contributor(turn =>
         {
             var sink = (IActorContributionSink)turn;
-            var projection = new WorkflowOutputProjection(names, body is null ? null : Encoding.UTF8.GetBytes(body));
+            var projection = TSamples.Projection(names, body is null ? null : Encoding.UTF8.GetBytes(body));
             Assert.Throws<InvalidOperationException>(() => sink.Add(projection));
             turn.End(ActorStatus.Finished);
-        }) { ContributionTypes = [typeof(WorkflowOutputProjection)] };
-        var outcome = await Invoke(new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported), actor.Type);
+        }) { ContributionTypes = [typeof(TOutput)] };
+        var outcome = await Invoke(new ActorAdapter(new Headers(), actor, supported: TSamples.Supported), actor.Type);
         Assert.Null(outcome.Contributions);
     }
 
@@ -83,8 +86,8 @@ public sealed partial class ActorContributionTests
         var invalid = """{"key":"x"}"""u8.ToArray();
         invalid[8] = 0xff;
         foreach (var bytes in new[] { invalid, """{"key":"\uD800"}"""u8.ToArray(), """{"\uDC00":1}"""u8.ToArray() })
-            Assert.Throws<InvalidOperationException>(() => buffer.Add(WorkflowRules, new WorkflowOutputProjection(NamesOnly.Names, bytes)));
-        buffer.Add(WorkflowRules, new WorkflowOutputProjection(NamesOnly.Names, """{"key":"\uD83D\uDCA0"}"""u8.ToArray()));
+            Assert.Throws<InvalidOperationException>(() => buffer.Add(HostRules, TSamples.Projection("""["key"]""", bytes)));
+        buffer.Add(HostRules, TSamples.Projection("""["key"]""", """{"key":"\uD83D\uDCA0"}"""u8.ToArray()));
     }
 
     [Fact]
@@ -92,12 +95,12 @@ public sealed partial class ActorContributionTests
     {
         var row = new InstanceRow("actor", "recording", "data", InstanceStatus.Finished, "1", 1, null, Creation: 1);
         var invalid = new TurnContributions.Builder();
-        invalid.Add(WorkflowRules, NamesOnly);
+        invalid.Add(HostRules, NamesOnly);
         Assert.Throws<InvalidOperationException>(() => invalid.Seal(row with { Status = InstanceStatus.Running }));
         var buffer = new TurnContributions.Builder();
-        buffer.Add(WorkflowRules, NamesOnly);
+        buffer.Add(HostRules, NamesOnly);
         Assert.False(buffer.RequiresCheckpoint);
-        Assert.Throws<InvalidOperationException>(() => buffer.Add(WorkflowRules, NamesOnly));
+        Assert.Throws<InvalidOperationException>(() => buffer.Add(HostRules, NamesOnly));
         var contributions = buffer.Seal(row);
         var turn = new TurnCommit(row.Id, row, null, [], [], [], [], [], "end") { Contributions = contributions };
         Assert.True(contributions.Matches(turn));

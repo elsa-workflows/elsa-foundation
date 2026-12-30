@@ -2,7 +2,7 @@ using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
 using Xunit;
-using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
+using static Elsa.Actors.Admissions.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Tests.Actors;
 
@@ -23,7 +23,7 @@ public sealed class ScheduleControlWireTests
         Assert.Equal(header, message.Header);
         Assert.Equal(kind == ScheduleControlKind.Set ? set : """{"Revision":7}""", message.Payload);
         Assert.Equal(kind == ScheduleControlKind.Set ? "schedule.set" : "schedule.stop", message.Kind);
-        var stored = DurableKeyJson.Read<StoredDirect>(header[DirectPrefix.Length..]);
+        var stored = Elsa.Actors.Testing.StoredControl.Read(header);
         ScheduleControlIntent.RequireStored(stored.ScheduleControl!, stored.Operation, message.Kind, message.Payload);
     }
 
@@ -32,7 +32,7 @@ public sealed class ScheduleControlWireTests
     {
         var stop = ScheduleControlIntent.Managed("orders", "daily", 7, ScheduleControlKind.Stop, null);
         var message = stop.Encode("blue", "schedule", new string('A', 64));
-        var stored = DurableKeyJson.Read<StoredDirect>(message.Header[DirectPrefix.Length..]);
+        var stored = Elsa.Actors.Testing.StoredControl.Read(message.Header);
         var unknown = stored.ScheduleControl! with { Kind = (StoredScheduleControlKind)2 };
 
         var error = Assert.Throws<StoreException>(() =>

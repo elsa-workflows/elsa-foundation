@@ -75,10 +75,10 @@ internal static class AbsoluteTimerChecks
                 switch (message.Kind)
                 {
                     case "arm":
-                        state.Timer = turn.Send(turn.Instance.Ref, "firing", options: new SendOptions(DueAt: message.Read<long>()));
+                        state.Timer = turn.Send(turn.Instance.Ref, "firing", options: new SampleSend(DueAt: message.Read<long>()));
                         break;
                     case "mixed":
-                        turn.Send(turn.Instance.Ref, "firing", options: new SendOptions(Delay: TimeSpan.Zero, DueAt: message.Read<long>()));
+                        turn.Send(turn.Instance.Ref, "firing", options: new SampleSend(Delay: TimeSpan.Zero, DueAt: message.Read<long>()));
                         break;
                     case "recall" when state.Timer is not null:
                         turn.Recall(state.Timer);

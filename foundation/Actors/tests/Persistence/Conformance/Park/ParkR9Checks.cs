@@ -4,7 +4,7 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 internal static class ParkR9Checks
 {
     private sealed class Probe(int timer, string? control = null, bool sibling = false, bool repeat = false, bool hold = false, bool timerAfter = false)
-        : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+        : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "r9-probe";
         public readonly Dictionary<string, TaskCompletionSource<object?>> Pending = [];
@@ -35,7 +35,7 @@ internal static class ParkR9Checks
                 else state.Add(message.Kind);
             }
         }
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Entries.Add((job.Key, job.Creation));
             var result = new TaskCompletionSource<object?>();

@@ -4,7 +4,7 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore : IInlineRootStore
+internal sealed partial class EfStore : IInlineRootStore
 {
     private sealed record InlineStarts(ActorCore.BoundScope Scope, byte[] Key,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
@@ -54,7 +54,7 @@ public sealed partial class EfStore : IInlineRootStore
     }
 
     internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(InlineStartOwner worker, string operationId,
-        ActorCore.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
+        ActorCore.StartSpec spec, object material) => InlineStartRules.CreateInlineSpec(operationId, spec) is { } start
         ? QueueInlineRoot(worker, operationId, start, material, wake: null)
         : null;
 
@@ -210,7 +210,7 @@ public sealed partial class EfStore : IInlineRootStore
 
         var remaining = leaseRemaining();
         if (remaining <= TimeSpan.Zero) return null;
-        if (remaining > ProtectedStartRules.OneWayBudget) remaining = ProtectedStartRules.OneWayBudget;
+        if (remaining > InlineStartRules.OneWayBudget) remaining = InlineStartRules.OneWayBudget;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(remaining);
@@ -266,11 +266,11 @@ public sealed partial class EfStore : IInlineRootStore
                 fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), fingerprint, deadline,
                 row.Revision);
             await using var engine = EngineDialect.For(db).Open(db);
-            var priorDeadline = witness is null ? null : await PreparedStarts.ReadDeadlineAsync(engine, preparation, ct);
+            var priorDeadline = witness is null ? null : await db.ReadDeadlineAsync(engine, preparation, ct);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
             var pending = PreparedStartRules.Offer(preparation, spec, issuer);
-            if (priorDeadline is null) await PreparedStarts.RecordAsync(engine, preparation, StartLabels.Executable(spec), ct);
+            if (priorDeadline is null) await db.RecordPreparationAsync(engine, preparation, StartLabels.Executable(spec), ct);
             await transaction.CommitAsync(ct);
             return (preparation, pending, TimeSpan.FromMilliseconds(preparation.Deadline - now));
         }
@@ -282,7 +282,7 @@ public sealed partial class EfStore : IInlineRootStore
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
             if (PreparedStartRules.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
             await using var engine = EngineDialect.For(db).Open(db);
-            await PreparedStarts.TryRemoveAsync(engine, preparation, ct);
+            await db.RemovePreparationAsync(engine, preparation, ct);
             await transaction.CommitAsync(ct);
         }
     }
@@ -340,9 +340,9 @@ public sealed partial class EfStore : IInlineRootStore
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
         internal PendingRootStart? SharedStart { get; init; }
-        internal override ValueTask CheckBeforeWriteAsync(EngineDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
+        internal override ValueTask CheckBeforeWriteAsync(ActorDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
 
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token)
         {
             if (LeaseRemaining?.Invoke() <= TimeSpan.Zero) return false;
             var dialect = EngineDialect.For(db);
@@ -353,7 +353,7 @@ public sealed partial class EfStore : IInlineRootStore
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= store.Now)
                 return false;
             await using var engine = dialect.Open(db);
-            if (!await PreparedStarts.TryCreateAsync(dialect, engine, Stage, StartLabels.Executable(First.Creator.Start), store.Now,
+            if (!await InlineBirths.TryCreateAsync(db, engine, Stage, StartLabels.Executable(First.Creator.Start), store.Now,
                 checked(store.Now + ReceiptWindow), token))
                 return false;
             FirstTurnWriter.AddWorkflow(db, engine, First);
@@ -367,7 +367,7 @@ public sealed partial class EfStore : IInlineRootStore
         /// <summary>
         /// Keeps the messages that the workflow took so far, in their order, for its recovery. One that is not due yet stays in the inbox as any other.
         /// </summary>
-        private async Task<bool> TrySaveParkAsync(EngineDb db, EngineDbContext engine, InlineParkOpening park, CancellationToken token)
+        private async Task<bool> TrySaveParkAsync(ActorDb db, DbContext engine, InlineParkOpening park, CancellationToken token)
         {
             if (park.Inputs.Any(input => input.Failed && input.Wire.Due > db.FencedAt)) return false;
             var messages = park.Inputs.Select(input =>
@@ -380,17 +380,17 @@ public sealed partial class EfStore : IInlineRootStore
                 if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, park.Reason);
                 return message;
             }).ToArray();
-            if (!messages.Select(row => DecodeRootInput(WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
+            if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
                 .SequenceEqual(park.Inputs.Select(input => input.Input))) return false;
             await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
             return true;
         }
     }
 
-    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(EngineDb db, CancellationToken token) =>
+    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(ActorDb db, CancellationToken token) =>
         ((await EngineDialect.For(db).HoldFormatAsync(db, token)).Issuer ?? throw StoreIssuer.Missing()).Key;
 
-    private static Task<long?> ReadInlineLeaseUntilAsync(EngineDb db, int partition, long epoch, long? position, CancellationToken token) =>
+    private static Task<long?> ReadInlineLeaseUntilAsync(ActorDb db, int partition, long epoch, long? position, CancellationToken token) =>
         (from placement in db.Partitions
          join node in db.Nodes on placement.Owner equals node.Id
          where placement.Id == partition && placement.Epoch == epoch && (position == null || placement.Position == position)

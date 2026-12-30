@@ -5,7 +5,7 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     private static PreparedRoot PrepareRootRefusal(WorkerRoot root, TurnCommit turn, RefuseInput command)
     {
@@ -33,7 +33,7 @@ public sealed partial class EfStore
     /// <summary>Refuses one message without a turn, for example the start of a workflow that no host can run.</summary>
     private sealed record RefusedRootInput(WorkerRoot Root, Message Refused) : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token)
         {
             await using var engine = EngineDialect.For(db).Open(db);
             var key = Refused.InboxKey;
@@ -52,8 +52,8 @@ public sealed partial class EfStore
             return true;
         }
 
-        private Message Decode(EngineDb db, MessageEntity row) => Refused.InboxKey.Scope == 0
+        private Message Decode(ActorDb db, MessageEntity row) => Refused.InboxKey.Scope == 0
             ? CreatorRows.Decode(row) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
-            : DecodeRootInput(row, Root.Reference, issue: null);
+            : DecodeRootInput(db, row, Root.Reference, issue: null);
     }
 }

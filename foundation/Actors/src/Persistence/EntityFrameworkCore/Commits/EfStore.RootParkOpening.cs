@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal static long ParkStorageScope(Message input) => input.FoundationJobResult ? RootTimedJobScope :
         input.InboxKey.Scope == InboxKey.OccurrenceScope ? InboxKey.OccurrenceScope : RootSelfScope;
@@ -119,7 +119,7 @@ public sealed partial class EfStore
         internal RootChildEffects? ChildEffects { get; init; }
         internal RootPublicationPark? Publication { get; init; }
 
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             ParkWriter.TrySaveAsync(db, this, cancellationToken);
     }
 

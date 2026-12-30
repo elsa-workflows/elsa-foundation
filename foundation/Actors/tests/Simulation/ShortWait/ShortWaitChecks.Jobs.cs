@@ -11,7 +11,7 @@ internal static partial class ShortWaitChecks
         public int Starts;
         public readonly TaskCompletionSource<object?> Result = new();
 
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken)
         {
             Starts++;
             return wait ? new(Result.Task.WaitAsync(cancellationToken)) : new((object?)42);

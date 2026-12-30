@@ -9,23 +9,23 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>The exact root prepared before its executable can be pinned.</summary>
-internal sealed record PreparedRootStart(string Tenant, string Reference, string Actor, int Partition,
+public sealed record PreparedRootStart(string Tenant, string Reference, string Actor, int Partition,
     string Operation, string Fingerprint, long Deadline,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FirstRevision = null);
 
 /// <summary>How a prepared root is named, signed and recognized. Every store issues and accepts the same proof.</summary>
-internal static class PreparedStartRules
+public static class PreparedStartRules
 {
     private const string IssuancePrefix = PendingRootStart.IssuancePrefix;
     private const string InlineOperationPrefix = "~inline-start/1:";
     private const int MaximumIssuanceLength = 2_048;
-    internal static long OneWayDeadline(long now) => checked(now + (long)ProtectedStartRules.OneWayBudget.TotalMilliseconds);
+    public static long OneWayDeadline(long now) => checked(now + (long)InlineStartRules.OneWayBudget.TotalMilliseconds);
 
     /// <summary>The creation fingerprint a one-way protected start records with its birth.</summary>
-    internal static string OneWayFingerprint(string operation, StartSpec spec)
+    public static string OneWayFingerprint(string operation, StartSpec spec)
     {
-        var digest = FoundationRootCreator.OperationDigest(ProtectedStartRules.OneWayOperation(operation));
-        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), ProtectedStartRules.OneWayOperation(operation), digest, spec, null, null);
+        var digest = FoundationRootCreator.OperationDigest(InlineStartRules.OneWayOperation(operation));
+        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), InlineStartRules.OneWayOperation(operation), digest, spec, null, null);
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
 
@@ -34,9 +34,9 @@ internal static class PreparedStartRules
     /// (<see cref="InlineRootRequests.StartCommittedAsync"/>), or null when that route would not take the start.
     /// It is built from the same spec and creator as that route, so the two cannot drift apart.
     /// </summary>
-    internal static string? CommittedInlineFingerprint(string operation, ActorCore.StartSpec spec)
+    public static string? CommittedInlineFingerprint(string operation, ActorCore.StartSpec spec)
     {
-        if (ProtectedStartRules.CreateInlineSpec(operation, spec with { Ephemeral = true }) is not { } inline) return null;
+        if (InlineStartRules.CreateInlineSpec(operation, spec with { Ephemeral = true }) is not { } inline) return null;
         var creator = InlineCreator(new InstanceRef("0/fingerprint"), operation, inline, null);
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
@@ -52,7 +52,7 @@ internal static class PreparedStartRules
     internal static bool IsInlineOperation(string operation) => operation.StartsWith(InlineOperationPrefix, StringComparison.Ordinal) &&
         FoundationRootCreator.IsGeneratedReference(operation[InlineOperationPrefix.Length..]);
 
-    internal static async Task<bool> ProtectAsync(ProtectRootStartAsync protect, PendingRootStart offer, CancellationToken token)
+    public static async Task<bool> ProtectAsync(ProtectRootStartAsync protect, PendingRootStart offer, CancellationToken token)
     {
         // A synchronous callback must not tie up an admission slot past its deadline.
         var work = Task.Run(async () => await protect(offer, token), token);

@@ -75,13 +75,13 @@ internal static class ParkR15IsolationChecks
         Require(c.Owns && !c.Trial.Any() && store.Messages.Count == 0 && store.Instances[id].Jobs is null &&
             store.Instances.ContainsKey("0/other") && store.Ghost.Count == 0 && actor.Entries == 2, "resumed trial/result/registry/bystander failed to close");
     }
-    private sealed class CohortProbe : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class CohortProbe : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "cohort";
         public readonly Dictionary<string, int> Entries = [];
         public TaskCompletionSource<object?>? Pending;
         protected override void Turn(ITurn turn, List<string> state) { foreach (var m in turn.Inbox) { if (m.Kind == "spawn") turn.StartJob("work"); else state.Add(m.Kind); } }
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Entries[job.Instance.Id] = Entries.GetValueOrDefault(job.Instance.Id) + 1;
             var pending = new TaskCompletionSource<object?>(); if (job.Instance.Id == "0/healthy" && Entries[job.Instance.Id] == 2) Pending = pending;

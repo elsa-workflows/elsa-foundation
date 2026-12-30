@@ -26,8 +26,6 @@ internal sealed partial class RootAdmission
         if (eventHost is null) await RootPublicEventHost.ReadAsync(store.Db, token);
         else await RootPublicEventHost.RequireAsync(store.Db, eventHost, token);
         await RootAuthoredStandaloneEvents.ReadTenantAsync(store.Db, token);
-        await StoreIssuer.RequirePartitionsAsync(store.Engine, store.Issuer.PartitionCount, token);
-        await EfStore.RequireWorkerIndexesAsync(store.Db, token);
-        return store.Issuer.PartitionCount;
+        return await store.VerifyAsync(token);
     }
 }

@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -62,9 +62,9 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             Require(await ServerDatabase.IsEmptyAsync(empty, stop), "Choose a fresh empty database dedicated to this run.");
         await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(_options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), stop, Defaults.ServerPartitions);
         await using (var install = Open()) await install.Database.ExecuteSqlRawAsync(SetupSql, stop);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await using var anchor = await OpenAnchorAsync(Survivor);
-        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Current.MessageProtocol,
+        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreMarker.CurrentProtocol,
             model = NativeExecutionModel.ModelKey, server = anchor.PostgreSqlVersion.ToString(),
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
             observationMs = ObservationAllowanceMs });
@@ -252,9 +252,9 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         throw new InvalidOperationException("No initially victim-owned root was generated.");
     }
 
-    private async Task<EfStore.RootImage> WaitImageAsync(EfStore store, ActorCore.ActorRef reference, long revision)
+    private async Task<StoreProbe.RootSnapshot> WaitImageAsync(ComposedStore store, ActorCore.ActorRef reference, long revision)
     {
-        EfStore.RootImage? image = null;
+        StoreProbe.RootSnapshot? image = null;
         await WaitAsync(async () =>
         {
             image = await store.ReadFirstRootAsync(Tenant, reference.Id, stop);
@@ -372,8 +372,8 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var (machine, boot) = HostIdentity();
         var binaries = new[]
         {
-            typeof(PostgresNetworkOwnershipChecks), typeof(ServerHosting), typeof(EfStore),
-            typeof(RuntimeNode), typeof(Worker), typeof(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor), typeof(NativeExecutionModel)
+            typeof(PostgresNetworkOwnershipChecks), typeof(ServerHosting), typeof(ComposedStore),
+            typeof(RuntimeNode), OwnerDriver.WorkerType, typeof(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor), typeof(NativeExecutionModel)
         }.Select(type => type.Assembly).Distinct();
         return new(role, Environment.ProcessId, reader.GetInt32(0), reader.GetString(1), Hash(machine), Hash(boot),
             $"{RuntimeInformation.OSDescription} / {RuntimeInformation.OSArchitecture}", string.Join('/', binaries.Select(assembly =>

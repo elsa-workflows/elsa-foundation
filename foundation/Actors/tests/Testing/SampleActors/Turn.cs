@@ -38,7 +38,7 @@ internal sealed class Turn : ITurn
 
     public InstanceInfo Instance { get; }
     public long Now => _input.Services.Now;
-    public ICommitClock Clock => _durable.Clock;
+    public SampleClock Clock => new(_durable.Clock);
     public IReadOnlyList<Message> Inbox => _durable.Inbox;
     public object State { get; set; } = null!;
     public object? Ambient => _durable.Ambient;
@@ -48,7 +48,7 @@ internal sealed class Turn : ITurn
     public void Emit(string channel, object? item) => _durable.Emit(channel, item);
     public void Reply(Message request, string channel, object? item) => _durable.Reply(request, channel, item);
     public bool Redelivered(Message message) => _durable.Redelivered(message);
-    public string Send(InstanceRef target, string kind, object? payload = null, SendOptions? options = null) => _durable.Send(target, kind, payload, options);
+    public string Send(InstanceRef target, string kind, object? payload = null, SampleSend? options = null) => _durable.Send(target, kind, payload, options?.Options);
     public void Recall(string message) => _durable.Recall(message);
 
     public InstanceRef Start(StartSpec spec, Placement placement = Placement.WithParent, bool detached = false)

@@ -3,9 +3,9 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Simulation;
 
-internal static class CascadePageChecks
+public static class CascadePageChecks
 {
-    internal static async Task Run(Action<bool, string> check)
+    public static async Task Run(Action<bool, string> check, Func<int, ScenarioActor> create)
     {
         CascadePageMeasurements.CheckFirstUse(check);
         await Run(CascadeProtocol.PageLimit, check);
@@ -19,8 +19,8 @@ internal static class CascadePageChecks
         await Run(CascadeProtocol.PageLimit + 1, check, terminalFollowup: true);
         await RunAuthoredTerminate(check);
         await RefuseLegacyRebinding(check);
-        await RunNative(check);
-        await RunNative(check, thenDelete: true);
+        await RunNative(check, create);
+        await RunNative(check, create, thenDelete: true);
         await CheckDirectThenDelete(alreadyEnded: true, hasChild: false, protect: false, check);
         await CheckDirectThenDelete(alreadyEnded: true, hasChild: true, protect: false, check);
         await CheckDirectThenDelete(alreadyEnded: false, hasChild: true, protect: true, check);
@@ -95,7 +95,7 @@ internal static class CascadePageChecks
         }
     }
 
-    private static async Task RunNative(Action<bool, string> check, bool thenDelete = false)
+    private static async Task RunNative(Action<bool, string> check, Func<int, ScenarioActor> create, bool thenDelete = false)
     {
         const long now = 1_702_300_050_000;
         var store = new InMemoryStore(1, () => now);
@@ -104,23 +104,17 @@ internal static class CascadePageChecks
         var ingress = new InMemoryIngress(store, new Requests("native-cascade"), "native-cascade",
             (_, kind) => kind == ActorCore.Kinds.Terminate || allowDelete && kind == ActorCore.Kinds.Delete);
         var reads = new ActorList(store, 10);
-        var runtime = new PublicRuntime(ingress, reads);
         var count = CascadeProtocol.PageLimit + 1;
-        var workflows = new WorkflowRegistry()
-            .Add(Wf.Workflow("leaf", TestWf.Delay("waiting", 100_000)))
-            .Add(Wf.Workflow("tree", TestWf.Parallel("branches", null,
-                Enumerable.Range(0, count).Select(index => TestWf.Dispatch($"dispatch-{index}", "leaf", wait: true)).ToArray())));
+        var scenario = create(count);
         var pages = new List<TurnCommit>();
         var wire = new CountingStore(store, () => { }, (batch, landed) =>
         {
             if (landed) pages.AddRange(batch.Turns.Where(turn => turn.FoundationCascade is not null));
         });
-        var worker = new Worker("native-cascade", 0, wire, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(workflows, new NativeOptions())]),
-            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+        var worker = new Worker("native-cascade", 0, wire, scenario.Bind(store),
             new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var opened = await runtime.StartAsync(scope, "tree", NativeExecutionModel.Start("tree", Modes.Balanced));
-        var root = opened.Actor!.Value;
+        var root = await scenario.Connect(ingress, reads, scope)("tree");
         var address = store.FoundationTarget(scope.Tenant, root.Id)!.Id;
         await Pump();
         var parent = store.Instances[address];

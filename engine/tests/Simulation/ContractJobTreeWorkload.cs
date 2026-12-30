@@ -47,7 +47,7 @@ internal static partial class ContractActorWorkload
             (actorScope, kind) => actorScope.Tenant == scope.Tenant && kind == ActorCore.Kinds.Terminate,
             row =>
             {
-                if (!row.State.Contains(Fragile.Sour, StringComparison.Ordinal)) return false;
+                if (!row.State.Contains(FragileState.Sour, StringComparison.Ordinal)) return false;
                 refused++;
                 return true;
             }, (batch, landed) => clears += landed ? batch.ClearJobTrials.Count : 0);
@@ -386,7 +386,7 @@ internal static partial class ContractActorWorkload
                         turn.Record(new WorkEntry("partial"));
                         turn.Send(turn.Instance.Ref, "partial");
                         if (message.Kind == "throw") throw new InvalidOperationException("the turn threw");
-                        if (message.Kind == "spoil") state.Note = Fragile.Sour;
+                        if (message.Kind == "spoil") state.Note = FragileState.Sour;
                         if (message.Kind == "die")
                         {
                             var completion = new TaskCompletionSource();

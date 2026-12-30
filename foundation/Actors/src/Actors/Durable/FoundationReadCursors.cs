@@ -37,13 +37,18 @@ internal sealed partial class InMemoryStore
     internal bool TryOpenReadCursor(ReadOnlySpan<byte> context, string? token, Span<byte> plain) => _readCursor.TryOpen(context, token, plain);
 }
 
-internal sealed class FoundationReadCursor(byte[]? key = null)
+/// <summary>Protects the continuation tokens of one store. Providers create it once per store key.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed class FoundationReadCursor
 {
     private const int NonceBytes = 12;
     private const int TagBytes = 16;
     private const int StackBytes = 4_096;
     internal const int Overhead = NonceBytes + TagBytes;
-    private readonly Lazy<byte[]> _key = new(() => key ?? RandomNumberGenerator.GetBytes(32));
+    private readonly Lazy<byte[]> _key;
+
+    internal FoundationReadCursor(byte[]? key = null) =>
+        _key = new(() => key ?? RandomNumberGenerator.GetBytes(32));
 
     internal string InboxHandle(string identity) =>
         FoundationSelfSend.Handle(HMACSHA256.HashData(_key.Value, "elsa/inbox-handle/1"u8), identity);

@@ -25,14 +25,14 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind == ActorCore.Kinds.Terminate, cancellationToken: token);
             var unauthorized = await SqliteEmbeddedHosting.OpenFoundationAsync(path, OperatorKind, cancellationToken: token);
             var actor = new TerminationActor();
-            var store = new EfStore(() => OpenDb(path));
+            var store = new ComposedStore(() => OpenDb(path));
             await using var db = OpenDb(path);
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
             var withheld = await AdmitAsync("withheld");
-            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
-            var firstSelection = RootSelection.SealRunning(cursor, scope.Tenant, first.Id);
-            var secondSelection = RootSelection.SealRunning(cursor, scope.Tenant, second.Id);
+            var cursor = (await InlinePromotion.ReadIssuerAsync(db, token)).CreateReadCursor();
+            var firstSelection = ParkedOperatorSelections.SealRunning(cursor, scope.Tenant, first.Id);
+            var secondSelection = ParkedOperatorSelections.SealRunning(cursor, scope.Tenant, second.Id);
             Require(await SendTerminateAsync(ingress, scope, first, "first", firstSelection) is
                 { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "a selection cannot terminate a root before its creator has committed");
@@ -57,7 +57,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await actor.JobCancelled.Task.WaitAsync(token);
                 var jobEnd = (await store.ReadFirstRootAsync(scope.Tenant, second.Id, token))!;
                 var jobRows = await db.Messages.AsNoTracking()
-                    .Where(row => row.Target == jobEnd.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope)
+                    .Where(row => row.Target == jobEnd.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope)
                     .Select(row => row.Kind).ToListAsync(token);
                 Require(jobEnd is { Status: InstanceStatus.Cancelled, TerminalRevision: 2, TerminalAt: > 0, Jobs: null, NextJobGeneration: 1 } &&
                     jobRows.Count == 0, "the Cancelled checkpoint settles the outstanding timed job and its deadline " +
@@ -65,9 +65,9 @@ internal static partial class SqliteHostLifetimeChecks
                     $"job rows {string.Join(", ", jobRows)})");
                 await WaitForRootAsync(store, scope.Tenant, withheld, 1, token);
                 var earlier = await ingress.SendAsync(scope, new ActorCore.Target.Ref(withheld), "withheld", "record", cancellationToken: token);
-                var withheldSelection = RootSelection.SealRunning(cursor, scope.Tenant, withheld.Id);
+                var withheldSelection = ParkedOperatorSelections.SealRunning(cursor, scope.Tenant, withheld.Id);
                 var commandDue = await db.Database.SqlQueryRaw<long>(
-                    "SELECT " + SqliteCommitDialect.MillisecondClock + """ AS "Value" """).SingleAsync(token) + 3_000;
+                    "SELECT " + PressureFixture.SqliteMillisecondClock + """ AS "Value" """).SingleAsync(token) + 3_000;
                 Require(earlier.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                     await SendTerminateAsync(ingress, scope, withheld, "terminate-withheld", withheldSelection, commandDue) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted } &&

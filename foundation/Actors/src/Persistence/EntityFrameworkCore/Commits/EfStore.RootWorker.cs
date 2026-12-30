@@ -4,7 +4,7 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     private OwnerBinding? _owner;
     private readonly object _workerBinding = new();
@@ -121,7 +121,7 @@ public sealed partial class EfStore
 
     // Every lookup is bounded by the requested actor IDs and input keys. The host retains no index of the partition's birth history.
     private async Task<WorkerRoots> ResolveWorkerRootsAsync(IEnumerable<string> actors, IEnumerable<InboxKey> inputs,
-        CancellationToken token, EngineDb? pinnedDb = null)
+        CancellationToken token, ActorDb? pinnedDb = null)
     {
         var actorIds = actors.ToHashSet(StringComparer.Ordinal);
         HashSet<string> references = new(StringComparer.Ordinal);
@@ -149,7 +149,7 @@ public sealed partial class EfStore
 
     public bool CreationIdentityAvailable => _owner is not null;
 
-    private async Task<IReadOnlyList<InstanceRow>> LoadWorkerRootsAsync(EngineDbContext engine, IReadOnlyCollection<string> ids,
+    private async Task<IReadOnlyList<InstanceRow>> LoadWorkerRootsAsync(DbContext engine, IReadOnlyCollection<string> ids,
         CancellationToken token)
     {
         var loaded = await OwnedWorkflows.LoadAsync(engine, [.. ids.Distinct(StringComparer.Ordinal)], token);
@@ -192,7 +192,7 @@ public sealed partial class EfStore
 
     private sealed record ScopedMarks(WorkerRoot Root, long Epoch, IReadOnlyList<InboxKey> Seen, IReadOnlyList<InboxKey> Trial) : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken)
         {
             await using var engine = EngineDialect.For(db).Open(db);
             return await Mark(Seen, false) && await Mark(Trial, true);
@@ -222,7 +222,7 @@ public sealed partial class EfStore
         Message? HeldOperator, string[] SettledJobs, Func<string, CreationAddress, string>? ChildReference,
         Func<string, string>? ChildHandle) : QualifiedRootCheckpoint(0)
     {
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             EndedWorkflowWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
@@ -236,12 +236,12 @@ public sealed partial class EfStore
         internal override long RevisionFor(string actor) => Revisions[actor];
 
         internal override bool WritesJournal(string actor) => DeferredJournal.Contains(actor);
-        internal override async ValueTask CheckBeforeWriteAsync(EngineDb db, CancellationToken cancellationToken)
+        internal override async ValueTask CheckBeforeWriteAsync(ActorDb db, CancellationToken cancellationToken)
         {
             foreach (var command in Commands) await command.CheckBeforeWriteAsync(db, cancellationToken);
         }
 
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken)
         {
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
                 return await SharedStartWriter.TrySaveAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
@@ -258,7 +258,7 @@ public sealed partial class EfStore
 
     private sealed record MarkPreparation(CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
-        internal async Task<RootCheckpoints> PrepareAsync(EngineDb db, CancellationToken token)
+        internal async Task<RootCheckpoints> PrepareAsync(ActorDb db, CancellationToken token)
         {
             if (db.Database.CurrentTransaction is null)
                 throw new StoreFormatException("The mark plan requires the pinned owned transaction.");
@@ -270,7 +270,7 @@ public sealed partial class EfStore
             return new RootCheckpoints(PrepareWorkerMarks(roots, Batch, Batch.Fenced.ToDictionary(fence => fence.Partition)));
         }
 
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The marks were not prepared.");
     }
 
@@ -296,7 +296,7 @@ public sealed partial class EfStore
         // Ordinary preparation only reads. When every turn that needs it is ordinary, those reads run in the commit's
         // own transaction: it is opened and pinned here, read from during preparation, and then written and committed.
         // The fence rows are locked by the first write, after the reads.
-        EngineDb? scope = null;
+        ActorDb? scope = null;
         IDbContextTransaction? opened = null;
         // Disposing an open transaction rolls it back. A failure of this cleanup must not replace the failure that led
         // to it, and a broken connection has already ended the transaction.
@@ -382,7 +382,7 @@ public sealed partial class EfStore
 
     private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)?> PrepareWorkerBatchAsync(
         CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken,
-        EngineDb? commitScope = null)
+        ActorDb? commitScope = null)
     {
         var byPartition = batch.Fenced.ToDictionary(f => f.Partition);
         PartitionFence FenceFor(WorkerRoot root) =>
@@ -560,7 +560,7 @@ public sealed partial class EfStore
     }
 
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
-        CancellationToken cancellationToken, EngineDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
+        CancellationToken cancellationToken, ActorDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
         // An operator's outcome entry without its command would wedge the root.
         if (turn.Command?.Operator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
@@ -590,7 +590,7 @@ public sealed partial class EfStore
     /// <summary>A start, a continuation or an operator's command on an actor that is not parked.</summary>
     /// <param name="asked">The operator's message, when the turn applies an operator's command.</param>
     private async Task<PreparedRoot?> PrepareActorTurnAsync(WorkerRoot root, TurnCommit turn, Message? asked, PartitionFence fence,
-        CancellationToken cancellationToken, EngineDb? pinnedScope, StoredCreatorWitness? observedCreator)
+        CancellationToken cancellationToken, ActorDb? pinnedScope, StoredCreatorWitness? observedCreator)
     {
         // A park, a deletion, a settlement without a turn and a command on a parked actor have kinds of their own.
         if (turn.OpensPark || turn.FoundationKept is { Count: > 0 } || turn.Delete || turn.Row is not { } row ||
@@ -722,7 +722,7 @@ public sealed partial class EfStore
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
         var records = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.OccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
-        var inputs = records.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer)).ToArray();
+        var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
         if (asked is { } command)
         {

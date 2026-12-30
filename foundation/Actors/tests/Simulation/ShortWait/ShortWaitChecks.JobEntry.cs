@@ -12,7 +12,7 @@ internal static partial class ShortWaitChecks
         public override string Key => "local-job-admission";
         public readonly List<(string Actor, string Key)> Entries = [];
         public readonly TaskCompletionSource<object?> Result = new();
-        public override async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override async ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Entries.Add((job.Instance.Id, job.Key));
             return await Result.Task.WaitAsync(token).ConfigureAwait(false);
@@ -38,7 +38,7 @@ internal static partial class ShortWaitChecks
     {
         public override string Key => "concurrent-jobs";
         public readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<object?>> Running = new();
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             var gate = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
             Need(Running.TryAdd(job.Key, gate), "duplicate physical entry");

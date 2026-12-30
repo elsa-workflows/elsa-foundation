@@ -33,12 +33,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         return () => new EngineDb(options, new(HostSide.Workflow) { AuthoredStandaloneTenant = HostSide.OutboxTenant });
     }
 
-    internal EfStore Store(Func<EngineDb> create, bool unfenced = false) => new(create)
-    {
-        Unfenced = unfenced,
-        DefiniteBeatsFence = flags.Contains("--m5"),
-        FenceIgnoresCount = flags.Contains("--fence-ignores-count")
-    };
+    internal IWorkerStore Store(Func<EngineDb> create, bool unfenced = false) =>
+        StoreFixture.Create(create, WorkflowJournalMapping.Projection, unfenced, flags.Contains("--m5"), flags.Contains("--fence-ignores-count"));
 
     private string ProviderName => engine switch { "postgresql" => "PostgreSql", "sqlserver" => "SqlServer", "mysql" => "MySql", _ => "Sqlite" };
 
@@ -134,7 +130,11 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
     internal async Task CheckTakeVersionsAsync()
     {
         await using var fixture = await CreateAsync(2);
-        await VersionTakeChecks.Run(fixture.CreateContext, fixture.Store, fixture.NewClient());
+        await VersionTakeChecks.Run(fixture.CreateContext, fixture.Store, fixture.NewClient(), borrowed =>
+        {
+            var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(borrowed).Options;
+            return () => new EngineDb(options);
+        });
     }
 
     internal async Task CheckServiceVersionsAsync()

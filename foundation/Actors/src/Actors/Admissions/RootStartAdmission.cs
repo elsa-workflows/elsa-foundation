@@ -6,19 +6,20 @@ namespace Elsa.Actors.Admissions;
 
 /// <summary>A start that needs no protection from its host.</summary>
 /// <param name="Operation">The caller's id for this start. A repeat is answered with the same workflow while the receipt lives.</param>
-internal sealed record RootStart(string Tenant, string Operation, StartSpec Spec)
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed record RootStart(string Tenant, string Operation, StartSpec Spec)
 {
-    internal long? Due { get; init; }
+    public long? Due { get; init; }
 
     /// <summary>How long the receipt answers a repeat, when shorter than the store's window.</summary>
-    internal TimeSpan? KeepFor { get; init; }
+    public TimeSpan? KeepFor { get; init; }
 
     /// <summary>
     /// Set when a caller waits for the workflow's answer. A repeat returns the workflow but does not add its caller to that answer.
     /// </summary>
-    internal HeldReply? Reply { get; init; }
+    public HeldReply? Reply { get; init; }
 
-    internal static RootStart FromRequest(HeldRootRequest request, StartSpec spec)
+    public static RootStart FromRequest(HeldRootRequest request, StartSpec spec)
     {
         if (!request.IsOpen || !ReplyTo.IsNode(request.Node))
             throw new ArgumentException("A held root start needs an open request of its tenant and an issued reply node.", nameof(request));
@@ -27,7 +28,8 @@ internal sealed record RootStart(string Tenant, string Operation, StartSpec Spec
 }
 
 /// <summary>The rules that admit a start.</summary>
-internal sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>A repeat sends its whole input before the write finds the earlier start. With a longer input it is cheaper to look first.</summary>
     private const int LongInput = 8 * 1024;
@@ -36,7 +38,7 @@ internal sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> s
     /// Admits the start. Null when its caller stopped waiting first; nothing is started then. <paramref name="reserved"/> is an attempt
     /// that the caller of this method already began.
     /// </summary>
-    internal async Task<ActorCore.Admission?> AdmitAsync(RootStart start, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
+    public async Task<ActorCore.Admission?> AdmitAsync(RootStart start, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
     {
         FoundationRootCreator.RequireCreator(start.Operation, start.Spec);
         var window = RootAdmissionWire.ReceiptWindow(deduplicationWindow, start.KeepFor);
@@ -73,7 +75,7 @@ internal sealed class RootStartAdmission(IDeliveryStore<IRootStartTransaction> s
     /// Gives the start a new reference in a partition with room, and takes its place in the tenant's rate limit. When its partition has no
     /// room, an earlier start of the same operation still answers. A start that was refused on arrival does not come this far.
     /// </summary>
-    internal static async Task<(string? Started, RootCreation? Root)> PlaceAsync(RootStart start, RootIssuer issuer,
+    public static async Task<(string? Started, RootCreation? Root)> PlaceAsync(RootStart start, ActorIssuer issuer,
         RootAdmissionPressure.Attempt? attempt, Func<CancellationToken, Task<string?>> findStarted, CancellationToken token)
     {
         var name = start.Tenant + "_" + Guid.NewGuid().ToString("N");

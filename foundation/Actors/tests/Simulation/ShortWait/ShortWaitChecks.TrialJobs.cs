@@ -8,7 +8,7 @@ internal static partial class ShortWaitChecks
     private sealed class TrialJob(Action entered) : Model<List<string>>
     {
         public override string Key => "job-on-trial";
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             entered();
             return ValueTask.FromResult<object?>(job.Key);

@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     // The internal owner supplies its current fence. The worker's grant is independent of that fence.
     // Result recording, releasing the origin slot and remembering the acknowledgement are one commit.
@@ -47,7 +47,7 @@ public sealed partial class EfStore
         internal bool Checked { get; private set; }
         internal string? AcceptedPayload { get; private set; }
 
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token)
         {
             Checked = true;
             await using var engine = EngineDialect.For(db).Open(db);

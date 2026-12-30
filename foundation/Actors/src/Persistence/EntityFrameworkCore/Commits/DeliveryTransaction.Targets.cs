@@ -5,8 +5,24 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-internal sealed partial class DeliveryTransaction
+internal sealed class TargetTransaction(StoreTransaction store) : IMessageTransaction, IOperatorTransaction
 {
+    public Task<long> ReadClockAsync(CancellationToken token) => store.Dialect.ReadTimeAsync(store.Db, token);
+
+    public Task<ActorIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(store.Issuer);
+
+    internal static Task SendAsync(ActorDb db, DbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    {
+        db.InboxWrites.UnionWith(messages.Select(message => message.Partition));
+        return EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
+    }
+
+    internal static StoredMessage ToMessage(InboxRow row) => new()
+    {
+        Id = row.Id, InboxScope = InboxKey.OccurrenceScope, Target = row.Target, Partition = row.Partition, Kind = row.Kind,
+        Start = row.Header, Payload = row.Payload, Due = row.Due, KeepUntil = row.KeepUntil, ReplyTo = row.ReplyTo
+    };
+
     public Task<CreationAddress?> FindRootAsync(string tenant, string reference, bool exclusive, CancellationToken token)
     {
         var births = exclusive
@@ -27,7 +43,7 @@ internal sealed partial class DeliveryTransaction
         store.Dialect.HoldShared<StoredMessage>(store.Engine, "\"InboxScope\" = 0 AND \"Id\" = {0}", "root:" + root.Id)
             .Where(message => !message.Done).Select(message => message.Seq).AnyAsync(token);
 
-    public Task EnqueueAsync(InboxRow row, CancellationToken token) => SendAsync(ToMessage(row), token);
+    public Task EnqueueAsync(InboxRow row, CancellationToken token) => SendAsync(store.Db, store.Engine, [ToMessage(row)], token);
 
     public Task<bool> HasMessageReceiptAsync(string reference, string digest, CancellationToken token) =>
         store.Engine.Set<DirectReceiptEntity>()

@@ -10,15 +10,15 @@ namespace Elsa.Workflows.Engine.Testing;
 internal static class NativeTerminalFixture
 {
     internal const long Envelope = 16_457_728;
-    internal const int PublicHeaderReserve = HeaderLimits.VariableHeaderReserve;
+    internal const int PublicHeaderReserve = InMemoryFixture.HeaderReserve;
 
     internal static int Bytes(string? text) => text is null ? 0 : Encoding.UTF8.GetByteCount(text);
 
     internal static long RowBytes(InstanceRow row, int variableHeader) =>
         16_384L + variableHeader
-        + Math.Max(Bytes(row.Children), 384L * ChildRegistry.Read(row.Children).Count)
-        + Math.Max(Bytes(row.Jobs), 12_416L * JobRegistry.Read(row.Jobs).Count)
-        + (row.Cascade?.Entries.StorageBytes ?? 0)
+        + Math.Max(Bytes(row.Children), 384L * CommitObservations.Children(row.Children).Count)
+        + Math.Max(Bytes(row.Jobs), 12_416L * CommitObservations.JobCount(row.Jobs))
+        + row.CascadeBytes()
         + Bytes(row.State) + Bytes(row.CustomHandles) + Bytes(row.CommitTimes) + Bytes(row.Model) + Bytes(row.Definition);
 
     /// <summary>

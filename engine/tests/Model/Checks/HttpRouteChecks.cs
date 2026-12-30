@@ -36,7 +36,7 @@ internal static class HttpRouteChecks
               routes.TryStart("POST", "starts", out var starts) && starts == ("endpoint-starts", "in"),
             "a start-position HttpEndpoint with CanStartWorkflow false is a wait route, not a start route; true still starts");
 
-        var owner = new Owner("starts", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network());
+        var owner = new Owner("starts", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network());
         await using var worker = owner.Worker;
         await owner.StartAsync();
         foreach (var id in new[] { "event-waits", "event-starts" })
@@ -160,7 +160,7 @@ internal static class HttpRouteChecks
         }
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            var owner = new Owner("routes", 0, new InMemoryStore(1, () => Environment.TickCount64), registry, new Network());
+            var owner = new Owner("routes", 0, new InMemoryFixture(1, () => Environment.TickCount64).Store, registry, new Network());
             await using var worker = owner.Worker;
             await owner.StartAsync();
             var accepted = await owner.Http.SendAsync(new HttpRequest("POST", "designed", Wf.Object(("id", 7))), worker, mode, () => owner.PumpAsync());

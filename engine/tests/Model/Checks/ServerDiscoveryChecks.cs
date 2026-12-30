@@ -19,7 +19,7 @@ internal static class ServerDiscoveryChecks
         var meter = new Counting();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(meter).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (birth)
         {
@@ -36,7 +36,7 @@ internal static class ServerDiscoveryChecks
         Sample? future = null;
         if (birth)
         {
-            await new ActorStore(store, Open).AddAsync(new Message("unrelated-input", InstanceRef.In(partition, "unregistered"), "work"), stop);
+            await new ActorStore(store.WorkerStore, Open).AddAsync(new Message("unrelated-input", InstanceRef.In(partition, "unregistered"), "work"), stop);
             await Pass();
             Check(turns.Count == 0, "an activated partition without admitted roots runs no turns");
             // A direct input may be accepted before the durable root is first materialized.
@@ -53,7 +53,7 @@ internal static class ServerDiscoveryChecks
             var early = await api.SendAsync(scope, new ActorCore.Target.Ref(future.Reference), "early", NativeKinds.Resume,
                 cancellationToken: stop);
             Check(early.Outcome == ActorCore.AdmissionOutcome.Accepted && early.Actor == future.Reference, "direct input accepted while its creator is pending");
-            var epoch = ((Worker)owner).Fences.Single().Epoch;
+            var epoch = ((OwnerDriver)owner).Fences.Single().Epoch;
             var empty = await store.PollAsync(partition, epoch, TimeSpan.Zero, 1, stop);
             Check(empty.Messages.Count == 0 && empty.Now > 0, "the pending creator's input leaves a clock-only poll");
             await Pass();
@@ -72,7 +72,7 @@ internal static class ServerDiscoveryChecks
         if (birth)
         {
             meter.Reset(); meter.Trace = [];
-            var poll = await store.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
+            var poll = await store.PollAsync(partition, ((OwnerDriver)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
             var sent = meter.Trace;
             meter.Trace = null;
             Check(poll.Messages.Count == 1 && sent is [_, _],
@@ -125,7 +125,7 @@ internal static class ServerDiscoveryChecks
         await using (var db = Open())
             Check(await db.Messages.AsNoTracking().AnyAsync(m => m.Id == "unrelated-input" && m.Partition == partition && m.Seen == 0 && !m.Done, stop),
                 "an ordinary unregistered actor in the same partition remains untouched");
-        Console.WriteLine($"ok process {Environment.ProcessId} partition {partition} epoch {((Worker)owner).Fences.Single().Epoch}, {(birth ? "late start" : "cold replay")}, first {first.Reference.Id}, later {later.Reference.Id}");
+        Console.WriteLine($"ok process {Environment.ProcessId} partition {partition} epoch {((OwnerDriver)owner).Fences.Single().Epoch}, {(birth ? "late start" : "cold replay")}, first {first.Reference.Id}, later {later.Reference.Id}");
         return 0;
 
         async Task SampleAsync(bool secondary = false)
@@ -150,7 +150,7 @@ internal static class ServerDiscoveryChecks
             await owner.RunAsync(stop);
             Check(turns.Count - before <= 1, "poll limit one preserved");
         }
-        async Task<EfStore.RootImage> Image(Sample sample) => await store.ReadFirstRootAsync(sample.Tenant, sample.Reference.Id, stop)
+        async Task<StoreProbe.RootSnapshot> Image(Sample sample) => await store.ReadFirstRootAsync(sample.Tenant, sample.Reference.Id, stop)
             ?? throw new InvalidOperationException("Missing public root checkpoint.");
         async Task Send(Sample sample, string id, string approval, string value, ActorCore.AdmissionOutcome expected)
         {

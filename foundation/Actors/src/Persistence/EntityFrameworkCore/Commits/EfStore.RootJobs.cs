@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal sealed record RootJobState(string? Jobs, long? NextGeneration);
 

@@ -1,3 +1,5 @@
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
@@ -19,7 +21,7 @@ internal static class RootEventStarts
     /// Adds the starts that the event of a workflow causes, unless they do not fit in the author's checkpoint. Returns how many there are and how many
     /// bytes they take.
     /// </summary>
-    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(EngineDbContext engine, string tenant, RootPublicEventTicket ticket,
+    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(EngineDbContext engine, string tenant, PublicationInfo ticket,
         int available, long availableBytes, CancellationToken token)
     {
         var matches = await MeasureMatchesAsync(engine, tenant, ticket.QualifiedKey, available, token);
@@ -33,7 +35,7 @@ internal static class RootEventStarts
     internal static async Task<(int Count, long Bytes)> MeasureMatchesAsync(EngineDbContext engine, string tenant, string key, int limit,
         CancellationToken token)
     {
-        var sizes = await Matches(engine, tenant, key).Take(limit + 1).Select(row => (long)EngineDbContext.ByteCount(row.Authority)).ToListAsync(token);
+        var sizes = await Matches(engine, tenant, key).Take(limit + 1).Select(row => (long)ActorMappings.ByteCount(row.Authority)).ToListAsync(token);
         return (sizes.Count, sizes.Sum());
     }
 
@@ -62,8 +64,8 @@ internal static class RootEventStarts
         long shared = Encoding.UTF8.GetByteCount(eventId) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload)) + StartOverheadBytes;
         var (staged, complete) = await BoundedPage.ReadAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
                 .OrderBy(row => row.Slot).ThenBy(row => row.Node)
-                .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = EngineDbContext.ByteCount(row.Authority) + shared }),
-            ParkLimits.PageRows, ParkRecoveryCredit.LimitBytes, token);
+                .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = ActorMappings.ByteCount(row.Authority) + shared }),
+            FoundationMetadataLimits.PageRows, FoundationMetadataLimits.RecoveryBytes, token);
         engine.AddRange(staged.Select(row => new EventStartTargetEntity
         {
             Tenant = row.Tenant, Id = EventStartRules.Id(row.Tenant, eventId, row.Slot, row.Node), Slot = row.Slot, Node = row.Node, Revision = row.Revision, Key = row.Key,

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     // A private physical envelope, scoped to issued rows. The application kind is carried inside.
     internal const long RootSelfScope = -5; // provider storage only; the Worker receives InboxKey.Issued (-1)

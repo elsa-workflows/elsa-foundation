@@ -8,13 +8,8 @@ using StoredWait = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Subscripti
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-internal sealed partial class DeliveryTransaction
+internal sealed class RetirementRows(StoreTransaction store)
 {
-    // Two first changes of a tenant find no row to wait for.
-    [CrossesPartitions(CrossPartitionWork.RetentionPolicy)]
-    public Task LockRetentionPolicyAsync(string tenant, CancellationToken token) =>
-        store.Dialect.LockKeysAsync(store.Db, ["retention-policy:" + tenant], token);
-
     public Task<StoredRetentionPolicy?> FindRetentionPolicyAsync(string tenant, bool hold, CancellationToken token) =>
         (hold ? store.Dialect.HoldShared<RetentionPolicyEntity>(store.Engine, "\"Tenant\" = {0}", tenant)
             : store.Engine.Set<RetentionPolicyEntity>().Where(policy => policy.Tenant == tenant))
@@ -63,7 +58,7 @@ internal sealed partial class DeliveryTransaction
         var idle = await Idle(held).Select(row => new { row.Id, row.Reference, row.Revision }).ToListAsync(token);
         var unchanged = idle.Where(row => row.Revision == seen[row.Id]).ToArray();
         if (unchanged.Length != 0)
-            await DeletionWriter.RetireAsync(store.Dialect, store.Engine, tenant, [.. unchanged.Select(row => row.Id)],
+            await DeletionWriter.RetireAsync(store.Db, store.Engine, tenant, [.. unchanged.Select(row => row.Id)],
                 [.. unchanged.Select(row => row.Reference!)], store.Now, token);
         return unchanged.Length;
     }

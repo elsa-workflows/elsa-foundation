@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Partitions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using PublicationStatus = Elsa.Actors.Core.PublicationStatus;
@@ -8,8 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed partial class DeliveryTransaction
 {
-    [CrossesPartitions(CrossPartitionWork.EventPublication)]
-    public Task LockEventKeysAsync(IReadOnlyCollection<string> keys, CancellationToken token) => store.Dialect.LockKeysAsync(store.Db, [.. keys], token);
+    public Task LockEventKeysAsync(IReadOnlyCollection<string> keys, CancellationToken token) => store.LockEventPublicationAsync([.. keys], token);
 
     public Task<IReadOnlyList<EventWait>> HoldEventWaitsAsync(string tenant, string key, string eventId, int limit, CancellationToken token) =>
         EventWaits.HoldAsync(store.Db, store.Engine, tenant, key, eventId, after: null, limit, token);
@@ -37,9 +36,10 @@ internal sealed partial class DeliveryTransaction
     {
         if (starts) await RootEventStarts.StageMatchesAsync(store.Engine, published.Tenant, published.Key, published.Occurrence, token);
         Add(published);
-        var ticket = RootPublicEventTicket.Outside(published, publisher);
+        var ticket = new PublicationInfo(EventAdmission.TicketOf(published), publisher, published.Key, published.Id,
+            published.Incarnation, published.Occurrence, null, false, default);
         store.Engine.Add(ticket.NewDispatch());
-        await SendAsync(ticket.NewMessage(), token);
+        await store.EnqueuePublicationAsync(ticket, published.ReceiptUntil, token);
     }
 
     public Task DeliverEventAsync(NewEvent published, IReadOnlyList<InboxRow> deliveries, CancellationToken token)

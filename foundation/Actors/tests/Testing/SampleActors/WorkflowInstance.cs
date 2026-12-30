@@ -115,7 +115,7 @@ internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IA
         return turn.Seal(model);
     }
 
-    public ValueTask<object?> ExecuteJobAsync(string model, IJob job, CancellationToken cancellationToken) => _models[model].ExecuteJobAsync(job, cancellationToken);
+    public ValueTask<object?> ExecuteJobAsync(string model, IJob job, CancellationToken cancellationToken) => _models[model].ExecuteJobAsync(new SampleJob(job), cancellationToken);
 
     /// <summary>Park: the instance becomes faulted with the error, the messages are consumed, the partition goes on.</summary>
     public TurnOutcome Park(InstanceRow? row, string actor, IReadOnlyList<Delivery> taken, StartSpec? spec, string error) =>
@@ -167,7 +167,7 @@ internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IA
         if (item.Message.Kind == Kinds.Delete)
             // Only an ended instance is deleted. What arrives for it afterwards is dropped as for a missing target.
             return row.Status == InstanceStatus.Running || row.StateVersion > _models[row.Model].StateVersion ||
-                (_models[row.Model] is IModelMetadata metadata && (row.IdentityOnly ? ((IStateFreeTerminalMetadata)metadata).ProtectsIdentityDeletion(TerminalIdentity.From(row), input.Services.Now, new ClockObservation(new DurableTurn(input).Clock)) : metadata.ProtectsDeletion(ReadState(row, _models[row.Model], input.Services), input.Services.Now, new DurableTurn(input).Clock))) ? new TurnOutcome(instance) { Consumed = [item], State = input.State, Status = row.Status }
+                (_models[row.Model] is IModelMetadata metadata && (row.IdentityOnly ? ((IStateFreeTerminalMetadata)metadata).ProtectsIdentityDeletion(TerminalIdentity.From(row), input.Services.Now, new ClockObservation(new DurableTurn(input).Clock)) : metadata.ProtectsDeletion(ReadState(row, _models[row.Model], input.Services), input.Services.Now, new SampleClock(new DurableTurn(input).Clock)))) ? new TurnOutcome(instance) { Consumed = [item], State = input.State, Status = row.Status }
                 : new TurnOutcome(instance) { Delete = true, Row = row.Creation > 0 || CreationProtocol.IsPhysicalAddress(row.Id)
                         ? CreationProtocol.Retire(row, input.Services.SupportsCascadePages ? CascadeRegistry.ForRetirement(row) : null) : null,
                     Expected = row.Revision, Consumed = [item], Unsubscribe = true, Status = row.Status, Journal = Json.Write(new[] { "deleted" }) };

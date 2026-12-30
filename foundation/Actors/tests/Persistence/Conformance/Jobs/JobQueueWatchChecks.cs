@@ -1,7 +1,7 @@
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
 
-internal static partial class WorkerStagedWakeChecks
+public static partial class WorkerStagedWakeChecks
 {
     /// <summary>What the host learns about a pool that it is in, and about one that it only watches.</summary>
     private static async Task VerifyQueueWatchAsync()

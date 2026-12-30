@@ -1,6 +1,6 @@
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     /// <summary>The park of an actor whose first turn failed: the actor is written parked, and it keeps the message that started it.</summary>
     private async Task<PreparedRoot?> PrepareRootCreatorParkAsync(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence,
@@ -44,7 +44,7 @@ public sealed partial class EfStore
 
     /// <summary>The first message of a workflow that has not taken its first turn, or null.</summary>
     /// <param name="open">Where to read it, or null to read it on its own.</param>
-    private async Task<Message?> ReadPendingCreatorAsync(WorkerRoot root, EngineDb? open, CancellationToken token)
+    private async Task<Message?> ReadPendingCreatorAsync(WorkerRoot root, ActorDb? open, CancellationToken token)
     {
         if (open is not null)
         {

@@ -4,8 +4,8 @@ using Durable = Elsa.Actors.Durable;
 namespace Elsa.Actors.Testing.InMemory;
 
 /// <summary>The built-in in-memory ingress over the existing bound actor and event admission routes.</summary>
-internal sealed class InMemoryIngress(Elsa.Workflows.Engine.Durable.InMemoryStore store, Elsa.Workflows.Engine.Durable.Requests requests, string node,
-    Func<BoundScope, string, bool>? authorizeOperator = null, Elsa.Workflows.Engine.Durable.InMemoryStartOwner? inlineOwner = null) : IIngress
+internal sealed class InMemoryIngress(Elsa.Actors.Durable.InMemoryStore store, Elsa.Actors.Durable.Requests requests, string node,
+    Func<BoundScope, string, bool>? authorizeOperator = null, Elsa.Actors.Durable.InMemoryStartOwner? inlineOwner = null) : IIngress
 {
     private readonly OrdinaryIngress _ordinary = new(store);
     private readonly EventIngress _event = new(store, requests, node);

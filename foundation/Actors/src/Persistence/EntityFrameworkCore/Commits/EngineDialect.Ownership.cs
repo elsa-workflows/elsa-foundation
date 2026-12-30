@@ -33,7 +33,7 @@ internal abstract partial class EngineDialect
     /// Writes that <paramref name="node"/> is there. With <paramref name="lease"/> it also keeps its partitions for that long.
     /// </summary>
     /// <returns>The time of the database, in Unix milliseconds.</returns>
-    internal async Task<long> BeatAsync(EngineDb db, string node, TimeSpan? lease, CancellationToken token) =>
+    internal async Task<long> BeatAsync(ActorDb db, string node, TimeSpan? lease, CancellationToken token) =>
         (await db.Database.SqlQueryRaw<long>(Sql(Beat(lease is { } length ? (long)length.TotalMilliseconds : null)), NodeAdvertisement.Arguments(node))
             .ToListAsync(token))[0];
 

@@ -3,10 +3,10 @@ using Elsa.Actors.Core;
 namespace Elsa.Actors.Durable;
 
 /// <summary>The physical actor a host checks when a job belongs to a replaceable schedule.</summary>
-internal readonly record struct JobSource(string Tenant, int Partition, string Actor);
+public readonly record struct JobSource(string Tenant, int Partition, string Actor);
 
 /// <summary>What a host needs to choose a handler, both at offer and at pickup. The worker keeps the ticket and grant.</summary>
-internal readonly record struct JobCandidate(JobSource Source, ActorRef Reference, string ActorType, string Key, string TypeData,
+public readonly record struct JobCandidate(JobSource Source, ActorRef Reference, string ActorType, string Key, string TypeData,
     string? Arguments, long Deadline, string? ActorState, bool Detached)
 {
     internal static JobCandidate From(QueuedWorkerDispatch dispatch)

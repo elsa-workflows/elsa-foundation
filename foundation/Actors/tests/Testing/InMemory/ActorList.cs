@@ -7,10 +7,10 @@ namespace Elsa.Actors.Testing.InMemory;
 /// <summary>The point and list read routes over committed in-memory actor checkpoints.</summary>
 internal sealed class ActorList : IActorReads
 {
-    private readonly Elsa.Workflows.Engine.Durable.InMemoryStore _store;
+    private readonly Elsa.Actors.Durable.InMemoryStore _store;
     private readonly int _pageSize;
 
-    public ActorList(Elsa.Workflows.Engine.Durable.InMemoryStore store, int pageSize)
+    public ActorList(Elsa.Actors.Durable.InMemoryStore store, int pageSize)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, int.MaxValue - 1);
@@ -46,12 +46,12 @@ internal sealed class ActorList : IActorReads
             query.Parked,
             query.Order
         });
-        var after = default(Elsa.Workflows.Engine.Durable.ActorListBookmark);
+        var after = default(Elsa.Actors.Durable.ActorListBookmark);
         if (from is { } token && !_store.TryOpenActorListCursor(context, token.Value, out after))
             throw new ArgumentException("The continuation does not match this actor list.", nameof(from));
 
         var snapshot = _store.ReadFoundationActors(scope.Tenant);
-        var order = Comparer<Elsa.Workflows.Engine.Durable.ActorListBookmark>.Create((left, right) =>
+        var order = Comparer<Elsa.Actors.Durable.ActorListBookmark>.Create((left, right) =>
         {
             var time = query.Order == ActorListOrder.Reference ? 0 : left.SortAt.CompareTo(right.SortAt);
             var ascending = time != 0 ? time : StringComparer.Ordinal.Compare(left.Reference, right.Reference);
@@ -59,7 +59,7 @@ internal sealed class ActorList : IActorReads
         });
         var page = snapshot.Actors
             .Where(actor => Matches(actor, query, labels))
-            .Select(actor => (Actor: actor, Place: new Elsa.Workflows.Engine.Durable.ActorListBookmark(SortAt(actor), actor.Reference)))
+            .Select(actor => (Actor: actor, Place: new Elsa.Actors.Durable.ActorListBookmark(SortAt(actor), actor.Reference)))
             .Where(row => after.Reference is null || order.Compare(row.Place, after) > 0)
             .OrderBy(row => row.Place, order)
             .Take(_pageSize + 1)
@@ -79,19 +79,19 @@ internal sealed class ActorList : IActorReads
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        var context = Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Context(scope.Tenant, actor.Id);
-        Span<byte> cursor = stackalloc byte[Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Bookmark.Size];
-        Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Bookmark after = default;
+        var context = Elsa.Actors.Durable.FoundationJournalPaging.Context(scope.Tenant, actor.Id);
+        Span<byte> cursor = stackalloc byte[Elsa.Actors.Durable.FoundationJournalPaging.Bookmark.Size];
+        Elsa.Actors.Durable.FoundationJournalPaging.Bookmark after = default;
         if (from is { } token)
         {
             if (!_store.TryOpenReadCursor(context, token.Value, cursor))
                 throw new ArgumentException("The continuation does not match this actor journal.", nameof(from));
-            after = Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Bookmark.Read(cursor);
+            after = Elsa.Actors.Durable.FoundationJournalPaging.Bookmark.Read(cursor);
         }
 
         // A commit can write several entries. Resume within that commit when a page ends partway through it.
         var snapshot = _store.ReadFoundationJournal(scope.Tenant, actor.Id, after.Position, _pageSize + 1);
-        var (entries, last) = Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Read(
+        var (entries, last) = Elsa.Actors.Durable.FoundationJournalPaging.Read(
             snapshot.Rows.Select(row => (row.Position, row.Revision, row.Entries)), after, _pageSize);
         // The final nonempty page also carries a bookmark so a caller can follow the tail after catching up.
         if (entries.Count == 0) return new(new Page<JournalEntry>(entries, null, snapshot.AsOf));
@@ -105,7 +105,7 @@ internal sealed class ActorList : IActorReads
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
         var context = JsonSerializer.SerializeToUtf8Bytes(new { Read = "actor-inbox-v2", scope.Tenant, Actor = actor.Id });
-        Elsa.Workflows.Engine.Durable.ParkPageCursor? after = null;
+        Elsa.Actors.Durable.ParkPageCursor? after = null;
         if (from is { } token)
         {
             if (!_store.TryOpenActorInboxCursor(context, token.Value, out var cursor))
@@ -119,15 +119,15 @@ internal sealed class ActorList : IActorReads
         return new(new Page<DeliveryView>(page, next, snapshot.AsOf));
     }
 
-    private DeliveryView Delivery(Elsa.Workflows.Engine.Durable.InMemoryStore.ActorDelivery row)
+    private DeliveryView Delivery(Elsa.Actors.Durable.InMemoryStore.ActorDelivery row)
     {
         var message = row.Message;
-        var id = message.Start is null && Elsa.Workflows.Engine.Durable.EventRouting.MatchFor(message) is { } match ? match.Event :
+        var id = message.Start is null && Elsa.Actors.Durable.EventRouting.MatchFor(message) is { } match ? match.Event :
             (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Actors.Storage.InboxKey.EventCreatorScope) && message.StorageId is null ? _store.MessageHandle("inbox:" + message.Id) : message.Id;
         var state = row.KeptBy switch
         {
-            Elsa.Workflows.Engine.Durable.ParkKeepReason.Arrived => DeliveryState.Arrived,
-            Elsa.Workflows.Engine.Durable.ParkKeepReason.Consumed or Elsa.Workflows.Engine.Durable.ParkKeepReason.Selected => DeliveryState.Consumed,
+            Elsa.Actors.Durable.ParkKeepReason.Arrived => DeliveryState.Arrived,
+            Elsa.Actors.Durable.ParkKeepReason.Consumed or Elsa.Actors.Durable.ParkKeepReason.Selected => DeliveryState.Consumed,
             _ => row.Held ? DeliveryState.Held : DeliveryState.Pending
         };
         return new(row.Handle, id, message.Start is null ? message.Kind : Kinds.Start,
@@ -135,7 +135,7 @@ internal sealed class ActorList : IActorReads
             JsonSerializer.SerializeToUtf8Bytes(message).LongLength);
     }
 
-    private ActorView View(string tenant, Elsa.Workflows.Engine.Durable.InMemoryStore.ActorCheckpoint checkpoint, long asOf)
+    private ActorView View(string tenant, Elsa.Actors.Durable.InMemoryStore.ActorCheckpoint checkpoint, long asOf)
     {
         var row = checkpoint.Row;
         ActorRef? parent = row.Parent is { } parentId && row.ParentCreation > 0
@@ -146,10 +146,10 @@ internal sealed class ActorList : IActorReads
         var resolution = row switch
         {
             { ParkDiscard.Deletion: not null } or { ParkRecovery.Deletion: not null } => "deleting",
-            { ParkDiscard.Kind: Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate } => "terminating",
-            { ParkDiscard.Kind: Elsa.Workflows.Engine.Durable.ParkClearKind.Discard } => "discarding",
-            { ParkDiscard.Kind: Elsa.Workflows.Engine.Durable.ParkClearKind.Expiry } => "expiring",
-            { ParkDiscard.Kind: Elsa.Workflows.Engine.Durable.ParkClearKind.Delete } => "deleting",
+            { ParkDiscard.Kind: Elsa.Actors.Durable.ParkClearKind.Terminate } => "terminating",
+            { ParkDiscard.Kind: Elsa.Actors.Durable.ParkClearKind.Discard } => "discarding",
+            { ParkDiscard.Kind: Elsa.Actors.Durable.ParkClearKind.Expiry } => "expiring",
+            { ParkDiscard.Kind: Elsa.Actors.Durable.ParkClearKind.Delete } => "deleting",
             { ParkRecovery: not null } => "recovering",
             _ => null
         };
@@ -160,9 +160,9 @@ internal sealed class ActorList : IActorReads
     }
 
     // This store does not keep when an actor started, so the running ones come last.
-    private static long SortAt(Elsa.Workflows.Engine.Durable.InMemoryStore.ActorCheckpoint actor) => actor.EndedAt ?? long.MaxValue;
+    private static long SortAt(Elsa.Actors.Durable.InMemoryStore.ActorCheckpoint actor) => actor.EndedAt ?? long.MaxValue;
 
-    private static bool Matches(Elsa.Workflows.Engine.Durable.InMemoryStore.ActorCheckpoint actor, ActorQuery query, KeyValuePair<string, string>[] labels) =>
+    private static bool Matches(Elsa.Actors.Durable.InMemoryStore.ActorCheckpoint actor, ActorQuery query, KeyValuePair<string, string>[] labels) =>
         (query.Type is null || query.Type == actor.Row.Model) &&
         (query.Status is null || query.Status == (ActorStatus)actor.Row.Status) &&
         (query.From is null || SortAt(actor) >= query.From) &&

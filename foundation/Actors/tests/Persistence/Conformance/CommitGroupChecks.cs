@@ -6,11 +6,11 @@ namespace Elsa.Actors.Persistence.Conformance;
 /// cannot merge, commits each member alone; an unknown outcome or a cancellation reaches every member; a waiter that is
 /// cancelled leaves the queue. Run: <c>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll commit-group</c>.
 /// </summary>
-internal static class CommitGroupChecks
+public static class CommitGroupChecks
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
-    internal static async Task<int> RunAsync()
+    public static async Task<int> RunAsync()
     {
         await AloneAtOnceAsync();
         await SecondPlaceCommitsAtOnceAsync();

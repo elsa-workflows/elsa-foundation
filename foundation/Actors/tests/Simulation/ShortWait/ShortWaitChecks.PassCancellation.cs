@@ -114,7 +114,7 @@ internal static partial class ShortWaitChecks
                 }
         }
 
-        public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken)
         {
             Entries++;
             return ValueTask.FromResult<object?>(job.Key);

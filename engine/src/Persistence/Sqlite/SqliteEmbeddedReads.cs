@@ -13,7 +13,7 @@ public static partial class SqliteEmbeddedHosting
     {
         using var file = AcquireFile(path);
         EngineDb Open() => new EngineDb(file.Options);
-        return await EfStore.ConfirmRootChildBirthAsync(Open, scope, child, issuance, token);
+        return await ActorOwners.ConfirmRootChildBirthAsync(Open, scope, child, issuance, token);
     }
 
     internal static ActorCore.IActorReads CreateFoundationReads(string databasePath, int pageSize = 100)
@@ -104,7 +104,7 @@ public static partial class SqliteEmbeddedHosting
                 using var file = AcquireFile(path);
                 EngineDb Open() => new EngineDb(file.Options);
                 var cursor = await new RootAdmission(Open, TimeSpan.Zero).OpenJournalCursorAsync(token);
-                return await read(new EfStore(Open).OpenRootReads(cursor, pageSize));
+                return await read(new RootReads(new ReadStore(Open), new DeliveryStore(Open), cursor, pageSize));
             }
             catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
             {

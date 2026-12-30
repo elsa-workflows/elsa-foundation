@@ -8,7 +8,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 internal static class KeptPublication
 {
     /// <summary>Publishes the event again when the workflow is resumed, behind all other messages.</summary>
-    internal static async Task PublishAgainAsync(EngineDb db, EngineDbContext engine, StoredActor workflow, CancellationToken token)
+    internal static async Task PublishAgainAsync(ActorDb db, DbContext engine, StoredActor workflow, CancellationToken token)
     {
         if (await ReadAsync(engine, workflow, token) is not { } row) return;
         // A database that numbers the rows itself gives a number only to a new one.
@@ -19,14 +19,14 @@ internal static class KeptPublication
     }
 
     /// <summary>Gives the event up when the workflow ends. False when it could not.</summary>
-    internal static async Task<bool> AbandonAsync(EngineDb db, EngineDbContext engine, StoredActor workflow, CancellationToken token) =>
+    internal static async Task<bool> AbandonAsync(ActorDb db, DbContext engine, StoredActor workflow, CancellationToken token) =>
         await ReadAsync(engine, workflow, token) is not { } row ||
         await RootPublicEventTicket.Decode(WorkflowInbox.ToEngine(row)).DeadLetterAsync(db, engine, fromPark: true, token);
 
-    private static Task<StoredMessage?> ReadAsync(EngineDbContext engine, StoredActor workflow, CancellationToken token) =>
+    private static Task<StoredMessage?> ReadAsync(DbContext engine, StoredActor workflow, CancellationToken token) =>
         Find(engine, workflow).AsNoTracking().SingleOrDefaultAsync(token);
 
-    private static IQueryable<StoredMessage> Find(EngineDbContext engine, StoredActor workflow) => engine.Set<StoredMessage>()
+    private static IQueryable<StoredMessage> Find(DbContext engine, StoredActor workflow) => engine.Set<StoredMessage>()
         .Where(row => row.Partition == workflow.Partition && row.Target == workflow.Id && row.InboxScope == RootPublicEventTicket.Scope &&
             row.Done && row.KeptBy == (short)ParkKeepReason.Consumed);
 }

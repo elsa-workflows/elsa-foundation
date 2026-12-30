@@ -14,7 +14,7 @@ internal static class SharedStartWriter
     /// False when a start is late, or when its operation has a receipt, also an expired one. The caller then rolls back and starts the workflow in
     /// the ordinary way, which reads that receipt.
     /// </summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, InlineRootCheckpoint[] starts, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, InlineRootCheckpoint[] starts, CancellationToken token)
     {
         var issuer = db.SharedInlineIssuerKey ?? throw new StoreFormatException("The first-turn checkpoint has not read the root issuer.");
         // The deadline was issued from this host's clock, so it is checked against this host's clock. Comparing it with the database clock would
@@ -28,11 +28,11 @@ internal static class SharedStartWriter
         await using var engine = dialect.Open(db);
         foreach (var start in starts)
         {
-            PreparedStarts.AddReceipt(engine, start.Stage, db.FencedAt + start.ReceiptWindow);
-            PreparedStarts.AddBirth(engine, start.Stage, StartLabels.Executable(start.First.Creator.Start));
+            InlineBirths.AddReceipt(engine, start.Stage, db.FencedAt + start.ReceiptWindow);
+            InlineBirths.AddBirth(engine, start.Stage, StartLabels.Executable(start.First.Creator.Start));
             FirstTurnWriter.AddWorkflow(db, engine, start.First);
         }
-        try { await AddedRows.SaveAsync(db, engine, token); }
+        try { await AddedRows.SaveAsync(db, engine, dialect.Commit, token); }
         catch (DbException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { return false; }
         return !starts.Any(HasLostLease);
     }

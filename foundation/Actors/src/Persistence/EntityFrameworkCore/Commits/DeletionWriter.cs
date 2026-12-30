@@ -12,7 +12,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Deletes a workflow that ended, that an operator ends with the same command, or that is parked, in the open transaction of <paramref name="db"/>.
 /// Its row stays for a while without content, to answer late questions about it.
 /// </summary>
-internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRetirement deletion)
+internal sealed class DeletionWriter(ActorDb db, DbContext engine, RootRetirement deletion)
 {
     /// <summary>
     /// How long the row of a deleted run answers late questions, such as whether a start that nobody confirmed took place. The Runtime database can
@@ -23,7 +23,7 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
     private readonly WorkerRoot _root = deletion.Root;
 
     /// <summary>False when the workflow is no longer what the command was decided on, or still has work. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, RootRetirement deletion, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, RootRetirement deletion, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new DeletionWriter(db, engine, deletion).TrySaveAsync(token);
@@ -33,9 +33,10 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
     /// Deletes what the ended workflows <paramref name="ids"/> leave behind. Of their own rows only the identity, status and end remain, until
     /// <paramref name="now"/> plus a week.
     /// </summary>
-    internal static async Task RetireAsync(EngineDialect dialect, EngineDbContext engine, string tenant, string[] ids, string[] references, long now,
+    internal static async Task RetireAsync(ActorDb db, DbContext engine, string tenant, string[] ids, string[] references, long now,
         CancellationToken token)
     {
+        var dialect = EngineDialect.For(db);
         var until = now + (long)RetiredRowWindow.TotalMilliseconds;
         await engine.Set<StoredActor>().Where(row => ids.Contains(row.Id)).ExecuteUpdateAsync(set => set
             .SetProperty(row => row.Retired, true).SetProperty(row => row.State, "null").SetProperty(row => row.StateVersion, 1)
@@ -47,13 +48,13 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
             .SetProperty(row => row.WriteRevision, row => row.Revision + 1).SetProperty(row => row.Revision, row => row.Revision + 1)
             .SetProperty(row => row.KeepUntil, until), token);
 
-        await WorkflowProjectionCleanup.DeletePlaybackAsync(dialect, engine, ids, token);
+        await db.DeleteJournalProjectionAsync(engine, ids, token);
         await dialect.OfWorkflows<JournalEntryEntity>(engine, ids).Where(row => row.Revision > 0).ExecuteDeleteAsync(token);
-        await WorkflowProjectionCleanup.DeleteValuesAsync(engine, tenant, references, token);
+        await db.DeleteContributionsAsync(engine, tenant, references, token);
         await engine.Set<ActorListItemEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<ExclusiveStartEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<ParkSkippedEventEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
-        await ScheduleLineage.RetireAsync(engine, references, token);
+        await db.RetireReferencesAsync(engine, references, token);
     }
 
     private async Task<bool> TrySaveAsync(CancellationToken token)
@@ -68,7 +69,7 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
         End(row);
         if (!await workflow.TrySaveAsync(token) || !await ClearInboxAsync(row, inbox, token)) return false;
 
-        await RetireAsync(EngineDialect.For(db), engine, _root.Tenant, [row.Id], [_root.Reference], db.FencedAt, token);
+        await RetireAsync(db, engine, _root.Tenant, [row.Id], [_root.Reference], db.FencedAt, token);
         await AnswerCallersAsync(row, token);
         await inbox.SettleRestAsync(token);
         engine.Add(new JournalEntryEntity { Partition = row.Partition, Position = deletion.Position, Actor = row.Id, Revision = -1, Entries = """["delete"]""" });
@@ -113,7 +114,7 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
             var stored = WorkflowInbox.ToEngine(message);
             var decoded = OperatorEnvelope.IsOccurrence(new(message.Id, message.InboxScope))
                 ? OperatorRows.Decode(stored, _root.Reference)
-                : DirectRows.Decode(stored, _root.Reference);
+                : DirectRows.Decode(db, stored, _root.Reference);
             if (decoded.ReplyTo is { } route) (db.RetiredReplies ??= []).Add(new(message.Id, new(route, _root.Tenant)));
         }
     }

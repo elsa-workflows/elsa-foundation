@@ -1,7 +1,7 @@
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     private static PreparedRoot PrepareParkedJobResult(WorkerRoot root, TurnCommit turn, SaveParkedJobResult command)
     {
@@ -19,7 +19,7 @@ public sealed partial class EfStore
     /// </summary>
     private sealed record ParkedTimedJobCheckpoint(WorkerRoot Root, ParkedRootJobCompletion Winner) : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token)
         {
             var dialect = EngineDialect.For(db);
             await using var engine = dialect.Open(db);

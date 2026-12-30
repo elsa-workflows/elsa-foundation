@@ -8,7 +8,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 /// Lets the actors of the tests use the store of a host. They have no tenant, so the store itself only commits what they do: this adds
 /// their messages and reads them, their state and their waits. They have no events, which a host keeps per tenant.
 /// </summary>
-internal sealed class ActorStore(EfStore store, Func<EngineDb> open) : IWorkerStore
+public sealed class ActorStore(IWorkerStore store, Func<ActorDb> open) : IWorkerStore
 {
     public Func<long>? FoundationClock => store.FoundationClock;
     public bool PhysicalRetirementAvailable => store.PhysicalRetirementAvailable;
@@ -36,9 +36,9 @@ internal sealed class ActorStore(EfStore store, Func<EngineDb> open) : IWorkerSt
         {
             var key = message.InboxKey;
             var engine = transaction.Engine;
-            if (await engine.Set<Schema.EntityFrameworkCore.Entities.MessageEntity>().AnyAsync(row => row.Id == key.Id && row.InboxScope == key.Scope, token))
+            if (await engine.Set<Entities.MessageEntity>().AnyAsync(row => row.Id == key.Id && row.InboxScope == key.Scope, token))
                 return false;
-            var row = new Schema.EntityFrameworkCore.Entities.MessageEntity
+            var row = new Entities.MessageEntity
             {
                 Id = key.Id, InboxScope = key.Scope, EventMatch = EfStore.MatchBytes(key.Match), JobGeneration = message.JobGeneration,
                 Partition = message.Target.Partition, Target = message.Target.Id, Kind = message.Kind, Payload = message.Payload, Sender = message.Sender,
@@ -59,12 +59,12 @@ internal sealed class ActorStore(EfStore store, Func<EngineDb> open) : IWorkerSt
         StoreBatchRules.RequireDistinct(owned);
         await using var snapshot = await StoreSnapshot.OpenAsync(open, cancellationToken);
         var due = checked(snapshot.Now + (long)horizon.TotalMilliseconds);
-        var found = new List<Schema.EntityFrameworkCore.Entities.MessageEntity>();
+        var found = new List<Entities.MessageEntity>();
         // A query per epoch, because the owner of many partitions has most of them at the same one.
         foreach (var epoch in owned.GroupBy(fence => fence.Epoch))
         {
             var partitions = epoch.Select(fence => fence.Partition).ToArray();
-            found.AddRange(await snapshot.Engine.Set<Schema.EntityFrameworkCore.Entities.MessageEntity>().AsNoTracking()
+            found.AddRange(await snapshot.Engine.Set<Entities.MessageEntity>().AsNoTracking()
                 .Where(row => partitions.Contains(row.Partition) && row.Seen < epoch.Key && !row.Done && row.Due <= due)
                 .OrderBy(row => row.Seq).Take(limit).ToListAsync(cancellationToken));
         }
@@ -96,7 +96,7 @@ internal sealed class ActorStore(EfStore store, Func<EngineDb> open) : IWorkerSt
     public ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default) => store.FindEventsAsync(keys, cancellationToken);
     public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default) => store.PublishedMatchesAsync(published, cancellationToken);
 
-    private static Stored ToMessage(Schema.EntityFrameworkCore.Entities.MessageEntity row) => new(
+    private static Stored ToMessage(Entities.MessageEntity row) => new(
         new Message(row.Id, new InstanceRef(row.Target), row.Kind, row.Payload, row.Sender, row.Start is null ? null : Json.Read<StartSpec>(row.Start),
             row.Due == 0 ? null : row.Due, row.KeepUntil, row.ReplyTo) { JobGeneration = row.JobGeneration }
             .WithInboxScope(row.InboxScope, row.EventMatch is null ? null : System.Text.Encoding.UTF8.GetString(row.EventMatch)),

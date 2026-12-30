@@ -9,7 +9,7 @@ using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Parti
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Background jobs in a relational database.</summary>
-internal sealed class EfWorkerAssignmentStore(Func<EngineDb> create) : IWorkerAssignmentStore
+internal sealed class EfWorkerAssignmentStore(Func<ActorDb> create) : IWorkerAssignmentStore
 {
     public async Task<long> ReadTimeAsync(CancellationToken token)
     {
@@ -34,7 +34,7 @@ internal sealed class EfWorkerAssignmentStore(Func<EngineDb> create) : IWorkerAs
 }
 
 /// <summary>Background jobs in the open transaction of <paramref name="db"/>.</summary>
-internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext engine) : IWorkerAssignmentTransaction
+internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine) : IWorkerAssignmentTransaction
 {
     private readonly EngineDialect _dialect = EngineDialect.For(db);
 

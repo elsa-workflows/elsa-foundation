@@ -18,7 +18,7 @@ internal sealed class NativeOptions : NativeExecutionOptions
     public NativeHttpOptions? Http { get; init; }
 
     /// <summary>Gates a background job before it runs (the simulation decides when it completes).</summary>
-    public Func<IJob, CancellationToken, ValueTask>? Gate { get; init; }
+    public Func<SampleJob, CancellationToken, ValueTask>? Gate { get; init; }
     /// <summary>
     /// Called when an External activity's side effect happens: instance, frame, node, committed attempt, and whether the
     /// turn may have run before (the engine's <see cref="ITurn.Redelivered"/>, friction F-N6).
@@ -63,10 +63,10 @@ internal sealed class NativeModel(WorkflowRegistry registry, NativeOptions? opti
     {
         if (state is NativeState native) LexicalScopes.Terminate(native);
     }
-    public bool ProtectsDeletion(object state, long now, ICommitClock clock) => false;
+    public bool ProtectsDeletion(object state, long now, SampleClock clock) => false;
 
     /// <summary>A Background leaf, run as a background job: its inputs were materialized in the turn that started it.</summary>
-    public async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
+    public async ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken)
     {
         if (Options.Gate is { } gate) await gate(job, cancellationToken);
         return await NativeExecutionModel.ExecuteBackground(registry, new(job.Instance.Id), job.Arguments, cancellationToken, Options.RunRegisteredLeaf);

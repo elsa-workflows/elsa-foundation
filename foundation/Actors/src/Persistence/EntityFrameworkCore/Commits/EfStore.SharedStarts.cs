@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 // Commits the starts that must land together with their first turn, several per transaction.
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     // How many starts one shared commit takes. A batch with more commits in several.
     private const int SharedCommitStarts = 16;

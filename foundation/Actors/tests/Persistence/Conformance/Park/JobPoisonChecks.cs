@@ -8,7 +8,7 @@ internal static class JobPoisonChecks
         public List<Reply> Replies = [];
         public void Send(string node, Reply reply) => Replies.Add(reply);
     }
-    private class Probe(bool throwOnResult, bool withChild = true, bool cancelOther = false) : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private class Probe(bool throwOnResult, bool withChild = true, bool cancelOther = false) : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "job-park-probe";
         public readonly List<string> Started = [];
@@ -16,7 +16,7 @@ internal static class JobPoisonChecks
         public readonly List<string> Results = new();
         public string[] HeldWith = [];
 
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken)
         {
             Started.Add(job.Key);
             var result = new TaskCompletionSource<object?>();
@@ -65,7 +65,7 @@ internal static class JobPoisonChecks
         public ValueTask MetadataAsync(ITurn turn, InstanceStatus status, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("an old model must not read a future checkpoint");
         public void TerminateMetadata(object state) { }
-        public bool ProtectsDeletion(object state, long now, ICommitClock clock) => false;
+        public bool ProtectsDeletion(object state, long now, SampleClock clock) => false;
     }
 
     internal static async Task FutureMetadataAsync()

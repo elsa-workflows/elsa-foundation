@@ -30,14 +30,14 @@ internal sealed partial class SqliteDialect
         LEFT JOIN main."elsa_engine_reference_issuer" AS issuer ON issuer."Singleton" = 1
         """);
 
-    internal override async Task RequireSafeConnectionAsync(EngineDb db, CancellationToken token)
+    internal override async Task RequireSafeConnectionAsync(ActorDb db, CancellationToken token)
     {
         if (!await db.Database.SqlQueryRaw<bool>("SELECT " + SafeConnection + """ AS "Value" """).SingleAsync(token))
             throw new StoreFormatException(UnsafeConnection);
     }
 
     // The time is that of the snapshot, when this is its first query.
-    private async Task<StoreHead> ReadHeadAsync(EngineDb db, CancellationToken token)
+    private async Task<StoreHead> ReadHeadAsync(ActorDb db, CancellationToken token)
     {
         // A refusal reads again on the same connection, including outside a transaction.
         await db.Database.OpenConnectionAsync(token);

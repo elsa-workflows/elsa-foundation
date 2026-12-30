@@ -4,7 +4,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -30,7 +30,7 @@ internal static class SqliteLocalJobWakeChecks
             var actor = new Probe();
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
-                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, token, requests: requests, jobWorkers: CheckJobWorkers.For(scope.Tenant, actor),
+                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, token, requests: requests, jobWorkers: RoutedJob.For(scope.Tenant, actor),
                 auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
             try
             {
@@ -38,7 +38,7 @@ internal static class SqliteLocalJobWakeChecks
                 var clock = Field<Stopwatch>(runtime, "_clock");
                 var scheduler = Field<TaskScheduler>(runtime, "_scheduler");
                 bool Idle() => Volatile.Read(ref due[0]) is var next && next != long.MaxValue && next > clock.ElapsedMilliseconds;
-                await UntilAsync(() => runtime.Runtime.Owns(0) && Idle());
+                await UntilAsync(() => AdmissionProbe.Owns(runtime, 0) && Idle());
 
                 ActorCore.Admission accepted = null!;
                 await HoldSchedulerAsync(async () =>

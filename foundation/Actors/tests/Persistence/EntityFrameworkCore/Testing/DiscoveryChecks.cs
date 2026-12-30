@@ -8,27 +8,19 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class WorkerDiscoveryBoundaries
+public sealed class DiscoveryChecks(bool sparseSweep)
 {
-    private const string Kind = "worker-discovery-boundaries";
-    private const string Tenant = "bench-boundary";
+    public const string Kind = "worker-discovery-boundaries";
+    public const string Tenant = "bench-boundary";
 
-    internal static async Task<int> RunAsync(bool sparseSweep = false)
+    private readonly ScopeProbe _probe = new(sparseSweep);
+    public DbCommandInterceptor Interceptor => _probe;
+
+    public async Task<int> RunAsync(Func<ActorDb> openStore, Func<int, string, RootAdmissionPressure, Task> place, int partitions, CancellationToken token)
     {
-        var partitions = sparseSweep ? 130 : 66;
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(55));
-        var token = budget.Token;
-        var probe = new ScopeProbe(sparseSweep);
-        var binding = ServerDatabase.Connection;
-        var dbOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(binding).AddInterceptors(probe).Options;
-        var eventHost = new RootPublicEventHost(Kind);
-        EngineDb Open() => new EngineDb(dbOptions, eventHost);
+        ActorDb Open() => openStore();
+        var probe = _probe;
         var store = new EfStore(Open);
-        await using (var db = Open())
-        {
-            Check(await ServerDatabase.IsEmptyAsync(db, token), "fresh store");
-            await ProductStore.PrepareAsync(db, token, partitions);
-        }
         await store.PrepareOwnerAsync(token);
         var actor = new ProbeActor();
         var roots = store.BindWorkerNode(actor.Withholds);
@@ -192,12 +184,7 @@ internal static class WorkerDiscoveryBoundaries
             var pressure = RootAdmissionPressure.CreateDefault();
             pressure.Refresh(Enumerable.Range(0, partitions).Where(scope => scope != target)
                 .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1));
-            var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(10), pressure);
-            var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
-            var started = await ingress.StartProtectedAsync(new(Tenant, data, spec), Protect, token, token);
-            if (started is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } ||
-                await ingress.ResolveAsync(Tenant, started.Actor.Value.Id, token) is not { } birth || new InstanceRef(birth.Id).Partition != target)
-                throw new InvalidOperationException($"Protected fixture placement failed for scope {target}.");
+            await place(target, data, pressure);
         }
 
         async Task DriveAsync(Func<Task<bool>> condition)
@@ -228,9 +215,6 @@ internal static class WorkerDiscoveryBoundaries
             await using var db = Open();
             return await db.Database.SqlQuery<string?>($"""SELECT "Owner" AS "Value" FROM "elsa_engine_partition" WHERE "Id" = {partition}""").SingleAsync(token);
         }
-
-        static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken _) =>
-            ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
     }
 
     private sealed record Route(int Partition, long Generation, int SparseSweep, int FirstBlock, int TailBlock);

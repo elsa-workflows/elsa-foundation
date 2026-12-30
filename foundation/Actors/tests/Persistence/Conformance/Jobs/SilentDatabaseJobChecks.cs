@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
 
-internal static partial class WorkerStagedWakeChecks
+public static partial class WorkerStagedWakeChecks
 {
     /// <summary>A job whose lease ends while the database is silent. Another host may run it by then, so its handler has to stop.</summary>
     private static async Task VerifyHandlerStopsWithoutDatabaseAsync()

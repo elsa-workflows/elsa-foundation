@@ -3,11 +3,11 @@ using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Parti
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal RootAdmissionPressure? AdmissionPressure { get; init; }
 
-    internal static async Task<RootAdmissionPressure> OpenStandaloneServerPressureAsync(Func<EngineDb> create, CancellationToken token)
+    internal static async Task<RootAdmissionPressure> OpenStandaloneServerPressureAsync(Func<ActorDb> create, CancellationToken token)
     {
         var pressure = RootAdmissionPressure.CreateDefault();
         var store = new EfStore(create) { AdmissionPressure = pressure };
@@ -26,7 +26,7 @@ public sealed partial class EfStore
     private int? _partitionCount;   // a store's number of partitions never changes
 
     /// <param name="beat">The owner whose heartbeat this is, with the partitions that it holds and the store's time. Null on a host that only receives requests.</param>
-    private async Task RefreshAdmissionPressureAsync(EngineDb db, (string Node, IReadOnlyList<OwnedEpoch> Owned, long Now)? beat, CancellationToken cancellationToken)
+    private async Task RefreshAdmissionPressureAsync(ActorDb db, (string Node, IReadOnlyList<OwnedEpoch> Owned, long Now)? beat, CancellationToken cancellationToken)
     {
         if (AdmissionPressure is not { } pressure) return;
         var depths = await db.Partitions.Where(partition => partition.Backlog >= pressure.Backlog.LowWater)

@@ -8,10 +8,17 @@ using System.Linq.Expressions;
 using Db = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
-
-/// <summary>Reads which messages a workflow has, for an operator who inspects it. Their content stays in the store.</summary>
-internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotWorkflow workflow, string reference)
+internal sealed class InboxReader(ActorSnapshot snapshot, SnapshotActor workflow, string reference)
 {
+    internal const string ChildWirePrefix = "!engine-child-";
+    internal const long RootSelfScope = -5; // provider storage only; the Worker receives InboxKey.Issued (-1)
+    internal const string RootSelfTimerWire = "!foundation-self-timer/1";
+    internal const string RootSelfWire = "!foundation-self/1";
+    private static class RootPublicEventTicket
+    {
+        internal const long Scope = -1;
+    }
+
     // A header holds names of limited length. A longer one is damaged, and is not read.
     private const int MaxHeaderBytes = 24 * 1024;
 

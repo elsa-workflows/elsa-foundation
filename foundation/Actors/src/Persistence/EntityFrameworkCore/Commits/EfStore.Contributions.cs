@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     private bool SupportsContributions(TurnCommit turn, TurnContributions contributions) =>
         contributions.Matches(turn) && _owner?.Contributions?.Supports(contributions) == true;
@@ -15,7 +15,7 @@ public sealed partial class EfStore
             _ => throw RootShape()
         };
 
-    internal static void StageContributions(EngineDb db, EngineDbContext engine, TurnContributions? contributions,
+    internal static void StageContributions(ActorDb db, DbContext engine, TurnContributions? contributions,
         string tenant, string reference, long revision)
     {
         if (contributions is null) return;

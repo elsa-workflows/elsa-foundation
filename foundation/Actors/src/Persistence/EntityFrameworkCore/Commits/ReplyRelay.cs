@@ -19,7 +19,7 @@ internal abstract class ReplyRelay(Action<Exception>? onFault)
     /// <summary>The relay of the database that <paramref name="create"/> opens.</summary>
     /// <param name="local">The nodes in this process, for a relay that reaches them directly.</param>
     /// <param name="awaitsReply">Whether a caller on this node waits for a reply that another node may send.</param>
-    internal static async Task<ReplyRelay> OpenAsync(Func<EngineDb> create, string node, ConcurrentDictionary<string, NodeSignals> local,
+    internal static async Task<ReplyRelay> OpenAsync(Func<ActorDb> create, string node, ConcurrentDictionary<string, NodeSignals> local,
         Action<Reply> receive, Func<bool> awaitsReply, Action<Exception>? onFault, CancellationToken token)
     {
         bool throughTable;

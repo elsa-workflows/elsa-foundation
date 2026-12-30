@@ -65,9 +65,9 @@ internal sealed class Oracle
     public static List<string> List(Dictionary<string, List<string>> map, string key) => map.TryGetValue(key, out var list) ? list : map[key] = [];
 }
 
-internal sealed partial class World
+public sealed partial class World
 {
-    public readonly Oracle Oracle = new();
+    internal readonly Oracle Oracle = new();
     private readonly Dictionary<string, EventMatch> _startedBy = [];
     private readonly Dictionary<string, (long Revision, InstanceStatus Status)> _known = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Generation, bool Retired)> _creations = new(StringComparer.Ordinal);

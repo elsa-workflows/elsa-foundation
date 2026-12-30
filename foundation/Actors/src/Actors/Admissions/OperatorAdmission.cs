@@ -8,24 +8,24 @@ namespace Elsa.Actors.Admissions;
 /// <summary>A command for one workflow.</summary>
 /// <param name="Operation">The caller's id for this command.</param>
 /// <param name="Selection">What the operator saw when choosing the command, as the store's reads sealed it. Suspend and Resume take none.</param>
-internal sealed record OperatorCommandRequest(string Tenant, string Reference, string Operation, string Kind, string? Selection)
+public sealed record OperatorCommandRequest(string Tenant, string Reference, string Operation, string Kind, string? Selection)
 {
-    internal long? Due { get; init; }
+    public long? Due { get; init; }
 
     /// <summary>How long the receipt answers a repeat, when shorter than the store's window.</summary>
-    internal TimeSpan? KeepFor { get; init; }
+    public TimeSpan? KeepFor { get; init; }
 
     /// <summary>A Terminate that also deletes the workflow once it ended.</summary>
-    internal bool ThenDelete { get; init; }
+    public bool ThenDelete { get; init; }
 
     /// <summary>A Recover that tries the failed delivery again.</summary>
-    internal bool RetryFailedDelivery { get; init; }
+    public bool RetryFailedDelivery { get; init; }
 
     /// <summary>Set when a caller waits for the command's result.</summary>
-    internal HeldReply? Reply { get; init; }
+    public HeldReply? Reply { get; init; }
 
     /// <summary>Refuses a repeat of an operation that went to another workflow. A command with a selection always does.</summary>
-    internal bool ExactTarget { get; init; }
+    public bool ExactTarget { get; init; }
 }
 
 /// <summary>

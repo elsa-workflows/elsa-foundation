@@ -3,9 +3,12 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.Conformance.Jobs;
 
-internal static partial class WorkerStagedWakeChecks
+public static partial class WorkerStagedWakeChecks
 {
-    internal static async Task<int> RunQueuedWakeAsync()
+    public delegate ActorJobHost CreateScheduleHost(string tenant, string model, Contract.IActorType actor,
+        ConcurrentQueue<string?> states, TaskCompletionSource<JobOffer> offered, Func<JobSource, Contract.ActorRef, bool> current);
+
+    public static async Task<int> RunQueuedWakeAsync(CreateScheduleHost createHost)
     {
         await VerifyHandlerStopsWithoutDatabaseAsync();
         await VerifySweepsWithoutDatabaseAsync(1024);
@@ -14,7 +17,7 @@ internal static partial class WorkerStagedWakeChecks
         await VerifyQueueWatchAsync();
         await VerifyOriginRefillAsync();
         await VerifySlotsWithAnotherSchedulerAsync();
-        await VerifyOfferedScheduleAsync();
+        await VerifyOfferedScheduleAsync(createHost);
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
         var token = budget.Token;
@@ -187,7 +190,7 @@ internal static partial class WorkerStagedWakeChecks
         }
     }
 
-    private static async Task VerifyOfferedScheduleAsync()
+    private static async Task VerifyOfferedScheduleAsync(CreateScheduleHost createHost)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var token = stop.Token;
@@ -198,16 +201,14 @@ internal static partial class WorkerStagedWakeChecks
         var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
         var errors = new ConcurrentQueue<Exception>();
         var offered = new TaskCompletionSource<JobOffer>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handlers = new ScheduleHandlers(actor);
+        var states = new ConcurrentQueue<string?>();
         var owners = new ConcurrentQueue<string>();
         var owner = "first";
-        var pump = WorkflowJobRouting.CreateWorkers(new(handlers, [ContractScopes.Bind(Tenant)], [JobPool.Default], [], 1, 1, _ => { },
-            (offer, _) => { offered.TrySetResult(offer); return ValueTask.CompletedTask; }), Model, (job, reference, schedule, _) =>
+        var pump = createHost(Tenant, Model, actor, states, offered, (job, reference) =>
         {
             owners.Enqueue(owner);
-            return ValueTask.FromResult(owner == "first" && job == new JobSource(Tenant, 1, "scheduled") && reference.Id == Binding.Reference &&
-                schedule == new JobSchedule("orders", "daily"));
-        });
+            return owner == "first" && job == new JobSource(Tenant, 1, "scheduled") && reference.Id == Binding.Reference;
+        }).Workers;
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromMinutes(1), token);
         try
@@ -219,7 +220,7 @@ internal static partial class WorkerStagedWakeChecks
             var refused = false;
             try { await pump.RunOfferedAsync(offer.Reference, token); }
             catch (InvalidOperationException error) when (error.Message.Contains("does not have the code", StringComparison.Ordinal)) { refused = true; }
-            Check(handlers.States.ToArray() is ["at offer", "at pickup"] && owners.ToArray() is ["first", "replacement"],
+            Check(states.ToArray() is ["at offer", "at pickup"] && owners.ToArray() is ["first", "replacement"],
                 "the offered job reads the schedule state and checks ownership again at pickup");
             Check(refused && store.Grants.ToArray() is ["scheduled"] && actor.Entries == 0 && errors.IsEmpty,
                 "after replacement the offer gets no execution grant and the actor does not run");
@@ -228,18 +229,6 @@ internal static partial class WorkerStagedWakeChecks
         {
             stop.Cancel();
             await loop;
-        }
-    }
-
-    private sealed class ScheduleHandlers(Actor actor) : IJobHandlers
-    {
-        internal ConcurrentQueue<string?> States { get; } = new();
-        public bool CarriesWorkForItsStarter(string actorType, string typeData) => false;
-
-        public ValueTask<JobHandler?> FindAsync(WaitingJob job, CancellationToken token)
-        {
-            States.Enqueue(job.ScheduleState);
-            return ValueTask.FromResult<JobHandler?>(new(actor, "publish", new("orders", "daily")));
         }
     }
 

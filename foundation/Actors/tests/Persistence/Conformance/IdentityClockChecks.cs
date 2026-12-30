@@ -76,12 +76,12 @@ internal static class IdentityClockChecks
         public string Key=>"state-free-clock";public Type StateType=>typeof(ValueState);public int StateVersion=>1;
         public object CreateState(StartSpec s)=>new ValueState{Value=1};public object UpgradeState(string s,int v)=>throw new NotSupportedException();
         public ValueTask TurnAsync(ITurn t,CancellationToken c){if(t.Clock.Available)t.Clock.Capture();t.SetStatus(InstanceStatus.Finished);return ValueTask.CompletedTask;}
-        public ValueTask<object?> ExecuteJobAsync(IJob j,CancellationToken c)=>throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(SampleJob j,CancellationToken c)=>throw new NotSupportedException();
         public bool HandlesMetadata(Message m)=>m.Kind is "capture" or "release" or "resolve";
         public ValueTask MetadataAsync(ITurn t,InstanceStatus s,CancellationToken c)=>throw new InvalidOperationException("identity-only metadata deserialized state");
         public void TerminateMetadata(object s)=>throw new InvalidOperationException();
-        public bool ProtectsDeletion(object s,long now,ICommitClock clock)=>throw new InvalidOperationException("identity-only deletion deserialized state");
-        public bool CanUseIdentityOnly(object s,InstanceStatus status,ICommitClock clock)=>true;
+        public bool ProtectsDeletion(object s,long now,SampleClock clock)=>throw new InvalidOperationException("identity-only deletion deserialized state");
+        public bool CanUseIdentityOnly(object s,InstanceStatus status,SampleClock clock)=>true;
         public bool ProtectsIdentityDeletion(TerminalIdentity identity,long now,ICommitClockObservation clock)
         {
             Context.That(clock is not ICommitClock,"identity protection exposed a mutable clock");
@@ -102,6 +102,6 @@ internal static class IdentityClockChecks
             }
             return ValueTask.CompletedTask;
         }
-        private static string Release(ICommitClock clock,string reference){clock.Release(reference);return "released";}
+        private static string Release(SampleClock clock,string reference){clock.Release(reference);return "released";}
     }
 }

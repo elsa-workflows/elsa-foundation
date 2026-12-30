@@ -23,7 +23,7 @@ internal static partial class ShortWaitChecks
     {
         public override string Key => "scheduler-retry";
         public readonly List<string> Entries = [];
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Entries.Add(job.Instance.Id);
             return ValueTask.FromResult<object?>(job.Key);

@@ -3,12 +3,15 @@ using Xunit;
 
 namespace Elsa.Actors.Conformance;
 
-public sealed partial class ActorContributionTests
+public abstract partial class ActorContributionTests<TValue, TOutput, TSamples>
+    where TValue : class
+    where TOutput : class
+    where TSamples : IContributionSamples<TValue, TOutput>
 {
-    private static readonly ContributionRules WorkflowRules = ContributionRules.For(new Contributor(_ => { })
+    private static readonly ContributionRules HostRules = ContributionRules.For(new Contributor(_ => { })
     {
-        ContributionTypes = [typeof(ActorValueRecord), typeof(WorkflowOutputProjection)]
-    }, WorkflowContributions.Supported)!;
+        ContributionTypes = [typeof(TValue), typeof(TOutput)]
+    }, TSamples.Supported)!;
 
     [Fact]
     public void The_adapter_has_no_implicit_workflow_rules()
@@ -45,14 +48,14 @@ public sealed partial class ActorContributionTests
     public void A_fresh_in_memory_store_rejects_foreign_rules_for_its_mappers(bool terminal)
     {
         var rule = terminal
-            ? ContributionRule.For<WorkflowOutputProjection>(output => output)
-            : ContributionRule.For<ActorValueRecord>(value => value);
+            ? ContributionRule.For<TOutput>(output => output)
+            : ContributionRule.For<TValue>(value => value);
         var store = new InMemoryStore(1, () => 1);
         var actor = new Contributor(_ => { }) { ContributionTypes = [rule.Data] };
 
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor,
-            supported: [rule], mappings: InMemoryWorkflowContributions.Supported));
-        _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
+            supported: [rule], mappings: Mappings));
+        _ = new ActorAdapter(store, actor, supported: TSamples.Supported, mappings: Mappings);
     }
 
     [Fact]
@@ -93,13 +96,13 @@ public sealed partial class ActorContributionTests
     public void A_turn_cannot_switch_declarations_or_pass_a_different_copy_rule_to_the_same_mapper()
     {
         var actor = new Contributor(_ => { });
-        var alternate = new ContributionRules(actor.Type, actor.ContributionTypes, ContributionRule.For<ActorValueRecord>(value => value));
+        var alternate = new ContributionRules(actor.Type, actor.ContributionTypes, ContributionRule.For<TValue>(value => value));
         var buffer = new TurnContributions.Builder();
         buffer.Add(alternate, Omission);
-        Assert.Throws<InvalidOperationException>(() => buffer.Add(WorkflowRules, Omission));
+        Assert.Throws<InvalidOperationException>(() => buffer.Add(HostRules, Omission));
         var entries = buffer.Seal(new InstanceRow("actor", actor.Type, "data", InstanceStatus.Running, "1", 1, null, Creation: 1));
-        var mapper = new Mapper((value, _, rows) => rows.Stage(value.Key));
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
+        var mapper = new Mapper((value, _, rows) => rows.Stage(TSamples.Key(value)));
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<TValue, string>(actor.Type, HostRules, mapper)]);
         Assert.False(bindings.Supports(entries));
         var staged = new List<object>();
         Assert.Throws<InvalidOperationException>(() => bindings.Stage(entries, "tenant", "id", 1, 10, staged.Add));

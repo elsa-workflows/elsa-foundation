@@ -1,9 +1,10 @@
+using Elsa.Actors.Durable;
 using Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>Runs the engine owners of one host and the job workers that they share.</summary>
-internal sealed class LocalOwners(IReadOnlyList<IEngineNode> owners, JobWorkers workers) : IEngineOwner
+internal sealed class LocalOwners(IReadOnlyList<IEngineNode> owners, ActorJobHost workers) : IEngineOwner
 {
     // Leaves the owners time to stop within the default shutdown timeout of a .NET host, which is 30 seconds.
     private static readonly TimeSpan JobGrace = TimeSpan.FromSeconds(10);

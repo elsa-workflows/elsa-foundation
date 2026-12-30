@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     private async ValueTask<Committed> CommitRootPublicationAsync(CommitBatch batch, long sentAt, CancellationToken token)
     {
@@ -44,7 +44,7 @@ public sealed partial class EfStore
         }
 
         [CrossesPartitions(CrossPartitionWork.EventPublication)]
-        internal async Task PrepareAsync(EngineDb db, CancellationToken token)
+        internal async Task PrepareAsync(ActorDb db, CancellationToken token)
         {
             var source = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == Attempt.Key.Id &&
                 message.InboxScope == Attempt.Key.Scope && message.Partition == Fence.Partition && message.Seq == Attempt.Sequence &&
@@ -56,7 +56,7 @@ public sealed partial class EfStore
                 await EngineDialect.For(db).LockKeysAsync(db, [page.QualifiedKey], token);
         }
 
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token)
         {
             if (_ticket is not { } ticket) return false;
             await using var engine = EngineDialect.For(db).Open(db);
@@ -70,10 +70,10 @@ public sealed partial class EfStore
             };
         }
 
-        private async Task<bool> DeliverAsync(EngineDb db, EngineDbContext engine, RootPublicEventTicket ticket, long deadline, CancellationToken token)
+        private async Task<bool> DeliverAsync(ActorDb db, DbContext engine, RootPublicEventTicket ticket, long deadline, CancellationToken token)
         {
             await RequireWindowAsync();
-            var complete = ticket.Initial ? KeepAuthored(engine, ticket) : await DeliverPageAsync(db, engine, ticket, token);
+            var complete = ticket.Initial ? db.KeepAuthored(engine, ticket.Info) : await db.DeliverPageAsync(engine, ticket.Info, token);
             if (!(complete ? await ticket.SettleAsync(engine, Fence.Epoch, token) : await ticket.RequeueAsync(db, engine, Fence.Epoch, token))) return false;
             await RequireWindowAsync();
             return true;
@@ -85,33 +85,6 @@ public sealed partial class EfStore
             }
         }
 
-        /// <summary>Keeps the event of a workflow, which its ticket carried until now. The pages follow, so this is never the last step.</summary>
-        private static bool KeepAuthored(EngineDbContext engine, RootPublicEventTicket ticket)
-        {
-            var author = ticket.Author!;
-            var accepted = author.AcceptedAt!.Value;
-            RootPublicEventPublications.Add(engine, author.Tenant, ticket.QualifiedKey, ticket.EventId, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
-                RootAdmissionWire.DecodePayload(ticket.Payload.Text, ticket.Payload.Escaped), accepted, receiptUntil: null, checked(accepted + author.KeepFor));
-            engine.Add(ticket.NewDispatch());
-            return false;
-        }
-
-        /// <summary>Delivers the event to the next workflows: first to those that wait for it, then to those that it starts. True when it reached all.</summary>
-        private static async Task<bool> DeliverPageAsync(EngineDb db, EngineDbContext engine, RootPublicEventTicket ticket, CancellationToken token)
-        {
-            var (dispatch, publication) = await ticket.PendingDispatch(engine)
-                .Join(engine.Set<EventPublicationEntity>(), row => row.Occurrence, row => row.Occurrence, (dispatch, publication) => new { dispatch, publication })
-                .SingleOrDefaultAsync(token) is { } work ? (work.dispatch, work.publication) : throw PublicationShape();
-            if (publication.Key != ticket.QualifiedKey || DurableKeyJson.Read<string>(publication.EventId) != ticket.EventId) throw PublicationShape();
-            if (!dispatch.LiveComplete) await EventPages.DeliverAsync(db, engine, publication, dispatch, token);
-            else
-            {
-                if (await RootEventStarts.DispatchStagedPageAsync(engine, publication, outside: ticket.Author is null, token))
-                    dispatch.Status = (int)Contract.PublicationStatus.Matched;
-                await engine.SaveChangesAsync(token);
-            }
-            return dispatch.Status == (int)Contract.PublicationStatus.Matched;
-        }
     }
 
     private static StoreException PublicationShape() => new(Failure.Definite,

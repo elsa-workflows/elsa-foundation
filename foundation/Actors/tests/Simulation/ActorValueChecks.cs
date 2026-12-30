@@ -3,11 +3,10 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Simulation;
 
-internal static class FoundationValueChecks
+public static class ActorValueChecks
 {
-    internal static async Task Run(Action<bool, string> check)
+    public static async Task Run(Action<bool, string> check)
     {
-        await RecordedContributionChecks.Run(check);
         const long initial = 1_702_725_000_000;
         var now = initial;
         var store = new InMemoryStore(1, () => now) { IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100) };

@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class VersionTakeChecks
+public static class VersionTakeChecks
 {
-    internal static async Task Run(Func<EngineDb> create, IWorkerStore store, IWorkerStore cold)
+    public static async Task Run(Func<ActorDb> create, IWorkerStore store, IWorkerStore cold, Func<SqliteConnection, Func<ActorDb>> borrow)
     {
         var lease = TimeSpan.FromSeconds(10);
         Check.That((await Snapshot()).Fences.All(row => row.Epoch == 0 && row.Owner is null),
@@ -48,8 +48,7 @@ internal static class VersionTakeChecks
 
                 await using (var borrowed = new SqliteConnection(profile.Database.GetConnectionString()))
                 {
-                    var borrowedOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(borrowed).Options;
-                    var borrower = new EfStore(() => new EngineDb(borrowedOptions));
+                    var borrower = StoreFixture.Create(borrow(borrowed));
                     var empty = batch with { Turns = [] };
                     Check.That((await borrower.CommitAsync(empty)).Landed && (await borrower.CommitAsync(empty)).Landed,
                         "the owner can commit repeatedly over a borrowed closed connection");
@@ -115,7 +114,7 @@ internal static class VersionTakeChecks
             current with { JournalCodec = current.JournalCodec - 1 }, current with { JournalCodec = current.JournalCodec + 1 }];
     }
 
-    internal static async Task SetFormatAsync(Func<EngineDb> create, StoreFormat format)
+    internal static async Task SetFormatAsync(Func<ActorDb> create, StoreFormat format)
     {
         await using var db = create();
         var row = await db.StoreVersions.SingleAsync();

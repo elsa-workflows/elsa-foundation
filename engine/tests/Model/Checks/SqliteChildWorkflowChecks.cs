@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
@@ -21,7 +21,7 @@ internal static class SqliteChildWorkflowChecks
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).Options;
         EngineDb Open() => new EngineDb(options);
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         var tenant = EmbeddedActorTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
         const string creatorFaultChild = "creator-fault-child";
@@ -145,7 +145,7 @@ internal static class SqliteChildWorkflowChecks
                 !await db.Messages.AnyAsync(message => !message.Done, token),
                 "the child finishes once and creator and notice are settled");
 
-            Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&
+            Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Fence().Epoch &&
                 await displaced.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.IssuanceFencedAbsent &&
                 await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "the committed parent checkpoint disarms the absent issue in the same epoch; child finish alone does not release");
@@ -166,7 +166,7 @@ internal static class SqliteChildWorkflowChecks
             var cancelled = await WaitAsync(raceChild, row => row.Status == InstanceStatus.Cancelled);
             var endedRace = await WaitAsync(raceParent, row => row is { Status: InstanceStatus.Finished, Children: null });
             Check(await db.Database.SqlQuery<int>($"""
-                SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {endedRace.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {endedRace.Actor.Id} AND "Kind" = {ChildWitness.ChildFinished} AND NOT "Done"
                 """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelled.Revision == 2 && endedRace.Revision == 2, "the losing child cancels and its final notice closes the terminal registry without a new revision");
 
@@ -199,19 +199,19 @@ internal static class SqliteChildWorkflowChecks
             await WaitAsync(jobChild, row => row is { Status: InstanceStatus.Cancelled, Jobs: null, ParkAt: null });
             await WaitAsync(jobParent, row => row.Children is null);
             await partner.Cancelled.Task.WaitAsync(token);
-            Check(!await db.Messages.AnyAsync(row => row.Target == jobPark.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token),
+            Check(!await db.Messages.AnyAsync(row => row.Target == jobPark.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                 "selected Terminate closes the live job footprint and cancels the entered callback");
 
             var earlyParent = await StartAsync("creator-fault-parent", "creator-fault-parent");
             var earlyRegistered = await WaitAsync(earlyParent, row => row.Children is not null);
-            var earlyChildRef = await ReferenceAsync(ChildRegistry.Read(earlyRegistered.Children).Single());
+            var earlyChildRef = await ReferenceAsync(CommitObservations.Children(earlyRegistered.Children).Single());
             var earlyChild = await WaitAsync(earlyChildRef, row => row is { Revision: 1, ParkAt: not null });
             var earlyNotice = await WaitAsync(earlyParent, row => row.Revision == 2);
             Check(earlyChild.Parent == earlyRegistered.Actor.Id && earlyNotice is { Status: InstanceStatus.Running, Children: not null } &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message"
-                        WHERE "Target" = {earlyChild.Actor.Id} AND "InboxScope" = {EfStore.RootSelfScope} AND "Done"
-                            AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                        WHERE "Target" = {earlyChild.Actor.Id} AND "InboxScope" = {StoreProbe.RootSelfScope} AND "Done"
+                            AND "KeptBy" = {ParkedOperatorRows.Consumed}) AS "Value"
                     """).SingleAsync(token), "a fault in the child's creator turn keeps its start and commits a non-final parent notice");
             var creatorPark = await ChildBirthProofChecks.ReadBirthAsync(Open, tenant, earlyParent, earlyChildRef, 1, token);
             if (protection is not null)
@@ -229,8 +229,8 @@ internal static class SqliteChildWorkflowChecks
             await WaitAsync(bulkParent, row => row is { Revision: > 2, Children: null });
             await ServerChildWorkflowChecks.CheckOnlyChildEndedAsync(db, bulkParent, token);
             await SendAsync(bulkParent, "spawn-page-overflow", Fixture.Spawn);
-            var bulk = await WaitAsync(bulkParent, row => ChildRegistry.Read(row.Children).Count > CascadeProtocol.PageLimit);
-            var lastChild = await ReferenceAsync(ChildRegistry.Read(bulk.Children)[^1]);
+            var bulk = await WaitAsync(bulkParent, row => CommitObservations.Children(row.Children).Count > ChildWitness.CascadePageLimit);
+            var lastChild = await ReferenceAsync(CommitObservations.Children(bulk.Children)[^1]);
             var bulkSelection = (await reads.GetAsync(tenant, bulkParent, token))!.Selection;
             await SendAsync(bulkParent, "terminate-bulk", ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(bulkSelection)));
             await WaitAsync(bulkParent, row => row is { Status: InstanceStatus.Cancelled, Children: null });
@@ -257,7 +257,7 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(server: false);
             var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => new EngineDb(plannedOptions));
+            var parentProbe = new ComposedStore(() => new EngineDb(plannedOptions));
             await ParentReferenceReadChecks.VerifyAsync(server: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);
@@ -286,10 +286,10 @@ internal static class SqliteChildWorkflowChecks
                     throw new InvalidOperationException($"The SQLite host returned {result.Outcome} for {operation}: {result.Reason}.");
             }
 
-            async Task<(EfStore.RootImage Parent, ActorCore.ActorRef Child)> ChildAsync(ActorCore.ActorRef parentRef)
+            async Task<(StoreProbe.RootSnapshot Parent, ActorCore.ActorRef Child)> ChildAsync(ActorCore.ActorRef parentRef)
             {
                 var parent = await WaitAsync(parentRef, row => row.Children is not null);
-                var exact = ChildRegistry.Read(parent.Children).Single();
+                var exact = CommitObservations.Children(parent.Children).Single();
                 var childRef = await ReferenceAsync(exact);
                 await WaitAsync(childRef, row => row.Status == InstanceStatus.Running);
                 return (parent, childRef);
@@ -299,7 +299,7 @@ internal static class SqliteChildWorkflowChecks
                 SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {exact.Id} AND "Tenant" = {tenant.Tenant}
                 """).SingleAsync(token));
 
-            async Task<EfStore.RootImage> WaitAsync(ActorCore.ActorRef target, Func<EfStore.RootImage, bool> ready) =>
+            async Task<StoreProbe.RootSnapshot> WaitAsync(ActorCore.ActorRef target, Func<StoreProbe.RootSnapshot, bool> ready) =>
                 (await EventuallyAsync(successor, () => store.ReadFirstRootAsync(tenant.Tenant, target.Id, token),
                     row => row is not null && ready(row)))!;
 

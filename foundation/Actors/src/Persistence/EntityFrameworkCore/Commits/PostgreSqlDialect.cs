@@ -13,7 +13,6 @@ internal sealed class PostgreSqlDialect : EngineDialect
 {
     internal static readonly PostgreSqlDialect Instance = new();
 
-    private readonly SharedOptions<EnginePostgreSqlDbContext> _options = new(options => options.UseNpgsql());
 
     internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
@@ -67,14 +66,14 @@ internal sealed class PostgreSqlDialect : EngineDialect
     protected override string SelectFree(string table, string where, string order, int count) =>
         $"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count} FOR UPDATE SKIP LOCKED";
 
-    internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
+    internal override Task<StoreHead> HoldFormatAsync(ActorDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
 
     // Marks are written all the time, so this read shares the round trip that holds the format.
-    internal override Task<IReadOnlyList<EfStore.WorkerRoot>> HoldFormatAndFindAsync(EngineDb db, string[] actors, string[] references,
+    internal override Task<IReadOnlyList<EfStore.WorkerRoot>> HoldFormatAndFindAsync(ActorDb db, string[] actors, string[] references,
         CancellationToken token) => PostgresFormatHold.HoldAndFindAsync(db, actors, references, token);
 
     // Every transaction takes its locks in the order of their numbers, also when two names share one.
-    internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) =>
+    internal override Task LockKeysAsync(ActorDb db, string[] keys, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             SELECT pg_catalog.pg_advisory_xact_lock(ordered.lock_id)
             FROM (SELECT DISTINCT pg_catalog.hashtextextended(key COLLATE "C", 625728219) AS lock_id
@@ -82,7 +81,7 @@ internal sealed class PostgreSqlDialect : EngineDialect
             ORDER BY ordered.lock_id
             """, token);
 
-    internal override async Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    internal override async Task NumberAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         // The order between workflows does not matter.
         if (messages.DistinctBy(message => message.Target).Count() == messages.Count) return;
@@ -103,5 +102,4 @@ internal sealed class PostgreSqlDialect : EngineDialect
             AND NOT EXISTS (SELECT 1 FROM unnest(i.indcollation) key(id) WHERE key.id NOT IN (0, 'pg_catalog."C"'::regcollation))
         """;
 
-    protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EnginePostgreSqlDbContext(_options.For(host));
 }

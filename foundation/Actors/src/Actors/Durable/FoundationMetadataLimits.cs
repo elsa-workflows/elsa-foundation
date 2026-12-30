@@ -3,12 +3,15 @@ using Elsa.Actors.Storage;
 
 namespace Elsa.Actors.Durable;
 
-internal static class FoundationMetadataLimits
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public static class FoundationMetadataLimits
 {
     /// <summary>The most bytes one root message or checkpoint may hold.</summary>
-    internal const int RootContentBytes = 16 * 1024 * 1024 - 24 * 1024;
+    public const int PageRows = ParkLimits.PageRows;
+    public const int RecoveryBytes = ParkRecoveryCredit.LimitBytes;
+    public const int RootContentBytes = 16 * 1024 * 1024 - 24 * 1024;
 
-    internal const int MaxTurnSends = 10_000;
+    public const int MaxTurnSends = 10_000;
     /// <summary>Names are part of keys, and an index holds at most 1,700 bytes on SQL Server and 3,072 on MySQL.</summary>
     internal const int NameBytes = 256;
     internal const int KindBytes = 256;
@@ -19,25 +22,25 @@ internal static class FoundationMetadataLimits
     /// needs all of it, since an actor's id holds the caller's key there. A database keeps a digest, so its ids fit in 512.
     /// </summary>
     internal const int IssuedIdBytes = 2 * NameBytes + 160;
-    internal const int TypeDataBytes = 16 * 1_024;
-    internal const int MessageContentBytes = 16 * 1_024 * 1_024 - 2 * 24 * 1_024;
+    public const int TypeDataBytes = 16 * 1_024;
+    public const int MessageContentBytes = 16 * 1_024 * 1_024 - 2 * 24 * 1_024;
     internal const int StartContentBytes = MessageContentBytes - (TypeDataBytes - NameBytes);
     internal const int EventStartInputBytes = 64 * 1_024;
-    internal const int EventContentBytes = MessageContentBytes - 40 * 1_024 - EventStartInputBytes;
+    public const int EventContentBytes = MessageContentBytes - 40 * 1_024 - EventStartInputBytes;
 
     // The default UTF-8 fallback counts an unpaired UTF-16 code unit as three bytes. The permitted
     // key paths preserve the original code units separately; ordinary text has to round-trip.
     // SQL Server and MySQL ignore a space at the end when they compare, so two names must not differ in only that.
-    internal static bool FitsName(string value, bool preservesCodeUnits = false) =>
+    public static bool FitsName(string value, bool preservesCodeUnits = false) =>
         !value.EndsWith(' ') && Fits(value, NameBytes, preservesCodeUnits);
 
-    internal static bool FitsLiveWaitName(string value) => FitsName(value) && !value.Contains('\0');
+    public static bool FitsLiveWaitName(string value) => FitsName(value) && !value.Contains('\0');
 
     internal static bool ReservedMessageId(string id) => id.StartsWith('~') || id.StartsWith("key/", StringComparison.Ordinal);
-    internal static bool IsOutsideMessageId(string id) => !ReservedMessageId(id) && FitsName(id);
+    public static bool IsOutsideMessageId(string id) => !ReservedMessageId(id) && FitsName(id);
 
     internal static bool FitsKind(string value) => Fits(value, KindBytes, preservesCodeUnits: false);
-    internal static bool IsReservedKind(string kind) => kind.StartsWith("engine.", StringComparison.Ordinal) ||
+    public static bool IsReservedKind(string kind) => kind.StartsWith("engine.", StringComparison.Ordinal) ||
         kind is Kinds.Start or Kinds.JobFinished or Kinds.Event or Kinds.ChildFinished;
     internal static bool IsOrdinaryKind(string kind) => FitsKind(kind) && !IsReservedKind(kind);
     internal static bool FitsTarget(string value) => Fits(value, TargetBytes, preservesCodeUnits: false);
@@ -48,7 +51,7 @@ internal static class FoundationMetadataLimits
         if (!FitsKind(value)) throw new MetadataLimitExceeded(parameter, KindBytes);
     }
 
-    internal static bool FitsContent(string? value, int limit = MessageContentBytes) =>
+    public static bool FitsContent(string? value, int limit = MessageContentBytes) =>
         value is null || value.Length <= limit && Encoding.UTF8.GetByteCount(value) <= limit;
 
     internal static void RequireContent(string? value, string parameter, int limit = MessageContentBytes)
@@ -80,7 +83,7 @@ internal static class FoundationMetadataLimits
     }
 
     /// <summary>Whether a kept event's payload fits, also in the escaped form that a store needs for some texts.</summary>
-    internal static bool FitsRetainedEventPayload(string? payload) =>
+    public static bool FitsRetainedEventPayload(string? payload) =>
         FitsContent(payload, EventContentBytes) &&
         (!RequiresEnvelope(payload) || FitsContent(DurableKeyJson.Write(payload!), EventContentBytes));
 
@@ -97,7 +100,8 @@ internal static class FoundationMetadataLimits
     }
 }
 
-internal sealed class MetadataLimitExceeded(string parameter, int limit) :
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed class MetadataLimitExceeded(string parameter, int limit) :
     ArgumentException($"Metadata must be representable in its text encoding and fit in {limit:N0} bytes. A name must not end with a space.", parameter)
 {
     internal int LimitBytes { get; } = limit;

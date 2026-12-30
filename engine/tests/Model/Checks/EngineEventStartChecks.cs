@@ -106,15 +106,15 @@ internal static partial class EngineAuthoredEventChecks
                 pressureRelay = ServerHosting.BindEventStarts(open, scope, requests);
                 var signal = IWakeSignal.InProcess();
                 signal.Listen(target => woken.Add(target.Partition));
-                requests.Wake!.Attach(signal);
+                requests.Wake!.AttachSignal(signal);
                 await using var db = open();
                 var keys = await db.Partitions.Select(partition => partition.Id).ToArrayAsync(token);
-                pressure.Refresh(keys.ToDictionary(partition => partition, _ => pressure.Backlog.HighWater + 1));
+                pressure.RefreshBacklog(keys.ToDictionary(partition => partition, _ => pressure.HighWater() + 1));
                 var full = await pressureRelay.AdmitAsync(selectedNew.Id, Compose, UnexpectedProtect, token);
                 Check(full is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InboxFull, RetryAfter: not null } &&
                     (await pressureRelay.ListPendingAsync(token)).Contains(selectedNew),
                     "the Event relay observes owner pressure and retains the exact pending target");
-                pressure.Refresh(keys.ToDictionary(partition => partition, _ => 0));
+                pressure.RefreshBacklog(keys.ToDictionary(partition => partition, _ => 0));
             }
             Check((await events.For(other).AdmitAsync(selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch,
                 "another tenant cannot read or admit a captured target by its opaque ID");

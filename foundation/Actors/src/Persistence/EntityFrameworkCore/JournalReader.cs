@@ -11,7 +11,7 @@ using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Parti
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
 /// <summary>Reads the journal of a workflow. Each row holds the entries of one commit, which are numbered through the whole journal.</summary>
-internal sealed class JournalReader(StoreSnapshot snapshot, SnapshotWorkflow workflow)
+internal sealed class JournalReader(ActorSnapshot snapshot, SnapshotActor workflow)
 {
     private const int MaxEntryBytes = 256 * 1024;
     private const int MaxPageBytes = 1024 * 1024;

@@ -6,7 +6,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// the partition to read now. It is sent after the commit and is best effort: a lost hint costs the wait for the poll and
 /// nothing else. The first signal attached stays until it is detached.
 /// </summary>
-internal sealed class OwnerWake
+public sealed class OwnerWake
 {
     private IWakeSignal? _signal;
 
@@ -15,7 +15,7 @@ internal sealed class OwnerWake
     internal void Detach(IWakeSignal signal) => Interlocked.CompareExchange(ref _signal, null, signal);
 
     // A signal routes by partition only, so any address in the partition reaches its owner.
-    internal void Send(IEnumerable<int> partitions)
+    public void Send(IEnumerable<int> partitions)
     {
         if (Volatile.Read(ref _signal) is not { } signal) return;
         foreach (var partition in partitions) signal.Send(InstanceRef.In(partition, "wake"));

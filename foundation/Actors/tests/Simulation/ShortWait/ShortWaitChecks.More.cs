@@ -11,7 +11,7 @@ internal static partial class ShortWaitChecks
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var m in turn.Inbox)
-                if (m.Kind == Kinds.Start) state.Add(turn.Send(turn.Instance.Ref, "timer", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(15))));
+                if (m.Kind == Kinds.Start) state.Add(turn.Send(turn.Instance.Ref, "timer", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(15))));
                 else if (m.Kind == "recall") turn.Recall(state[0]);
                 else if (m.Kind == "send") { turn.Send(turn.Instance.Ref, "probe"); turn.Subscribe("after-recall", "w"); }
         }
@@ -26,7 +26,7 @@ internal static partial class ShortWaitChecks
         public readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public object CreateState(StartSpec s) => new List<string>();
         public object UpgradeState(string s, int v) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(IJob j, CancellationToken ct) => new((object?)null);
+        public ValueTask<object?> ExecuteJobAsync(SampleJob j, CancellationToken ct) => new((object?)null);
         public async ValueTask TurnAsync(ITurn t, CancellationToken ct)
         {
             foreach (var m in t.Inbox)
@@ -44,7 +44,7 @@ internal static partial class ShortWaitChecks
         public readonly TaskCompletionSource Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public object CreateState(StartSpec s) => new List<string>();
         public object UpgradeState(string s, int v) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(IJob j, CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(SampleJob j, CancellationToken ct) => throw new NotSupportedException();
         public async ValueTask TurnAsync(ITurn turn, CancellationToken ct)
         {
             var state = (List<string>)turn.State;
@@ -58,12 +58,12 @@ internal static partial class ShortWaitChecks
         public override string Key => "race-job-order";
         public readonly TaskCompletionSource Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Attempts;
-        public override async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken ct) { Interlocked.Increment(ref Attempts); await Resume.Task; return null; }
+        public override async ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken ct) { Interlocked.Increment(ref Attempts); await Resume.Task; return null; }
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var m in turn.Inbox)
                 if (m.Kind == Kinds.Start)
-                { turn.Send(turn.Instance.Ref, "timer", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(20))); turn.StartJob("job"); }
+                { turn.Send(turn.Instance.Ref, "timer", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(20))); turn.StartJob("job"); }
                 else if (m.Kind == Kinds.JobFinished) state.Add("result");
                 else if (m.Kind == "timer") state.Add("timer");
         }
@@ -80,12 +80,12 @@ internal static partial class ShortWaitChecks
         private int _attempt;
         public object CreateState(StartSpec s) => new List<string>();
         public object UpgradeState(string s, int v) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(IJob j, CancellationToken ct) => new((object?)null);
+        public ValueTask<object?> ExecuteJobAsync(SampleJob j, CancellationToken ct) => new((object?)null);
         public async ValueTask TurnAsync(ITurn t, CancellationToken ct)
         {
             var state = (List<string>)t.State;
             foreach (var m in t.Inbox)
-                if (m.Kind == Kinds.Start) { state.Add(t.Send(t.Instance.Ref, "timer", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(100)))); t.Send(t.Instance.Ref, "pause"); }
+                if (m.Kind == Kinds.Start) { state.Add(t.Send(t.Instance.Ref, "timer", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(100)))); t.Send(t.Instance.Ref, "pause"); }
                 else if (m.Kind == "pause" && Interlocked.Increment(ref _attempt) == 1) { if (RecallBeforeAwait) t.Recall(state[0]); Entered.TrySetResult(); await Go.Task; if (!RecallBeforeAwait) t.Recall(state[0]); Done.TrySetResult(); }
                 else if (m.Kind == "timer") state.Add("timer");
         }
@@ -101,7 +101,7 @@ internal static partial class ShortWaitChecks
         public readonly TaskCompletionSource Second = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public object CreateState(StartSpec s) => new List<string>();
         public object UpgradeState(string s, int v) => throw new NotSupportedException();
-        public async ValueTask<object?> ExecuteJobAsync(IJob j, CancellationToken ct) { if (Interlocked.Increment(ref Attempts) == 2) Second.TrySetResult(); await Resume.Task; return null; }
+        public async ValueTask<object?> ExecuteJobAsync(SampleJob j, CancellationToken ct) { if (Interlocked.Increment(ref Attempts) == 2) Second.TrySetResult(); await Resume.Task; return null; }
         public async ValueTask TurnAsync(ITurn t, CancellationToken ct)
         {
             var state = (List<string>)t.State;
@@ -117,7 +117,7 @@ internal static partial class ShortWaitChecks
         public int Attempts;
         public readonly TaskCompletionSource A = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource B = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public override async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken ct) { Interlocked.Increment(ref Attempts); await (job.Key == "A" ? A.Task : B.Task); return null; }
+        public override async ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken ct) { Interlocked.Increment(ref Attempts); await (job.Key == "A" ? A.Task : B.Task); return null; }
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var m in turn.Inbox)
@@ -136,7 +136,7 @@ internal static partial class ShortWaitChecks
         public readonly List<string[]> Batches = [];
         public object CreateState(StartSpec s) => new List<string>();
         public object UpgradeState(string s, int v) => throw new NotSupportedException();
-        public async ValueTask<object?> ExecuteJobAsync(IJob j, CancellationToken ct) { Interlocked.Increment(ref Attempts); await (j.Key switch { "A" => A.Task, "B" => B.Task, _ => C.Task }); return null; }
+        public async ValueTask<object?> ExecuteJobAsync(SampleJob j, CancellationToken ct) { Interlocked.Increment(ref Attempts); await (j.Key switch { "A" => A.Task, "B" => B.Task, _ => C.Task }); return null; }
         public async ValueTask TurnAsync(ITurn t, CancellationToken ct)
         {
             if (t.Inbox.Any(m => m.Kind == Kinds.Start)) { t.StartJob("A"); t.StartJob("B"); t.StartJob("C"); return; }
@@ -158,12 +158,12 @@ internal static partial class ShortWaitChecks
         public readonly TaskCompletionSource Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public object CreateState(StartSpec s) => new List<string>();
         public object UpgradeState(string s, int v) => throw new NotSupportedException();
-        public async ValueTask<object?> ExecuteJobAsync(IJob j, CancellationToken ct) { Interlocked.Increment(ref Attempts); Started.TrySetResult(); await Resume.Task; return null; }
+        public async ValueTask<object?> ExecuteJobAsync(SampleJob j, CancellationToken ct) { Interlocked.Increment(ref Attempts); Started.TrySetResult(); await Resume.Task; return null; }
         public ValueTask TurnAsync(ITurn t, CancellationToken ct)
         {
             var state = (List<string>)t.State;
             foreach (var m in t.Inbox)
-                if (m.Kind == Kinds.Start) { state.Add("sealed"); t.Record("sealed-entry"); state.Add(t.Send(t.Instance.Ref, "timer", options: new SendOptions(Delay: TimeSpan.FromMilliseconds(100)))); t.StartJob("body"); t.Send(t.Instance.Ref, "fail"); }
+                if (m.Kind == Kinds.Start) { state.Add("sealed"); t.Record("sealed-entry"); state.Add(t.Send(t.Instance.Ref, "timer", options: new SampleSend(Delay: TimeSpan.FromMilliseconds(100)))); t.StartJob("body"); t.Send(t.Instance.Ref, "fail"); }
                 else if (m.Kind == "fail") { t.Recall(state[1]); t.CancelJob("body"); if (!RefuseWrite) throw new InvalidOperationException("expected park"); t.Subscribe("force-write", "wait"); }
             return ValueTask.CompletedTask;
         }

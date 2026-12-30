@@ -70,16 +70,16 @@ public sealed partial class EnginePublishedExecuteTests
     // last one joined. While partitions still move, a first turn can lose its owner, and an owner without one takes no start.
     private static async Task WaitUntilTheClusterHasSettledAsync(OneNodeHost host, int nodes, CancellationToken token)
     {
-        while (await host.QueryAsync(engine => engine.Set<NodeEntity>().CountAsync(token)) != nodes) await Task.Delay(50, token);
-        var joined = await host.QueryAsync(engine => engine.Set<NodeEntity>().MaxAsync(node => node.SeenAt, token));
+        while (await host.QueryAsync(engine => engine.NodeRows().CountAsync(token)) != nodes) await Task.Delay(50, token);
+        var joined = await host.QueryAsync(engine => engine.NodeRows().MaxAsync(node => node.SeenAt, token));
         while (!await host.QueryAsync(HasSettledAsync)) await Task.Delay(50, token);
 
         async Task<bool> HasSettledAsync(EngineDbContext engine)
         {
-            var held = await engine.Set<PartitionEntity>().Where(partition => partition.Owner != null).GroupBy(partition => partition.Owner)
+            var held = await engine.PartitionRows().Where(partition => partition.Owner != null).GroupBy(partition => partition.Owner)
                 .Select(owned => owned.Count()).ToListAsync(token);
             return held.Count == nodes && held.Max() <= Math.Ceiling((double)held.Sum() / nodes) &&
-                await engine.Set<NodeEntity>().AllAsync(node => node.SeenAt > joined, token);
+                await engine.NodeRows().AllAsync(node => node.SeenAt > joined, token);
         }
     }
 }

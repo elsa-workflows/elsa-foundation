@@ -7,7 +7,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// <summary>
 /// Removes the last rows of deleted workflows whose time has passed, in the open transaction of <paramref name="db"/>. Hosts may sweep at the same time.
 /// </summary>
-internal sealed class RetiredRowSweep(EngineDb db, EngineDbContext engine)
+internal sealed class RetiredRowSweep(ActorDb db, DbContext engine)
 {
     /// <summary>How long a row that something still needs is left alone, so that such rows don't slow every sweep.</summary>
     private static readonly TimeSpan NeededRowDelay = TimeSpan.FromDays(1);
@@ -33,7 +33,7 @@ internal sealed class RetiredRowSweep(EngineDb db, EngineDbContext engine)
         ids = [.. expired.Select(row => row.Id)];
         var references = expired.Select(row => row.Reference!).ToArray();
         await dialect.OfWorkflows<JournalEntryEntity>(engine, ids).ExecuteDeleteAsync(token);
-        await WorkflowProjectionCleanup.DeleteExpiredAsync(engine, references, token);
+        await db.DeleteExpiredAsync(engine, references, token);
         await engine.Set<RootBirthEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<StoredActor>().Where(row => ids.Contains(row.Id)).ExecuteDeleteAsync(token);
         return expired.Count;
@@ -45,8 +45,13 @@ internal sealed class RetiredRowSweep(EngineDb db, EngineDbContext engine)
     /// </summary>
     private IQueryable<StoredActor> Needed(string[] ids)
     {
-        var occurrences = ScheduleLineage.LiveOccurrences(engine);
-        var schedules = ScheduleLineage.ScheduleReferences(engine);
+        var occurrences = db.RetentionHolds(engine);
+        var schedules = db.RetainedReferences(engine);
+        if (occurrences is null && schedules is null)
+            return engine.Set<StoredActor>().Where(run => ids.Contains(run.Id) && (
+                engine.Set<ChildCascadeEntity>().Any(cascade => cascade.Reference == run.Reference) ||
+                engine.Set<StoredActor>().Any(child => child.Parent == run.Id)));
+        if (occurrences is null || schedules is null) throw new InvalidOperationException("Incomplete retention binding.");
         return engine.Set<StoredActor>().Where(run => ids.Contains(run.Id) && (
             engine.Set<ChildCascadeEntity>().Any(cascade => cascade.Reference == run.Reference) ||
             engine.Set<StoredActor>().Any(child => child.Parent == run.Id) ||

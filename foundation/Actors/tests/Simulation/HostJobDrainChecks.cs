@@ -2471,7 +2471,7 @@ internal static class HostJobDrainChecks
         {
             AfterReleaseAsync = holdAfterRelease ? _ => HoldAsync() : null
         };
-        await using var service = new NodeHostedService("test", node.Node, _ => escalated = true, Timeout,
+        await using var service = new NodeLifetime("test", node.Node, _ => escalated = true, Timeout,
             async (_, _, token) =>
             {
                 await node.StartAsync(fixture.Host(node, new JobProbe(), fixture.Store, ownedSet: true), token);

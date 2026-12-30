@@ -3,7 +3,8 @@ using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Durable;
+using Elsa.Actors.Testing.InMemory;
 
 namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 
@@ -11,29 +12,29 @@ namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 internal static class InMemoryWorkflowContributions
 {
     internal sealed record RecordedValue(ActorContributionContext Context, ActorRecordedValueKind Kind, string Key,
-        string ActivityExecution, ActorRecordedValueStatus Status, int Size, ImmutableArray<byte>? Payload, long? ExpiresAt) : IInMemoryContributionRow
+        string ActivityExecution, ActorRecordedValueStatus Status, int Size, ImmutableArray<byte>? Payload, long? ExpiresAt) : InMemoryRow
     {
-        public IInMemoryContributionRow Snapshot() => this;
+        public override InMemoryRow Snapshot() => this;
     }
 
-    internal sealed record RecordedOutput(ActorContributionContext Context, string Names, ImmutableArray<byte>? Value) : IInMemoryContributionRow
+    internal sealed record RecordedOutput(ActorContributionContext Context, string Names, ImmutableArray<byte>? Value) : InMemoryRow
     {
-        public IInMemoryContributionRow Snapshot() => this;
+        public override InMemoryRow Snapshot() => this;
     }
 
-    private static readonly InMemoryContributionMapping[] Mappings =
+    private static readonly InMemoryMapping[] Mappings =
     [
-        InMemoryContributionMapping.For<ActorValueRecord, RecordedValue>(WorkflowContributions.Value, new RecordedValueMapper()),
-        InMemoryContributionMapping.For<WorkflowOutputProjection, RecordedOutput>(WorkflowContributions.Output, new WorkflowOutputMapper())
+        InMemoryMapping.For<ActorValueRecord, RecordedValue>(WorkflowContributions.Value, new RecordedValueMapper()),
+        InMemoryMapping.For<WorkflowOutputProjection, RecordedOutput>(WorkflowContributions.Output, new WorkflowOutputMapper())
     ];
 
-    internal static ReadOnlySpan<InMemoryContributionMapping> Supported => Mappings;
+    internal static ReadOnlySpan<InMemoryMapping> Supported => Mappings;
 
-    internal static RecordedOutput? RecordedOutputFor(this InMemoryStore store, CreationAddress address) =>
-        store.ContributionRowsFor<RecordedOutput>(address).SingleOrDefault();
+    internal static RecordedOutput? RecordedOutputFor(this IWorkerStore store, CreationAddress address) =>
+        InMemoryMapping.Read<RecordedOutput>(store, address).SingleOrDefault();
 
-    internal static ImmutableArray<RecordedValue> RecordedValuesFor(this InMemoryStore store, CreationAddress address) =>
-        store.ContributionRowsFor<RecordedValue>(address);
+    internal static ImmutableArray<RecordedValue> RecordedValuesFor(this IWorkerStore store, CreationAddress address) =>
+        InMemoryMapping.Read<RecordedValue>(store, address);
 
     private sealed class WorkflowOutputMapper : IActorContributionMapper<WorkflowOutputProjection>
     {

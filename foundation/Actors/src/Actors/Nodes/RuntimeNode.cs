@@ -52,7 +52,7 @@ public sealed record LoopOptions
 /// stand-down it asks for runs at their next pass, which the heartbeat wakes the pass loop for.
 /// </para>
 /// </summary>
-internal sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
+public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 {
     private readonly PartitionRuntime _runtime;
     private readonly LoopOptions _options;
@@ -123,7 +123,7 @@ internal sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     /// once for each distinct error its loops survive (the heartbeat, the beside loop, balancing, passes), whose repeats
     /// are only counted (<see cref="Errors"/>). The host logs it; the fault is also on <see cref="LastError"/>. It runs
     /// inline on the stop's path and must not block: hand slow work off.</param>
-    public RuntimeNode(string node, IMembership membership, int partitions, LoopOptions? options = null, IWakeSignal? wake = null,
+    internal RuntimeNode(string node, IMembership membership, int partitions, LoopOptions? options = null, IWakeSignal? wake = null,
         Func<CancellationToken, Task>? beside = null, Func<CancellationToken, Task>? beforeRelease = null, Action<Exception>? onFault = null)
     {
         _beside = beside;
@@ -141,7 +141,7 @@ internal sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 
     internal int InitialLocalOwners { init => _runtime.InitialLocalOwners = value; }
     public string Node => _runtime.Node;
-    public PartitionRuntime Runtime => _runtime;
+    internal PartitionRuntime Runtime => _runtime;
     public int ScopeOf(InstanceRef actor) => _runtime.ScopeOf(actor);
     public ValueTask WakeAsync(InstanceRef actor, CancellationToken cancellationToken = default) => _runtime.WakeAsync(actor, cancellationToken);
 
@@ -156,7 +156,7 @@ internal sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 
     // The address and partition come from the same committed admission. This only records the hint.
     // The node's loop delivers it to the current activation without calling the wake transport.
-    internal void WakeLocalInbox(int scope, string actor)
+    public void WakeLocalInbox(int scope, string actor)
     {
         if (_gone || (uint)scope >= (uint)_due.Length) return;
         Volatile.Write(ref _localInboxWakes[scope], actor);
@@ -184,7 +184,9 @@ internal sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     internal Action<bool>? CloseQualifiedResults { private get; set; }
     internal bool IsStopping => Volatile.Read(ref _halted) is not null || _gone;
 
-    public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
+    ValueTask IActorRuntime.StartAsync(IScopeHost host, CancellationToken cancellationToken) => StartAsync(host, cancellationToken);
+
+    internal async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
     {
         var heartbeatEvery = host is INodeLeaseHost { NodeLease: { } lease } ? Cadence(lease, _options) : (TimeSpan?)null;
         await _runtime.StartAsync(host, cancellationToken);

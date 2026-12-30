@@ -10,7 +10,7 @@ internal sealed class IdentityMetadataTurn(TurnInput input) : IIdentityMetadataT
     private readonly HashSet<InboxKey> _answered=[];
     public TerminalIdentity Identity=>TerminalIdentity.From(input.Row!);
     public long Now=>input.Services.Now;
-    public ICommitClock Clock=>_durable.Clock;
+    public SampleClock Clock=>new(_durable.Clock);
     public IReadOnlyList<Message> Inbox=>input.Taken.Select(t=>t.Message).ToList();
     public void Reply(Message message,object? value)
     {

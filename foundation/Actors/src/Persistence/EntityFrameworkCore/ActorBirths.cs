@@ -8,10 +8,10 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
 /// <summary>A birth identifies the actor before its first turn and after retirement, until the final sweep.</summary>
-internal static class ActorBirths
+public static class ActorBirths
 {
     // Keep these queries in the caller's snapshot or delivery transaction. A schedule joins its own rows to the birth.
-    internal static IQueryable<Birth> Query(DbContext engine) =>
+    public static IQueryable<Birth> Query(DbContext engine) =>
         engine.Set<RootBirthEntity>().Select(birth => new Birth
         {
             Reference = birth.Reference, Tenant = birth.Tenant, Actor = birth.Actor, Partition = birth.Partition,
@@ -53,24 +53,24 @@ internal static class ActorBirths
     }
 
     /// <summary>The fields that identify an exact first turn, even after its start receipt expires.</summary>
-    internal sealed record Root(string Tenant, string Reference, string Actor, int Partition, string Creator, long FirstRevision, string Fingerprint);
+    public sealed record Root(string Tenant, string Reference, string Actor, int Partition, string Creator, long FirstRevision, string Fingerprint);
 
     private static IQueryable<RootBirthEntity> Find(DbContext engine, Root root) =>
         engine.Set<RootBirthEntity>().Where(birth => birth.Tenant == root.Tenant && birth.Reference == root.Reference &&
             birth.Actor == root.Actor && birth.Partition == root.Partition && birth.Creation == 1 && birth.Creator == root.Creator &&
             birth.FirstRevision == root.FirstRevision && birth.Fingerprint == root.Fingerprint);
 
-    internal static Task<bool> IsBornAsync(DbContext engine, Root root, CancellationToken token) =>
+    public static Task<bool> IsBornAsync(DbContext engine, Root root, CancellationToken token) =>
         Find(engine, root).AnyAsync(token);
 
-    internal static Task<bool> IsRetiredAsync(DbContext engine, Root root, CancellationToken token) =>
+    public static Task<bool> IsRetiredAsync(DbContext engine, Root root, CancellationToken token) =>
         Find(engine, root).AnyAsync(birth => engine.Set<StoredActor>().Any(row =>
             row.Id == birth.Actor && row.Partition == birth.Partition && row.Tenant == birth.Tenant &&
             row.Reference == birth.Reference && row.Retired && row.Status != (int)ActorStatus.Running &&
             row.TerminalRevision > 0 && row.TerminalAt != null && row.WriteRevision == row.Revision), token);
 
     // A reference, actor or creator on its own still rules out proof of absence.
-    internal static IQueryable<string> PossibleMatches(DbContext engine, Root root, IQueryable<string> references) =>
+    public static IQueryable<string> PossibleMatches(DbContext engine, Root root, IQueryable<string> references) =>
         references.Where(reference => reference == root.Reference)
             .Concat(engine.Set<RootBirthEntity>().Where(birth => birth.Reference == root.Reference || birth.Actor == root.Actor)
                 .Select(birth => birth.Reference))
@@ -78,19 +78,19 @@ internal static class ActorBirths
             .Concat(engine.Set<StoredMessage>().Where(message => message.InboxScope == 0 && message.Id == root.Creator).Select(message => message.Id));
 
     // Executable protection follows the actor address. An exact birth proof also checks the tenant and reference.
-    internal static IQueryable<ExecutableBinding> ExecutableBindings(DbContext engine) =>
+    public static IQueryable<ExecutableBinding> ExecutableBindings(DbContext engine) =>
         engine.Set<RootBirthEntity>().Select(birth => new ExecutableBinding
         {
             Tenant = birth.Tenant, Reference = birth.Reference, Executable = birth.Executable,
             Retired = engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Partition == birth.Partition && row.Retired)
         });
 
-    internal sealed class ExecutableBinding
+    public sealed class ExecutableBinding
     {
-        internal required string Tenant { get; init; }
-        internal required string Reference { get; init; }
-        internal required string? Executable { get; init; }
-        internal required bool Retired { get; init; }
+        public required string Tenant { get; init; }
+        public required string Reference { get; init; }
+        public required string? Executable { get; init; }
+        public required bool Retired { get; init; }
     }
 
     internal static void Add(DbContext engine, Root root, string? executable) =>
@@ -103,7 +103,7 @@ internal static class ActorBirths
     internal static void AddReceipt(DbContext engine, string tenant, string operation, string reference, long until) =>
         engine.Add(new StartReceiptEntity { Tenant = tenant, Operation = operation, Reference = reference, Until = until });
 
-    internal static async Task<bool> TryClaimReceiptAsync(EngineDialect dialect, EngineDbContext engine,
+    internal static async Task<bool> TryClaimReceiptAsync(ActorRowLocks dialect, DbContext engine,
         string tenant, string operation, string reference, long now, long until, CancellationToken token)
     {
         var receipt = await dialect.Hold<StartReceiptEntity>(engine, "\"Tenant\" = {0} AND \"Operation\" = {1}", tenant, operation)
@@ -117,15 +117,15 @@ internal static class ActorBirths
 
     internal sealed record PendingCreator(string Reference, string? Start);
 
-    internal sealed class Birth
+    public sealed class Birth
     {
-        internal required string Reference { get; init; }
-        internal required string Tenant { get; init; }
-        internal required string Actor { get; init; }
-        internal required int Partition { get; init; }
-        internal required long Creation { get; init; }
-        internal required string Creator { get; init; }
-        internal required string Fingerprint { get; init; }
-        internal required bool Retired { get; init; }
+        public required string Reference { get; init; }
+        public required string Tenant { get; init; }
+        public required string Actor { get; init; }
+        public required int Partition { get; init; }
+        public required long Creation { get; init; }
+        public required string Creator { get; init; }
+        public required string Fingerprint { get; init; }
+        public required bool Retired { get; init; }
     }
 }

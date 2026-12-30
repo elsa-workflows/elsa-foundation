@@ -89,7 +89,7 @@ internal static class OpaqueTickets
         public int StateVersion => 1;
         public object CreateState(StartSpec spec) => 0;
         public object UpgradeState(string state, int version) => 0;
-        public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Executed.Add(job.Key);
             return new(Bodies[job.Key].Task.WaitAsync(token));

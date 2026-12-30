@@ -7,22 +7,21 @@ using StoredWait = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Subscripti
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Finds the workflows that wait for an event. The caller holds the lock of the event's key.</summary>
-internal static class EventWaits
+public static class EventWaits
 {
     // SQL Server takes 2,100 parameters in a statement.
     private const int HeldAtOnce = 1_000;
 
-    internal static Task<bool> IsSkippedAsync(DbContext engine, EventWait wait, string key, string eventId, CancellationToken token)
+    public static Task<bool> IsSkippedAsync(DbContext engine, EventWait wait, string key, string eventId, CancellationToken token)
     {
         var digest = FoundationRootCreator.OperationDigest(eventId);
         return engine.Set<ParkSkippedEventEntity>()
             .AnyAsync(row => row.Reference == wait.Reference && row.Key == key && row.Wait == wait.Wait && row.Event == digest, token);
     }
 
-    /// <inheritdoc cref="IEventTransaction.HoldEventWaitsAsync"/>
     /// <param name="after">The wait to begin after, or null.</param>
-    internal static async Task<IReadOnlyList<EventWait>> HoldAsync(EngineDb db, EngineDbContext engine, string tenant, string key, string eventId,
-        SubscriptionPosition? after, int limit, CancellationToken token)
+    public static async Task<IReadOnlyList<EventWait>> HoldAsync(ActorDb db, DbContext engine, string tenant, string key, string eventId,
+        (string Instance, string Wait)? after, int limit, CancellationToken token)
     {
         var digest = FoundationRootCreator.OperationDigest(eventId);
         var skipped = engine.Set<ParkSkippedEventEntity>().Where(row => row.Key == key && row.Event == digest);

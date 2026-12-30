@@ -5,29 +5,28 @@ using static Elsa.Architecture.Tests.RepoPaths;
 namespace Elsa.Architecture.Tests;
 
 /// <summary>
-/// The storage contract of the workflow engine names no database technology (ADR 0102), so that a provider that is not
-/// relational can implement it. The engine project holds the contract and how a host selects a store.
+/// The actor runtime and workflow engine keep database technology in providers so a non-relational store
+/// can implement their contracts (ADRs 0102 and 0105).
 /// </summary>
 public sealed partial class EngineStoreContractGuardTests
 {
-    private const string Contract = "engine/src/Elsa.Workflows.Engine";
-
-    [Fact]
-    public void Contract_NamesNoDatabaseTechnology()
+    [Theory]
+    [InlineData("foundation/Actors/src/Actors", "Admissions/SharedStoreTransaction.cs")]
+    [InlineData("engine/src/Elsa.Workflows.Engine", "Actors/IEngineStore.cs")]
+    public void Contract_NamesNoDatabaseTechnology(string directory, string contract)
     {
-        var project = Path.Combine(RepoRoot, Contract);
+        var project = Path.GetFullPath(Path.Join(RepoRoot, directory));
         var sources = Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(project, "*.csproj"))
             .Where(path => !IsBuildOutput(path)).ToArray();
-        Assert.Contains(sources, path => Path.GetFileName(path) == "SharedStoreTransaction.cs");
-        Assert.Contains(sources, path => Path.GetFileName(path) == "IEngineStore.cs");
+        Assert.Contains(Path.GetFullPath(Path.Join(project, contract)), sources);
         Assert.Contains(sources, path => Path.GetExtension(path) == ".csproj");
 
         var offenders = sources.Where(path => File.ReadLines(path).Any(NamesDatabaseTechnology))
             .Select(path => Path.GetRelativePath(RepoRoot, path)).Order(StringComparer.Ordinal).ToArray();
 
         Assert.True(offenders.Length == 0,
-            "The workflow engine's storage contract must not use ADO.NET, EF Core or a database driver. Move this into a provider:" +
+            $"The storage contract in {directory} must not use ADO.NET, EF Core or a database driver. Move this into a provider:" +
             Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 

@@ -36,9 +36,9 @@ internal static partial class SqliteHostLifetimeChecks
             var sibling = (await ingress.SendAsync(scope, start, "sibling", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var target = new ActorCore.Target.Ref(actor);
             await using var db = OpenDb(file);
-            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
+            var cursor = (await InlinePromotion.ReadIssuerAsync(db, token)).CreateReadCursor();
             var probe = new ParkOpeningActor();
-            var raw = new EfStore(() => OpenDb(file));
+            var raw = new ComposedStore(() => OpenDb(file));
             ActorCore.ActorView park;
             ActorCore.Page<ActorCore.DeliveryView> first;
             long earlierEpoch;
@@ -47,12 +47,11 @@ internal static partial class SqliteHostLifetimeChecks
                 await owner.StartAsync(token);
                 await WaitForRootAsync(raw, scope.Tenant, actor, 1, token);
                 Require(await reads.GetAsync(scope, actor, token) is { Header.Status: ActorCore.ActorStatus.Running, Park: null, Selection: { } running } &&
-                    RootSelection.MatchesRunning(cursor, running, scope.Tenant, actor.Id),
+                    ParkedOperatorSelections.MatchesRunning(cursor, running, scope.Tenant, actor.Id),
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new SnapshotPause();
-                var observing = new EfStore(() => OpenDb(file, observation));
-                var previous = observing.Reads.ReadActorAsync(scope.Tenant, actor.Id, token);
+                var previous = RootListFixture.ReadAsync(() => OpenDb(file, observation), scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = HostClock.Now + 60_000;
                 Require(await ingress.SendAsync(scope, target, "poison", "fail", "\"poison\"", cancellationToken: token) is
@@ -66,10 +65,10 @@ internal static partial class SqliteHostLifetimeChecks
                 park = (await reads.GetAsync(scope, actor, token))!;
                 observation.Resume.TrySetResult();
                 var earlier = await previous;
-                Require(earlier is { Item: { Status: InstanceStatus.Running, ParkAt: null } } && earlier.Value.AsOf < park.Park!.At,
+                Require(earlier is { Status: InstanceStatus.Running, ParkAt: null } && earlier.Value.AsOf < park.Park!.At,
                     "a read that pins its clock before a concurrent Park returns the earlier snapshot and time");
                 Require(park is { Header: { Status: ActorCore.ActorStatus.Faulted, Fault: ContinuationFault, EndedAt: null }, Park.At: > 0, Selection: not null } &&
-                    park.AsOf >= park.Park.At && RootSelection.OpenPark(cursor, park.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, park.Park.At),
+                    park.AsOf >= park.Park.At && ParkedOperatorSelections.OpenPark(cursor, park.Selection, scope.Tenant, actor.Id) == new ParkStamp(2, park.Park.At),
                     "the SQLite point read returns the durable fault and exact Park selection");
                 Require(await reads.GetAsync(other, actor, token) is null &&
                     await reads.InboxAsync(other, actor, cancellationToken: token) is { Items.Count: 0, Next: null, AsOf: > 0 },
@@ -151,7 +150,7 @@ internal static partial class SqliteHostLifetimeChecks
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains(StoreVersionEntity.Table, StringComparison.Ordinal) && ClockSampled.TrySetResult())
+            if (command.CommandText.Contains(ParkedOperatorReads.VersionTable, StringComparison.Ordinal) && ClockSampled.TrySetResult())
                 await Resume.Task.WaitAsync(cancellationToken);
             return result;
         }

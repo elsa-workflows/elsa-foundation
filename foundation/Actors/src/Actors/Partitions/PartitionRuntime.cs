@@ -4,7 +4,7 @@ using Elsa.Actors.Ownership;
 namespace Elsa.Actors.Partitions;
 
 /// <summary>The owner's defaults of 12 November. A test or the simulation may choose its own.</summary>
-internal static class Defaults
+public static class Defaults
 {
     /// <summary>A node's lease.</summary>
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(10);

@@ -13,24 +13,24 @@ internal sealed class StoreTransaction : IAsyncDisposable
     private const int Attempts = 3;
 
     private readonly IDbContextTransaction _transaction;
-    private readonly RootIssuer? _issuer;
+    private readonly ActorIssuer? _issuer;
 
-    private StoreTransaction(EngineDb db, IDbContextTransaction transaction, EngineDialect dialect, StoreHead head)
+    private StoreTransaction(ActorDb db, IDbContextTransaction transaction, EngineDialect dialect, StoreHead head)
     {
         (Db, _transaction, Dialect, Now, _issuer) = (db, transaction, dialect, head.Now, head.Issuer);
         Engine = dialect.Open(db);
     }
 
-    internal EngineDb Db { get; }
+    internal ActorDb Db { get; }
 
     internal EngineDialect Dialect { get; }
 
-    internal EngineDbContext Engine { get; }
+    internal DbContext Engine { get; }
 
     /// <summary>The time of the database when the transaction began, in Unix milliseconds.</summary>
     internal long Now { get; }
 
-    internal RootIssuer Issuer => _issuer ?? throw StoreIssuer.Missing();
+    internal ActorIssuer Issuer => _issuer ?? throw StoreIssuer.Missing();
 
     /// <summary>The work sets this when it changed nothing after all. A commit waits for the disk, also when the work only locked rows.</summary>
     internal bool HasNoChanges { get; set; }
@@ -45,8 +45,8 @@ internal sealed class StoreTransaction : IAsyncDisposable
     /// <param name="readOnly">Whether the work writes nothing.</param>
     /// <param name="commit">Bounds the commit, when that is not up to <paramref name="token"/>.</param>
     /// <param name="committed">Runs right after the commit.</param>
-    internal static async Task<T> RunAsync<T>(Func<EngineDb> create, Func<StoreTransaction, CancellationToken, Task<T>> work, CancellationToken token,
-        bool readOnly = false, CancellationToken? commit = null, Action<EngineDb>? committed = null)
+    internal static async Task<T> RunAsync<T>(Func<ActorDb> create, Func<StoreTransaction, CancellationToken, Task<T>> work, CancellationToken token,
+        bool readOnly = false, CancellationToken? commit = null, Action<ActorDb>? committed = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -68,11 +68,11 @@ internal sealed class StoreTransaction : IAsyncDisposable
 
     /// <summary>Begins a transaction, and refuses a store of another format. Without <see cref="CommitAsync"/> it changes nothing.</summary>
     /// <param name="readOnly">Whether the work writes nothing. On a database with one writer at a time, it then does not wait for its turn.</param>
-    internal static Task<StoreTransaction> OpenAsync(Func<EngineDb> create, CancellationToken token, bool readOnly = false) =>
+    internal static Task<StoreTransaction> OpenAsync(Func<ActorDb> create, CancellationToken token, bool readOnly = false) =>
         OpenAsync(create, (db, dialect) => dialect.BeginAsync(db, readOnly, token), token);
 
     /// <summary>Takes part in <paramref name="shared"/>. Whoever began that transaction ends it.</summary>
-    internal static Task<StoreTransaction> JoinAsync(Func<EngineDb> create, DbTransaction shared, CancellationToken token) =>
+    internal static Task<StoreTransaction> JoinAsync(Func<ActorDb> create, DbTransaction shared, CancellationToken token) =>
         OpenAsync(create, async (db, dialect) =>
         {
             var connection = shared.Connection ?? throw new InvalidOperationException("The shared transaction has ended.");
@@ -81,7 +81,7 @@ internal sealed class StoreTransaction : IAsyncDisposable
             return (await db.Database.UseTransactionAsync(shared, token))!;
         }, token);
 
-    private static async Task<StoreTransaction> OpenAsync(Func<EngineDb> create, Func<EngineDb, EngineDialect, Task<IDbContextTransaction>> begin,
+    private static async Task<StoreTransaction> OpenAsync(Func<ActorDb> create, Func<ActorDb, EngineDialect, Task<IDbContextTransaction>> begin,
         CancellationToken token)
     {
         var db = create();
@@ -111,4 +111,4 @@ internal sealed class StoreTransaction : IAsyncDisposable
 }
 
 /// <summary>What a transaction reads of the store when it begins: the time of the database in Unix milliseconds, and the issuer of its references.</summary>
-internal sealed record StoreHead(long Now, RootIssuer? Issuer);
+internal sealed record StoreHead(long Now, ActorIssuer? Issuer);

@@ -1,6 +1,6 @@
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     public ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>
         PollAsync([new(partition, epoch, 0)], horizon, limit, cancellationToken);
@@ -45,13 +45,13 @@ public sealed partial class EfStore
         return await ParkReader.WithParkFactsAsync(snapshot.Db, new([.. page.Select(read => Decode(snapshot.Db, read))], snapshot.Now), RootSelfIssuer, token);
     }
 
-    private Stored Decode(EngineDb db, PolledMessage read)
+    private Stored Decode(ActorDb db, PolledMessage read)
     {
         var row = WorkflowInbox.ToEngine(read.Message);
         if (RootPublicEventTicket.IsStored(row.InboxScope, row.Kind)) return Read(RootPublicEventTicket.Decode(row).ToMessage());
         if (read.Birth is not { } birth || new InstanceRef(row.Target).Partition != birth.Partition) throw RootShape();
         var root = new WorkerRoot(birth.Tenant, birth.Reference, birth.Actor, birth.Partition, birth.Fingerprint);
-        var message = row.InboxScope != 0 ? DecodeRootInput(row, root.Reference, RootSelfIssuer, timed: true)
+        var message = row.InboxScope != 0 ? DecodeRootInput(db, row, root.Reference, RootSelfIssuer, timed: true)
             : CreatorRows.Decode(row)
                 with { FoundationRootBinding = (root.Actor, root.Tenant, root.Reference) };
         if (!root.Owns(message.InboxKey)) throw RootShape();

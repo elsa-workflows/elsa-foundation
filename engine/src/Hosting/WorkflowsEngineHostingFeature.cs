@@ -210,7 +210,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         storage.AtomicFirstTurnSetting = AtomicFirstTurn;
         storage.AtomicFirstTurnOwnersSetting = AtomicFirstTurnOwners;
         storage.AtomicGroupCommit = AtomicGroupCommit ?? true;
-        storage.AtomicGroupCommitInFlight = AtomicGroupCommitInFlight ?? Elsa.Workflows.Engine.Actors.InlineRootRequests.DefaultGroupCommitInFlight;
+        storage.AtomicGroupCommitInFlight = AtomicGroupCommitInFlight ?? InlineRootRequests.DefaultGroupCommitInFlight;
     }
 
     public void PostConfigureServices(IServiceCollection services)

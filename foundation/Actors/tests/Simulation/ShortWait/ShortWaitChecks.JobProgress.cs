@@ -22,7 +22,7 @@ internal static partial class ShortWaitChecks
         public readonly ManualResetEventSlim Escape = new();
         public int RightResults;
 
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             if (job.Key == "left")
             {
@@ -90,7 +90,7 @@ internal static partial class ShortWaitChecks
         public Action? OnVersionRead;
         public override int StateVersion { get { OnVersionRead?.Invoke(); return 1; } }
         public readonly TaskCompletionSource<object?> Result = new();
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token) => new(Result.Task);
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token) => new(Result.Task);
         protected override void Turn(ITurn turn, List<string> state)
         {
             foreach (var message in turn.Inbox)

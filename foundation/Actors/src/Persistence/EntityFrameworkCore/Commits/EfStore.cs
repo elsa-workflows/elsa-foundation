@@ -4,65 +4,11 @@ using StoredNode = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.NodeEntity
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public class EngineDb : DbContext
-{
-    internal EngineDb(DbContextOptions<EngineDb> options, RootPublicEventHost? publicEventHost = null) : base(options)
-    {
-        HostOptions = options;
-        PublicEventHost = publicEventHost;
-    }
-
-    /// <summary>The options that the host made. EF gives every context a copy of its own.</summary>
-    internal DbContextOptions<EngineDb> HostOptions { get; }
-
-    internal RootPublicEventHost? PublicEventHost { get; }
-    /// <summary>The root issuer's key, read for a commit that shares the transaction of the caller of its starts.</summary>
-    internal byte[]? SharedInlineIssuerKey { get; set; }
-
-    /// <summary>The database's time at which the open commit's fence held.</summary>
-    internal long FencedAt { get; set; }
-    internal ContributionBindings? Contributions { get; set; }
-
-    internal List<RetiredReply>? RetiredReplies { get; set; }
-
-    /// <summary>The partitions whose inbox the open transaction wrote where their owner cannot see it. Whoever commits
-    /// tells those owners (<see cref="OwnerWake"/>); otherwise they find the rows at their next periodic poll.</summary>
-    internal HashSet<int> InboxWrites { get; } = [];
-    internal DbSet<StoreVersionEntity> StoreVersions => Set<StoreVersionEntity>();
-    public DbSet<PartitionEntity> Partitions => Set<PartitionEntity>();
-    public DbSet<NodeEntity> Nodes => Set<NodeEntity>();
-    public DbSet<InstanceEntity> Instances => Set<InstanceEntity>();
-    public DbSet<MessageEntity> Messages => Set<MessageEntity>();
-    public DbSet<SubscriptionEntity> Subscriptions => Set<SubscriptionEntity>();
-    public DbSet<JournalEntity> Journal => Set<JournalEntity>();
-
-    // The EF migrations create the tables, from the model of EngineDbContext. This one says how the store's own statements and queries see them.
-    protected override void OnModelCreating(ModelBuilder model)
-    {
-        model.Entity<StoreVersionEntity>().ToTable(StoreVersionEntity.Table);
-        model.Entity<PartitionEntity>(e =>
-        {
-            e.ToTable("elsa_engine_partition");
-            e.Property(p => p.Id).ValueGeneratedNever();
-            e.Property(p => p.Backlog);
-        });
-        model.Entity<NodeEntity>(e =>
-        {
-            e.ToTable("elsa_engine_node");
-            e.Property(n => n.LagMs);
-        });
-        model.Entity<InstanceEntity>().ToTable("elsa_engine_actor");
-        model.Entity<MessageEntity>().ToTable("elsa_engine_message").HasKey(m => new { m.Id, m.InboxScope });
-        model.Entity<SubscriptionEntity>().ToTable("elsa_engine_subscription").HasKey(s => new { s.Key, s.Actor, s.Wait });
-        model.Entity<JournalEntity>().ToTable("elsa_engine_journal").HasKey(j => new { j.Partition, j.Position });
-    }
-}
-
 /// <summary>
 /// The store of a host. A commit is the store's own SQL (EfStore.Owned.cs): the fence first, then every row with its count checked.
 /// </summary>
 /// <param name="create">Opens the store.</param>
-public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups
+internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? projection = null) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => null;
 
@@ -85,10 +31,6 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
     }, LazyThreadSafetyMode.PublicationOnly);
 
     private EngineDialect Database => _database.Value;
-
-    internal IReadStore Reads => new ReadStore(create);
-
-    internal RootReads OpenRootReads(FoundationReadCursor cursor, int pageSize) => new(Reads, new DeliveryStore(create), cursor, pageSize);
 
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
@@ -115,7 +57,7 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
 
     // The membership reads: the nodes heard within the window, and the free partitions. Under the node lease a partition
     // is free when it has no owner, or its owner's node record is missing or expired.
-    private async Task<ClusterView> MembershipAsync(EngineDb db, long now, TimeSpan window, CancellationToken cancellationToken)
+    private async Task<ClusterView> MembershipAsync(ActorDb db, long now, TimeSpan window, CancellationToken cancellationToken)
     {
         var nodes = await db.Nodes.CountAsync(n => n.SeenAt >= now - (long)window.TotalMilliseconds, cancellationToken);
         var free = await db.Partitions.Where(p => p.Owner == null || !db.Nodes.Any(n => n.Id == p.Owner && n.LeaseUntil >= now)).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(cancellationToken);
@@ -233,7 +175,7 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
 
     private sealed class RootMarkPreparationFailure(Exception cause) : Exception(cause.Message, cause);
 
-    private async ValueTask CheckRootBeforeWriteAsync(QualifiedRootCheckpoint root, EngineDb db, CancellationToken cancellationToken)
+    private async ValueTask CheckRootBeforeWriteAsync(QualifiedRootCheckpoint root, ActorDb db, CancellationToken cancellationToken)
     {
         try { await root.CheckBeforeWriteAsync(db, cancellationToken); }
         catch (Exception error) when (error is not OperationCanceledException &&
@@ -244,7 +186,7 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
         }
     }
 
-    private async Task LockFormatForCommitAsync(EngineDb db, CancellationToken cancellationToken, bool sharedInline = false)
+    private async Task LockFormatForCommitAsync(ActorDb db, CancellationToken cancellationToken, bool sharedInline = false)
     {
         try
         {

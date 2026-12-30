@@ -11,7 +11,7 @@ internal static class JobResultSizeChecks
     private const string Key = "job";
     private const string Oversized = "result too large";
 
-    public static async Task Run(Action<bool, string> check, Flaw flaws)
+    public static async Task Run(Action<bool, string> check, Flaw flaws, Func<string, object> nativeResult)
     {
         var overhead = Encoding.UTF8.GetByteCount(Json.Write(new JobFinished(Key, Json.Write(""), null)));
         await Run("exact", new string('x', PayloadLimit - overhead), false);
@@ -24,7 +24,7 @@ internal static class JobResultSizeChecks
         var huge = new string('x', 166_666_667);
         await Schedule(huge, false, true, flaws, (ok, name) => check(ok, $"value beyond the serializer's single-token limit: {name}"));
         await Schedule(new[] { huge }, false, true, flaws, (ok, name) => check(ok, $"nested value beyond the serializer's single-token limit: {name}"));
-        var native = new BackgroundResult(TransitionKind.Complete, JsonValue.Create(huge), "Done", null);
+        var native = nativeResult(huge);
         await Schedule(native, false, true, flaws, (ok, name) => check(ok, $"oversized Native result, deliverable: {name}"));
         await Schedule(native, true, true, flaws, (ok, name) => check(ok, $"oversized Native result, suspended: {name}"));
         await Schedule(new JsonObject { [huge] = true }, false, true, flaws, (ok, name) => check(ok, $"oversized JSON property name: {name}"));

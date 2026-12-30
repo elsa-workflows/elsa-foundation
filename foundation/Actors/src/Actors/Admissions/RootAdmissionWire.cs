@@ -8,7 +8,8 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>How a root creator and a direct message are written into their inbox row. Every store writes the same text.</summary>
-internal static class RootAdmissionWire
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public static class RootAdmissionWire
 {
     private static readonly JsonSerializerOptions OperatorJson = new()
     {
@@ -16,7 +17,7 @@ internal static class RootAdmissionWire
         AllowDuplicateProperties = false
     };
 
-    internal static ActorCore.OperatorCommand? ReadOperatorCommand(string payload)
+    public static ActorCore.OperatorCommand? ReadOperatorCommand(string payload)
     {
         try { return JsonSerializer.Deserialize<ActorCore.OperatorCommand>(payload, OperatorJson); }
         catch (JsonException) { return null; }
@@ -32,13 +33,13 @@ internal static class RootAdmissionWire
     internal static string AuthoredEventOccurrence(string reference, string id, string wait) =>
         $"{reference}/{FoundationRootCreator.OperationDigest(id)}/{FoundationRootCreator.OperationDigest(wait)}";
 
-    internal static string PublicEventOccurrence(string reference, string publication, string id, string wait) =>
+    public static string PublicEventOccurrence(string reference, string publication, string id, string wait) =>
         AuthoredEventOccurrence(reference, DurableKeyJson.Write(new[] { publication, id }), wait);
 
     internal sealed record StoredRoot(string Id, StartSpec Spec, bool EscapedInput, bool ExplicitZeroDue = false);
-    internal sealed record StoredEventWait(string Key, string Wait);
-    internal enum StoredScheduleControlKind { Set = 0, Stop = 1 }
-    internal sealed record StoredScheduleControl(string Tenant, string ActorType, string Definition, string Key, long Revision,
+    public sealed record StoredEventWait(string Key, string Wait);
+    public enum StoredScheduleControlKind { Set = 0, Stop = 1 }
+    public sealed record StoredScheduleControl(string Tenant, string ActorType, string Definition, string Key, long Revision,
         StoredScheduleControlKind Kind, string Fingerprint);
     internal sealed record StoredDirect(string Operation, long Creation, bool EscapedPayload, bool ExplicitZeroDue, string? EscapedKind = null)
     {
@@ -57,7 +58,7 @@ internal static class RootAdmissionWire
     internal static (long ReceiptMs, long ParkMs) OperatorWindows(TimeSpan deduplicationWindow, TimeSpan? keepFor) =>
         ((long)ReceiptWindow(deduplicationWindow, keepFor).TotalMilliseconds, (long)deduplicationWindow.TotalMilliseconds);
 
-    internal static TimeSpan ReceiptWindow(TimeSpan deduplicationWindow, TimeSpan? keepFor)
+    public static TimeSpan ReceiptWindow(TimeSpan deduplicationWindow, TimeSpan? keepFor)
     {
         var window = keepFor is { } requested && requested < deduplicationWindow ? requested : deduplicationWindow;
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
@@ -74,11 +75,11 @@ internal static class RootAdmissionWire
             escaped ? null : spec.Input);
     }
 
-    internal static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind, string? payload,
+    public static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind, string? payload,
         long? due, bool held, StoredEventWait? eventWait = null, StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null) =>
         EncodeDirect(id, creation, kind, EncodePayload(payload), due, held, eventWait, scheduleControl, eventOccurrence);
 
-    internal static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind,
+    public static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind,
         (string? Text, bool Escaped) stored, long? due, bool held, StoredEventWait? eventWait = null,
         StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null)
     {
@@ -108,13 +109,13 @@ internal static class RootAdmissionWire
         return suffix[12] == '4' && "89ab".Contains(suffix[16]) && suffix.IndexOfAnyExcept("0123456789abcdef") < 0;
     }
 
-    internal static bool FitsEnvelope(string header, string? payload, string? replyTo = null) =>
+    public static bool FitsEnvelope(string header, string? payload, string? replyTo = null) =>
         Encoding.UTF8.GetByteCount(header) + (payload is null ? 0L : Encoding.UTF8.GetByteCount(payload)) +
         (replyTo is null ? 0 : Encoding.UTF8.GetByteCount(replyTo)) <= FoundationMetadataLimits.RootContentBytes;
 
-    internal static (string? Text, bool Escaped) EncodePayload(string? payload) =>
+    public static (string? Text, bool Escaped) EncodePayload(string? payload) =>
         FoundationMetadataLimits.RequiresEnvelope(payload) ? (DurableKeyJson.Write(payload!), true) : (payload, false);
 
-    internal static string? DecodePayload(string? text, bool escaped) =>
+    public static string? DecodePayload(string? text, bool escaped) =>
         escaped ? DurableKeyJson.Read<string>(text!) : text;
 }

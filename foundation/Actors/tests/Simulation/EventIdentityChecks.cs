@@ -5,13 +5,13 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Simulation;
 
-internal static class EventIdentityChecks
+public static class EventIdentityChecks
 {
-    internal static async Task Run(Action<bool, string> check)
+    public static async Task Run(Action<bool, string> check, Func<string, ScenarioActor> create)
     {
         foreach (var fill in new[] { '\u0001', '<' })
             await AtNameLimits(fill, check);
-        await NativePublicationBoundary(check);
+        await NativePublicationBoundary(check, create);
         await PublicationReuse(StringComparer.OrdinalIgnoreCase, check);
         await PublicationReuse(StringComparer.Ordinal, check);
         await PublicationReuse(StringComparer.Ordinal, check, slowConsumer: true);
@@ -44,32 +44,26 @@ internal static class EventIdentityChecks
         await LegacyTicket(doneDelivery: true, check);
     }
 
-    private static async Task NativePublicationBoundary(Action<bool, string> check)
+    private static async Task NativePublicationBoundary(Action<bool, string> check, Func<string, ScenarioActor> create)
     {
         const long now = 1_701_400_041_000;
         var budget = FoundationMetadataLimits.EventContentBytes - 2;
         var escaped = new string('<', budget / 6) + new string('x', budget % 6);
         var exact = JsonValue.Create(escaped);
         var wire = exact.ToJsonString();
-        var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("exact", TestWf.Publish("publish", "Order-7", Binding.Literal(exact))))
-            .Add(Wf.Workflow("excess", TestWf.Publish("publish", "Order-7", Binding.Literal(JsonValue.Create(escaped + "x")))))
-            .Add(Wf.Workflow("absent", TestWf.Publish("publish", "Order-7")))
-            .Add(Wf.Workflow("empty", TestWf.Publish("publish", "Order-7", "")));
+        var scenario = create(escaped);
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-publication");
         var probe = new Probe([("event:Order-7", "wait")], wire);
         var adapter = new ActorAdapter(store, probe);
-        var native = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]);
         var router = new ActorTypeRouter(adapter, new Dictionary<string, IActorType>
         {
-            [native.Type] = new ActorAdapter(store, native,
-                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported)
+            [scenario.Type] = scenario.Bind(store)
         });
         var worker = new Worker("native-publication", 0, store, router, new WorkerOptions { Monotonic = () => 0 });
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         var reads = new ActorList(store, 10);
-        var runtime = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime(edge, reads);
+        var start = scenario.Connect(edge, reads, scope);
         var subscriber = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "wait")), "wait", ActorCore.Kinds.Start)).Actor!.Value;
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(owner);
@@ -91,9 +85,9 @@ internal static class EventIdentityChecks
 
         async Task<ActorCore.ActorRef> Publish(string definition)
         {
-            var started = await runtime.StartAsync(scope, definition, NativeExecutionModel.Start(definition));
+            var started = await start(definition);
             await Pump(owner);
-            return started.Actor!.Value;
+            return started;
         }
     }
 
@@ -768,7 +762,7 @@ internal static class EventIdentityChecks
         }
     }
 
-    internal static async Task CheckLargeBroadcast(Action<bool, string> check)
+    public static async Task CheckLargeBroadcast(Action<bool, string> check)
     {
         const long start = 1_702_803_000_000;
         const int actors = 100, waitsPerActor = 1_000;

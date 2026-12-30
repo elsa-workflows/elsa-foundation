@@ -47,12 +47,12 @@ internal static class IdentityTerminalJobsChecks
         public object CreateState(StartSpec s)=>throw new InvalidOperationException("raw terminal fixture must not start");
         public object UpgradeState(string s,int v)=>throw new InvalidOperationException("no terminal model state");
         public ValueTask TurnAsync(ITurn t,CancellationToken c){Work++;throw new InvalidOperationException("no terminal model turn");}
-        public ValueTask<object?> ExecuteJobAsync(IJob j,CancellationToken c){Work++;throw new InvalidOperationException("no terminal job execution");}
+        public ValueTask<object?> ExecuteJobAsync(SampleJob j,CancellationToken c){Work++;throw new InvalidOperationException("no terminal job execution");}
         public bool HandlesMetadata(Message m)=>m.Kind=="query";
         public ValueTask MetadataAsync(ITurn t,InstanceStatus s,CancellationToken c)=>throw new InvalidOperationException("no typed metadata");
         public void TerminateMetadata(object s)=>throw new InvalidOperationException("no typed metadata");
-        public bool ProtectsDeletion(object s,long n,ICommitClock c)=>throw new InvalidOperationException("no typed state");
-        public bool CanUseIdentityOnly(object s,InstanceStatus status,ICommitClock c)=>true;
+        public bool ProtectsDeletion(object s,long n,SampleClock c)=>throw new InvalidOperationException("no typed state");
+        public bool CanUseIdentityOnly(object s,InstanceStatus status,SampleClock c)=>true;
         public bool ProtectsIdentityDeletion(TerminalIdentity i,long n,ICommitClockObservation c)=>true;
         public ValueTask IdentityMetadataAsync(IIdentityMetadataTurn t,CancellationToken c){foreach(var m in t.Inbox)t.Refuse(m);return ValueTask.CompletedTask;}
     }
@@ -60,8 +60,8 @@ internal static class IdentityTerminalJobsChecks
     {
         public string Key=>model.Key;public Type StateType=>model.StateType;public int StateVersion=>model.StateVersion;
         public object CreateState(StartSpec s)=>model.CreateState(s);public object UpgradeState(string s,int v)=>model.UpgradeState(s,v);
-        public ValueTask TurnAsync(ITurn t,CancellationToken c)=>model.TurnAsync(t,c);public ValueTask<object?> ExecuteJobAsync(IJob j,CancellationToken c)=>model.ExecuteJobAsync(j,c);
+        public ValueTask TurnAsync(ITurn t,CancellationToken c)=>model.TurnAsync(t,c);public ValueTask<object?> ExecuteJobAsync(SampleJob j,CancellationToken c)=>model.ExecuteJobAsync(j,c);
         public bool HandlesMetadata(Message m)=>model.HandlesMetadata(m);public ValueTask MetadataAsync(ITurn t,InstanceStatus s,CancellationToken c)=>model.MetadataAsync(t,s,c);
-        public void TerminateMetadata(object s)=>model.TerminateMetadata(s);public bool ProtectsDeletion(object s,long n,ICommitClock c)=>model.ProtectsDeletion(s,n,c);
+        public void TerminateMetadata(object s)=>model.TerminateMetadata(s);public bool ProtectsDeletion(object s,long n,SampleClock c)=>model.ProtectsDeletion(s,n,c);
     }
 }

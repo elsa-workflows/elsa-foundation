@@ -7,18 +7,18 @@ namespace Elsa.Actors.Admissions;
 
 /// <summary>A message for one workflow.</summary>
 /// <param name="Id">The caller's id for this message. A repeat is answered as a duplicate while the receipt lives.</param>
-internal sealed record DirectMessage(string Tenant, string Reference, string Id, string Kind, string? Payload)
+public sealed record DirectMessage(string Tenant, string Reference, string Id, string Kind, string? Payload)
 {
-    internal long? Due { get; init; }
+    public long? Due { get; init; }
 
     /// <summary>How long the receipt answers a repeat, when shorter than the store's window.</summary>
-    internal TimeSpan? KeepFor { get; init; }
+    public TimeSpan? KeepFor { get; init; }
 
     /// <summary>Set when a caller waits for the workflow's answer.</summary>
-    internal HeldReply? Reply { get; init; }
+    public HeldReply? Reply { get; init; }
 
     /// <summary>The message of a held request, or null when its caller no longer waits.</summary>
-    internal static DirectMessage? FromRequest(HeldRootRequest request, string reference, string kind, string? payload) =>
+    public static DirectMessage? FromRequest(HeldRootRequest request, string reference, string kind, string? payload) =>
         !request.IsOpen || !ReplyTo.IsNode(request.Node) ? null
             : new(request.Tenant, reference, request.Caller.Id, kind, payload)
             {

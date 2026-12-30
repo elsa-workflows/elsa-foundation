@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     /// <summary>The background jobs of this store. Prepare the owner first: only its adapter may run them.</summary>
     internal WorkerJobs WorkerJobs => new(WorkerAssignments, RootSelfIssuer);
@@ -14,7 +14,7 @@ public sealed partial class EfStore
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
     internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }
 
-    private async Task<bool> BindWorkerJobChangesAsync(EngineDb db, QualifiedRootCheckpoint? root,
+    private async Task<bool> BindWorkerJobChangesAsync(ActorDb db, QualifiedRootCheckpoint? root,
         IReadOnlyList<TurnCommit> turns, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);

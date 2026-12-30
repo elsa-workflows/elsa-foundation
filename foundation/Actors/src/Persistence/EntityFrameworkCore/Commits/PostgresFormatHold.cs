@@ -23,13 +23,13 @@ internal static class PostgresFormatHold
     /// <summary>
     /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.
     /// </summary>
-    internal static Task<StoreHead> HoldAsync(EngineDb db, CancellationToken token) =>
+    internal static Task<StoreHead> HoldAsync(ActorDb db, CancellationToken token) =>
         HoldAsync(db, [], static (_, head, _) => Task.FromResult(head), token);
 
     /// <summary>
     /// The same, and finds the workflows with these <paramref name="actors"/> or <paramref name="references"/>.
     /// </summary>
-    internal static Task<IReadOnlyList<EfStore.WorkerRoot>> HoldAndFindAsync(EngineDb db,
+    internal static Task<IReadOnlyList<EfStore.WorkerRoot>> HoldAndFindAsync(ActorDb db,
         string[] actors, string[] references, CancellationToken token)
     {
         var bindings = new NpgsqlBatchCommand("""
@@ -49,7 +49,7 @@ internal static class PostgresFormatHold
     }
 
     /// <summary>Sends <paramref name="commands"/> in the round trip that holds the format. <paramref name="read"/> starts before the first of their results.</summary>
-    private static async Task<T> HoldAsync<T>(EngineDb db, IReadOnlyList<NpgsqlBatchCommand> commands,
+    private static async Task<T> HoldAsync<T>(ActorDb db, IReadOnlyList<NpgsqlBatchCommand> commands,
         Func<NpgsqlDataReader, StoreHead, CancellationToken, Task<T>> read, CancellationToken token)
     {
         var current = db.Database.CurrentTransaction!;

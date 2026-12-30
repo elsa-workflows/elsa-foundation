@@ -48,7 +48,7 @@ internal static class BatchIntegrityChecks
             await c.Lands(()=>c.Commit(lease,0,[Make.Turn(id,row)]));await c.S.ReleaseAsync(0,lease.Epoch);
             var wrapped=System.Reflection.DispatchProxy.Create<IWorkerStore,NoPhysical>();
             var proxy=(NoPhysical)(object)wrapped;proxy.Inner=c.S;proxy.Positive=positive;
-            await using var owner=new Worker("capability-"+positive,0,wrapped,new WorkflowInstance([new Elsa.Workflows.Engine.Simulation.Counter()]));
+            await using var owner=new Worker("capability-"+positive,0,wrapped,new WorkflowInstance([new Elsa.Actors.Simulation.Counter()]));
             await new DurableHost([owner]).ActivateAsync(0);
             await c.S.AddAsync(new Message("delete-"+positive,new(id),Kinds.Delete));await owner.WokenAsync(null);
             for(var i=0;i<8;i++)await owner.RunAsync();

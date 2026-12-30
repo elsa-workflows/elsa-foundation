@@ -5,11 +5,9 @@ using Elsa.Actors.Admissions;
 using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
-
-/// <summary>Reads the inbox rows of operator commands back. Every engine keeps them in the same columns.</summary>
 internal static class OperatorRows
 {
-    internal static Message Decode(MessageEntity row, string reference)
+    internal static Message Decode(Commits.MessageEntity row, string reference)
     {
         if (!OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope)) || row.EventMatch is not null || row.Payload is not null ||
             row.Sender is not null || row.JobGeneration != 0 || row.KeepUntil is not { } until)
@@ -32,7 +30,6 @@ internal static class OperatorRows
             });
     }
 
-    /// <summary>What an inspection of the inbox shows of a command.</summary>
     internal static (string Id, string Kind, long? Due) Inspect(string? text, string reference, string occurrence, string kind, long due,
         bool hasReply)
     {

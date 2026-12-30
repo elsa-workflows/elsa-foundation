@@ -6,7 +6,7 @@ using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceE
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     // The generic load treats every root state family as unknown and leaves its bytes intact.
     private const string StableBodyMarker = "wire";
@@ -44,8 +44,8 @@ public sealed partial class EfStore
     {
         internal virtual long RevisionFor(string actor) => JournalRevision;
         internal virtual bool WritesJournal(string actor) => false;
-        internal virtual ValueTask CheckBeforeWriteAsync(EngineDb db, CancellationToken cancellationToken) => ValueTask.CompletedTask;
-        internal abstract Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken);
+        internal virtual ValueTask CheckBeforeWriteAsync(ActorDb db, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        internal abstract Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken);
     }
 
     internal sealed record FirstRootCheckpoint(string Tenant, string Reference, Message Creator, InstanceRow Row, string Header,
@@ -60,7 +60,7 @@ public sealed partial class EfStore
         /// <summary>Whether the turn failed and the workflow waits for a recovery.</summary>
         internal bool Parks => Row.Fault is not null;
 
-        internal override async ValueTask CheckBeforeWriteAsync(EngineDb db, CancellationToken cancellationToken)
+        internal override async ValueTask CheckBeforeWriteAsync(ActorDb db, CancellationToken cancellationToken)
         {
             var (_, state) = StoredState.EncodingParts(Row);
             var terminalHeader = Row.Status == InstanceStatus.Running
@@ -70,7 +70,7 @@ public sealed partial class EfStore
             if (bytes > RootContentBytes) throw new StoreException(Failure.Definite, RootContentFailure);
         }
 
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             FirstTurnWriter.TrySaveAsync(db, this, cancellationToken);
 
         internal bool MatchesCreator(Message admitted) =>
@@ -146,7 +146,7 @@ public sealed partial class EfStore
         return await ReadFirstRootAsync(snapshot.Engine, tenant, reference, cancellationToken);
     }
 
-    internal static async Task<RootImage?> ReadFirstRootAsync(EngineDbContext engine, string tenant, string reference,
+    internal static async Task<RootImage?> ReadFirstRootAsync(DbContext engine, string tenant, string reference,
         CancellationToken cancellationToken)
     {
         var workflow = await (

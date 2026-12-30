@@ -65,4 +65,8 @@
     <ProjectReference Include="../../../../modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="../../../../modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup><Using Include="Elsa.Actors.Testing" /></ItemGroup>
 </Project>

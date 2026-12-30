@@ -48,7 +48,8 @@ internal sealed class ContributionRules
 }
 
 /// <summary>Host policy for one data type. Only the captured data travels with the commit.</summary>
-internal sealed class ContributionRule
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed class ContributionRule
 {
     private ContributionRule(Type data, Func<object, object> copy, bool onFinish) =>
         (Data, Copy, OnFinish) = (data, copy, onFinish);
@@ -59,9 +60,14 @@ internal sealed class ContributionRule
     internal Func<object, object> Copy { get; }
     internal bool OnFinish { get; }
 
-    internal static ContributionRule For<T>(Func<T, T> copy, bool onFinish = false) where T : notnull
+    /// <summary>Copies the declared value during the turn. An on-finish rule projects an already durable completion.</summary>
+    public static ContributionRule For<T>(Func<T, T> copy, bool onFinish = false) where T : notnull
     {
         ArgumentNullException.ThrowIfNull(copy);
         return new(typeof(T), data => copy((T)data), onFinish);
     }
+
+    /// <summary>Checks actor declarations and supported rules before a host starts its owners.</summary>
+    public static void Validate(Elsa.Actors.Core.IActorType primary, Elsa.Actors.Core.IActorType? auxiliary, ReadOnlySpan<ContributionRule> supported) =>
+        ActorAdapter.RequireRootActors(primary, auxiliary, supported);
 }

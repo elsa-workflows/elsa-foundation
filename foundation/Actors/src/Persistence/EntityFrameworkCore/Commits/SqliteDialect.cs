@@ -13,11 +13,10 @@ internal sealed partial class SqliteDialect : EngineDialect
 {
     internal static readonly SqliteDialect Instance = new();
 
-    private readonly SharedOptions<EngineSqliteDbContext> _options = new(options => options.UseSqlite());
 
     internal override string ForUpdate(params string[] tables) => "";
 
-    internal override async Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    internal override async Task NumberAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         if (messages.Count == 0) return;
         var stored = await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0;
@@ -27,7 +26,7 @@ internal sealed partial class SqliteDialect : EngineDialect
     }
 
     // SQLite would read the whole table for the query of the other databases. This one uses the index on both columns.
-    internal override IQueryable<T> OfWorkflows<T>(EngineDbContext context, string[] ids)
+    internal override IQueryable<T> OfWorkflows<T>(DbContext context, string[] ids)
     {
         var partitions = ids.Select(id => new InstanceRef(id).Partition).Distinct().ToArray();
         return context.Set<T>().Where(row => partitions.Contains(EF.Property<int>(row, nameof(JournalEntryEntity.Partition))) &&
@@ -55,10 +54,10 @@ internal sealed partial class SqliteDialect : EngineDialect
     internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
         new(((SqliteConnection)connection).BeginTransaction(deferred: true));
 
-    internal override async Task<long> ReadSnapshotTimeAsync(EngineDb db, bool keepPlans, CancellationToken token) =>
+    internal override async Task<long> ReadSnapshotTimeAsync(ActorDb db, bool keepPlans, CancellationToken token) =>
         (await ReadHeadAsync(db, token)).Now;
 
-    internal override async Task<IDbContextTransaction> BeginAsync(EngineDb db, bool readOnly, CancellationToken token)
+    internal override async Task<IDbContextTransaction> BeginAsync(ActorDb db, bool readOnly, CancellationToken token)
     {
         await db.Database.OpenConnectionAsync(token);
         token.ThrowIfCancellationRequested();
@@ -68,18 +67,17 @@ internal sealed partial class SqliteDialect : EngineDialect
     }
 
     // No other connection can change the format while this one writes.
-    internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token)
+    internal override Task<StoreHead> HoldFormatAsync(ActorDb db, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         return ReadHeadAsync(db, token);
     }
 
-    internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
+    internal override Task LockKeysAsync(ActorDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
 
     internal override string WorkerAssignmentIndexes => """
         SELECT name AS "Name", sql LIKE 'CREATE UNIQUE %' AS "Unique", substr(sql, instr(sql, '" (') + 2) AS "Columns"
         FROM main.sqlite_schema WHERE type = 'index' AND tbl_name = 'elsa_engine_worker_assignment' AND sql IS NOT NULL
         """;
 
-    protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineSqliteDbContext(_options.For(host));
 }

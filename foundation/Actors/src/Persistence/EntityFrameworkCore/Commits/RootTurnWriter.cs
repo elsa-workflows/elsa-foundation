@@ -11,7 +11,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Saves the turn of a running workflow in the open transaction of <paramref name="db"/>: it settles the messages that the turn took,
 /// and updates the workflow and its row in the list. The commit has already written the turn's journal, new messages and waits.
 /// </summary>
-internal sealed class RootTurnWriter(EngineDb db, EngineDbContext engine, RootTurnCheckpoint turn)
+internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheckpoint turn)
 {
     private readonly RootImage _before = turn.Current;
     private readonly string _actor = turn.Current.Actor.Id;
@@ -19,7 +19,7 @@ internal sealed class RootTurnWriter(EngineDb db, EngineDbContext engine, RootTu
     private readonly bool _ends = turn.Status != InstanceStatus.Running;
 
     /// <summary>False when the workflow or its messages are no longer what the turn ran on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, RootTurnCheckpoint turn, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new RootTurnWriter(db, engine, turn).TrySaveAsync(token);
@@ -29,7 +29,7 @@ internal sealed class RootTurnWriter(EngineDb db, EngineDbContext engine, RootTu
     {
         if (await HoldAsync(token) is not { } before || !IsWhatTheTurnRanOn(before)) return false;
         RequireFit();
-        var workflow = new HeldWorkflow(EngineDialect.For(db), engine, before.Row);
+        var workflow = new HeldWorkflow(db, engine, before.Row);
         var inbox = new WorkflowInbox(db, engine, workflow.Row);
         if (!(turn.TimedJob ? await SettleJobAsync(inbox, token) : await SettleDueInputsAsync(inbox, token))) return false;
         if (turn.Recalls is { Length: > 0 }) await RecallAsync(inbox, turn.Recalls, token);

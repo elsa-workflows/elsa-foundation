@@ -8,7 +8,7 @@ internal static class VirtualActorAliases
     {
         public override string Key => "virtual-identity";
         public readonly List<string> Entries = [];
-        public override async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override async ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             Entries.Add(job.Instance.Id);
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);

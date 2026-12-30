@@ -13,7 +13,7 @@ internal static class LockTimeoutChecks
             ? "SELECT CONCAT(@@SPID, '/', @@LOCK_TIMEOUT)"
             : "SELECT CONCAT(CONNECTION_ID(), '/', @@SESSION.innodb_lock_wait_timeout)";
         var before = await ReadAsync();
-        var taken = await new EfStore(workers).TakeAsync([0, 1], "p", TimeSpan.FromSeconds(9));
+        var taken = await StoreFixture.Create(workers).TakeAsync([0, 1], "p", TimeSpan.FromSeconds(9));
         var after = await ReadAsync();
         Console.WriteLine($"session and lock timeout before the take {before}, after it {after}");
         Check.That(taken.Taken.Count == 2 && before == after, "the session is back at its own lock timeout after a take");

@@ -262,7 +262,7 @@ internal static class WorkerSetChecks
         public object CreateState(StartSpec start) => new CounterState();
         public object UpgradeState(string state, int fromVersion) => Json.Read<CounterState>(state);
         public async ValueTask TurnAsync(ITurn turn, CancellationToken cancellationToken) => await gate;
-        public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellationToken) => new((object?)null);
     }
 
     // The node's one pass serves every scope, and a scope that reuses its answer gets what is left of it. Review schedule
@@ -690,7 +690,7 @@ internal sealed class Ticker(TimeSpan? delay = null) : Model<TickerState>
             if (message.Kind == "arm" && !state.Armed)
             {
                 state.Armed = true;
-                turn.Send(turn.Instance.Ref, "timer", null, new SendOptions(Delay: delay ?? TimeSpan.FromSeconds(60)));
+                turn.Send(turn.Instance.Ref, "timer", null, new SampleSend(Delay: delay ?? TimeSpan.FromSeconds(60)));
             }
             else if (message.Kind == "timer") state.Fired++;
         }

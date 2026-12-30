@@ -9,7 +9,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 internal static class StoreIssuer
 {
     /// <summary>Creates the partitions and issuer once, under the installer's marker lock and transaction.</summary>
-    internal static async Task<bool> InstallIfEmptyAsync(EngineDb db, EngineDbContext engine, int partitions, CancellationToken token)
+    internal static async Task<bool> InstallIfEmptyAsync(ActorDb db, DbContext engine, int partitions, CancellationToken token)
     {
         if (await db.Partitions.AnyAsync(token)) return false;
 
@@ -21,21 +21,21 @@ internal static class StoreIssuer
     }
 
     /// <summary>Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>.</summary>
-    internal static async Task RequirePartitionsAsync(EngineDbContext engine, int count, CancellationToken token)
+    internal static async Task RequirePartitionsAsync(DbContext engine, int count, CancellationToken token)
     {
         var installed = await engine.Set<StoredPartition>().Select(partition => partition.Id).Order().ToListAsync(token);
         if (count == 0 || !installed.SequenceEqual(Enumerable.Range(0, count)))
             throw new StoreFormatException("The store does not have the partitions that it was installed with.");
     }
 
-    internal static async Task<RootIssuer> ReadAsync(EngineDb db, CancellationToken token)
+    internal static async Task<ActorIssuer> ReadAsync(ActorDb db, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await FindAsync(engine, token) ?? throw Missing();
     }
 
-    internal static Task<RootIssuer?> FindAsync(EngineDbContext engine, CancellationToken token) =>
-        engine.Set<ReferenceIssuerEntity>().Select(issuer => new RootIssuer(issuer.Key, issuer.PartitionCount)).SingleOrDefaultAsync(token);
+    internal static Task<ActorIssuer?> FindAsync(DbContext engine, CancellationToken token) =>
+        engine.Set<ReferenceIssuerEntity>().Select(issuer => new ActorIssuer(issuer.Key, issuer.PartitionCount)).SingleOrDefaultAsync(token);
 
     internal static StoreFormatException Missing() => new("The store has no issuer of references.");
 }

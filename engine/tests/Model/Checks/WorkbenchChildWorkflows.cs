@@ -71,7 +71,7 @@ internal static partial class WorkbenchChecks
             var options = postgres ? new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options : null;
             EngineDb Open() => ServerHosting.CreateContext(options!);
             var reads = postgres
-                ? await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token)
+                ? await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new ComposedStore(Open), Open, token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(sqlite!);
             var tenant = EmbeddedActorTenant.Bind("default");
             var parentView = await reads.GetAsync(tenant, parent, token);

@@ -17,7 +17,7 @@ internal enum Expect { Skip, Count, Fence, Seq }
 
 /// <summary>
 /// One command of the owned commit: statements, parameters and what each result set must say. A dialect appends to it;
-/// <see cref="EfStore"/> runs it through EF's relational command (so the store's interceptors and the transaction apply)
+/// The store runs it through EF's relational command (so the store's interceptors and the transaction apply)
 /// and reads the result sets in order.
 /// </summary>
 /// <remarks>
@@ -60,7 +60,7 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
     public string Shared(string key, Func<string> make) => _shared.TryGetValue(key, out var text) ? text : _shared[key] = make();
 
     /// <summary>The command, ready to run on the connection and the transaction of <paramref name="db"/>.</summary>
-    public (IRelationalCommand Command, RelationalCommandParameterObject Parameters) Build(EngineDb db)
+    public (IRelationalCommand Command, RelationalCommandParameterObject Parameters) Build(Microsoft.EntityFrameworkCore.DbContext db)
     {
         var (text, parameters) = Render(dialect.Prelude);
         var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);
@@ -110,14 +110,14 @@ internal readonly record struct SetColumn(string Name, IProperty Column)
 /// <summary>
 /// One engine's dialect of the owned commit: how a statement reports its affected rows, how a sent message reports its
 /// seq, how a row set is read from its JSON parameter, and the SQL that differs. The shape of the commit is
-/// <see cref="EfStore"/>'s (EfStore.Owned.cs).
+/// The store's (EfStore.Owned.cs).
 /// </summary>
 /// <remarks>
 /// The commit is the one write that EF doesn't do, because it is by far the most frequent one. EF needs at least 6 round trips where this
 /// needs 3, 2 to 3 times the CPU of the host, and on PostgreSQL it saves less than half as many workflows per second
 /// (docs/architecture/ownership-and-fencing.md#why-the-commit-is-not-ef).
 /// </remarks>
-internal abstract class CommitDialect
+internal abstract class CommitDialect : IJournalSql
 {
     /// <summary>Database time in milliseconds, as an SQL expression.</summary>
     public abstract string Now { get; }

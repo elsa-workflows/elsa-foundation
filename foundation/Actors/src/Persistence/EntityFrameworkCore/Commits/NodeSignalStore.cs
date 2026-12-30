@@ -8,7 +8,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 internal readonly record struct NodeSignal(int? Partition, string? Reply);
 
 /// <summary>The rows through which nodes reach each other on a database that can't notify its clients.</summary>
-internal sealed class NodeSignalStore(Func<EngineDb> create, string node)
+internal sealed class NodeSignalStore(Func<ActorDb> create, string node)
 {
     /// <summary>Takes the oldest signals to this node. The rows are deleted first, so that a signal arrives at most once.</summary>
     internal async Task<IReadOnlyList<NodeSignal>> TakeAsync(int max, CancellationToken token)

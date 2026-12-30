@@ -3,7 +3,7 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 // Worker-created rows and tickets, driven exclusively through public model and metadata operations.
 internal static class ParkTicketChecks
 {
-    private sealed class Probe(bool copy) : Elsa.Workflows.Engine.Simulation.Model<List<string>>, IModelMetadata
+    private sealed class Probe(bool copy) : Elsa.Actors.Simulation.Model<List<string>>, IModelMetadata
     {
         public override string Key => "park-ticket-identity";
         public readonly Dictionary<string, TaskCompletionSource<object?>> Pending = [];
@@ -11,7 +11,7 @@ internal static class ParkTicketChecks
         public string? CopyId;
         public int Queries;
         public bool CopyRejected;
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellation)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken cancellation)
         {
             var result = new TaskCompletionSource<object?>();
             if (Pending.ContainsKey(job.Key)) Copy = result;
@@ -48,10 +48,10 @@ internal static class ParkTicketChecks
             return ValueTask.CompletedTask;
         }
         public void TerminateMetadata(object state) { }
-        public bool ProtectsDeletion(object state, long now, ICommitClock clock) => false;
+        public bool ProtectsDeletion(object state, long now, SampleClock clock) => false;
     }
 
-    private sealed class Fixture(bool sqlite, bool qualified, Probe model) : IAsyncDisposable
+    private sealed class Fixture(Func<string, Task<IWorkerStore>> createSqlite, bool sqlite, bool qualified, Probe model) : IAsyncDisposable
     {
         public readonly InstanceRef Id = InstanceRef.In(0, "ticket-park");
         public IWorkerStore Store = null!;
@@ -60,15 +60,9 @@ internal static class ParkTicketChecks
         public InboxKey Ticket => InboxKey.Ticket(Id.Id, "sibling", Generation);
         public async Task Start()
         {
-            if (sqlite)
-            {
-                var file = Path.Combine(Path.GetTempPath(), $"engine-park-ticket-{Guid.NewGuid():N}.db");
-                var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite("Data Source=" + file).Options;
-                EngineDb Open() => new(options, publicEventHost: new(model.Key));
-                await ProductStore.PrepareAsync(Open, CancellationToken.None);
-                Store = new ActorStore(new EfStore(Open), Open);
-            }
-            else Store = new InMemoryStore(1, () => HostClock.Now);
+            Store = sqlite
+                ? await createSqlite(model.Key)
+                : new InMemoryStore(1, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             Owner = new Worker("ticket-owner", 0, Store, new WorkflowInstance([model]));
             await new DurableHost([Owner]).ActivateAsync(0);
             await Store.AddAsync(new("start", Id, Kinds.Start, Start: new(model.Key, "d",
@@ -110,10 +104,10 @@ internal static class ParkTicketChecks
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    public static async Task CopyAsync(bool sqlite, bool qualified, bool metadata)
+    public static async Task CopyAsync(Func<string, Task<IWorkerStore>> createSqlite, bool sqlite, bool qualified, bool metadata)
     {
         var model = new Probe(copy: true);
-        await using var f = new Fixture(sqlite, qualified, model);
+        await using var f = new Fixture(createSqlite, sqlite, qualified, model);
         await f.Start();
         var before = await f.Row();
         Require(before.Jobs == Json.Write(new[] { "sibling" }), "Park must retain the genuine sibling");
@@ -133,10 +127,10 @@ internal static class ParkTicketChecks
             "termination must consume the genuine ticket and cancel its task after the copy completes");
     }
 
-    public static async Task HoldAsync(bool sqlite, bool qualified)
+    public static async Task HoldAsync(Func<string, Task<IWorkerStore>> createSqlite, bool sqlite, bool qualified)
     {
         var model = new Probe(copy: false);
-        await using var f = new Fixture(sqlite, qualified, model);
+        await using var f = new Fixture(createSqlite, sqlite, qualified, model);
         await f.Start();
         var before = await f.Row();
         await f.Query("query-hold");

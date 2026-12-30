@@ -6,7 +6,7 @@ using Durable = Elsa.Actors.Durable;
 
 namespace Elsa.Actors.Testing.InMemory;
 
-internal sealed class OperatorIngress(Elsa.Workflows.Engine.Durable.InMemoryStore store, Func<BoundScope, string, bool>? authorize)
+internal sealed class OperatorIngress(Elsa.Actors.Durable.InMemoryStore store, Func<BoundScope, string, bool>? authorize)
 {
     private static readonly JsonSerializerOptions RecoverJson = new() { Converters = { new RetryHandlesConverter() } };
 
@@ -16,22 +16,22 @@ internal sealed class OperatorIngress(Elsa.Workflows.Engine.Durable.InMemoryStor
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
         var refused = new Admission(AdmissionOutcome.Refused);
-        if (authorize?.Invoke(scope, kind) != true || !Elsa.Workflows.Engine.Durable.InMemoryStore.IsOutsideMessageId(id))
+        if (authorize?.Invoke(scope, kind) != true || !Elsa.Actors.Durable.InMemoryStore.IsOutsideMessageId(id))
             return new(refused);
 
         // A migration dispatcher may skip an unavailable exact life. Admission bounds must refuse separately.
-        if (kind == Kinds.Migrate && (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(id) ||
-            !Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsContent(payload)))
+        if (kind == Kinds.Migrate && (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsName(id) ||
+            !Elsa.Actors.Durable.FoundationMetadataLimits.FitsContent(payload)))
             return new(refused);
 
         string? selection = null;
         string? deleteTarget = null;
-        Elsa.Workflows.Engine.Durable.ParkRecoveryMode? recoverMode = null;
+        Elsa.Actors.Durable.ParkRecoveryMode? recoverMode = null;
         IReadOnlyList<string>? recoverHandles = null;
         if (kind is Kinds.Terminate or Kinds.Delete or Kinds.Discard or Kinds.Recover)
         {
             OperatorCommand? command;
-            if (!Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsContent(payload)) return new(refused);
+            if (!Elsa.Actors.Durable.FoundationMetadataLimits.FitsContent(payload)) return new(refused);
             try { command = payload is null ? null : JsonSerializer.Deserialize<OperatorCommand>(payload, kind == Kinds.Recover ? RecoverJson : null); }
             catch (JsonException) { return new(refused); }
             if (command?.ThenDelete == true)
@@ -48,13 +48,13 @@ internal sealed class OperatorIngress(Elsa.Workflows.Engine.Durable.InMemoryStor
             {
                 recoverMode = command switch
                 {
-                    { Mode: RecoverMode.Resume, Handles: null or { Count: 0 } } => Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Resume,
-                    { Mode: RecoverMode.RetryAll, Handles: null or { Count: 0 } } => Elsa.Workflows.Engine.Durable.ParkRecoveryMode.RetryAll,
-                    { Mode: RecoverMode.Retry } when Elsa.Workflows.Engine.Durable.InMemoryStore.FitsFoundationRetryHandles(command.Handles) => Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry,
+                    { Mode: RecoverMode.Resume, Handles: null or { Count: 0 } } => Elsa.Actors.Durable.ParkRecoveryMode.Resume,
+                    { Mode: RecoverMode.RetryAll, Handles: null or { Count: 0 } } => Elsa.Actors.Durable.ParkRecoveryMode.RetryAll,
+                    { Mode: RecoverMode.Retry } when Elsa.Actors.Durable.InMemoryStore.FitsFoundationRetryHandles(command.Handles) => Elsa.Actors.Durable.ParkRecoveryMode.Retry,
                     _ => null
                 };
                 if (recoverMode is null) return new(refused);
-                if (recoverMode == Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry) recoverHandles = command?.Handles;
+                if (recoverMode == Elsa.Actors.Durable.ParkRecoveryMode.Retry) recoverHandles = command?.Handles;
             }
             selection = command?.Selection;
         }
@@ -64,15 +64,15 @@ internal sealed class OperatorIngress(Elsa.Workflows.Engine.Durable.InMemoryStor
         return new(AdmissionFor(receipt, missingIsTargetMismatch: kind == Kinds.Migrate && target is Target.Ref));
     }
 
-    internal static Admission AdmissionFor((Elsa.Workflows.Engine.Durable.InMemoryStore.OperatorAdmission Outcome, string? Reference) receipt,
+    internal static Admission AdmissionFor((Elsa.Actors.Durable.InMemoryStore.OperatorAdmission Outcome, string? Reference) receipt,
         bool missingIsTargetMismatch) => receipt.Outcome switch
     {
-        Elsa.Workflows.Engine.Durable.InMemoryStore.OperatorAdmission.Accepted => new Admission(AdmissionOutcome.Accepted, new ActorRef(receipt.Reference!)),
-        Elsa.Workflows.Engine.Durable.InMemoryStore.OperatorAdmission.Duplicate => new Admission(AdmissionOutcome.Duplicate, new ActorRef(receipt.Reference!)),
-        Elsa.Workflows.Engine.Durable.InMemoryStore.OperatorAdmission.StaleSelection => new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.StaleSelection),
-        Elsa.Workflows.Engine.Durable.InMemoryStore.OperatorAdmission.Unavailable when missingIsTargetMismatch =>
+        Elsa.Actors.Durable.InMemoryStore.OperatorAdmission.Accepted => new Admission(AdmissionOutcome.Accepted, new ActorRef(receipt.Reference!)),
+        Elsa.Actors.Durable.InMemoryStore.OperatorAdmission.Duplicate => new Admission(AdmissionOutcome.Duplicate, new ActorRef(receipt.Reference!)),
+        Elsa.Actors.Durable.InMemoryStore.OperatorAdmission.StaleSelection => new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.StaleSelection),
+        Elsa.Actors.Durable.InMemoryStore.OperatorAdmission.Unavailable when missingIsTargetMismatch =>
             new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.TargetMismatch),
-        Elsa.Workflows.Engine.Durable.InMemoryStore.OperatorAdmission.TargetMismatch => new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.TargetMismatch),
+        Elsa.Actors.Durable.InMemoryStore.OperatorAdmission.TargetMismatch => new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.TargetMismatch),
         _ => new Admission(AdmissionOutcome.Refused)
     };
 
@@ -87,12 +87,12 @@ internal sealed class OperatorIngress(Elsa.Workflows.Engine.Durable.InMemoryStor
             while (reader.Read())
             {
                 if (reader.TokenType == JsonTokenType.EndArray) return handles.AsReadOnly();
-                if (reader.TokenType != JsonTokenType.String || handles.Count == Elsa.Workflows.Engine.Durable.ParkLimits.MaxRetryHandles ||
-                    (reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length) > 6 * Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRetryTokenChars)
+                if (reader.TokenType != JsonTokenType.String || handles.Count == Elsa.Actors.Durable.ParkLimits.MaxRetryHandles ||
+                    (reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length) > 6 * Elsa.Actors.Durable.InMemoryStore.MaxRetryTokenChars)
                     throw new JsonException();
                 var handle = reader.GetString()!;
                 bytes += Encoding.UTF8.GetByteCount(handle);
-                if (handle.Length is 0 or > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRetryTokenChars || bytes > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRetryHandleBytes)
+                if (handle.Length is 0 or > Elsa.Actors.Durable.InMemoryStore.MaxRetryTokenChars || bytes > Elsa.Actors.Durable.InMemoryStore.MaxRetryHandleBytes)
                     throw new JsonException();
                 handles.Add(handle);
             }

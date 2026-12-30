@@ -1,6 +1,6 @@
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     private async Task<PreparedRoot?> PrepareRootParkRecoverAsync(WorkerRoot root, TurnCommit turn, RecoverParkedActor recover, CancellationToken token)
     {
@@ -38,6 +38,6 @@ public sealed partial class EfStore
         IReadOnlyList<ParkTimerRecipe> Rearms, string? Jobs, FoundationFailedParkDelivery? Retried, FoundationFailedParkDelivery? Skipped)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
     }
 }

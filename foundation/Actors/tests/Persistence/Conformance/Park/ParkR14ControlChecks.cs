@@ -2,7 +2,7 @@ namespace Elsa.Actors.Persistence.Conformance.Park;
 
 internal static class ParkR14ControlChecks
 {
-    private sealed class Probe : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "r14-cut";
         protected override void Turn(ITurn turn, List<string> state) { foreach (var message in turn.Inbox) state.Add(message.Kind); }

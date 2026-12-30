@@ -3,9 +3,9 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Actors.Nodes;
 
 /// <summary>Runs a runtime node for the lifetime of its application host.</summary>
-internal sealed class NodeHostedService(string displayName, string node, Action<string> endProcess, TimeSpan disposeDeadline,
+public sealed class NodeLifetime(string displayName, string node, Action<string> endProcess, TimeSpan disposeDeadline,
     Func<Action<Exception>, Action<string>, CancellationToken, Task<RuntimeNode>> startNode, ILogger? logger)
-    : IHostedService, IAsyncDisposable
+    : IAsyncDisposable
 {
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Exception, object> _logged = [];     // weak: no exception is kept alive
     private Exception? _shutdownFault;
@@ -15,7 +15,7 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
 
     // The node's own reports: it reports each stop fault once, and a loop error again once its window has passed, with
     // the repeats it suppressed, also when the loop rethrows the same instance. Each is logged as reported.
-    internal void NodeFault(Exception fault) => Log(fault, again: true);
+    public void NodeFault(Exception fault) => Log(fault, again: true);
 
     private void Log(Exception fault, bool again)
     {
@@ -119,7 +119,7 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
     }
 
     /// <summary>Runs in the shutdown after the node's stop; for witnesses of a shutdown fault raised outside the node.</summary>
-    internal Action? AfterNodeStop { get; set; }
+    public Action? AfterNodeStop { get; set; }
 
     /// <summary>The grace the deadline's kill gets to end the stop before the process policy runs.</summary>
     public static readonly TimeSpan KillGrace = TimeSpan.FromSeconds(2);
@@ -166,7 +166,7 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
                 // node already, and one raised around it (cancelling the startup, say) is recorded here.
                 _ = _shutdown.ContinueWith(static (stopped, state) =>
                 {
-                    var service = (NodeHostedService)state!;
+                    var service = (NodeLifetime)state!;
                     var fault = stopped.Exception!.InnerException ?? stopped.Exception;
                     Volatile.Write(ref service._shutdownFault, fault);
                     service.Fault(fault);

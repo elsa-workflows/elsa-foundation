@@ -10,12 +10,12 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Saves what a workflow of <paramref name="tenant"/> sends to its children and to its parent, in the open transaction of <paramref name="db"/>.
 /// Children live in the partition of their parent, so the owner of that partition is the only one who changes them, and nothing here needs a lock.
 /// </summary>
-internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string tenant)
+internal sealed class ChildWriter(ActorDb db, DbContext engine, string tenant)
 {
     private readonly List<StoredMessage> _messages = [];
 
     /// <summary>False when the host has not protected the workflows that the children run. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, EngineDbContext engine, string tenant, RootChildEffects? effects,
+    internal static async Task<bool> TrySaveAsync(ActorDb db, DbContext engine, string tenant, RootChildEffects? effects,
         CancellationToken token)
     {
         if (effects is null) return true;
@@ -34,7 +34,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
     /// Ends the next page of jobs and children of a workflow that ended, when <paramref name="received"/> holds its reminder to do that.
     /// False when the reminder does not match what is left. The caller then rolls back.
     /// </summary>
-    internal static async Task<bool> TryContinueCascadeAsync(EngineDb db, EngineDbContext engine, TerminalRootInputs received,
+    internal static async Task<bool> TryContinueCascadeAsync(ActorDb db, DbContext engine, TerminalRootInputs received,
         CancellationToken token)
     {
         var parent = received.Root;
@@ -68,7 +68,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
                 Payload = payload, Sender = creator.Sender
             });
         }
-        await ScheduleLineage.StageChildrenAsync(engine, tenant, parent, starts.Select(start => start.Reference), token);
+        await db.StageChildrenAsync(engine, tenant, parent, starts.Select(start => start.Reference), token);
     }
 
     /// <summary>Sends messages to children. A child that ended does not get them any more, but one that has not taken its first turn does.</summary>

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     internal ProtectChildBirthsAsync? ProtectChildBirths { get; init; }
     private byte[]? _rootChildIssuanceKey;

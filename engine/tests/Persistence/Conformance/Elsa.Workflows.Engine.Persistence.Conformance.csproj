@@ -4,7 +4,6 @@
     <AssemblyName>Elsa.Workflows.Engine.Persistence.Conformance</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Partitions.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.InMemory.Checks" />
   </ItemGroup>
@@ -13,16 +12,16 @@
     <Using Include="Elsa.Workflows.Engine.Testing" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The toy execution models of the simulation drive the stress test and the cost runs. -->
-    <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
-    <ProjectReference Include="../../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
-  </ItemGroup>
-  <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj" />
+    <Using Include="Elsa.Actors.Persistence.Conformance" />
     <Using Include="Elsa.Actors.Addressing" />
+    <Using Include="Elsa.Actors.Admissions" />
     <Using Include="Elsa.Actors.Ownership" />
     <Using Include="Elsa.Actors.Storage" />
-    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Actors.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
-    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+    <Using Include="Elsa.Actors.Testing" />
+    <Using Include="Elsa.Actors.Durable" />
+    <Using Include="Elsa.Actors.Simulation" />
   </ItemGroup>
 </Project>

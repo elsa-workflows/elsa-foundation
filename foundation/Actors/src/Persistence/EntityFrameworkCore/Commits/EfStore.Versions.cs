@@ -57,9 +57,9 @@ internal static class NodeAdvertisement
     private static string Text(int version) => version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
-    internal static async Task RequireStoreVersionsAsync(EngineDb db, CancellationToken cancellationToken)
+    internal static async Task RequireStoreVersionsAsync(ActorDb db, CancellationToken cancellationToken)
     {
         StoreVersionEntity? stored;
         try

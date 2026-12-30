@@ -159,7 +159,7 @@ public sealed partial class EnginePublishedExecuteTests
             await Services.GetRequiredService<EngineShellRuntime>().StartAsync(token);
             await _app.StartAsync(token);
             _http.BaseAddress = new(Assert.Single(Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses));
-            while (await QueryAsync(engine => engine.Set<PartitionEntity>().AnyAsync(partition => partition.Owner == null, token)))
+            while (await QueryAsync(engine => engine.PartitionRows().AnyAsync(partition => partition.Owner == null, token)))
                 await Task.Delay(50, token);
         }
 
@@ -202,7 +202,7 @@ public sealed partial class EnginePublishedExecuteTests
         }
 
         internal Task<bool> IsWaitingAsync(CancellationToken token) =>
-            QueryAsync(engine => engine.Set<SubscriptionEntity>().AnyAsync(token));
+            QueryAsync(engine => engine.SubscriptionRows().AnyAsync(token));
 
         internal async Task WaitForEndAsync(string reference, CancellationToken token)
         {

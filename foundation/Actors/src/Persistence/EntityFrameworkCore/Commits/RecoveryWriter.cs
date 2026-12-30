@@ -9,12 +9,12 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Resumes a parked workflow, in the open transaction of <paramref name="db"/>: the workflow runs again from the state it had before it failed, and
 /// receives the messages that arrived while it was parked, in the order in which they arrived.
 /// </summary>
-internal sealed class RecoveryWriter(EngineDb db, EngineDbContext engine, RootParkRecover recovery)
+internal sealed class RecoveryWriter(ActorDb db, DbContext engine, RootParkRecover recovery)
 {
     private readonly WorkerRoot _root = recovery.Root;
 
     /// <summary>False when the workflow is no longer what the recovery was decided on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(EngineDb db, RootParkRecover recovery, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, RootParkRecover recovery, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new RecoveryWriter(db, engine, recovery).TrySaveAsync(token);

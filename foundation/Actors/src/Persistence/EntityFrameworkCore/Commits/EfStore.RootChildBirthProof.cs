@@ -7,10 +7,10 @@ using StoredPartition = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Parti
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     /// <summary>Whether a child that a workflow was about to start was deleted, or can never start any more.</summary>
-    internal static async ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<EngineDb> create, ActorCore.BoundScope scope,
+    internal static async ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<ActorDb> create, ActorCore.BoundScope scope,
         ActorCore.ActorRef child, string issuance, CancellationToken token)
     {
         try
@@ -36,7 +36,7 @@ public sealed partial class EfStore
     }
 
     // A missing parent says nothing, because the first turn of a workflow pins its children before its own rows exist.
-    private static async Task<bool> IsIssuanceFencedAsync(EngineDbContext engine, FoundationChildIssuance birth, string parent, CancellationToken token)
+    private static async Task<bool> IsIssuanceFencedAsync(DbContext engine, FoundationChildIssuance birth, string parent, CancellationToken token)
     {
         var (partition, epoch) = birth.Fence();
         return await engine.Set<StoredPartition>().AnyAsync(row => row.Id == partition && row.Epoch > epoch, token) ||

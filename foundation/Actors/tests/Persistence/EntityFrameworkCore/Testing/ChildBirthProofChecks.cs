@@ -5,16 +5,36 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class ChildBirthProofChecks
+/// <summary>Builds child proofs from committed rows and the issuer of the same store.</summary>
+public static class ChildBirthProofChecks
 {
     private sealed record Birth(string Actor, string Fingerprint);
-    internal sealed record Ticket(ActorCore.ActorRef Reference, string Issuance, FoundationChildIssuance Body, byte[] FixtureKey)
+
+    public sealed record Ticket
     {
-        internal Task<FoundationChildBirthProof> ConfirmAsync(Func<EngineDb> open, ActorCore.BoundScope scope, CancellationToken token) =>
-            EfStore.ConfirmRootChildBirthAsync(open, scope, Reference, Issuance, token).AsTask();
+        internal Ticket(ActorCore.ActorRef reference, string issuance, FoundationChildIssuance body, byte[] fixtureKey) =>
+            (Reference, Issuance, Body, FixtureKey) = (reference, issuance, body, fixtureKey);
+
+        public ActorCore.ActorRef Reference { get; }
+        public string Issuance { get; internal init; }
+        internal FoundationChildIssuance Body { get; }
+        internal byte[] FixtureKey { get; }
+
+        public (int Partition, long Epoch) Fence() => Body.Fence();
+
+        public Task<FoundationChildBirthProof> ConfirmAsync(Func<ActorDb> open, ActorCore.BoundScope scope, CancellationToken token) =>
+            ActorOwners.ConfirmRootChildBirthAsync(open, scope, Reference, Issuance, token).AsTask();
     }
 
-    internal static async Task<Ticket> ReadBirthAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef parent,
+    public static async Task<string> ParentReferenceAsync(ActorDb db, string tenant, PendingChildBirth child, CancellationToken token)
+    {
+        var key = await ReadIssuerAsync(db, token);
+        var issue = FoundationChildIssuance.Verify(key, tenant, child.Actor, child.Issuance)
+            ?? throw new InvalidOperationException("The prepared child issuance cannot be authenticated in its physical store.");
+        return FoundationRootCreator.ReferenceFor(key, tenant, new(issue.Parent, 1));
+    }
+
+    public static async Task<Ticket> ReadBirthAsync(Func<ActorDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef parent,
         ActorCore.ActorRef child, long parentRevision, CancellationToken token)
     {
         await using var db = open();
@@ -25,10 +45,10 @@ internal static class ChildBirthProofChecks
         return Issue(await ReadIssuerAsync(db, token), body, body.Fence());
     }
 
-    internal static async Task<Ticket> PlanAbsentAsync(Func<EngineDb> open, Ticket observed, long parentRevision, long ordinal,
+    public static async Task<Ticket> PlanAbsentAsync(Func<ActorDb> open, Ticket observed, long parentRevision, long ordinal,
         CancellationToken token, bool atCurrentEpoch = false)
     {
-        var (partition, epoch) = observed.Body.Fence();
+        var (partition, epoch) = observed.Fence();
         if (atCurrentEpoch)
         {
             await using var db = open();
@@ -41,18 +61,18 @@ internal static class ChildBirthProofChecks
         }, (partition, epoch));
     }
 
-    internal static Ticket InvalidFingerprint(Ticket observed) => Issue(observed.FixtureKey,
-        observed.Body with { ChildFingerprint = "v1:" + new string('F', 64) }, observed.Body.Fence());
+    public static Ticket InvalidFingerprint(Ticket observed) => Issue(observed.FixtureKey,
+        observed.Body with { ChildFingerprint = "v1:" + new string('F', 64) }, observed.Fence());
 
-    internal static Ticket InvalidSignature(Ticket observed) => observed with
+    public static Ticket InvalidSignature(Ticket observed) => observed with
     {
         Issuance = observed.Issuance[..^1] + (observed.Issuance[^1] == 'A' ? 'B' : 'A')
     };
 
-    internal static async Task<long> ReadEpochAsync(Func<EngineDb> open, Ticket planned, CancellationToken token)
+    public static async Task<long> ReadEpochAsync(Func<ActorDb> open, Ticket planned, CancellationToken token)
     {
         await using var db = open();
-        var (partition, _) = planned.Body.Fence();
+        var (partition, _) = planned.Fence();
         return await db.Partitions.Where(row => row.Id == partition).Select(row => row.Epoch).SingleAsync(token);
     }
 
@@ -63,11 +83,11 @@ internal static class ChildBirthProofChecks
         return new(child, FoundationChildIssuance.Issue(key, body, new PartitionFence(fence.Partition, fence.Epoch, 0)), body, key);
     }
 
-    private static Task<Birth> ReadAsync(EngineDb db, ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken token) =>
+    private static Task<Birth> ReadAsync(ActorDb db, ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken token) =>
         db.Database.SqlQuery<Birth>($"""
             SELECT "Actor", "Fingerprint" FROM "elsa_engine_root"
             WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id} AND "Creation" = 1
             """).SingleAsync(token);
 
-    private static async Task<byte[]> ReadIssuerAsync(EngineDb db, CancellationToken token) => (await StoreIssuer.ReadAsync(db, token)).Key;
+    private static async Task<byte[]> ReadIssuerAsync(ActorDb db, CancellationToken token) => (await StoreIssuer.ReadAsync(db, token)).Key;
 }

@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-internal static class VersionServiceChecks
+public static class VersionServiceChecks
 {
-    internal static async Task Run(Func<EngineDb> create, IWorkerStore store)
+    public static async Task Run(Func<ActorDb> create, IWorkerStore store)
     {
         const string actor = "0/versioned-actor";
         var journal = new JournalRow(0, 1, actor, 1, "[]");

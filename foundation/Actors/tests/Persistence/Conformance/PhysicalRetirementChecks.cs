@@ -40,7 +40,7 @@ internal static class PhysicalRetirementChecks
         await c.Lands(() => c.Commit(0, lease.Epoch, 4, [Make.Delete("0/named",1)]));
         await c.Lands(() => c.Commit(0, lease.Epoch, 5, [Make.New("0/named")]));
         await c.S.ReleaseAsync(0,lease.Epoch);
-        await using var owner = new Worker("supplied-replay",0,c.S,new WorkflowInstance([new Elsa.Workflows.Engine.Simulation.Counter()]));
+        await using var owner = new Worker("supplied-replay",0,c.S,new WorkflowInstance([new Elsa.Actors.Simulation.Counter()]));
         await new DurableHost([owner]).ActivateAsync(0);
         await c.S.AddAsync(new Message("supplied-resurrection",new(id),Kinds.Start,Start:new("counter","c")));
         await owner.WokenAsync(null);

@@ -33,16 +33,16 @@ internal static class RootJobWriterChecks
             EngineDb Open() => new EngineDb(options.Options, new(JobStarter.ActorType));
             await ProductStore.PrepareAsync(Open, token);
 
-            var store = new EfStore(Open);
+            var store = new ComposedStore(Open);
             var admission = new RootAdmission(Open, TimeSpan.Zero);
             var spec = new StartSpec(JobStarter.ActorType, "root");
             var reference = (await admission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference;
 
             IReadOnlyList<Message>? firstStart = null;
             var refusals = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
-            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)transport;
-            observed.Store = store;
+            var transport = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
+            var observed = (ObservedCommit)(object)transport;
+            observed.Store = store.WorkerStore;
             observed.Write = async (batch, ct) =>
             {
                 foreach (var turn in batch.Turns.Where(turn => turn.Sent.Any(message => message.Kind == Kinds.Job)))
@@ -54,9 +54,9 @@ internal static class RootJobWriterChecks
             await store.PrepareOwnerAsync(token);
             var actor = new JobStarter();
             var scope = store.BindWorkerNode(actor.Withholds);
-            await using var worker = new Worker("owner", 0, transport, ProductStore.Adapter(store, scope, actor),
-                new WorkerOptions { Lease = TimeSpan.FromMinutes(1), PassTurnBudget = 1 });
-            Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the worker owns the partition");
+            await using var worker = new OwnerDriver("owner", 0, transport, ProductStore.Adapter(store, scope, actor),
+                new DriverOptions { Lease = TimeSpan.FromMinutes(1), PassTurnBudget = 1 });
+            Check(await new OwnerHost([worker]).ActivateAsync(0, token) == worker, "the worker owns the partition");
 
             var initial = await JobsAsync(1);
             Check(initial is [{ Key: First, Generation: 1 }], "a job withdrawn before the first commit leaves a gap and no rows");
@@ -76,14 +76,14 @@ internal static class RootJobWriterChecks
                     {
                         await using var db = Open();
                         var rows = await db.Messages.AsNoTracking().Where(row => row.Target == image.Actor.Id && !row.Done &&
-                            row.InboxScope == EfStore.RootTimedJobScope).ToArrayAsync(token);
-                        var jobs = JobRegistry.Read(image.Jobs);
-                        Check(rows.Length == jobs.Count * 2, $"each of the {jobs.Count} live jobs has one ticket and one deadline");
+                            row.InboxScope == StoreProbe.RootTimedJobScope).ToArrayAsync(token);
+                        var jobs = StateFamilyFixture.ReadJobs(image.Jobs);
+                        Check(rows.Length == jobs.Length * 2, $"each of the {jobs.Length} live jobs has one ticket and one deadline");
                         return [.. jobs.OrderBy(job => job.Generation).Select(job =>
                         {
                             var ticket = rows.Single(row => row.Kind == Kinds.Job && row.JobGeneration == job.Generation);
-                            var deadline = rows.Single(row => row.Kind == Kinds.JobDeadline && row.JobGeneration == job.Generation);
-                            Check(Json.Read<JobTicket>(ticket.Payload!) is var payload && payload.Key == job.Key && payload.Deadline == deadline.Due,
+                            var deadline = rows.Single(row => row.Kind == ParkedOperatorRows.JobDeadline && row.JobGeneration == job.Generation);
+                            Check(JobWitness.ReadTicket(ticket.Payload!) is var payload && payload.Key == job.Key && payload.Deadline == deadline.Due,
                                 $"the ticket and deadline of job {job.Key} agree");
                             return new Job(job.Key, job.Generation, ticket.Id, ticket.Seq, deadline.Id, deadline.Due);
                         })];
@@ -101,9 +101,10 @@ internal static class RootJobWriterChecks
                 await RefuseAsync([deadline with { Due = deadline.Due + 1 }, ticket], "a deadline that differs from its ticket");
                 await RefuseAsync([deadline, ticket, deadline, ticket], "the same ticket twice");
                 await RefuseAsync([.. old, deadline, ticket], "a job generation that is already stored");
-                foreach (var next in new long?[] { row.NextJobGeneration - 1, 0, null })
-                    await RefuseAsync([deadline, ticket], $"job counter {next?.ToString() ?? "none"} after {row.NextJobGeneration}",
-                        row with { NextJobGeneration = next });
+                var generation = JobWitness.NextGeneration(row);
+                foreach (var next in new long?[] { generation - 1, 0, null })
+                    await RefuseAsync([deadline, ticket], $"job counter {next?.ToString() ?? "none"} after {generation}",
+                        row.WithNextJobGeneration(next));
 
                 async Task RefuseAsync(Message[] sends, string label, InstanceRow? changedRow = null)
                 {
@@ -112,7 +113,7 @@ internal static class RootJobWriterChecks
                         Turns = [.. batch.Turns.Select(turn => turn == start ? turn with { Sent = sends, Row = changedRow ?? turn.Row } : turn)]
                     };
                     try { Check(!(await store.CommitAsync(changed, ct)).Landed, $"the writer refuses {label}"); }
-                    catch (StoreShapeRefusal) { Console.WriteLine($"ok the writer refuses {label}"); }
+                    catch (NotSupportedException error) when (JobWitness.IsShapeRefusal(error)) { Console.WriteLine($"ok the writer refuses {label}"); }
                     refusals++;
                 }
             }

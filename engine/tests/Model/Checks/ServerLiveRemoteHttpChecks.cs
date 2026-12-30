@@ -4,13 +4,13 @@ using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Contract = Elsa.Actors.Core;
-using LiveRequest = Elsa.Workflows.Engine.Durable.Request;
+using LiveRequest = Elsa.Actors.Simulation.PendingRequest;
 using LiveWorkflowActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
@@ -20,7 +20,7 @@ internal static class ServerLiveRemoteHttpChecks
 {
     internal static async Task<int> RunAsync()
     {
-        var frames = new PostgresReplyFrames(new byte[32]);
+        var frames = new ReplyFrames(new byte[32]);
         var channel = frames.Channel("wire-limit");
         var fits = new Reply("accepted", "answer", LiveRequest.Response, new string('π', 682 * 4_096));
         var wideName = new JsonObject { [new string('n', 6 * 1024 * 1024)] = true };
@@ -41,7 +41,7 @@ internal static class ServerLiveRemoteHttpChecks
         var ownerOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.WithOneConnection(connection)).Options;
         await using var db = Open();
         Check(await ServerDatabase.IsEmptyAsync(db, stop), "the database is empty");
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
 
         const string owner = "a-workflow-owner";
@@ -60,6 +60,7 @@ internal static class ServerLiveRemoteHttpChecks
         var model = new LiveWorkflowActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(125), PollInterval = TimeSpan.FromMilliseconds(25) };
         var edge = ServerHosting.CreateRequests(Open, caller, model.Type);
+        var callerLog = RequestLog.From(edge.HeldEdge);
         var ownerEdge = ServerHosting.CreateRequests(Open, owner, model.Type);
         var foundation = await ServerHosting.OpenFoundationAsync(Open, model.Type, edge, cancellationToken: stop);
         void Escalate(string message) => throw new InvalidOperationException(message);
@@ -109,35 +110,35 @@ internal static class ServerLiveRemoteHttpChecks
             "an actor that ends without emitting still answers with its committed terminal status");
 
         var deadline = await edge.ReadClockAsync(stop) + 10_000;
-        var remoteWait = edge.Pending.OpenBound("remote-handoff", deadline, scope.Tenant, ambient: null);
-        var localWait = edge.Pending.OpenBound("local-reset", deadline, scope.Tenant, ambient: null);
+        var remoteWait = callerLog.OpenBound("remote-handoff", deadline, scope.Tenant, ambient: null);
+        var localWait = callerLog.OpenBound("local-reset", deadline, scope.Tenant, ambient: null);
         Reply Lose(LiveRequest request) => new(request.Registration, "lost", null, null, Error: "lost") { Tenant = scope.Tenant };
         var ownerTransport = (IReplyTransport)ownerEdge;
         ownerTransport.Send(caller, Lose(remoteWait));
         ownerTransport.Send(caller, new(remoteWait.Registration, "answer", LiveRequest.Response, "successor") { Tenant = scope.Tenant });
         ((IReplyTransport)edge).Send(caller, Lose(localWait));
-        Check((await edge.Pending.CompletionOf(remoteWait).WaitAsync(stop)).Item is "successor" &&
-              (await edge.Pending.CompletionOf(localWait).WaitAsync(stop)).Error == "lost",
+        Check((await callerLog.CompletionOf(remoteWait).WaitAsync(stop)).Item is "successor" &&
+              (await callerLog.CompletionOf(localWait).WaitAsync(stop)).Error == "lost",
             "remote handoff keeps the receiving wait open and local reset ends it");
 
         // A run's own state is at most as large as a reply, so only the carrier itself can be given one over its limit.
-        var oversizedWait = edge.Pending.OpenBound("oversized", deadline, scope.Tenant, ambient: null);
+        var oversizedWait = callerLog.OpenBound("oversized", deadline, scope.Tenant, ambient: null);
         ownerTransport.Send(caller, new(oversizedWait.Registration, "oversized", LiveRequest.Response, new string('π', 3 * 1024 * 1024)) { Tenant = scope.Tenant });
         await refusedWire.Task.WaitAsync(stop);
         ownerTransport.Send(caller, new(oversizedWait.Registration, "answer", LiveRequest.Response, "after") { Tenant = scope.Tenant });
-        Check((await edge.Pending.CompletionOf(oversizedWait).WaitAsync(stop)).Item is "after",
+        Check((await callerLog.CompletionOf(oversizedWait).WaitAsync(stop)).Item is "after",
             "a reply over the carrier's byte limit is refused and reported, and the next one still arrives");
 
         using (var narrowStop = CancellationTokenSource.CreateLinkedTokenSource(stop))
         {
-            var narrow = await ReplyRelay.OpenAsync(OpenOwner, "single-connection-relay", [], _ => { }, () => false, onFault: null, stop);
+            var narrow = await ObservedRelay.OpenAsync(OpenOwner, "single-connection-relay", _ => { }, () => false, onFault: null, stop);
             var listening = narrow.RunAsync(narrowStop.Token);
             try
             {
                 await narrow.ReadyAsync(stop);
-                var pending = edge.Pending.OpenBound("single-pool", deadline, scope.Tenant, ambient: null);
+                var pending = callerLog.OpenBound("single-pool", deadline, scope.Tenant, ambient: null);
                 narrow.Send(caller, new(pending.Registration, "answer", LiveRequest.Response, "one connection") { Tenant = scope.Tenant });
-                Check((await edge.Pending.CompletionOf(pending).WaitAsync(TimeSpan.FromSeconds(5), stop)).Item is "one connection",
+                Check((await callerLog.CompletionOf(pending).WaitAsync(TimeSpan.FromSeconds(5), stop)).Item is "one connection",
                     "the listener and publisher share a pool of one when the context opens its own connection");
             }
             finally

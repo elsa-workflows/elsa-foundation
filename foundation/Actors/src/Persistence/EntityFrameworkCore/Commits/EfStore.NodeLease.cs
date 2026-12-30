@@ -9,12 +9,12 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// The node lease on the EF store (ownership-and-fencing.md, "The partition record" and "The node's heartbeat"):
 /// the take's order and bounds, the node heartbeat, and the retake that writes the taker's record and may count deaths.
 /// </summary>
-public sealed partial class EfStore
+internal sealed partial class EfStore
 {
     /// <summary>MUTATION, for NL-9: the take holds the other owners' node records that it reads until it ends.</summary>
     internal bool HoldsNodeRead { get; init; }
 
-    private delegate Task<OwnedLease> Take(EngineDb db, MySqlSessionAbort? abort, CancellationToken token);
+    private delegate Task<OwnedLease> Take(ActorDb db, MySqlSessionAbort? abort, CancellationToken token);
 
     /// <summary>
     /// Runs a take in one READ COMMITTED transaction. The lease limits how long it waits for a lock (MySQL counts in whole seconds)
@@ -68,7 +68,7 @@ public sealed partial class EfStore
     }
 
     /// <summary>Undoes the limit of a take on a session that would keep it in the pool. A session that refuses is broken and leaves the pool.</summary>
-    private sealed class LockWaitLimit(EngineDb db, string? reset) : IAsyncDisposable
+    private sealed class LockWaitLimit(ActorDb db, string? reset) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -97,7 +97,7 @@ public sealed partial class EfStore
     /// waiting behind a heartbeat. An owner without a record has expired.
     /// </summary>
     /// <returns>The time of the database, the partitions that the take can get, and the owners that have expired.</returns>
-    private async Task<(long Now, List<int> Takeable, HashSet<string> Expired)> ReadAndRenewAsync(EngineDb db, IReadOnlyCollection<int> partitions, string node,
+    private async Task<(long Now, List<int> Takeable, HashSet<string> Expired)> ReadAndRenewAsync(ActorDb db, IReadOnlyCollection<int> partitions, string node,
         TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
         await using var deadline = new LeaseIoDeadline(cancellationToken, lease / 3, Database.IgnoresCancellation);

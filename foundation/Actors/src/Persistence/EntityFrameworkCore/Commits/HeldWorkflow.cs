@@ -16,20 +16,20 @@ internal sealed class HeldWorkflow
     private static readonly HashSet<string> Listed = [nameof(StoredActor.Status), nameof(StoredActor.Header), nameof(StoredActor.TerminalAt),
         nameof(StoredActor.TerminalRevision), nameof(StoredActor.ParkAt), nameof(StoredActor.ParkRevision), nameof(StoredActor.ParkClearingKind)];
 
-    private readonly EngineDialect _dialect;
-    private readonly EngineDbContext _engine;
+    private readonly ActorDb _db;
+    private readonly DbContext _engine;
     private readonly EntityEntry<StoredActor> _entry;
 
     /// <summary><paramref name="row"/> has every value that is stored now, except the ones that the caller marks as changed itself.</summary>
-    internal HeldWorkflow(EngineDialect dialect, EngineDbContext engine, StoredActor row)
+    internal HeldWorkflow(ActorDb db, DbContext engine, StoredActor row)
     {
-        (_dialect, _engine, _entry) = (dialect, engine, engine.Attach(row));
+        (_db, _engine, _entry) = (db, engine, engine.Attach(row));
     }
 
     internal StoredActor Row => _entry.Entity;
 
     /// <summary>The workflow's row without its state, or null when the workflow is gone or deleted.</summary>
-    internal static async Task<HeldWorkflow?> HoldAsync(EngineDb db, EngineDbContext engine, WorkerRoot root, CancellationToken token)
+    internal static async Task<HeldWorkflow?> HoldAsync(ActorDb db, DbContext engine, WorkerRoot root, CancellationToken token)
     {
         var dialect = EngineDialect.For(db);
         var stored = await dialect.Hold<StoredActor>(engine, "\"Id\" = {0}", root.Actor)
@@ -44,7 +44,7 @@ internal sealed class HeldWorkflow
                 ParkClearing = row.ParkClearing, ParkClearingKind = row.ParkClearingKind, ParkCleared = row.ParkCleared
             })
             .SingleOrDefaultAsync(token);
-        return stored is null ? null : new(dialect, engine, stored);
+        return stored is null ? null : new(db, engine, stored);
     }
 
     /// <summary>Saves everything that changed. False when a row is no longer what it was when it was read. The caller then rolls back.</summary>
@@ -62,9 +62,9 @@ internal sealed class HeldWorkflow
     }
 
     /// <summary>What the list shows of <paramref name="row"/>. A workflow that ended is sorted by its end, any other by <paramref name="listedAt"/>.</summary>
-    internal static ActorListItemEntity ListItem(EngineDialect dialect, StoredActor row, long listedAt)
+    internal static ActorListItemEntity ListItem(ActorDb db, StoredActor row, long listedAt)
     {
-        var header = dialect.ReadListHeader(row.Header!);
+        var header = EngineDialect.For(db).ReadListHeader(row.Header!);
         var item = new ActorListItemEntity
         {
             Tenant = row.Tenant!, Reference = row.Reference!, Status = row.Status, Type = header.Type, Labels = header.Labels,
@@ -72,7 +72,7 @@ internal sealed class HeldWorkflow
             EndedAt = row.TerminalAt, TerminalRevision = row.TerminalRevision, ParkAt = row.ParkAt, ParkRevision = row.ParkRevision,
             ParkFault = row.ParkAt is null ? null : row.Fault, ParkResolution = ParkResolutionFor(row.ParkClearingKind)
         };
-        WorkflowSearchKeys.Project(item, header.Pairs);
+        (item.DefinitionKey, item.CorrelationKey) = db.ListKeys(header.Pairs);
         return item;
     }
 
@@ -81,7 +81,7 @@ internal sealed class HeldWorkflow
         _entry.DetectChanges();
         if (!_entry.Properties.Any(property => property.IsModified && Listed.Contains(property.Metadata.Name))) return;
         // A workflow that has not ended keeps the time that the list sorts it by, so any equal value does here.
-        var item = _engine.Attach(ListItem(_dialect, (StoredActor)_entry.OriginalValues.ToObject(), listedAt: 0));
-        item.CurrentValues.SetValues(ListItem(_dialect, Row, listedAt: 0));
+        var item = _engine.Attach(ListItem(_db, (StoredActor)_entry.OriginalValues.ToObject(), listedAt: 0));
+        item.CurrentValues.SetValues(ListItem(_db, Row, listedAt: 0));
     }
 }

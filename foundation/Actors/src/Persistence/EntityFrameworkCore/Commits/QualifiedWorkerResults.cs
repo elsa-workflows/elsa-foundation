@@ -3,7 +3,7 @@ using Elsa.Actors.Partitions;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 // One local owner endpoint. The worker's grant keeps its own identity and lifetime across owner changes.
-internal sealed class QualifiedWorkerResults
+public sealed class QualifiedWorkerResults
 {
     private sealed record Attachment(EfStore Store, WorkerResultOwner Owner, Watchdog Watchdog, Action<int> WakeLocal);
     private Attachment? _attachment;

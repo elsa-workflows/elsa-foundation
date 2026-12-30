@@ -4,7 +4,8 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Actors.Durable;
 
 /// <summary>What asks to be admitted.</summary>
-internal enum RootAdmissionKind
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public enum RootAdmissionKind
 {
     /// <summary>A start that a caller outside the engine asks for.</summary>
     Start,
@@ -21,7 +22,8 @@ internal enum RootAdmissionKind
 /// What one host admits. The owners of a host share one instance, so a tenant gets the same rate however many owners run,
 /// and every further host adds its own. The workers publish backlog separately from incoming requests.
 /// </summary>
-internal sealed class RootAdmissionPressure
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed class RootAdmissionPressure
 {
     private sealed class Bucket(double tokens, long at)
     {
@@ -45,10 +47,10 @@ internal sealed class RootAdmissionPressure
     internal sealed record Rate(int PerSecond, int Burst);
 
     /// <summary>How many starts, and separately how many messages, one tenant may send a host per second.</summary>
-    internal const int DefaultTenantRequestsPerSecond = 1_000;
+    public const int DefaultTenantRequestsPerSecond = 1_000;
 
     /// <param name="tenantRequestsPerSecond">Also the burst: after a quiet second a tenant may send this many at once.</param>
-    internal static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond, TimeProvider? timeProvider = null) => new(
+    public static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond, TimeProvider? timeProvider = null) => new(
         new(10_000, 8_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
         ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider);
 
@@ -77,7 +79,9 @@ internal sealed class RootAdmissionPressure
 
     internal StartBrake Brake { get; }
 
-    internal void RefreshOnDemand(Func<CancellationToken, Task> read)
+    public void LogTo(Microsoft.Extensions.Logging.ILogger logger) => Brake.LogTo(logger);
+
+    public void RefreshOnDemand(Func<CancellationToken, Task> read)
     {
         _coldRead = read;
         _lastColdRead = _time.GetTimestamp();
@@ -101,7 +105,7 @@ internal sealed class RootAdmissionPressure
         }
     }
 
-    internal Attempt Begin(string tenant, RootAdmissionKind kind)
+    public Attempt Begin(string tenant, RootAdmissionKind kind)
     {
         ScheduleColdRead();
         var lane = kind == RootAdmissionKind.ShedLoad ? _operators : _ordinary;
@@ -110,7 +114,7 @@ internal sealed class RootAdmissionPressure
     }
 
     /// <summary>Begins a start that a caller outside the engine asks for, once <see cref="RequireRoomForStart"/> lets it in.</summary>
-    internal Attempt BeginStart(string tenant)
+    public Attempt BeginStart(string tenant)
     {
         RequireRoomForStart(tenant);
         return Begin(tenant, RootAdmissionKind.Start);
@@ -121,7 +125,7 @@ internal sealed class RootAdmissionPressure
     /// when every owner is on a host that is behind. That also refuses a caller that repeats a start which was accepted: it gets its first
     /// answer once there is room again.
     /// </summary>
-    internal void RequireRoomForStart(string tenant)
+    public void RequireRoomForStart(string tenant)
     {
         // A host that only receives requests learns of the owners through this read, so a refusal must not keep it from asking again.
         ScheduleColdRead();
@@ -165,7 +169,7 @@ internal sealed class RootAdmissionPressure
         }
     }
 
-    internal static RootAdmissionKind Operator(string kind) => kind is
+    public static RootAdmissionKind Operator(string kind) => kind is
         ActorCore.Kinds.Suspend or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Discard
             ? RootAdmissionKind.ShedLoad : RootAdmissionKind.Input;
 
@@ -185,14 +189,19 @@ internal sealed class RootAdmissionPressure
             throw new RootAdmissionRefused(ActorCore.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / limits.PerSecond));
     }
 
-    internal sealed class Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, SemaphoreSlim? reserved) : IDisposable
+    public sealed class Attempt : IDisposable
     {
-        private SemaphoreSlim? _slot = reserved;
+        private readonly RootAdmissionPressure owner;
+        private readonly string tenant;
+        private readonly RootAdmissionKind kind;
+        internal Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, SemaphoreSlim? reserved) =>
+            (this.owner, this.tenant, this.kind, _slot) = (owner, tenant, kind, reserved);
+        private SemaphoreSlim? _slot;
         private HashSet<int>? _placement;
         private int? _stored;       // the partition that a start goes to, for the brake
         private Bucket? _reservation;
 
-        internal bool IsBusy => _slot is null;
+        public bool IsBusy => _slot is null;
 
         internal int Place(int partition, int count)
         {
@@ -208,9 +217,9 @@ internal sealed class RootAdmissionPressure
 
         // The attempt remains reserved through the provider transaction. A successful write spends the token at
         // commit. Replays and rollbacks release only the reservation, so refill never credits them twice.
-        internal void Require(int partition) => Require(partition, null);
+        public void Require(int partition) => Require(partition, null);
 
-        internal void Require(IReadOnlyCollection<int> partitions) => Require(null, partitions);
+        public void Require(IReadOnlyCollection<int> partitions) => Require(null, partitions);
 
         private void Require(int? partition, IReadOnlyCollection<int>? partitions)
         {
@@ -256,13 +265,13 @@ internal sealed class RootAdmissionPressure
             _reservation = bucket;
         }
 
-        internal void RequireCapacity()
+        public void RequireCapacity()
         {
             if (IsBusy)
                 throw new RootAdmissionRefused(ActorCore.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
         }
 
-        internal void Committed()
+        public void Committed()
         {
             if (Interlocked.Exchange(ref _reservation, null) is not { } bucket) return;
             lock (owner._sync)
@@ -274,7 +283,7 @@ internal sealed class RootAdmissionPressure
             if (_stored is { } partition) owner.Brake.Accepted(partition);
         }
 
-        internal void RolledBack()
+        public void RolledBack()
         {
             if (Interlocked.Exchange(ref _reservation, null) is not { } bucket) return;
             lock (owner._sync) bucket.Reserved--;
@@ -289,9 +298,10 @@ internal sealed class RootAdmissionPressure
     }
 }
 
-internal sealed class RootAdmissionRefused(ActorCore.RefusalReason reason, TimeSpan? retryAfter, ActorCore.ActorRef? actor = null)
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
+public sealed class RootAdmissionRefused(ActorCore.RefusalReason reason, TimeSpan? retryAfter, ActorCore.ActorRef? actor = null)
     : Exception(reason.ToString())
 {
-    internal ActorCore.Admission Admission => new(ActorCore.AdmissionOutcome.Refused, actor, reason, retryAfter);
-    internal ActorCore.Reply Reply => new(null, null, Error: Message) { Actor = actor, RefusalReason = reason, RetryAfter = retryAfter };
+    public ActorCore.Admission Admission => new(ActorCore.AdmissionOutcome.Refused, actor, reason, retryAfter);
+    public ActorCore.Reply Reply => new(null, null, Error: Message) { Actor = actor, RefusalReason = reason, RetryAfter = retryAfter };
 }

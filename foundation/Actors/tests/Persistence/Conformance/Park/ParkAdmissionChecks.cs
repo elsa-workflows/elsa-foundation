@@ -15,11 +15,11 @@ internal static class ParkAdmissionChecks
             foreach (var task in Pending.ToArray()) { Pending.Remove(task); TryExecuteTask(task); }
         }
     }
-    private sealed class Probe : Elsa.Workflows.Engine.Simulation.Model<List<string>>
+    private sealed class Probe : Elsa.Actors.Simulation.Model<List<string>>
     {
         public override string Key => "park-entry";
         public readonly Dictionary<(string, long), TaskCompletionSource<object?>> Entered = [];
-        public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken token)
+        public override ValueTask<object?> ExecuteJobAsync(SampleJob job, CancellationToken token)
         {
             var result = new TaskCompletionSource<object?>();
             Entered[(job.Instance.Id, job.Creation)] = result;

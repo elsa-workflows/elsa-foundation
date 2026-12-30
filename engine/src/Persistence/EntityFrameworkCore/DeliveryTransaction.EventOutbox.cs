@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
@@ -20,7 +21,7 @@ internal sealed partial class DeliveryTransaction
             .OrderBy(row => row.CommittedAt).ThenBy(row => row.Occurrence)
             .Select(row => new SizedRow<AuthoredEventTransferEntity>
             {
-                Row = row, Bytes = EngineDbContext.ByteCount(row.Payload ?? "") + (long)OutgoingEventOverheadBytes
+                Row = row, Bytes = ActorMappings.ByteCount(row.Payload ?? "") + (long)OutgoingEventOverheadBytes
             });
         var page = await BoundedPage.ReadAsync(ordered, limit, FoundationMetadataLimits.MessageContentBytes, token);
         return page.Rows.ConvertAll(row => new OutgoingEvent(row.Occurrence, row.Publisher, row.Partition, row.EventName,

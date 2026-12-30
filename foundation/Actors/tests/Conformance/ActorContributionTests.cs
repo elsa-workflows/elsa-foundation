@@ -9,17 +9,20 @@ using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Actors.Conformance;
 
-public sealed partial class ActorContributionTests
+public abstract partial class ActorContributionTests<TValue, TOutput, TSamples>
+    where TValue : class
+    where TOutput : class
+    where TSamples : IContributionSamples<TValue, TOutput>
 {
-    private static readonly Contract.ActorValueRecord Omission = new(Contract.ActorRecordedValueKind.Input, "secret", "step",
-        Contract.ActorRecordedValueStatus.Withheld, 0, null, null);
+    private static readonly TValue Omission = TSamples.Omitted("secret");
+    private static readonly InMemoryContributionMapping[] Mappings = TSamples.Mappings.ToArray().Select(mapping => mapping.Binding).ToArray();
 
     [Fact]
     public async Task Only_the_selected_actor_gets_its_declared_sink()
     {
         var plain = new Actor("counter", turn => Assert.IsNotAssignableFrom<ActorCore.IActorContributionSink>(turn));
         var contributing = new Contributor(turn => Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn));
-        var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing, supported: TSamples.Supported);
         Assert.Null((await Invoke(adapter, plain.Type)).Contributions);
         Assert.Null((await Invoke(adapter, contributing.Type)).Contributions);
     }
@@ -33,15 +36,15 @@ public sealed partial class ActorContributionTests
             var sink = Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn);
             if (previous is not null) Assert.Throws<InvalidOperationException>(() => previous.Add(Omission));
             previous = sink;
-            Assert.Throws<ArgumentNullException>(() => sink.Add<Contract.ActorValueRecord>(null!));
+            Assert.Throws<ArgumentNullException>(() => sink.Add<TValue>(null!));
             Assert.Throws<InvalidOperationException>(() => sink.Add("undeclared"));
             Assert.Throws<InvalidOperationException>(() => sink.Add<object>(Omission));
             sink.Add(Omission);
             byte[] payload = [49];
-            sink.Add(Omission with { Status = Contract.ActorRecordedValueStatus.Recorded, Size = 1, Payload = payload });
+            sink.Add(TSamples.Recorded(payload));
             payload[0] = 50;
         });
-        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: TSamples.Supported);
 
         var first = await Invoke(adapter, actor.Type);
         Assert.Throws<InvalidOperationException>(() => previous!.Add(Omission));
@@ -60,7 +63,7 @@ public sealed partial class ActorContributionTests
                 secondValue =>
                 {
                     Assert.Equal(2, secondValue.Ordinal);
-                    Assert.Equal(new byte[] { 49 }, Assert.IsType<Contract.ActorValueRecord>(secondValue.Data).Payload);
+                    Assert.Equal(new byte[] { 49 }, TSamples.Payload(Assert.IsType<TValue>(secondValue.Data)));
                 });
             var builder = new TurnCommitBuilder(adapter, Flaw.None);
             var turn = Assert.Single(builder.Build([outcome], _ => null, new Dictionary<InboxKey, Delivery>()));
@@ -79,13 +82,13 @@ public sealed partial class ActorContributionTests
     [Fact]
     public void Interleaving_data_preserves_turn_order_and_one_based_ordinals_per_type()
     {
-        var rules = new ContributionRules("recording", [typeof(Contract.ActorValueRecord), typeof(CounterSample)],
-            ContributionRule.For<Contract.ActorValueRecord>(value => value), ContributionRule.For<CounterSample>(sample => sample));
+        var rules = new ContributionRules("recording", [typeof(TValue), typeof(CounterSample)],
+            ContributionRule.For<TValue>(value => value), ContributionRule.For<CounterSample>(sample => sample));
         var buffer = new TurnContributions.Builder();
         var row = new InstanceRow("actor", "recording", "data", InstanceStatus.Running, "1", 1, null, Creation: 1);
         buffer.Add(rules, Omission);
         buffer.Add(rules, new CounterSample(1));
-        buffer.Add(rules, Omission with { Key = "second" });
+        buffer.Add(rules, TSamples.Omitted("second"));
         buffer.Add(rules, new CounterSample(2));
         var contributions = buffer.Seal(row);
 
@@ -93,7 +96,7 @@ public sealed partial class ActorContributionTests
         Assert.Collection(contributions.Entries,
             entry => Assert.Same(Omission, entry.Data),
             entry => Assert.Equal(new CounterSample(1), entry.Data),
-            entry => Assert.Equal("second", Assert.IsType<Contract.ActorValueRecord>(entry.Data).Key),
+            entry => Assert.Equal("second", TSamples.Key(Assert.IsType<TValue>(entry.Data))),
             entry => Assert.Equal(new CounterSample(2), entry.Data));
         Assert.Throws<InvalidOperationException>(() => buffer.Add(rules, Omission));
         Assert.Throws<InvalidOperationException>(() => buffer.Seal(row));
@@ -104,7 +107,7 @@ public sealed partial class ActorContributionTests
     public async Task A_provider_without_a_binding_cannot_drop_contributions()
     {
         var actor = new Contributor(turn => ((ActorCore.IActorContributionSink)turn).Add(Omission));
-        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: TSamples.Supported);
         var outcome = await Invoke(adapter, actor.Type);
         var builder = new TurnCommitBuilder(adapter, Flaw.None);
         var turn = Assert.Single(builder.Build([outcome], _ => null, new Dictionary<InboxKey, Delivery>()));
@@ -124,7 +127,7 @@ public sealed partial class ActorContributionTests
         var context = new HeldContinuation();
         ActorCore.IActorContributionSink? sink = null;
         var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(completion.Task));
-        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: TSamples.Supported);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
         var previous = SynchronizationContext.Current;
@@ -156,7 +159,7 @@ public sealed partial class ActorContributionTests
         ActorCore.IActorContributionSink? sink = null;
         var source = new HeldSource(() => Assert.Throws<InvalidOperationException>(() => sink!.Add(Omission)));
         var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(source, 0));
-        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: TSamples.Supported);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
         var invocation = adapter.TurnAsync(Input(worker, actor.Type));
@@ -178,7 +181,7 @@ public sealed partial class ActorContributionTests
         ActorCore.IActorContributionSink? sink = null;
         var source = new HeldSource(() => { });
         var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(source, 0));
-        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: TSamples.Supported);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
         var invocation = adapter.TurnAsync(Input(worker, actor.Type));
@@ -254,7 +257,7 @@ public sealed partial class ActorContributionTests
             retained.Add(Omission);
             throw failure;
         });
-        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: TSamples.Supported);
         Assert.Same(failure, await Record.ExceptionAsync(async () => await Invoke(adapter, actor.Type)));
         Assert.Throws<InvalidOperationException>(() => retained!.Add(Omission));
     }
@@ -263,15 +266,15 @@ public sealed partial class ActorContributionTests
     public void Registration_rejects_empty_unknown_and_duplicate_declarations_for_either_actor()
     {
         var plain = new Actor("counter", _ => { });
-        var value = typeof(Contract.ActorValueRecord);
+        var value = typeof(TValue);
         foreach (var types in new Type[][] { [], [typeof(string)], [value, value] })
         {
             var actor = new Contributor(_ => { }) { ContributionTypes = types };
-            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported));
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), actor, supported: TSamples.Supported));
             Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), plain, auxiliaryActor: actor,
-                supported: WorkflowContributions.Supported));
+                supported: TSamples.Supported));
             Assert.Throws<NotSupportedException>(() => new ActorAdapter(new InMemoryStore(1, () => 1), actor,
-                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
+                supported: TSamples.Supported, mappings: Mappings));
         }
     }
 
@@ -297,7 +300,7 @@ public sealed partial class ActorContributionTests
 
     private sealed class Contributor(Action<ActorCore.IActorTurn> invoke, ValueTask completion = default) : Actor("recording", invoke, completion), ActorCore.IActorContributions
     {
-        public IReadOnlyList<Type> ContributionTypes { get; init; } = [typeof(Contract.ActorValueRecord)];
+        public IReadOnlyList<Type> ContributionTypes { get; init; } = [typeof(TValue)];
     }
 
     private class Actor(string type, Action<ActorCore.IActorTurn> invoke, ValueTask completion = default) : ActorCore.IActorType
