@@ -578,7 +578,6 @@ internal sealed partial class EfStore
                     ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
                     : await PrepareRootParkOpeningAsync(root, turn, park, cancellationToken);
             case OperatorDecision decision: return PrepareOperatorDecision(root, turn, decision);
-            case EndParkedActor end: return await PrepareParkEndAsync(root, turn, end, cancellationToken);
             case StartActor when turn.Expected is null:
             case ContinueActor or ApplyOperatorCommand when turn.Expected is not null:
                 return await PrepareActorTurnAsync(root, turn, turn.Command.Operator, fence, cancellationToken, pinnedScope, observedCreator);
