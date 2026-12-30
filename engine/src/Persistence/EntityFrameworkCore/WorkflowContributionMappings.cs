@@ -1,22 +1,22 @@
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using IActorType = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
-public sealed partial class EfStore
+/// <summary>Binds the workflow rows each actor declares before the store accepts a turn.</summary>
+internal static class WorkflowContributionMappings
 {
-    private bool SupportsContributions(TurnCommit turn, TurnContributions contributions) =>
-        contributions.Matches(turn) && _owner?.Contributions?.Supports(contributions) == true;
-
-    private static QualifiedRootCheckpoint WithContributions(QualifiedRootCheckpoint checkpoint, TurnContributions? contributions) =>
-        contributions is null ? checkpoint : checkpoint switch
-        {
-            FirstRootCheckpoint first => first with { Contributions = contributions },
-            RootTurnCheckpoint next => next with { Contributions = contributions },
-            _ => throw RootShape()
-        };
+    internal static EfStore.OwnerBinding BindWorkerNode(this EfStore store, IActorType primary, IActorType? auxiliary)
+    {
+        var (main, other) = ActorAdapter.RequireRootActors(primary, auxiliary, WorkflowContributions.Supported);
+        IActorType[] actors = auxiliary is null ? [primary] : [primary, auxiliary];
+        var bindings = new ContributionBindings(actors,
+            WorkflowMappers(primary.Type, main).Concat(WorkflowMappers(auxiliary?.Type, other)));
+        return store.BindOwner(ActorAdapter.RootWithholding(primary, auxiliary), bindings);
+    }
 
     private static IEnumerable<ContributionMapper> WorkflowMappers(string? actor, ContributionRules? declaration)
     {
@@ -25,14 +25,6 @@ public sealed partial class EfStore
             yield return ContributionMapper.For<ActorValueRecord, RecordedValueEntity>(actor, declaration, new RecordedValueMapper());
         if (declaration.Accepts<WorkflowOutputProjection>())
             yield return ContributionMapper.For<WorkflowOutputProjection, TerminalOutputEntity>(actor, declaration, new WorkflowOutputMapper());
-    }
-
-    internal static void StageContributions(EngineDb db, EngineDbContext engine, TurnContributions? contributions,
-        string tenant, string reference, long revision)
-    {
-        if (contributions is null) return;
-        var bindings = db.Contributions ?? throw RootShape();
-        bindings.Stage(contributions, tenant, reference, revision, db.FencedAt, row => engine.Add(row));
     }
 
     private sealed class RecordedValueMapper : IActorContributionMapper<ActorValueRecord>
@@ -45,6 +37,16 @@ public sealed partial class EfStore
                 Status = (int)value.Status, Size = value.Size,
                 ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(context.RecordedAt + retention) : null,
                 Payload = value.Payload
+            });
+    }
+
+    private sealed class WorkflowOutputMapper : IActorContributionMapper<WorkflowOutputProjection>
+    {
+        public void Map(WorkflowOutputProjection output, ActorContributionContext context, IActorRowStager rows) =>
+            rows.Stage(new TerminalOutputEntity
+            {
+                Tenant = context.Tenant, Reference = context.Reference, Revision = context.Revision, CapturedAt = context.RecordedAt,
+                Names = output.Names, Output = output.Value
             });
     }
 }

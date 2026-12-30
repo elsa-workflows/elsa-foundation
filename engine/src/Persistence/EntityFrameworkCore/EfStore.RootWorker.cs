@@ -91,19 +91,10 @@ public sealed partial class EfStore
         throw RootShape();
     }
 
-    internal OwnerBinding BindWorkerNode(Contract.IActorType primary, Contract.IActorType? auxiliary)
-    {
-        var (main, other) = ActorAdapter.RequireRootActors(primary, auxiliary, WorkflowContributions.Supported);
-        Contract.IActorType[] actors = auxiliary is null ? [primary] : [primary, auxiliary];
-        var bindings = new ContributionBindings(actors,
-            WorkflowMappers(primary.Type, main).Concat(WorkflowMappers(auxiliary?.Type, other)));
-        return BindWorkerNode(ActorAdapter.RootWithholding(primary, auxiliary), bindings);
-    }
-
     internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null) =>
-        BindWorkerNode(withholds, null);
+        BindOwner(withholds, null);
 
-    private OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds, ContributionBindings? bindings)
+    internal OwnerBinding BindOwner(Func<Contract.ActorHeader, bool>? withholds, ContributionBindings? bindings)
     {
         lock (_workerBinding)
         {
