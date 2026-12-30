@@ -34,7 +34,7 @@ internal static class ProductStore
         var connection = db.Database.GetConnectionString() ?? throw new InvalidOperationException("The store has no connection string.");
         if (!db.Database.IsSqlite()) await ServerDatabase.MigrateAsync(connection, Migrate, token);
         else await MigrateSqliteAsync(connection, token);
-        await EfStore.PrepareMigratedStoreAsync(db, partitions, token);
+        await db.PrepareMigratedStoreAsync(partitions, token);
     }
 
     internal static async Task PrepareAsync(Func<EngineDb> open, CancellationToken token, int partitions = 1)

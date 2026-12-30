@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 
 /// <summary>The rows for owning actors, delivering their messages and committing their turns.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class ActorMappings
 {
     /// <summary>Registers byte length for each provider to translate.</summary>

@@ -45,13 +45,12 @@ internal static class RootPublicEventPublications
     /// </summary>
     internal static async Task<long> RetentionThresholdAsync(EngineDb db, EngineDbContext engine, string tenant, long now, CancellationToken token)
     {
-        var dialect = db;
         // Held, so that a cleanup that raises it waits until the new wait can be seen.
-        var horizon = dialect.HoldShared<EventHorizonEntity>(engine, "\"Tenant\" = {0}", tenant).Select(row => (long?)row.Through);
+        var horizon = db.HoldShared<EventHorizonEntity>(engine, "\"Tenant\" = {0}", tenant).Select(row => (long?)row.Through);
         var through = await horizon.SingleOrDefaultAsync(token);
         if (through is null)
         {
-            await engine.Database.ExecuteSqlRawAsync(dialect.AddEventHorizon, [tenant], token);
+            await engine.Database.ExecuteSqlRawAsync(db.AddEventHorizon, [tenant], token);
             through = await horizon.SingleAsync(token);
         }
         return Math.Max(now, checked(through!.Value + 1));

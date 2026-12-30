@@ -3,6 +3,7 @@ using Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>An exact root prepared by the built-in protected admission path.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record PendingRootStart(string Tenant, ActorRef Actor, string Type, string TypeData, string Issuance)
 {
     public const string IssuancePrefix = "held-root/1.";
@@ -12,4 +13,5 @@ public sealed record PendingRootStart(string Tenant, ActorRef Actor, string Type
 }
 
 /// <summary>Protects the selected executable after preparation commits and before its root is admitted.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public delegate ValueTask<bool> ProtectRootStartAsync(PendingRootStart start, CancellationToken cancellationToken);

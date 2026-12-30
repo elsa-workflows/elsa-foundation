@@ -10,6 +10,7 @@ namespace Elsa.Actors.Admissions;
 /// Seals the receipt with which a manager confirms a change of one tenant's retention windows. It confirms the windows,
 /// not the number of runs in the quote: runs keep ending, so that number has grown by the time the receipt is used.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class RetentionApproval(string tenant, string type, ActorIssuer issuer)
 {
     private readonly FoundationReadCursor cursor = new(HMACSHA256.HashData(issuer.Key, "elsa/retention-confirmation/1"u8));

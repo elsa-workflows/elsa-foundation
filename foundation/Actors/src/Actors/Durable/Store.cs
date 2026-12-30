@@ -13,6 +13,7 @@ namespace Elsa.Actors.Durable;
 /// that have not finished. One row, so one write per commit. JSON arrays or null.
 /// <c>PendingStart</c> is the durable owner's initial delivery ID only while its first authored work remains held.
 /// </summary>
+[Experimental("ELSAEXP001")]
 public sealed record InstanceRow(string Id, string Model, string Definition, InstanceStatus Status, string State, long Revision, string? Parent, string? Fault = null, string? Jobs = null, History History = History.Full, bool Suspended = false, string? Children = null, int StateVersion = 1, string? CommitTimes = null,
     long Creation = 0, bool Retired = false, string? StartIntent = null, long ParentCreation = 0, InboxKey? PendingStart = null, string? CustomHandles = null, bool IdentityOnly = false, bool IdentityMetadataRequired = false)
 {
@@ -41,6 +42,7 @@ public sealed record InstanceRow(string Id, string Model, string Definition, Ins
 }
 
 /// <summary>A requested spelling, its stored actor identity (or first equivalent candidate if missing), and its snapshot.</summary>
+[Experimental("ELSAEXP001")]
 public sealed record ActorLookup(string Requested, string Canonical, InstanceRow? Row)
 {
     public static IReadOnlyList<ActorLookup> Ordinal(IReadOnlyCollection<string> ids, IReadOnlyList<InstanceRow> rows)
@@ -51,6 +53,7 @@ public sealed record ActorLookup(string Requested, string Canonical, InstanceRow
 }
 
 /// <summary>A message row as a poll returns it.</summary>
+[Experimental("ELSAEXP001")]
 public sealed record Stored(Message Message, long Seq, long Seen, int Attempts, long Trial)
 {
     internal bool PersistedHold { get; init; }
@@ -68,6 +71,7 @@ internal sealed record InlineParkInput(Message Envelope, bool Failed);
 internal sealed record InlineParkWitness(InstanceRow? Checkpoint, IReadOnlyList<InlineParkInput> Inputs);
 
 /// <summary>A wait of an instance; or, with <c>Start</c> and no instance, a definition that starts an instance for every event of the key.</summary>
+[Experimental("ELSAEXP001")]
 public sealed record SubscriptionRow(
     [property: JsonConverter(typeof(DurableKeyJson))] string Key,
     [property: JsonConverter(typeof(DurableKeyJson))] string Instance,
@@ -80,6 +84,7 @@ public sealed record SubscriptionRow(
     internal long? FoundationRegisteredAt { get; init; }
 }
 
+[Experimental("ELSAEXP001")]
 public sealed record EventRow(
     [property: JsonConverter(typeof(DurableKeyJson))] string Key,
     [property: JsonConverter(typeof(DurableKeyJson))] string Id, string? Payload, long KeepUntil)
@@ -98,11 +103,13 @@ public sealed record EventRow(
     internal bool FoundationPublishFailed { get; init; }
 }
 
+[Experimental("ELSAEXP001")]
 public sealed record JournalRow(int Partition, long Position, string Instance, long Revision, string Entries)
 {
     internal long FoundationCreation { get; init; }
 }
 
+[Experimental("ELSAEXP001")]
 public sealed record Polled(IReadOnlyList<Stored> Messages, long Now);
 
 // An optional owner read can project bounded ordinal lookups with the inbox page. A null
@@ -129,6 +136,7 @@ internal enum ParkKeepReason { Consumed, Arrived, Selected }
 /// and removing one that is not there changes nothing; neither is a count that does not match. Within a turn its
 /// subscribes apply before its unsubscribes.
 /// </summary>
+[Experimental("ELSAEXP001")]
 public sealed record TurnCommit(
     string Instance, InstanceRow? Row, long? Expected, IReadOnlyList<InboxKey> Consumed, IReadOnlyList<InboxKey> Done, IReadOnlyList<Message> Sent,
     IReadOnlyList<SubscriptionRow> Subscribed, IReadOnlyList<SubscriptionRow> Unsubscribed, string? Journal, bool Unsubscribe = false, IReadOnlyList<InboxKey>? Held = null, bool Delete = false)
@@ -177,6 +185,7 @@ internal sealed record FoundationDispatchHeader(string Tenant, string Reference,
 internal sealed record FoundationHeaderChange(string TypeData, IReadOnlyDictionary<string, string> Labels);
 
 /// <summary>What the owner of <c>Partition</c> at <c>Epoch</c>, believing the position is <c>Position</c>, writes in one transaction.</summary>
+[Experimental("ELSAEXP001")]
 public sealed record CommitBatch(
     int Partition, long Epoch, long Position, TimeSpan Lease, bool HandOver, IReadOnlyList<TurnCommit> Turns,
     IReadOnlyList<InboxKey> Seen, IReadOnlyList<InboxKey> Trial)
@@ -250,6 +259,7 @@ public sealed record CommitBatch(
 /// <c>Landed</c> is false when the fence matched nothing. <c>Seqs</c> are those of the inserted messages, in the order of
 /// the batch's turns and of each turn's <c>Sent</c>.
 /// </summary>
+[Experimental("ELSAEXP001")]
 public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
 {
     // Timers minted by the commit clock rather than supplied in TurnCommit.Sent.
@@ -407,6 +417,7 @@ public interface IWorkerStore : IActorOwnershipStore
 }
 
 /// <summary>A read-only event delivery. Only the event router constructs this envelope.</summary>
+[Experimental("ELSAEXP001")]
 public sealed class EventDelivery
 {
     internal EventDelivery(Message message, string match, string? foundationTenant = null)
@@ -420,6 +431,7 @@ public sealed class EventDelivery
     public Message At(string unique) => Message.Start is null ? Message : Message with { Target = InstanceRef.ForEvent(Message.Target.Partition, unique) };
 }
 
+[Experimental("ELSAEXP001")]
 public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)
 {
     internal StringComparer? FoundationKeyEquality { get; init; }
@@ -465,11 +477,13 @@ public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)
     }
 }
 
+[Experimental("ELSAEXP001")]
 public sealed record EventAcceptance(bool Added, InstanceRef Target)
 {
     public static implicit operator bool(EventAcceptance result) => result.Added;
 }
 
+[Experimental("ELSAEXP001")]
 public sealed record EventMatch(
     [property: JsonConverter(typeof(DurableKeyJson))] string Key,
     [property: JsonConverter(typeof(DurableKeyJson))] string Event,

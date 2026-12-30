@@ -3,12 +3,14 @@ using System.Collections.Concurrent;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Routes live replies directly between nodes that share this host.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class LocalReplyNodes
 {
     internal ConcurrentDictionary<string, NodeSignals> Nodes { get; } = [];
 }
 
 /// <summary>Routes an owner's replies to local callers or the relay listening on the store.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class ServerReplies(string node, HeldRootRequests edge, LocalReplyNodes local) : IReplyTransport
 {
     private string Node => node;

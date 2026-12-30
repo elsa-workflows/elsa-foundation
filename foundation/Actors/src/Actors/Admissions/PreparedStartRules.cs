@@ -9,11 +9,13 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>The exact root prepared before its executable can be pinned.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record PreparedRootStart(string Tenant, string Reference, string Actor, int Partition,
     string Operation, string Fingerprint, long Deadline,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FirstRevision = null);
 
 /// <summary>How a prepared root is named, signed and recognized. Every store issues and accepts the same proof.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class PreparedStartRules
 {
     private const string IssuancePrefix = PendingRootStart.IssuancePrefix;

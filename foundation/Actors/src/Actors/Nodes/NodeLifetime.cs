@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Actors.Nodes;
 
 /// <summary>Runs a runtime node for the lifetime of its application host.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class NodeLifetime(string displayName, string node, Action<string> endProcess, TimeSpan disposeDeadline,
     Func<Action<Exception>, Action<string>, CancellationToken, Task<RuntimeNode>> startNode, ILogger? logger)
     : IAsyncDisposable

@@ -58,8 +58,6 @@ public abstract class EngineDbContext(DbContextOptions options) : DbContext(opti
         EfOrdinalCollation.Apply(modelBuilder, providerName, modelBuilder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
             .Where(property => property.ClrType == typeof(string)).Select(property => property.Name).Distinct().ToArray());
 
-    /// <summary>A tenant's name takes part in ids and addresses. <paramref name="sql"/> admits 1 to 64 of a-z, 0-9 and the hyphen.</summary>
-    protected static void CheckTenants(ModelBuilder modelBuilder, string sql) => ActorMappings.CheckTenants(modelBuilder, sql);
     /// <summary>Adds the table through which nodes reach each other, on a database that can't notify its clients.</summary>
     protected static void AddNodeSignals(ModelBuilder modelBuilder, string numberType) => ActorMappings.AddNodeSignals(modelBuilder, numberType);
     protected static void IndexOperatorCommands(ModelBuilder modelBuilder, string? includeAnnotation = null) =>

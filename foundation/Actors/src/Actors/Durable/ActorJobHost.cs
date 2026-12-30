@@ -4,9 +4,11 @@ using ContractActor = Elsa.Actors.Core.IActorType;
 namespace Elsa.Actors.Durable;
 
 /// <summary>The actor that runs a job and the name to offer to a scheduler, if any.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public readonly record struct JobRoute(ContractActor Actor, string? Name = null);
 
 /// <summary>Shares a host's job limits and handler selection across all of its owners.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class ActorJobHost
 {
     internal JobWorkers Workers { get; }

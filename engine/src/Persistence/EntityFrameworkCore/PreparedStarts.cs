@@ -14,6 +14,13 @@ internal static class PreparedStarts
 {
     private const int CleanupPage = 32;
 
+    internal static async Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(EngineDbContext engine, PreparedRootStart birth, string responseKey,
+        CancellationToken token) =>
+        await IsBornAsync(engine, birth, token)
+            ? await engine.Set<RootResponseEntity>().Where(row => row.Reference == birth.Reference && row.ResponseKey == responseKey)
+                .Select(row => new PreparedRootResponse(row.CapturedAt, row.Present, row.Payload)).SingleOrDefaultAsync(token)
+            : null;
+
     /// <param name="executable">The executable that the start selected, so that <see cref="HasLiveExecutableAsync"/> sees the start before its birth.</param>
     internal static Task RecordAsync(EngineDbContext engine, PreparedRootStart prepared, string? executable, CancellationToken token)
     {

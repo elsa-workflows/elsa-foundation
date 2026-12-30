@@ -61,7 +61,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The engine store has no connection string."), token);
             await using var db = OpenDatabase();
-            await EfStore.PrepareMigratedStoreAsync(db, Elsa.Actors.Partitions.Defaults.ServerPartitions, token);
+            await db.PrepareMigratedStoreAsync(Elsa.Actors.Partitions.Defaults.ServerPartitions, token);
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)

@@ -6,6 +6,7 @@ using Elsa.Actors.Storage;
 namespace Elsa.Actors.Durable;
 
 /// <summary>Reject malformed row mutations before any effect; one row mutation per actor per batch.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class StoreBatchRules
 {
     public static void Validate(CommitBatch batch,bool ownedSets=false,

@@ -4,6 +4,7 @@ using Elsa.Actors.Ownership;
 namespace Elsa.Actors.Partitions;
 
 /// <summary>The owner's defaults of 12 November. A test or the simulation may choose its own.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class Defaults
 {
     /// <summary>A node's lease.</summary>
@@ -14,13 +15,6 @@ public static class Defaults
     /// 1,024, each with its own fence row and journal.
     /// </summary>
     public const int ServerPartitions = VirtualPartitions.Provisional;
-
-    /// <summary>
-    /// Virtual partitions of SQLite: the same 1,024. It has one writer, so one node owns them all, as one set with one
-    /// poll per pass and a flush that fences the partitions it touches. A store without owned sets
-    /// gets a worker per partition, so a deployment that chooses it passes a smaller count.
-    /// </summary>
-    public const int SqlitePartitions = VirtualPartitions.Provisional;
 }
 
 /// <summary>

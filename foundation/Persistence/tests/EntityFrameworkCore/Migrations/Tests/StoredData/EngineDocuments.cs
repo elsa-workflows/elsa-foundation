@@ -9,7 +9,6 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.StoredData;
 /// </summary>
 internal static class EngineDocuments
 {
-    private const string ActorStore = "Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore";
     private static readonly JsonSerializerOptions Keys = StoredDocument.StaticMember<JsonSerializerOptions>("DurableKeyJson.Keys");
 
     public static readonly IReadOnlyDictionary<string, StoredColumn> All = new Dictionary<string, StoredColumn>
@@ -83,8 +82,8 @@ internal static class EngineDocuments
             "RootAdmissionWire.CreatorPrefix", "RootAdmissionWire.DirectPrefix", "RootAdmissionWire.HeldDirectPrefix", "RootAdmissionWire.AuthoredEventDirectPrefix",
             "RootAdmissionWire.PublicEventDirectPrefix", "RootAdmissionWire.HeldPublicEventDirectPrefix",
             "OperatorEnvelope.Prefix", "OperatorEnvelope.HeldPrefix", "OperatorEnvelope.TerminateThenDeletePrefix",
-            ActorStore + ".RootChildNoticePrefix", ActorStore + ".RootChildInputPrefix", ActorStore + ".RootChildCascadeWire",
-            ActorStore + ".RootSelfWire", ActorStore + ".RootSelfTimerWire",
+            "EfStore.RootChildNoticePrefix", "EfStore.RootChildInputPrefix", "EfStore.RootChildCascadeWire",
+            "EfStore.RootSelfWire", "EfStore.RootSelfTimerWire",
             "FailedStart.KindPrefix", "FoundationEventTicket.Version", "FoundationEventDelivery.Version"),
         ["operations"] = Values(
             "PendingRootStart.IssuancePrefix", "PreparedStartRules.InlineOperationPrefix", "EventStartRules.OutsidePrefix", "OperatorEnvelope.OccurrencePrefix",

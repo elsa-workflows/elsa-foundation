@@ -3,23 +3,14 @@ using StoredVersion = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCo
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
-/// <summary>
-/// The store whose tables the EF migrations create (ADR 0102 section 2). The migrations also write the version marker. What is left is
-/// data only this host knows: how many partitions there are, a random key, and the actor type and publisher that the store belongs to.
-/// </summary>
-internal static partial class EfStore
-{
-    /// <summary>
-    /// Writes the starting rows of a new store, or checks that an existing store belongs to this host. It creates no database
-    /// objects, so a host that validates its migrations needs no permission to.
-    /// </summary>
-    internal static Task PrepareMigratedStoreAsync(EngineDb db, int partitions, CancellationToken token) =>
-        db.PrepareAsync(partitions, token);
-}
-
 public partial class EngineDb
 {
-    internal Task PrepareAsync(int partitions, CancellationToken token) => PrepareStoreAsync<StoredVersion>(partitions, token);
+    /// <summary>
+    /// Writes the starting rows of a migrated store or checks that it belongs to this host. The migrations
+    /// create the tables and version marker (ADR 0102 section 2). The host supplies the partition count, a
+    /// random key, the actor type and the publisher. Validation requires no permission to create objects.
+    /// </summary>
+    internal Task PrepareMigratedStoreAsync(int partitions, CancellationToken token) => PrepareStoreAsync<StoredVersion>(partitions, token);
 
     protected override async Task InstallHostAsync(bool create, CancellationToken token)
     {

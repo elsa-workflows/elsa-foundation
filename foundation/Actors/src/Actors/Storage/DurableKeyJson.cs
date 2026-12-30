@@ -6,6 +6,7 @@ namespace Elsa.Actors.Storage;
 
 /// <summary>Opaque storage keys use ordinary JSON strings whenever representable. For an isolated UTF-16
 /// surrogate, a one-element binary array preserves each original code unit without reserving any string value.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class DurableKeyJson : JsonConverter<string>
 {
     private static readonly JsonSerializerOptions Keys = new() { Converters = { new DurableKeyJson() } };

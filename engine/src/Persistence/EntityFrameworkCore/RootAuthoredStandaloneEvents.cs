@@ -27,9 +27,8 @@ internal static class RootAuthoredStandaloneEvents
     /// <summary>The tenant whose events are handed on, or null when none are. It stays so until the transaction ends.</summary>
     internal static async Task<string?> ReadTenantAsync(EngineDb db, CancellationToken token)
     {
-        var dialect = db;
-        await using var engine = dialect.Open();
-        var selected = await dialect.HoldShared<AuthoredEventHostEntity>(engine, "\"Singleton\" = {0}", true).AsNoTracking().SingleOrDefaultAsync(token);
+        await using var engine = db.Open();
+        var selected = await db.HoldShared<AuthoredEventHostEntity>(engine, "\"Singleton\" = {0}", true).AsNoTracking().SingleOrDefaultAsync(token);
         if (selected is null || selected.Tenant is { } tenant && !IsOrdinaryTenant(tenant) || selected.Tenant != db.PublicEventHost?.AuthoredStandaloneTenant)
             throw new StoreFormatException("The selected authored standalone Event publisher scope does not belong to the installed store.");
         return selected.Tenant;

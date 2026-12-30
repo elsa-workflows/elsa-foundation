@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Reads host projections and the actor journal using the same snapshot.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public abstract class ActorProjectionReader(Func<ActorDb> create)
 {
     private ActorReadStore ActorStore => new(ct => StoreSnapshot.OpenAsync(create, ct), label =>

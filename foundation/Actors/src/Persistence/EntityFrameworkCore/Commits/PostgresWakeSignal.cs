@@ -9,6 +9,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// has committed. Separate sessions and a bounded queue keep notification failures outside the inbox transaction.
 /// Hints are best effort; the periodic poll recovers a lost one.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class PostgresWakeSignal : IWakeSignal
 {
     private const string Topic = "elsa_engine_wake";

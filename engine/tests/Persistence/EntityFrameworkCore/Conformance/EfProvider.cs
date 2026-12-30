@@ -177,7 +177,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         }
         await CreateDatabaseAsync(database);
         await EngineMigrations.ApplyAsync(ProviderName, admin, new EfMigrateOptions { Policy = EfMigratePolicy.AutoMigrate });
-        await using (var db = Factory(admin)()) await EfStore.PrepareMigratedStoreAsync(db, partitions, default);
+        await using (var db = Factory(admin)()) await db.PrepareMigratedStoreAsync(partitions, default);
         var (open, elsewhere) = (Factory(worker, interceptors), Factory(outside));
         return new EfDatabase(this, Store(open, setup.BrokenFence), open, new ActorStore(Store(elsewhere), elsewhere), worker, admin, file, counter);
     }

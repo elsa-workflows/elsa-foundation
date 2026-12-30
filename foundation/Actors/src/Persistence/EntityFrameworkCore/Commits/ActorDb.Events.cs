@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Event data for the host's dispatch rows. The provider owns the ticket and the fence.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record PublicationInfo(string Id, InstanceRef Target, string QualifiedKey, string EventId, Guid Incarnation,
     string Occurrence, PublicationAuthor? Author, bool Initial, (string? Text, bool Escaped) Payload);
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record PublicationAuthor(string Tenant, long KeepFor, long? AcceptedAt);
 
 public abstract partial class ActorDb

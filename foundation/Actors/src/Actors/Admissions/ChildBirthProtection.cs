@@ -3,6 +3,7 @@ using Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>The exact child and executable selection prepared by a built-in actor owner.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record PendingChildBirth(string Tenant, ActorRef Actor, string Type, string TypeData, string Issuance)
 {
     /// <summary>The issuing parent's provider-owned checkpoint identity for an attached Test Run child.</summary>
@@ -10,9 +11,11 @@ public sealed record PendingChildBirth(string Tenant, ActorRef Actor, string Typ
 }
 
 /// <summary>The exact parent of an attached child's pending birth.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record PendingChildParent(ActorRef Actor, string Type, string TypeData, bool IsRoot);
 
 /// <summary>How a trusted host settled a proposed batch of child births.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public enum ChildBirthProtectionOutcome
 {
     /// <summary>The same prepared batch may be tried again.</summary>
@@ -29,10 +32,12 @@ public enum ChildBirthProtectionOutcome
 /// Protects every child before the built-in owner opens its checkpoint write transaction.
 /// A retry presents the same immutable issuance for the child. Partial protection never authorizes the batch.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public delegate ValueTask<ChildBirthProtectionOutcome> ProtectChildBirthsAsync(IReadOnlyList<PendingChildBirth> births,
     CancellationToken cancellationToken);
 
 /// <summary>The durable disposition of an exact child birth, as proved by its issuing store.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public enum FoundationChildBirthProof
 {
     /// <summary>The store cannot yet prove retirement or irrevocable absence.</summary>

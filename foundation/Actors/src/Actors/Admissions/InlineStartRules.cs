@@ -4,6 +4,7 @@ using Contract = Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>The rules every store applies to a start that protects its executable before it is admitted.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class InlineStartRules
 {
     /// <summary>How long one protected start may take.</summary>
@@ -19,7 +20,7 @@ public static class InlineStartRules
     /// The start a local owner runs for this request, or null when the request cannot be one. An owner runs a start before it is
     /// recorded, so it cannot take one that may have to be refused for the sake of another root.
     /// </summary>
-    public static StartSpec? CreateInlineSpec(string operationId, Contract.StartSpec spec)
+    internal static StartSpec? CreateInlineSpec(string operationId, Contract.StartSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
         if (!FoundationMetadataLimits.IsOutsideMessageId(operationId) || !FoundationMetadataLimits.FitsName(spec.Type) ||

@@ -5,6 +5,7 @@ using StoredWait = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Subscripti
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Tracks the earlier events each actor subscription still has to read. The caller locks the key before changing a wait.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class SubscriptionCatchUp
 {
     /// <summary>The waits that are not stored yet. A wait that is there already does not get the kept events a second time.</summary>

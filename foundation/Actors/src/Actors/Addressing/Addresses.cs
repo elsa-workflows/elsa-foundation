@@ -5,6 +5,7 @@ namespace Elsa.Actors.Addressing;
 /// <summary>
 /// An address in the built-in runtime. The id embeds the partition, for example <c>3/order-17</c>.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public readonly record struct InstanceRef(string Id)
 {
     public bool EventStartAddress => Id.StartsWith("e", StringComparison.Ordinal) && Id.IndexOf('/') > 1;
@@ -28,6 +29,7 @@ public readonly record struct InstanceRef(string Id)
 }
 
 /// <summary>An exact actor creation. Zero is the explicitly unqualified legacy protocol.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record CreationAddress(string Id, long Creation)
 {
     /// <summary>Length-prefix the full physical address so user punctuation cannot change the split. Legacy IDs stay unqualified.</summary>

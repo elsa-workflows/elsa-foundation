@@ -21,6 +21,7 @@ internal sealed record FoundationChildNotice(string Child, InstanceStatus Status
 }
 
 /// <summary>Prototype shared lifecycle rules. The execution model never owns the creation header.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class CreationProtocol
 {
     public static bool HasTerminalNoticeId(Message message, string child, long creation) =>

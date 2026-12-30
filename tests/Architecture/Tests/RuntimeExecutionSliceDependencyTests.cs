@@ -173,9 +173,11 @@ public sealed class RuntimeExecutionSliceDependencyTests
             typeof(Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature).Assembly,
             typeof(Elsa.Workflows.Runtime.ActivationChannels.WorkflowsActivationChannelsFeature).Assembly,
             typeof(Elsa.Workflows.Engine.Actors.IEngineStoreProvider).Assembly,
+#pragma warning disable ELSAEXP001 // Locate the three experimental store assemblies for this dependency check.
             typeof(Elsa.Actors.Storage.StoreException).Assembly,
             typeof(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb).Assembly,
             typeof(Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings).Assembly,
+#pragma warning restore ELSAEXP001
             typeof(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation).Assembly,

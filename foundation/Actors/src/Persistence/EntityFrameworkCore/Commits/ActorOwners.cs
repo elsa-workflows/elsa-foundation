@@ -4,6 +4,7 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Starts a fenced actor owner on an installed store.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class ActorOwners
 {
     public static string MySqlOwnerPool(string connectionString) => MySqlDialect.OwnPool(connectionString);
@@ -25,29 +26,30 @@ public static class ActorOwners
         EfStore.ConfirmRootChildBirthAsync(create, scope, child, issuance, token);
 
     public static async Task<RuntimeNode> StartServerAsync(Func<ActorDb> create, string node, ActorCore.IActorType actor,
-        Action<string> endProcess, LoopOptions options, CancellationToken cancellationToken, Action<Exception>? onFault, IReplyTransport replies,
-        ActorCore.IActorType? auxiliaryActor,
-        ProtectChildBirthsAsync? protectChildBirths, InlineRootRequests? inlineStarts,
-        QualifiedWorkerResults? workerResults, ActorJobHost? jobs, int partitions, RootAdmissionPressure? pressure,
-        HeldRootRequests? held, ServerReplies? requestEdge, OwnerWake? ownerWake, bool protectsRootStarts, string? wakeConnection,
-        Func<Action<Exception>, CancellationToken, Task> maintain, IReadOnlyList<ContributionMapping> mappings, JournalProjection projection)
+        ServerOwnerOptions settings, CancellationToken cancellationToken)
     {
-        if (protectsRootStarts) ArgumentNullException.ThrowIfNull(ownerWake);
-        var jobWorkers = jobs?.Workers;
+        var ownerWake = settings.OwnerWake;
+        var workerResults = settings.WorkerResults;
+        var inlineStarts = settings.InlineStarts;
+        var pressure = settings.Pressure;
+        var requestEdge = settings.RequestEdge;
+        var partitions = settings.Partitions;
+        if (settings.ProtectsRootStarts) ArgumentNullException.ThrowIfNull(ownerWake);
+        var jobWorkers = settings.Jobs?.Workers;
         if (jobWorkers is not null) workerResults ??= new();
-        var store = new EfStore(create, projection)
-            { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
+        var store = new EfStore(create, settings.Projection)
+            { AdmissionPressure = pressure, ProtectChildBirths = settings.ProtectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
         if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
-        var scope = Bind(store, actor, auxiliaryActor, mappings);
+        var scope = Bind(store, actor, settings.AuxiliaryActor, settings.Mappings);
         await store.PrimeAdmissionPressureAsync(cancellationToken);
-        var watchdog = new Watchdog(Defaults.Lease, endProcess);
+        var watchdog = new Watchdog(Defaults.Lease, settings.EndProcess);
         var watched = watchdog.Watch(store);
         var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
             rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync,
-            rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
-            local: held is not null ? (held.Pending, node) : null,
-            supported: mappings.Select(m => m.Rule).ToArray());
+            rootHeldReplies: true, auxiliaryActor: settings.AuxiliaryActor,
+            local: settings.Held is not null ? (settings.Held.Pending, node) : null,
+            supported: settings.Mappings.Select(m => m.Rule).ToArray());
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;
@@ -60,7 +62,7 @@ public static class ActorOwners
             WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
             OnDrainStoreError = RecordLoopError,
             OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
-            Transport = replies
+            Transport = settings.Replies
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
         var relayStop = relay is null ? null : new CancellationTokenSource();
@@ -69,10 +71,10 @@ public static class ActorOwners
         var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
         // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or another.
-        IWakeSignal? wake = !protectsRootStarts ? null : relay as NodeSignals
-            ?? (IWakeSignal)new PostgresWakeSignal(wakeConnection!, partitions, RecordLoopError);
-        var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
-            beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
+        IWakeSignal? wake = !settings.ProtectsRootStarts ? null : relay as NodeSignals
+            ?? (IWakeSignal)new PostgresWakeSignal(settings.WakeConnection!, partitions, RecordLoopError);
+        var runtime = new RuntimeNode(node, watched, partitions, settings.Loops, wake: wake, beside: RunBesideAsync,
+            beforeRelease: host.DrainEnteredTurnsAsync, onFault: settings.OnFault)
         {
             InitialLocalOwners = inlineStarts?.CommitOwners ?? 1,
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
@@ -89,7 +91,7 @@ public static class ActorOwners
             if (wake is not null) ownerWake!.Attach(wake);
             await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.InlineStartOwner ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
-                runtime.WakeLocal, held);
+                runtime.WakeLocal, settings.Held);
             if (workerResults is not null)
             {
                 var owner = host.WorkerResultOwner ?? throw new InvalidOperationException("Worker results require an owned Worker.");
@@ -120,7 +122,7 @@ public static class ActorOwners
                 [
                     watchdog.RunAsync(RecordLoopError, stop),
                     ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
-                    maintain(RecordLoopError, stop)
+                    settings.Maintain(RecordLoopError, stop)
                 ];
                 if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                 await Task.WhenAll(loops);
@@ -140,7 +142,7 @@ public static class ActorOwners
             await workersReady!.Task.WaitAsync(stop);
             await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                RecordLoopError, options.PollInterval, stop);
+                RecordLoopError, settings.Loops.PollInterval, stop);
         }
 
         async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)

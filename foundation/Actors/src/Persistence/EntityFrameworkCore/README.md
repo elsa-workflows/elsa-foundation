@@ -4,6 +4,7 @@ The workflow host uses this package for relational actor storage. `ActorInbox` h
 and operator commands. `ActorReadStore` reads actor snapshots. `EfStore` implements the experimental
 `IWorkerStore` contract (`ELSAEXP001` in 4.0). It takes partitions and checks their ownership when a worker commits.
 
+The public provider types share the same experimental status as the store contract.
 The host supplies contribution mappings and a journal projection. The provider assigns journal positions
 and saves the staged rows with the actor checkpoint in one transaction. Only the provider can commit.
 

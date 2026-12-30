@@ -19,6 +19,7 @@ internal interface ICommitClock
     void Release(string reference);
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class CommitClockFacts
 {
     public const string ModelPrefix = "turn:";
