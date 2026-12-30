@@ -54,10 +54,10 @@ service:
 
 ## Use something else
 
-Elsa itself only uses the metrics API of .NET. What sends them is a choice of the host:
+The Elsa libraries only use the metrics API of .NET. What sends them is a choice of the host:
 
 - **An application that hosts Elsa with `AddElsa`** sends nothing by itself. Add the meters `Elsa.*` to the OpenTelemetry setup of the application, or read them with any other tool for .NET metrics.
-- **Your own host with Elsa shells** gets the settings above from `builder.AddMetricsExport()` in the package `Elsa.Foundation.Hosting.Metrics`. Leave the package out to use another exporter. If you register that one in the host with OpenTelemetry, keep `IMetricsListener` out of the shells as this package does, or every shell sends all metrics again.
+- **Your own host with Elsa shells** gets the settings above from `builder.AddMetricsExport()` in the package `Elsa.Foundation.Hosting.Metrics`. Leave the package out to use another exporter. If that one uses OpenTelemetry too, also register an `IShellServiceExclusionProvider` that returns `IMetricsListener`. Otherwise each shell that runs `AddShellStartupValidation()` sends all metrics again.
 
 ## What to watch
 
