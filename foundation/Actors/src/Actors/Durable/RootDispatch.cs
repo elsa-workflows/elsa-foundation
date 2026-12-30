@@ -97,13 +97,17 @@ internal sealed partial class ActorAdapter
     }
 
     // The command is settled at the next revision, and the history says why it was refused. Nothing else of the actor changes.
-    private static TurnOutcome RefuseCommand(InstanceRow row, Delivery command, OperatorRefusal reason)
+    internal TurnOutcome RefuseCommand(InstanceRow row, Delivery command, OperatorRefusal reason)
     {
         var revision = checked(row.Revision + 1);
         var refused = new TurnOutcome(row.Id)
         {
             Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [command],
-            OperatorRefusal = reason, Journal = reason.Entry(command.Message.Id)
+            Journal = reason.Entry(command.Message.Id),
+            Command = new RefuseOperatorCommand(command.Message, row.Revision)
+            {
+                CommandsOnly = row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true)
+            }
         };
         refused.ReplyTo(command, new CreationResult(row.Id, reason switch
         {
@@ -212,13 +216,7 @@ internal sealed partial class ActorAdapter
             deleted.ReplyTo(command, "deleted");
             return deleted;
         }
-        if (protection != "Protected")
-        {
-            var refused = RefuseCommand(row, command, OperatorRefusal.Unavailable);
-            if (command.Message.Operator!.RootParkFacts is { StopsForUnreadableProtection: true } facts)
-                refused.Journal = FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared);
-            return refused;
-        }
+        if (protection != "Protected") return RefuseUnreadableProtection(row, command);
         var revision = checked(row.Revision + 1);
         return new TurnOutcome(input.Actor)
         {
@@ -226,6 +224,20 @@ internal sealed partial class ActorAdapter
             Row = row with { Revision = revision, FoundationDispatchHeader = row.FoundationDispatchHeader! with { RefreshTerminal = true } },
             Journal = Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Message.Id, Cleared = cleared })
         };
+    }
+
+    // The clearing stays open and the store sends its last page again, until that has failed too often.
+    internal TurnOutcome RefuseUnreadableProtection(InstanceRow row, Delivery command)
+    {
+        var facts = command.Message.Operator!.RootParkFacts!;
+        var stops = facts.StopsForUnreadableProtection;
+        var refused = RefuseCommand(row, command, OperatorRefusal.Unavailable);
+        if (stops) refused.Journal = FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared);
+        refused.Command = new RefuseOperatorCommand(command.Message, facts.Revision)
+        {
+            StopsClearing = stops, RetryDelay = stops ? null : facts.ProtectionRetryDelay
+        };
+        return refused;
     }
 
     // An ended root settles a command which names its old Park without a journal entry. A recovered root must

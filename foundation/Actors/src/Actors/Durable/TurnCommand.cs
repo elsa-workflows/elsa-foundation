@@ -5,7 +5,7 @@ namespace Elsa.Actors.Durable;
 /// store handles it by its type.
 /// </summary>
 /// <remarks>
-/// The set is closed: every command is sealed and the constructor is private protected, so only the engine and the assemblies
+/// The set is closed: every command is sealed and the constructors of the abstract ones are private protected, so only the engine and the assemblies
 /// it names as friends (its stores and its tests) can add a kind, also if this type is made public. A store can therefore
 /// handle each kind and refuse the rest. A public record would not be closed, because an abstract record has a protected
 /// copy constructor.
@@ -16,6 +16,27 @@ internal abstract class TurnCommand
 
     /// <summary>The operator's message that this turn answers or keeps, if it has one. A store compares it with the stored message.</summary>
     public virtual Message? Operator => null;
+}
+
+/// <summary>The owner's whole decision about an operator's message. A store checks that it still holds, and writes it.</summary>
+internal abstract class OperatorDecision : TurnCommand
+{
+    private protected OperatorDecision(Message @operator, long revision) => (Operator, Revision) = (@operator, revision);
+
+    public override Message Operator { get; }
+
+    /// <summary>The revision at which the owner decided. The decision only holds while the stored actor still has it.</summary>
+    public long Revision { get; }
+
+    /// <summary>
+    /// Whether <paramref name="turn"/> does nothing but this decision, its journal entry and its waits for events. A store
+    /// refuses a turn that does more, because it would leave the rest out.
+    /// </summary>
+    public virtual bool Covers(TurnCommit turn) =>
+        turn.Journal is not null && turn.Done is [var settled] && settled == Operator.InboxKey &&
+        turn.Consumed.Count + turn.Sent.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+        turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
+            turn.Unsubscribed, turn.Journal, Held: turn.Held) { Command = this };
 }
 
 /// <summary>Writes an actor for the first time, with what its turns so far made of it.</summary>
@@ -72,13 +93,8 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness
 }
 
 /// <summary>Lets a parked actor run again from the state it had before it failed, with the messages that arrived since.</summary>
-/// <param name="operator">The operator's message that asked for it.</param>
-/// <param name="revision">The revision at which the owner decided this. The decision only holds while the stored actor still has it.</param>
-internal sealed class RecoverParkedActor(Message @operator, long revision) : TurnCommand
+internal sealed class RecoverParkedActor(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
-    public override Message Operator { get; } = @operator;
-    public long Revision { get; } = revision;
-
     /// <summary>The jobs that go on.</summary>
     public string? Jobs { get; init; }
     /// <summary>The message on which the actor failed, when the operator asked to deliver it again.</summary>
@@ -87,16 +103,6 @@ internal sealed class RecoverParkedActor(Message @operator, long revision) : Tur
     public FoundationFailedParkDelivery? Skipped { get; init; }
     /// <summary>The timers the actor still waits for and that are no longer in its inbox.</summary>
     public IReadOnlyList<ParkTimerRecipe> Rearms { get; init; } = [];
-
-    /// <summary>
-    /// Whether <paramref name="turn"/> does nothing but this recovery, its journal entry and its waits for events. A store
-    /// refuses a turn that does more, because it would leave the rest out.
-    /// </summary>
-    public bool Covers(TurnCommit turn) =>
-        turn.Done is [var settled] && settled == Operator.InboxKey &&
-        turn.Consumed.Count + turn.Sent.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
-        turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
-            turn.Unsubscribed, turn.Journal, Held: turn.Held) { Command = this };
 }
 
 /// <summary>
@@ -111,10 +117,25 @@ internal sealed class EndParkedActor(Message @operator) : TurnCommand
 }
 
 /// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
-internal sealed class RefuseOperatorCommand(Message @operator, OperatorRefusal reason) : TurnCommand
+internal sealed class RefuseOperatorCommand(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
-    public override Message Operator { get; } = @operator;
-    public OperatorRefusal Reason { get; } = reason;
+    /// <summary>Whether the actor takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
+    public bool CommandsOnly { get; init; }
+
+    /// <summary>
+    /// Set when the last page of a deletion could not read whether something protects the actor, and tries again: after how many milliseconds.
+    /// </summary>
+    public long? RetryDelay { get; init; }
+
+    /// <summary>
+    /// Whether the deletion gives up, because its last page failed too often. The actor stays parked with the messages that are left, and takes
+    /// other commands again.
+    /// </summary>
+    public bool StopsClearing { get; init; }
+
+    // Any other refusal would settle the message with which an actor goes on clearing, and the clearing would stand still.
+    public override bool Covers(TurnCommit turn) => base.Covers(turn) && turn.Subscribed.Count == 0 &&
+        (Operator.Operator?.RootParkClear != true || RetryDelay is not null || StopsClearing);
 }
 
 /// <summary>Delivers one page of a published event: to actors that wait for it, or to those it starts.</summary>

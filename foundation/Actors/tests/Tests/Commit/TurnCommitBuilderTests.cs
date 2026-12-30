@@ -711,21 +711,6 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Theory]
-    [InlineData(Kinds.Recover)]
-    [InlineData(Kinds.Terminate)]
-    [InlineData(Kinds.Suspend)]
-    public void A_refused_operator_command_is_committed_as_the_command_to_refuse_it_whatever_it_asked_for(string kind)
-    {
-        var asked = ParkCommand(kind);
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Expected = 7, Consumed = [asked], OperatorRefusal = OperatorRefusal.Selection };
-
-        var command = Assert.IsType<RefuseOperatorCommand>(Build(turn).Command);
-
-        Assert.Same(asked.Message, command.Operator);
-        Assert.Equal(OperatorRefusal.Selection, command.Reason);
-    }
-
-    [Theory]
     [InlineData(InstanceStatus.Faulted)]
     [InlineData(InstanceStatus.Cancelled)]
     public void A_Terminate_that_names_the_park_is_committed_as_the_command_to_end_the_parked_actor(InstanceStatus after)
