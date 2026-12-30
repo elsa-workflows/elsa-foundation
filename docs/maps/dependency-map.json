@@ -15164,6 +15164,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Graph.Design",
+          "path": "modules/Activities/src/Graph/Design/Elsa.Activities.Graph.Design.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Graph.Runtime",
           "path": "modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj"
         },
