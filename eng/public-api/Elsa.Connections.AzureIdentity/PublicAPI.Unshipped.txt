@@ -1,0 +1,6 @@
+#nullable enable
+Elsa.Connections.AzureIdentity.AzureNamedCredentialsExtensions
+Elsa.Connections.AzureIdentity.AzureNamedCredentialsFeature
+Elsa.Connections.AzureIdentity.AzureNamedCredentialsFeature.AzureNamedCredentialsFeature() -> void
+Elsa.Connections.AzureIdentity.AzureNamedCredentialsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Elsa.Connections.AzureIdentity.AzureNamedCredentialsExtensions.AddAzureNamedCredentials(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Azure.Core.TokenCredential? credential = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

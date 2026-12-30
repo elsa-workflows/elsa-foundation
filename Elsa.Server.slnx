@@ -507,6 +507,7 @@
   </Folder>
   <Folder Name="/modules/Connections/" />
   <Folder Name="/modules/Connections/src/">
+    <Project Path="modules/Connections/src/AzureIdentity/Elsa.Connections.AzureIdentity.csproj" />
     <Project Path="modules/Connections/src/Core/Elsa.Connections.Core.csproj" />
     <Project Path="modules/Connections/src/Design/Elsa.Connections.Design.csproj" />
     <Project Path="modules/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />

@@ -33,8 +33,8 @@ database connection string, or `RuntimeConnectionToken`.
   is obtained. Built-ins are `secret` (`ISecretValueResolver`) and `named-credential`
   (`IAccessTokenSource`). Hosts add kinds without changing core.
 - `IAccessTokenSource` + `IAccessTokenSourceRegistry`: named credentials declared under
-  `Elsa:Credentials:<name>` with a pluggable `Kind`. Azure (or any other cloud) kinds live in
-  extension packages, never in this assembly.
+  `Elsa:Credentials:<name>` with a pluggable `Kind`. Kinds of a cloud live in
+  extension packages, never in this assembly: [`azure`](../AzureIdentity/README.md) is one.
 - `IConnectionGrantWriter`: compare-and-swap write of OAuth grant material on the expected secret
   version. The distributed lock is an optimization only.
 
