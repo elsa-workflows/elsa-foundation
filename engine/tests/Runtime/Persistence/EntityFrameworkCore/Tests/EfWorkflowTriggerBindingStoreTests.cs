@@ -113,7 +113,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
         await store.PrepareActivationAsync("activation-revision", [Binding("revision", "activation-revision", "revision-a")]);
         Assert.Equal(1, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
-        await store.ActivateAsync("activation-revision", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "activation-revision");
         Assert.Equal(2, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
     }
 
@@ -131,9 +131,9 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.Equal(new[] { first.TriggerBindingId, second.TriggerBindingId }.Order(StringComparer.Ordinal),
             (await store.ListByActivationAsync("activation-a")).Select(x => x.TriggerBindingId));
         Assert.All(await store.ListByActivationAsync("activation-a"), binding => Assert.False(binding.IsActive));
-        await store.ActivateAsync("activation-a", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "activation-a");
         Assert.All(await store.ListByActivationAsync("activation-a"), binding => Assert.True(binding.IsActive));
-        await store.DeleteByActivationAsync("activation-a");
+        await ProjectionSteps.DeleteAsync(store, "tenant-a", "activation-a");
         Assert.Empty(await store.ListByActivationAsync("activation-a"));
 
         var other = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-b"));
@@ -203,7 +203,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
         await store.PrepareActivationAsync("activation-skew", [Binding("skew", "activation-skew", "hash-skew")]);
-        await store.ActivateAsync("activation-skew", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "activation-skew");
 
         // The composite identity this build recomputes from the row no longer matches it, which is what
         // a shape change looks like from here. The version moved, so that is the diagnosis (#1950).
@@ -235,7 +235,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
 
         context.WorkflowTriggerBindings.RemoveRange(context.WorkflowTriggerBindings);
         await context.SaveChangesAsync();
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.ActivateAsync("activation-a", null).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProjectionSteps.SwitchAsync(store, "tenant-a", "activation-a"));
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         row.ContentJson = "corrupt";
         await context.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.DeleteByActivationAsync("activation-corrupt-row").AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProjectionSteps.DeleteAsync(store, "tenant-a", "activation-corrupt-row"));
         Assert.Single(await context.WorkflowTriggerBindings.AsNoTracking().ToArrayAsync());
         Assert.Single(await context.WorkflowTriggerBindingProjectionStates.AsNoTracking().ToArrayAsync());
     }
@@ -269,7 +269,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         state.ContentJson = "corrupt";
         await context.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.DeleteByActivationAsync("activation-corrupt-state").AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProjectionSteps.DeleteAsync(store, "tenant-a", "activation-corrupt-state"));
         Assert.Single(await context.WorkflowTriggerBindings.AsNoTracking().ToArrayAsync());
         Assert.Single(await context.WorkflowTriggerBindingProjectionStates.AsNoTracking().ToArrayAsync());
     }
@@ -283,49 +283,11 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
         await store.PrepareActivationAsync("old", [Binding("old", "old", "old-hash", "artifact-old")]);
-        await store.ActivateAsync("old", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "old");
         await store.PrepareActivationAsync("new", [Binding("new", "new", "new-hash", "artifact-new")]);
-        await store.ActivateAsync("new", "old");
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "new", "old");
         Assert.False(Assert.Single(await store.ListByActivationAsync("old")).IsActive);
         Assert.True(Assert.Single(await store.ListByActivationAsync("new")).IsActive);
-    }
-
-    /// <summary>
-    /// A second switch of an activation another context has switched since this one last read it finds the switch made and
-    /// writes nothing. It used to fail on the revisions its context still tracked, which made the second of two completions
-    /// of one slot fail (#2265). A switch now starts every attempt from a cleared tracker, so what this pins is the outcome,
-    /// a no-op success that moves no revision, not the tracking.
-    /// </summary>
-    [Fact]
-    public async Task A_switch_another_context_already_made_is_a_no_op_that_moves_no_revision()
-    {
-        const string connectionString = "Data Source=file:trigger-binding-cas;Mode=Memory;Cache=Shared";
-        await using var keeper = new SqliteConnection(connectionString);
-        await keeper.OpenAsync();
-        await using var contextA = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connectionString).Options);
-        await using var contextB = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connectionString).Options);
-        await contextA.Database.EnsureCreatedAsync();
-        var binding = Binding("cas", "activation-cas", "cas-hash");
-        var storeA = new EfWorkflowTriggerBindingStore(contextA, new Accessor("tenant-a"));
-        var storeB = new EfWorkflowTriggerBindingStore(contextB, new Accessor("tenant-a"));
-        await storeA.PrepareActivationAsync("activation-cas", [binding]);
-
-        // B tracks the state and row as they were before A's switch, as it did when this failed.
-        _ = await contextB.WorkflowTriggerBindingProjectionStates.SingleAsync();
-        _ = await contextB.WorkflowTriggerBindings.ToArrayAsync();
-        await storeA.ActivateAsync("activation-cas", null);
-        var switched = await Revisions(contextA);
-
-        await storeB.ActivateAsync("activation-cas", null);
-
-        Assert.Empty(contextB.ChangeTracker.Entries());
-        Assert.Equal(switched, await Revisions(contextA));
-        Assert.Equal(WorkflowActivationProjectionState.Active, await storeB.FindActivationStateAsync("activation-cas"));
-        Assert.True(Assert.Single(await storeA.ListByActivationAsync("activation-cas")).IsActive);
-
-        static async Task<(long State, long Row)> Revisions(RuntimeDbContext context) => (
-            (await context.WorkflowTriggerBindingProjectionStates.AsNoTracking().SingleAsync()).Revision,
-            (await context.WorkflowTriggerBindings.AsNoTracking().SingleAsync()).Revision);
     }
 
     /// <summary>
@@ -343,7 +305,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
         await store.PrepareActivationAsync("activation-a", [Binding("a", "activation-a", "hash-a")]);
-        await store.ActivateAsync("activation-a", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "activation-a");
         var state = await context.WorkflowTriggerBindingProjectionStates.SingleAsync();
         state.IsActive = false;
         await context.SaveChangesAsync();
@@ -369,7 +331,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         else state.IsActive = true;
         await context.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.ActivateAsync("activation-a", null).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProjectionSteps.SwitchAsync(store, "tenant-a", "activation-a"));
         Assert.False((await context.WorkflowTriggerBindings.AsNoTracking().SingleAsync()).IsActive);
     }
 

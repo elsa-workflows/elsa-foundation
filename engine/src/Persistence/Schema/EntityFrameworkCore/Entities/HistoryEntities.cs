@@ -2,30 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 
-/// <summary>The row the actor list shows.</summary>
-internal sealed class ActorListItemEntity
-{
-    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
-    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
-    public int Status { get; set; }
-    public long? EndedAt { get; set; }
-    public string Type { get; set; } = "";
-    public string Labels { get; set; } = "";
-    public long? TerminalRevision { get; set; }
-    public long? ParkAt { get; set; }
-    public string? ParkFault { get; set; }
-    public long? ParkRevision { get; set; }
-    public string? ParkResolution { get; set; }
 
-    /// <summary>The time the list sorts by, in Unix milliseconds: when the actor ended or, while it runs, when it was first listed.</summary>
-    public long SortAt { get; set; }
-
-    /// <summary>The SHA-256 hash of the definition label, by which an index finds the actors of one definition.</summary>
-    public byte[]? DefinitionKey { get; set; }
-
-    /// <summary>The SHA-256 hash of the correlation id label, by which an index finds the actors with one correlation id.</summary>
-    public byte[]? CorrelationKey { get; set; }
-}
 
 /// <summary>The outputs of an ended workflow.</summary>
 internal sealed class TerminalOutputEntity

@@ -1,3 +1,4 @@
+using Elsa.Actors.Admissions;
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>One open transaction on events that are kept for the workflows that begin to wait for them.</summary>
@@ -55,15 +56,6 @@ internal interface IKeptEventTransaction : IEventKeyTransaction
 
     Task DeleteEventsAsync(IReadOnlyCollection<ExpiredEvent> events, CancellationToken token);
 }
-
-/// <summary>A wait that has yet to look at events that were there before it.</summary>
-/// <param name="Registration">Tells this wait from a later one with the same name.</param>
-internal sealed record WaitBehind(string Key, string Actor, string Wait, string Registration);
-
-/// <summary>The events that a wait has yet to look at: those after <paramref name="After"/> up to <paramref name="Through"/>.</summary>
-/// <param name="RetainFrom">Until when an event must be kept at least for this wait to get it.</param>
-/// <param name="Receiver">The wait, or null when its workflow does not run anymore.</param>
-internal sealed record UnseenEvents(string Tenant, string Key, long After, long Through, long RetainFrom, EventWait? Receiver);
 
 /// <summary>An event with its content as <see cref="RootAdmissionWire.EncodePayload"/> wrote it.</summary>
 internal sealed record KeptEvent(string Id, string Occurrence, (string? Text, bool Escaped) Payload, long KeepUntil);

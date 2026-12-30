@@ -1081,7 +1081,9 @@ const Elsa.Activities.ActivityChildSlotCardinalities.Single = "single" -> string
 const Elsa.Activities.ActivityFault.CategoryMetadataKey = "fault.category" -> string!
 const Elsa.Activities.ActivityFault.FaultTypeMetadataKey = "fault.type" -> string!
 const Elsa.Activities.ActivityInputUIHints.CheckList = "checklist" -> string!
+const Elsa.Activities.ActivityInputUIHints.ComboBox = "combobox" -> string!
 const Elsa.Activities.ActivityInputUIHints.Dropdown = "dropdown" -> string!
+const Elsa.Activities.ActivityInputUIHints.MultiLine = "multiline" -> string!
 const Elsa.Activities.ActivityKeyRegistry.MaxKeyBytes = 256 -> int
 const Elsa.Activities.ActivityRegistry.CatalogConsumer = "elsa.activity-registry" -> string!
 override Elsa.Activities.ActivityCaseOutcomeDescriptor.Equals(object? obj) -> bool

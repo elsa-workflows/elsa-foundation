@@ -1,0 +1,96 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using IsolationLevel = System.Data.IsolationLevel;
+
+namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+
+/// <summary>
+/// What PostgreSQL does in the first round trip of a transaction: it holds the store's format, checks it, limits how long the transaction may
+/// idle, and answers the first commands of the transaction.
+/// </summary>
+internal static class PostgresFormatHold
+{
+    /// <summary>How long a transaction of the engine may idle before PostgreSQL ends it.</summary>
+    internal static readonly long LongestIdleMilliseconds = (long)Defaults.Lease.TotalMilliseconds;
+
+    // A host that loses power or its network can't tell PostgreSQL that its transaction is over. Without a limit the transaction keeps its
+    // locks for as long as TCP takes to notice, which is hours, and the host that takes over waits for them. An owner that idles for a lease has
+    // lost its partitions anyway.
+    private static readonly string LimitIdleTime = FormattableString.Invariant(
+        $"pg_catalog.set_config('idle_in_transaction_session_timeout', '{LongestIdleMilliseconds}', true)");
+
+    /// <summary>
+    /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.
+    /// </summary>
+    internal static Task<StoreHead> HoldAsync(ActorDb db, CancellationToken token) =>
+        HoldAsync(db, [], static (_, head, _) => Task.FromResult(head), token);
+
+    /// <summary>
+    /// The same, and finds the workflows with these <paramref name="actors"/> or <paramref name="references"/>.
+    /// </summary>
+    internal static Task<IReadOnlyList<EfStore.WorkerRoot>> HoldAndFindAsync(ActorDb db,
+        string[] actors, string[] references, CancellationToken token)
+    {
+        var bindings = new NpgsqlBatchCommand("""
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
+            WHERE "Creation" = 1 AND ("Actor" = ANY($1) OR "Reference" = ANY($2))
+            """);
+        bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = actors });
+        bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = references });
+        return HoldAsync<IReadOnlyList<EfStore.WorkerRoot>>(db, [bindings], async (reader, _, ct) =>
+        {
+            var roots = new List<EfStore.WorkerRoot>();
+            await reader.NextResultAsync(ct);
+            while (await reader.ReadAsync(ct))
+                roots.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetString(4)));
+            return roots;
+        }, token);
+    }
+
+    /// <summary>Sends <paramref name="commands"/> in the round trip that holds the format. <paramref name="read"/> starts before the first of their results.</summary>
+    private static async Task<T> HoldAsync<T>(ActorDb db, IReadOnlyList<NpgsqlBatchCommand> commands,
+        Func<NpgsqlDataReader, StoreHead, CancellationToken, Task<T>> read, CancellationToken token)
+    {
+        var current = db.Database.CurrentTransaction!;
+        var transaction = (NpgsqlTransaction)current.GetDbTransaction();
+        try
+        {
+            await using var batch = new NpgsqlBatch(transaction.Connection, transaction);
+            // At READ COMMITTED the lock is the advisory one. A stricter level fixes its snapshot in the statement that
+            // would take it, so there the version row is locked.
+            if (transaction.IsolationLevel is IsolationLevel.ReadCommitted or IsolationLevel.ReadUncommitted)
+                batch.BatchCommands.Add(new(StoreFormatLock.SharedSql));
+            else
+                batch.BatchCommands.Add(VersionCommand("""SELECT 1 FROM "elsa_engine_store_version" WHERE "Id" = $1 FOR SHARE"""));
+            batch.BatchCommands.Add(VersionCommand($"""
+                SELECT version."StoreSchema", version."MessageProtocol", version."JournalCodec", {EfStore.RootClockMilliseconds}, issuer."Key", issuer."PartitionCount",
+                    {LimitIdleTime}
+                FROM "elsa_engine_store_version" version LEFT JOIN "elsa_engine_reference_issuer" issuer ON issuer."Singleton"
+                WHERE version."Id" = $1
+                """));
+            foreach (var command in commands) batch.BatchCommands.Add(command);
+            if (db.Database.GetCommandTimeout() is { } timeout) batch.Timeout = timeout;
+            await using var reader = await batch.ExecuteReaderAsync(token);
+            if (!await reader.NextResultAsync(token) || !await reader.ReadAsync(token))
+                throw new StoreFormatException("The engine store version marker is missing.");
+            EfStore.RequireFormat(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+            var head = new StoreHead(reader.GetInt64(3), reader.IsDBNull(4) ? null : new(reader.GetFieldValue<byte[]>(4), reader.GetInt32(5)));
+            return await read(reader, head, token);
+        }
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
+        {
+            // A store of another format can lack the table. Report the format rather than the table.
+            await current.RollbackAsync(token);
+            await EfStore.RequireStoreVersionsAsync(db, token);
+            throw new StoreFormatException("The engine store schema is unreadable.", error);
+        }
+
+        static NpgsqlBatchCommand VersionCommand(string sql)
+        {
+            var command = new NpgsqlBatchCommand(sql);
+            command.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
+            return command;
+        }
+    }
+}

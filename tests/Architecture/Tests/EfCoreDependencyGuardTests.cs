@@ -104,21 +104,27 @@ public sealed class EfCoreDependencyGuardTests
         "Npgsql.EntityFrameworkCore.PostgreSQL"
     ];
 
-    // ADR 0099 and #4229 admit these provider packages and the opt-in host composition that selects them.
-    // The Built-in runtime and layer 3 contracts and engine retain no EF edge.
+    private static readonly string[] BuiltInSchemaEfPackages =
+    [
+        "Microsoft.EntityFrameworkCore",
+        "Microsoft.EntityFrameworkCore.Abstractions",
+        "Microsoft.EntityFrameworkCore.Analyzers",
+        "Microsoft.EntityFrameworkCore.Relational"
+    ];
+
+    // ADRs 0099, 0102 and 0105. The actor and workflow providers support the same four engines.
+    // The mapping projects carry only the relational model. Neither runtime contract takes an EF dependency.
     private static readonly IReadOnlyDictionary<string, string[]> BuiltInEngineEfClosures =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj"] =
+                BuiltInEngineEfPackages,
+            ["foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj"] =
+                BuiltInSchemaEfPackages,
             ["engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj"] =
                 BuiltInEngineEfPackages,
-            // ADR 0102: the EF model and migrations of the same tables. The provider is bound at run time.
             ["engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"] =
-            [
-                "Microsoft.EntityFrameworkCore",
-                "Microsoft.EntityFrameworkCore.Abstractions",
-                "Microsoft.EntityFrameworkCore.Analyzers",
-                "Microsoft.EntityFrameworkCore.Relational"
-            ],
+                BuiltInSchemaEfPackages,
             ["engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"] =
                 BuiltInEngineEfPackages,
             ["engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj"] =
@@ -483,7 +489,7 @@ public sealed class EfCoreDependencyGuardTests
     {
         var offenders = DriftFromReviewedClosures(BuiltInEngineEfClosures);
 
-        Assert.True(offenders.Length == 0, Report("drift from the reviewed workflow engine EF closure", offenders));
+        Assert.True(offenders.Length == 0, Report("drift from the reviewed actor and workflow engine EF closures", offenders));
     }
 
     /// <summary>Every EF package each project resolves that its reviewed closure lacks, and every reviewed one it no longer resolves.</summary>

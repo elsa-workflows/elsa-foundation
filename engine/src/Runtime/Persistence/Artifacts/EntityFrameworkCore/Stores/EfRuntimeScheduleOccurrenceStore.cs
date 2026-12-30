@@ -27,36 +27,14 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
 {
     private sealed record RenewedAcceptance(RuntimeScheduleOccurrence Occurrence, long AttemptDeadlineUtcTicks);
 
-    public async ValueTask<bool> TryAcceptAsync(RuntimeScheduleOccurrence occurrence,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(occurrence);
-        return await TryAcceptAttemptAsync(occurrence, occurrence.AcceptBefore, readScheduleClock, cancellationToken) == AttemptOutcome.Accepted;
-    }
-
-    public ValueTask<AttemptOutcome> TryAcceptAttemptAsync(RuntimeScheduleOccurrence occurrence, DateTimeOffset attemptDeadline,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default) =>
-        AcceptAsync(occurrence, null, null, null, attemptDeadline, readScheduleClock, cancellationToken);
-
-    public ValueTask<AttemptOutcome> TryAcceptSelectedAttemptAsync(RuntimeScheduleOccurrence occurrence,
-        WorkflowExecutableIdentity material, DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,
+    public ValueTask<AttemptOutcome> TryAcceptAsync(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity material,
+        DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,
         CancellationToken cancellationToken = default) =>
-        AcceptAsync(occurrence, material ?? throw new ArgumentNullException(nameof(material)), null, null, attemptDeadline, readScheduleClock, cancellationToken);
+        AcceptAsync(occurrence, material, null, null, attemptDeadline, readScheduleClock, cancellationToken);
 
-    public ValueTask<AttemptOutcome> TryHandoffAttemptAsync(RuntimeScheduleOccurrence origin, RuntimeScheduleOccurrence successor,
-        string continuity, DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,
-        CancellationToken cancellationToken = default) =>
-        HandoffAsync(origin, successor, null, continuity, attemptDeadline, readScheduleClock, cancellationToken);
-
-    public ValueTask<AttemptOutcome> TryHandoffSelectedAttemptAsync(RuntimeScheduleOccurrence origin, RuntimeScheduleOccurrence successor,
+    public ValueTask<AttemptOutcome> TryHandoffAsync(RuntimeScheduleOccurrence origin, RuntimeScheduleOccurrence successor,
         WorkflowExecutableIdentity material, string continuity, DateTimeOffset attemptDeadline,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default) =>
-        HandoffAsync(origin, successor, material ?? throw new ArgumentNullException(nameof(material)), continuity, attemptDeadline,
-            readScheduleClock, cancellationToken);
-
-    private ValueTask<AttemptOutcome> HandoffAsync(RuntimeScheduleOccurrence origin, RuntimeScheduleOccurrence successor,
-        WorkflowExecutableIdentity? material, string continuity, DateTimeOffset attemptDeadline,
-        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken)
+        Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock, CancellationToken cancellationToken = default)
     {
         Validate(origin);
         Validate(successor);
@@ -71,12 +49,13 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
         return AcceptAsync(successor, material, origin, continuity, attemptDeadline, readScheduleClock, cancellationToken);
     }
 
-    private async ValueTask<AttemptOutcome> AcceptAsync(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity? selectedMaterial,
+    private async ValueTask<AttemptOutcome> AcceptAsync(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity material,
         RuntimeScheduleOccurrence? origin, string? continuity, DateTimeOffset attemptDeadline, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,
         CancellationToken cancellationToken)
     {
-        Validate(occurrence, selectedMaterial);
-        WorkflowExecutableIdentity[] roots = [selectedMaterial ?? occurrence.Executable];
+        ArgumentNullException.ThrowIfNull(material);
+        Validate(occurrence, material);
+        WorkflowExecutableIdentity[] roots = [material];
         if (occurrence.Origin is not null) throw new ArgumentException("The store stamps the original offer on acceptance.", nameof(occurrence));
         var original = origin ?? occurrence;
         if (origin is not null) occurrence = occurrence with { Origin = new(origin.Scope.TenantId, IntentFingerprint(origin)) };
@@ -85,7 +64,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
         ArgumentNullException.ThrowIfNull(readScheduleClock);
         var scope = Bind(occurrence.Scope);
         if (!context.Database.IsRelational() ||
-            executables.GetMaterialStore() is not EfWorkflowExecutableStore material || !ReferenceEquals(material.Context, context) ||
+            executables.GetMaterialStore() is not EfWorkflowExecutableStore materials || !ReferenceEquals(materials.Context, context) ||
             sourceReferences is not EfWorkflowExecutableSourceReferenceStore sources || !ReferenceEquals(sources.Context, context) ||
             triggerBindings is not EfWorkflowTriggerBindingStore bindings || !ReferenceEquals(bindings.Context, context) ||
             context.Database.CurrentTransaction is not null || context.ChangeTracker.HasChanges())
@@ -110,8 +89,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
                         outcome = AttemptOutcome.Accepted;
                         return;
                     }
-                    var deadlines = await material.FenceRootWriteLeasesAsync(grants, clock, token,
-                        expectedRoots: selectedMaterial is null ? null : roots);
+                    var deadlines = await materials.FenceRootWriteLeasesAsync(grants, clock, token, expectedRoots: roots);
                     var slot = await ReadSlotAsync(token);
                     if (!MatchesSlot(slot))
                     {
@@ -417,7 +395,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
             acceptedAt >= occurrence.Due.UtcTicks && acceptedAt < (renewedBefore ?? originalDeadline);
     }
 
-    private static void Validate(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity? selectedMaterial = null)
+    private static void Validate(RuntimeScheduleOccurrence occurrence, WorkflowExecutableIdentity? material = null)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
         ArgumentNullException.ThrowIfNull(occurrence.Scope);
@@ -439,19 +417,19 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
         using var payload = JsonDocument.Parse(occurrence.PinnedStart);
         if (payload.RootElement.ValueKind != JsonValueKind.Object)
             throw new ArgumentException("The scheduled start payload must be a JSON object.", nameof(occurrence));
-        if (selectedMaterial is not null && (selectedMaterial.ArtifactId != occurrence.Executable.ArtifactId ||
-            selectedMaterial.ArtifactHash != occurrence.Executable.ArtifactHash || !MatchesSelectedMaterial(payload.RootElement, selectedMaterial)))
+        if (material is not null && (material.ArtifactId != occurrence.Executable.ArtifactId ||
+            material.ArtifactHash != occurrence.Executable.ArtifactHash || !SelectsMaterial(payload.RootElement, material)))
             throw new ArgumentException("The selected material must match the published artifact and the pinned Native start token.", nameof(occurrence));
     }
 
-    private static bool MatchesSelectedMaterial(JsonElement start, WorkflowExecutableIdentity selectedMaterial)
+    private static bool SelectsMaterial(JsonElement start, WorkflowExecutableIdentity material)
     {
         if (!start.TryGetProperty("TypeData", out var data) || data.ValueKind != JsonValueKind.String) return false;
         using var header = JsonDocument.Parse(data.GetString()!);
         // Native resumes only the literal token emitted by the executable mapper.
         return header.RootElement.ValueKind == JsonValueKind.Object &&
             header.RootElement.TryGetProperty("ExecutableSelection", out var token) && token.ValueKind == JsonValueKind.String &&
-            token.GetString() == JsonSerializer.Serialize(selectedMaterial);
+            token.GetString() == JsonSerializer.Serialize(material);
     }
 
     private static bool IsReference(string? reference) =>

@@ -28,7 +28,7 @@ public sealed class CreateEvent(
     [ActivityInput(Key = nameof(TimeZone), DisplayName = "Time zone", Tier = InputTier.Optional, Description = "Windows or IANA time zone. Default UTC. Start and End are converted into this zone before they are sent.")]
     public string? TimeZone { get; set; }
 
-    [ActivityInput(Key = nameof(Body), DisplayName = "Body", Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(Body), DisplayName = "Body", Tier = InputTier.Optional, UIHint = ActivityInputUIHints.MultiLine)]
     public string? Body { get; set; }
 
     [ActivityInput(Key = nameof(Location), DisplayName = "Location", Tier = InputTier.Optional)]

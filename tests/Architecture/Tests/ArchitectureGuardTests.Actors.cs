@@ -40,19 +40,33 @@ public sealed partial class ArchitectureGuardTests
     {
         var counter = ActorProject("tests/Counter/Elsa.Actors.Counter.csproj");
         var core = ActorProject("src/Core/Elsa.Actors.Core.csproj");
-        var runtime = ActorProject("src/Actors/Elsa.Actors.csproj");
-        var hosting = ActorProject("src/Hosting/Elsa.Actors.Hosting.csproj");
-        var testing = ActorProject("tests/Testing/Elsa.Actors.Testing.csproj");
-        foreach (var project in new[] { counter, core, runtime, hosting, testing })
+        var issuer = ActorProject("tests/Testing/Elsa.Actors.Testing.csproj");
+        var projects = ProjectFiles()
+            .Where(project => project.RelativePath.StartsWith("foundation/Actors/", StringComparison.Ordinal) && !IsBuildOutput(project.FullPath))
+            .ToArray();
+        Assert.Contains(counter, projects);
+        Assert.Contains(core, projects);
+        Assert.Contains(ActorProject("src/Actors/Elsa.Actors.csproj"), projects);
+        Assert.Contains(ActorProject("src/Hosting/Elsa.Actors.Hosting.csproj"), projects);
+        Assert.Contains(issuer, projects);
+
+        var fixtures = projects.Where(project => ModuleRoots.IsTestPath(project.RelativePath))
+            .Select(project => project.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var project in projects)
         {
-            // NuGet lists direct and transitive projects and packages, including private build dependencies.
+            // Conformance and simulation can use the test issuer. The counter and issuer stand alone.
+            var allowFixtures = ModuleRoots.IsTestPath(project.RelativePath) && project != counter && project != issuer;
+            Assert.DoesNotContain(ReachableProjects(project), dependency =>
+                dependency.Name.StartsWith("Elsa.Workflows.", StringComparison.OrdinalIgnoreCase) ||
+                !allowFixtures && ModuleRoots.IsTestPath(dependency.RelativePath));
+
+            // NuGet also lists packages and private build dependencies that the project files alone cannot show.
             var path = Path.Join(Path.GetDirectoryName(project.FullPath), intermediate, "project.assets.json");
             using var assets = JsonDocument.Parse(File.ReadAllBytes(path));
             var libraries = assets.RootElement.GetProperty("libraries");
             Assert.DoesNotContain(libraries.EnumerateObject(), entry =>
-                entry.Name.StartsWith("Elsa.Workflows.", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(libraries.EnumerateObject(), entry =>
-                entry.Name.StartsWith("Elsa.Actors.Testing/", StringComparison.OrdinalIgnoreCase));
+                entry.Name.StartsWith("Elsa.Workflows.", StringComparison.OrdinalIgnoreCase) ||
+                !allowFixtures && fixtures.Contains(entry.Name.Split('/')[0]));
             if (project == counter)
             {
                 var only = Assert.Single(libraries.EnumerateObject());

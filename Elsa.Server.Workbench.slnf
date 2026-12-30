@@ -24,6 +24,8 @@
       "foundation/Actors/src/Actors/Elsa.Actors.csproj",
       "foundation/Actors/src/Core/Elsa.Actors.Core.csproj",
       "foundation/Actors/src/Hosting/Elsa.Actors.Hosting.csproj",
+      "foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj",
+      "foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj",
       "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj",
       "foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj",
       "foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj",

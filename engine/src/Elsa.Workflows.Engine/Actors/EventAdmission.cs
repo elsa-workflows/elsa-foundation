@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
 using Elsa.Actors.Storage;
@@ -51,7 +53,7 @@ internal sealed partial class EventAdmission(IDeliveryStore store, TimeSpan dedu
     internal async Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token,
         RootAdmissionPressure.Attempt? reserved = null)
     {
-        if (!request.IsOpen || Refuse(key, request.Caller.Id, payload, options: null) is not null) return HeldRootAdmission.Refused;
+        if (!request.IsOpen || Refuse(key, request.Operation, payload, options: null) is not null) return HeldRootAdmission.Refused;
         using var begun = reserved is null ? pressure?.Begin(request.Tenant, RootAdmissionKind.Input) : null;
         var attempt = reserved ?? begun;
         try
@@ -69,8 +71,8 @@ internal sealed partial class EventAdmission(IDeliveryStore store, TimeSpan dedu
         RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         if (!request.IsOpen) return HeldRootAdmission.Refused;
-        if (request.Caller.Deadline <= now) return HeldRootAdmission.Expired;
-        var (tenant, id) = (request.Tenant, request.Caller.Id);
+        if (request.Deadline <= now) return HeldRootAdmission.Expired;
+        var (tenant, id) = (request.Tenant, request.Operation);
         var receipt = await FindReceiptAsync(transaction, tenant, key, id, token);
         if (receipt is not null && IsLive(receipt, now)) return HeldRootAdmission.Duplicate;
 
@@ -89,9 +91,9 @@ internal sealed partial class EventAdmission(IDeliveryStore store, TimeSpan dedu
 
         if (receipt is not null) await transaction.EndEventReceiptAsync(tenant, key, id, token);
         await transaction.DeliverEventAsync(published, messages, token);
-        if (!request.IsOpen || request.Caller.Deadline <= await transaction.ReadClockAsync(token)) throw new CallerIsLate();
+        if (!request.IsOpen || request.Deadline <= await transaction.ReadClockAsync(token)) throw new CallerIsLate();
         // Before the commit, because an answer can arrive right after it.
-        request.Caller.ExpectEventRecipients(recipients.Count);
+        request.ExpectEventRecipients(recipients.Count);
         if (request.SingleWait) request.Receiver = new ActorRef(waits[0].Reference);
         return HeldRootAdmission.Accepted;
     }

@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
@@ -104,7 +104,7 @@ internal static partial class EngineAuthoredEventChecks
                 detached = await db.Database.SqlQuery<string>($"""
                     SELECT child."Reference" AS "Value"
                     FROM "elsa_engine_actor" parent
-                    JOIN "elsa_engine_message" start ON start."InboxScope" = {EfStore.RootSelfScope} AND start."Done" AND start."KeptBy" = 0
+                    JOIN "elsa_engine_message" start ON start."InboxScope" = {StoreProbe.RootSelfScope} AND start."Done" AND start."KeptBy" = 0
                         AND start."Payload" LIKE '%elsa.failed-start/' || parent."Id" || '%'
                     JOIN "elsa_engine_actor" child ON child."Id" = start."Target" AND child."Partition" = start."Partition"
                     WHERE parent."Reference" = {issuingParent.Id} AND parent."Tenant" = {scope.Tenant}
@@ -155,7 +155,7 @@ internal static partial class EngineAuthoredEventChecks
                     """).SingleAsync(token);
                 var fault = (await ViewAsync(scope, publisher))?.Header.Fault;
                 Check(fault?.Contains("must be representable in its text encoding and fit", StringComparison.Ordinal) == true && overflow == 0 &&
-                      !await db.Messages.AnyAsync(m => m.InboxScope == RootPublicEventTicket.Scope && !m.Done, token) &&
+                      !await db.Messages.AnyAsync(m => m.InboxScope == EventTicket.Scope && !m.Done, token) &&
                       !await db.Messages.AnyAsync(m => m.Kind == ActorCore.Kinds.Event &&
                           m.Start != null && m.Start.Contains("authored-events_event:rollback"), token),
                     "an oversized event Parks the publisher and rolls back an earlier publication in the same turn");
@@ -270,7 +270,7 @@ internal static partial class EngineAuthoredEventChecks
         while (true)
         {
             await using (var db = open())
-                if (!await db.Messages.AnyAsync(message => message.InboxScope == RootPublicEventTicket.Scope && !message.Done, token)) return;
+                if (!await db.Messages.AnyAsync(message => message.InboxScope == EventTicket.Scope && !message.Done, token)) return;
             await Task.Delay(20, token);
         }
     }

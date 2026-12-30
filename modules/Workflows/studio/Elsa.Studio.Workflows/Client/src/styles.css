@@ -2741,17 +2741,6 @@
   flex: none;
 }
 
-.wf-output-capture {
-  display: grid;
-  gap: 3px;
-  margin-top: 5px;
-}
-
-.wf-output-capture-label {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-}
-
 .wf-runtime-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3297,10 +3286,8 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
   box-shadow: var(--wf-focus-ring);
 }
 
-/* The value, and at its end the actions, which keep their size and place whatever edits the value. */
+/* The value, and at the end of its first line the syntax picker. */
 .wf-expression-field {
-  --wf-expression-picker-width: 100px;
-  --wf-expression-expand-width: 28px;
   position: relative;
   min-width: 0;
 }
@@ -3309,14 +3296,7 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
   min-width: 0;
 }
 
-.wf-expression-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-self: flex-start;
-  height: calc(var(--studio-control-height) - 2px);
-}
-
-.wf-expression-field .studio-form-adornment:has(> .wf-expression-actions) {
+.wf-expression-field .studio-form-adornment:has(> .wf-syntax-picker) {
   align-self: flex-start;
   padding: 0;
 }
@@ -3363,25 +3343,36 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
   font-size: var(--studio-label-size);
 }
 
-/* The compact code editor has its border around the source line only, with messages below it. The actions lie on that line. */
-.wf-expression-field:has(.studio-code-editor-compact) > .wf-expression-actions {
+/* The compact code editor has its border around the source only, with messages below it. The picker lies on its first line. */
+.wf-expression-field:has(.studio-code-editor-compact) > .wf-syntax-picker {
   position: absolute;
   z-index: 5;
   top: 1px;
   right: 1px;
 }
 
-.wf-expression-field .studio-code-editor-compact .studio-code-editor-preview {
-  padding-block: 0;
-  padding-inline-end: calc(var(--wf-expression-picker-width) + var(--wf-expression-expand-width));
+.wf-expression-field .studio-code-editor-compact :is(.studio-code-editor-preview, .cm-editor, .studio-code-editor-input) {
+  min-block-size: var(--studio-control-height);
+  border-color: var(--studio-edge-control);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+}
+
+/* Centers the first line in a field of normal height. */
+.wf-expression-field .studio-code-editor-compact :is(.studio-code-editor-preview, .cm-content, .studio-code-editor-input) {
+  padding-block: calc((var(--studio-control-height) - 2px - 1.4em) / 2);
+}
+
+.wf-expression-field .studio-code-editor-compact :is(.studio-code-editor-preview, .studio-code-editor-input) {
+  padding-inline-end: calc(var(--wf-expression-picker-width) + 1px);
 }
 
 .wf-expression-field .studio-code-editor-compact .cm-scroller {
-  margin-inline-end: calc(var(--wf-expression-picker-width) + var(--wf-expression-expand-width) + 1px);
+  margin-inline-end: calc(var(--wf-expression-picker-width) + 1px);
 }
 
-.wf-expression-field .studio-code-editor-compact :is(.studio-code-editor-preview, .cm-editor) {
-  min-block-size: var(--studio-control-height);
+.wf-expression-field .studio-code-editor-compact .cm-content {
+  padding-inline-end: 0;
 }
 
 .wf-expression-editor-diagnostics {
@@ -3438,27 +3429,40 @@ html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
 }
 
 .wf-syntax-picker.inline {
-  width: var(--wf-expression-picker-width);
+  flex: 0 0 auto;
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 104px;
+  height: calc(var(--studio-control-height) - 2px);
+  padding: 3px;
 }
 
 .wf-syntax-picker-trigger.inline {
   height: 100%;
   min-height: 0;
-  gap: 4px;
-  border: 0;
-  border-inline-start: 1px solid var(--studio-border);
-  border-radius: 0 calc(var(--studio-radius) - 1px) calc(var(--studio-radius) - 1px) 0;
-  background: var(--studio-surface-sunken);
-  color: var(--studio-text-muted);
+  justify-content: center;
+  border-color: transparent;
+  border-radius: var(--studio-radius-sm);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
   font-weight: 500;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
-html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
+.wf-syntax-picker-trigger.inline.literal {
+  background: transparent;
+  color: var(--studio-text-muted);
+  font-style: italic;
+  font-weight: 600;
+}
+
+html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline:not(.literal) {
+  border-color: currentColor;
   background: var(--studio-surface);
 }
 
-.wf-syntax-picker-trigger::after {
+.wf-syntax-picker-trigger:not(.inline)::after {
   content: "";
   width: 8px;
   height: 8px;
@@ -3514,14 +3518,15 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 
 .wf-expression-expand-button {
   display: inline-flex;
-  width: var(--wf-expression-expand-width);
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
   align-items: center;
   justify-content: center;
+  margin-inline-start: auto;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--studio-radius-sm);
   background: transparent;
   color: var(--studio-text-muted);
   cursor: pointer;
@@ -4583,12 +4588,9 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
   gap: 4px;
 }
 
-.wf-variable-picker select {
-  width: 100%;
-}
-
 .wf-variable-picker-note {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--studio-label-size);
   color: var(--studio-text-muted);
 }
@@ -4970,6 +4972,10 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
   margin-inline-start: auto;
 }
 
+.wf-expression-expand-button + .wf-field-menu {
+  margin-inline-start: 0;
+}
+
 .wf-field-menu > .studio-overflow-menu > .wf-field-menu-trigger {
   inline-size: 24px;
   block-size: 24px;
@@ -4982,6 +4988,7 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 }
 
 @media (pointer: coarse) {
+  .wf-expression-expand-button,
   .wf-field-menu > .studio-overflow-menu > .wf-field-menu-trigger {
     min-inline-size: 44px;
     min-block-size: 44px;
@@ -4989,7 +4996,13 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 
   .wf-expression-field {
     --studio-control-height: 44px;
-    --wf-expression-expand-width: 44px;
+  }
+
+  .wf-syntax-picker.inline {
+    min-width: 44px;
+    height: var(--studio-control-height);
+    margin-block: -1px;
+    padding: 0;
   }
 }
 

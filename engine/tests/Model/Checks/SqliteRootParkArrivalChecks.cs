@@ -34,24 +34,23 @@ internal static partial class SqliteHostLifetimeChecks
             await ProductStore.PrepareAsync(db, token, partitions);
             var scope = EmbeddedActorTenant.Bind(fixture);
             var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
-            var store = new EfStore(Open);
+            var cursor = (await InlinePromotion.ReadIssuerAsync(db, token)).CreateReadCursor();
+            var store = new ComposedStore(Open);
             await store.PrepareOwnerAsync(token);
             var reads = store.OpenRootReads(cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindWorkerNode(executor.Withholds)), executor,
-                store.RootSelfIssuer, rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+            var adapter = store.Adapter(store.BindWorkerNode(executor.Withholds), executor, useChildHandles: false, contributions: false);
             if (authored)
             {
                 await CheckWithheldArrivalAsync();
                 return 0;
             }
             var actor = (await admission.StartAsync(scope.Tenant, "start", new(fixture, "{}"), null, null, token)).Actor!.Value;
-            var requests = new Requests();
-            HeldRootRequest Request(string id) => new(scope.Tenant, "caller",
-                requests.OpenBound(id, HostClock.Now + 60_000, scope.Tenant, null), false, null);
+            var requests = new RequestLog();
+            HeldRootRequest Request(string id) => requests.OpenBound(id, HostClock.Now + 60_000, scope.Tenant, null)
+                .Hold(scope.Tenant, "caller", false, null);
             var pending = Request("held-before-park");
-            EfStore.RootImage parked;
+            StoreProbe.RootSnapshot parked;
             long epoch;
             await using (var owner = await OwnAsync("first"))
             {
@@ -80,13 +79,13 @@ internal static partial class SqliteHostLifetimeChecks
             var inbox = await reads.InboxAsync(scope, actor, cancellationToken: token);
             var heldInput = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == parked.Actor.Id && row.Kind == "held", token);
             Require(successor.Epoch > epoch && kept.State == parked.State && view.Park == oldView!.Park && executor.OrdinaryTurns == 0 &&
-                RootSelection.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, view.Park!.At) &&
+                ParkedOperatorSelections.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new ParkStamp(2, view.Park!.At) &&
                 inbox.Items.Where(input => input.Id != "held-before-park").ToArray() is
                     [{ Id: "fail", State: ActorCore.DeliveryState.Consumed }, { Id: "arrival", State: ActorCore.DeliveryState.Arrived }] &&
-                heldInput is { Done: false, InboxScope: InboxKey.OccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Address &&
+                heldInput is { Done: false, InboxScope: InboxKey.OccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Route.Address &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
-                        AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload}) AS "Value"
+                        AND "Done" AND "KeptBy" = {ParkedOperatorRows.Arrived} AND "Payload" = {payload}) AS "Value"
                     """).SingleAsync(token), "the replacement owner keeps the exact arrival under the original Park without invoking the actor");
             if (recovery)
             {
@@ -116,11 +115,11 @@ internal static partial class SqliteHostLifetimeChecks
                     "a failed release rolls back the Recover checkpoint and projection");
                 Require(await db.Database.SqlQuery<bool>($"""
                         SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
-                            AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload})
+                            AND "Done" AND "KeptBy" = {ParkedOperatorRows.Arrived} AND "Payload" = {payload})
                         AS "Value"
                         """).SingleAsync(token), "a failed release preserves the retained arrival");
                 Require(await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = {Kinds.Recover}
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = {ActorCore.Kinds.Recover}
                             AND NOT "Done") AS "Value"
                         """).SingleAsync(token), "a failed release rolls back the command settlement");
                 Require((await store.ReadJournalOfAsync(actorPartition, kept.Actor.Id, 0, token)).All(entry => entry.Revision <= kept.Revision),
@@ -143,11 +142,11 @@ internal static partial class SqliteHostLifetimeChecks
                         WHERE a."Target" = {parked.Actor.Id} AND a."Kind" = 'ordinary' AND f."Kind" = 'fail'
                         AND a."KeepUntil" = f."KeepUntil") AS "Value"
                     """).SingleAsync(token), "restored and consumed inputs use the same receipt expiry across a write delay");
-                Require(await admission.OperateAsync(scope.Tenant, actor, "stale", Kinds.Recover, view.Selection!, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, actor, "stale", ActorCore.Kinds.Recover, view.Selection!, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Refused }, "the old Park selection cannot recover the running root again");
                 var oversized = (await admission.StartAsync(scope.Tenant, "oversized", new(fixture, "{}"), null, null, token)).Actor!.Value;
                 await DriveAsync(recoveryOwner, oversized, row => row is { Revision: 1, Status: InstanceStatus.Running });
-                var large = Json.Write(new string('x', ParkRecoveryCredit.LimitBytes / 2 + 1_024));
+                var large = Json.Write(new string('x', ParkedOperatorCommands.RecoveryBytes / 2 + 1_024));
                 Require(await admission.SendAsync(scope.Tenant, oversized, "large-fault", "fail", large, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the one-page refusal fixture admits a faulting input");
                 var beforeRefusal = await DriveAsync(recoveryOwner, oversized, row => row is { Revision: 2, Status: InstanceStatus.Faulted });
@@ -159,7 +158,7 @@ internal static partial class SqliteHostLifetimeChecks
                     beforeRefusal = await DriveAsync(recoveryOwner, oversized, row => row.Revision == expected && row.Status == InstanceStatus.Faulted);
                 }
                 var selection = (await reads.GetAsync(scope, oversized, token))!.Selection!;
-                Require(await admission.OperateAsync(scope.Tenant, oversized, "large-recover", Kinds.Recover, selection, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, oversized, "large-recover", ActorCore.Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "admission accepts a valid Recover selection for the oversized Park");
                 var refused = await DriveAsync(recoveryOwner, oversized, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
                 var journal = (await store.ReadJournalOfAsync(new InstanceRef(refused.Actor.Id).Partition, refused.Actor.Id, 0, token))
@@ -205,7 +204,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the same owner settles the preadmitted held input after the Park ends without invoking the actor");
             return 0;
 
-            async Task CheckRecordedJobRecoverAsync(Worker owner, string? oversizedArrival = null)
+            async Task CheckRecordedJobRecoverAsync(OwnerDriver owner, string? oversizedArrival = null)
             {
                 var operation = oversizedArrival is null ? "recorded-recover" : "recorded-recover-page";
                 var root = (await admission.StartAsync(scope.Tenant, operation, new(fixture, SqliteArrivalActor.RecordedPlan),
@@ -215,11 +214,11 @@ internal static partial class SqliteHostLifetimeChecks
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the SQLite Recover fixture issues a timed job");
                 var park = await DriveAsync(owner, root, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
                 var partition = new InstanceRef(park.Actor.Id).Partition;
-                Require(JobRegistry.Read(park.Jobs) is [{ Key: SqliteArrivalActor.RecordedJob, Generation: 0 }] &&
+                Require(ParkedOperatorRows.Jobs(park.Jobs) is [{ Key: SqliteArrivalActor.RecordedJob, Generation: 0 }] &&
                     await db.Database.SqlQuery<bool>($"""
                         SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {park.Actor.Id} AND "Partition" = {partition}
-                            AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {Kinds.JobFinished} AND "Done"
-                            AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                            AND "InboxScope" = {StoreProbe.RootTimedJobScope} AND "Kind" = {Kinds.JobFinished} AND "Done"
+                            AND "KeptBy" = {ParkedOperatorRows.Consumed}) AS "Value"
                         """).SingleAsync(token), "a faulting job result remains consumed beside its registration");
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
                 if (oversizedArrival is not null)
@@ -232,7 +231,7 @@ internal static partial class SqliteHostLifetimeChecks
                         var expected = ++revision;
                         await DriveAsync(owner, root, row => row.Revision == expected && row.Status == InstanceStatus.Faulted);
                     }
-                    Require(await admission.OperateAsync(scope.Tenant, root, "recorded-page-refusal", Kinds.Recover, selection, null, null, token)
+                    Require(await admission.OperateAsync(scope.Tenant, root, "recorded-page-refusal", ActorCore.Kinds.Recover, selection, null, null, token)
                         is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits Recover for a recorded-result Park over one page");
                     var samePark = await DriveAsync(owner, root, row => row.Revision == revision + 1 && row.Status == InstanceStatus.Faulted);
                     var entry = (await store.ReadJournalOfAsync(partition, park.Actor.Id, 0, token))[^1];
@@ -243,7 +242,7 @@ internal static partial class SqliteHostLifetimeChecks
                 }
 
                 executor.RecordedJobArguments = new string('\0', 4 * 1024 * 1024);
-                Require(await admission.OperateAsync(scope.Tenant, root, "oversized-recorded-recipe", Kinds.Recover, selection, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, root, "oversized-recorded-recipe", ActorCore.Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits Recover before checking its authored recipe");
                 var refused = await DriveAsync(owner, root, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
                 var refusal = (await store.ReadJournalOfAsync(partition, park.Actor.Id, 0, token))[^1];
@@ -252,16 +251,16 @@ internal static partial class SqliteHostLifetimeChecks
                     "Recover refuses an oversized encoded recipe while preserving the registration and Park");
 
                 executor.RecordedJobArguments = null;
-                Require(await admission.OperateAsync(scope.Tenant, root, "resume-recorded", Kinds.Recover, selection, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, root, "resume-recorded", ActorCore.Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the selected recorded-result Park accepts Recover");
                 var recovered = await DriveAsync(owner, root, row => row is { Revision: 5, Status: InstanceStatus.Running });
                 Require(recovered is { Jobs: null, NextJobGeneration: 1, ParkAt: null } && recovered.State == park.State &&
                     executor.RecordedJobs == 1 && executor.RecordedResults == 1 &&
-                    !await db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token),
+                    !await db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                     "SQLite Recover clears the consumed result and registration without replay or generation reuse");
             }
 
-            async Task CheckLiveJobRecoverAsync(Worker owner, bool publishFirst, bool terminate = false)
+            async Task CheckLiveJobRecoverAsync(OwnerDriver owner, bool publishFirst, bool terminate = false)
             {
                 executor.LiveJobEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 executor.ReleaseLiveJob = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -292,14 +291,14 @@ internal static partial class SqliteHostLifetimeChecks
                     await Task.Delay(15, token);
                     rows = await ReadTimedRowsAsync();
                 }
-                Require(park.Jobs == issued.Jobs && JobRegistry.Read(park.Jobs) is [{ Key: SqliteArrivalActor.LiveJob, Generation: 0 }] &&
+                Require(park.Jobs == issued.Jobs && ParkedOperatorRows.Jobs(park.Jobs) is [{ Key: SqliteArrivalActor.LiveJob, Generation: 0 }] &&
                     (publishFirst ? rows is [{ Kind: Kinds.JobFinished, Due: 0, JobGeneration: 0, Payload: not null }] :
-                        rows is [{ Kind: Kinds.JobDeadline, Due: > 0, JobGeneration: 0 }, { Kind: Kinds.Job, Due: 0, JobGeneration: 0 }]),
+                        rows is [{ Kind: ParkedOperatorRows.JobDeadline, Due: > 0, JobGeneration: 0 }, { Kind: Kinds.Job, Due: 0, JobGeneration: 0 }]),
                     publishFirst ? "a job that finishes during the Park leaves its result for the recovered root" :
                         "the ordinary Park preserves the previously issued ticket and its absolute deadline");
 
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                Require(await admission.OperateAsync(scope.Tenant, root, "recover-" + operation, Kinds.Recover, selection, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, root, "recover-" + operation, ActorCore.Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the selected Park with a live registration accepts Recover");
                 var recovered = await DriveAsync(owner, root, row => row.Status == InstanceStatus.Running && row.Revision == park.Revision + 1);
                 Require(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
@@ -313,7 +312,7 @@ internal static partial class SqliteHostLifetimeChecks
                         executor.LiveInvocations == previousInvocations + 1 && (await ReadTimedRowsAsync()).SequenceEqual(rows),
                         "the recovered actor can Park the same recorded result if its application faults");
                     var newSelection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                    Require(await admission.OperateAsync(scope.Tenant, root, "recover-consumed-live-job", Kinds.Recover, newSelection, null, null, token)
+                    Require(await admission.OperateAsync(scope.Tenant, root, "recover-consumed-live-job", ActorCore.Kinds.Recover, newSelection, null, null, token)
                         is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the second Park accepts Recover after taking the recorded result");
                     var final = await DriveAsync(owner, root, row => row is { Status: InstanceStatus.Running, Jobs: null });
                     Require(final.NextJobGeneration == 1 && (await ReadTimedRowsAsync()).Count == 0 &&
@@ -346,13 +345,13 @@ internal static partial class SqliteHostLifetimeChecks
 
                 async Task<IReadOnlyList<(string Id, string Kind, long Seq, long Due, long JobGeneration, string? Payload)>> ReadTimedRowsAsync()
                 {
-                    var stored = await db.Messages.AsNoTracking().Where(row => row.Target == issued.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope)
+                    var stored = await db.Messages.AsNoTracking().Where(row => row.Target == issued.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope)
                         .OrderBy(row => row.Seq).ToArrayAsync(token);
                     return stored.Select(row => (row.Id, row.Kind, row.Seq, row.Due, row.JobGeneration, row.Payload)).ToArray();
                 }
             }
 
-            async Task CheckRecoverAfterTerminalAsync(Worker owner)
+            async Task CheckRecoverAfterTerminalAsync(OwnerDriver owner)
             {
                 var root = (await admission.StartAsync(scope.Tenant, "faulted-after-recover", new(fixture, "{}"),
                     null, null, token)).Actor!.Value;
@@ -364,9 +363,9 @@ internal static partial class SqliteHostLifetimeChecks
                     is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the SQLite Park admits the input that will end the root");
                 await DriveAsync(owner, root, row => row is { Revision: 3, Status: InstanceStatus.Faulted, TerminalRevision: null });
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                Require(await admission.OperateAsync(scope.Tenant, root, "recover-before-terminal", Kinds.Recover, selection, null, null, token)
+                Require(await admission.OperateAsync(scope.Tenant, root, "recover-before-terminal", ActorCore.Kinds.Recover, selection, null, null, token)
                         is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
-                    await admission.OperateAsync(scope.Tenant, root, "recover-after-terminal", Kinds.Recover, selection, null, null, token)
+                    await admission.OperateAsync(scope.Tenant, root, "recover-after-terminal", ActorCore.Kinds.Recover, selection, null, null, token)
                         is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the SQLite terminal-race Park admits two distinct Recover commands before the owner runs");
                 var terminal = await DriveAsync(owner, root, row => row is { Status: InstanceStatus.Faulted, TerminalRevision: not null });
@@ -386,7 +385,7 @@ internal static partial class SqliteHostLifetimeChecks
             async Task CheckWithheldArrivalAsync()
             {
                 var root = (await admission.StartAsync(scope.Tenant, "withheld-start", new(fixture, SqliteArrivalActor.Withheld), null, null, token)).Actor!.Value;
-                EfStore.RootImage restored;
+                StoreProbe.RootSnapshot restored;
                 long oldEpoch;
                 string observedActor;
                 await using (var owner = await OwnAsync("authored-first"))
@@ -410,7 +409,7 @@ internal static partial class SqliteHostLifetimeChecks
                             "an earlier scheduled control was admitted on another root in the partition");
                     Require(await admission.OperateAsync(scope.Tenant, root, "withheld-stale", Kinds.Terminate, selection,
                             HostClock.Now + 120_000, null, token) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
-                        await admission.OperateAsync(scope.Tenant, root, "withheld-recover", Kinds.Recover, selection, null, null, token) is
+                        await admission.OperateAsync(scope.Tenant, root, "withheld-recover", ActorCore.Kinds.Recover, selection, null, null, token) is
                             { Outcome: ActorCore.AdmissionOutcome.Accepted },
                         "both the future selected control and immediate Recover have stored receipts");
                     restored = await DriveAsync(owner, root, row => row is { Revision: >= 4, Status: InstanceStatus.Running, Suspended: false });
@@ -437,7 +436,7 @@ internal static partial class SqliteHostLifetimeChecks
                             AND NOT "Done" AND "KeptBy" IS NULL AND "Payload" = {payload}) AS "Value"
                         """).SingleAsync(token), "a cold owner settles the stale control with a negative due time and preserves the restored arrival");
 
-                async Task<(ActorCore.ActorRef Root, EfStore.RootImage Image)> StartInPartitionAsync(Worker owner, int home)
+                async Task<(ActorCore.ActorRef Root, StoreProbe.RootSnapshot Image)> StartInPartitionAsync(OwnerDriver owner, int home)
                 {
                     for (var attempt = 0; attempt < 32; attempt++)
                     {
@@ -449,7 +448,7 @@ internal static partial class SqliteHostLifetimeChecks
                 }
             }
 
-            async Task CheckCreatorRecoverAsync(Worker owner)
+            async Task CheckCreatorRecoverAsync(OwnerDriver owner)
             {
                 var spec = new StartSpec(fixture, SqliteArrivalActor.CreatorFault);
                 var initial = await admission.StartAsync(scope.Tenant, "creator-recover", spec, null, null, token);
@@ -457,17 +456,17 @@ internal static partial class SqliteHostLifetimeChecks
                 var park = await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Faulted });
                 Require(await KeepsStartAsync(), "a first-turn fault keeps its start under the Park");
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                Require(await admission.OperateAsync(scope.Tenant, root, "from-creator", Kinds.Recover, selection, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, root, "from-creator", ActorCore.Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "a Park after a first-turn fault admits Recover");
                 await DriveAsync(owner, root, row => row is { Revision: 2, Status: InstanceStatus.Faulted });
                 var repeated = await admission.StartAsync(scope.Tenant, "creator-recover", spec, null, null, token);
                 Require(await KeepsStartAsync() && repeated is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && repeated.Actor == root,
                     "a Resume, which would drop the start of a run without state, is refused and leaves the run as it was");
 
-                Task<bool> KeepsStartAsync() => db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == EfStore.RootSelfScope && row.Done, token);
+                Task<bool> KeepsStartAsync() => db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == StoreProbe.RootSelfScope && row.Done, token);
             }
 
-            async Task CheckParkInboxCatchUpAsync(Worker owner)
+            async Task CheckParkInboxCatchUpAsync(OwnerDriver owner)
             {
                 var root = (await admission.StartAsync(scope.Tenant, "park-inbox-catch-up", new(fixture, "{}"), null, null, token)).Actor!.Value;
                 var running = await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Running });
@@ -496,7 +495,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "a newly kept older delivery invalidates the old page without replacing the Park");
             }
 
-            async Task CheckReparkFifoAsync(Worker owner)
+            async Task CheckReparkFifoAsync(OwnerDriver owner)
             {
                 var root = (await admission.StartAsync(scope.Tenant, "repark", new(fixture, "{}"), null, null, token)).Actor!.Value;
                 var running = await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Running });
@@ -522,7 +521,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var third = await parkReads.ReadParkInboxAsync(scope, root, selection, second!.Next, token);
                 Require(third is { Items: [{ Kind: "later\0release", Due: 0, State: ActorCore.DeliveryState.Arrived }], Next: null },
                     "the last kept input preserves its escaped kind and explicit epoch");
-                Require(await admission.OperateAsync(scope.Tenant, root, "repark-recover", Kinds.Recover, selection, null, null, token) is
+                Require(await admission.OperateAsync(scope.Tenant, root, "repark-recover", ActorCore.Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the first Park admits a Recover");
                 var repark = await DriveAsync(owner, root, row => row is { Revision: 6, Status: InstanceStatus.Faulted });
                 var replacement = (await reads.GetAsync(scope, root, token))!.Selection!;
@@ -539,28 +538,28 @@ internal static partial class SqliteHostLifetimeChecks
                 await DriveAsync(owner, root, row => row is { Revision: 7, Status: InstanceStatus.Faulted });
                 Require(await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {repark.Actor.Id} AND "Kind" = 'older-future'
-                        AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
+                        AND "Done" AND "KeptBy" = {ParkedOperatorRows.Arrived}) AS "Value"
                     """).SingleAsync(token), "the fenced writer retains the older due input under the new Park");
             }
 
-            async Task<Worker> OwnAsync(string name)
+            async Task<OwnerDriver> OwnAsync(string name)
             {
-                var worker = new Worker(name, Enumerable.Range(0, partitions).ToArray(), store, adapter, new WorkerOptions
+                var worker = new OwnerDriver(name, Enumerable.Range(0, partitions).ToArray(), store.WorkerStore, adapter, new DriverOptions
                 {
                     Lease = TimeSpan.FromSeconds(30), Partitions = partitions, PassTurnBudget = 1,
-                    PollLimit = recovery ? 1 : new WorkerOptions().PollLimit
+                    PollLimit = recovery ? 1 : ParkedOperatorOwner.DefaultPollLimit
                 });
-                if (await new DurableHost([worker]).ActivateAsync(0, token) == worker)
+                if (await new OwnerHost([worker]).ActivateAsync(0, token) == worker)
                 {
                     if (jobs is not null) await jobs.DisposeAsync();
-                    jobs = CheckJobWorkers.Run(store, worker, adapter, scope.Tenant, executor, partitions);
+                    jobs = worker.StartJobs(store, adapter, scope.Tenant, executor, partitions);
                     return worker;
                 }
                 await worker.DisposeAsync();
                 throw new InvalidOperationException("The SQLite Park fixture could not take the partition.");
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker worker, ActorCore.ActorRef reference, Func<EfStore.RootImage, bool> ready)
+            async Task<StoreProbe.RootSnapshot> DriveAsync(OwnerDriver worker, ActorCore.ActorRef reference, Func<StoreProbe.RootSnapshot, bool> ready)
             {
                 while (true)
                 {

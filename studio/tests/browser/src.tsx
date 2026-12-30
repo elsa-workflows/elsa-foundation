@@ -306,7 +306,7 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
 
 const expressionDescriptors: StudioExpressionDescriptor[] = [
   { type: "Input", displayName: "Input", editingMode: "reference" },
-  { type: "JavaScript", displayName: "JavaScript", editingMode: "text" },
+  { type: "JavaScript", displayName: "JavaScript", shortName: "JS", editingMode: "text" },
   { type: "Liquid", displayName: "Liquid", editingMode: "text" },
   { type: "Literal", displayName: "Literal", editingMode: "literal" },
   { type: "Object", displayName: "Object", editingMode: "structured" },
@@ -492,6 +492,7 @@ const scalarInputDescriptor: StudioActivityDescriptor = {
     { name: "Rate", displayName: "Rate", typeName: "System.Double" },
     { name: "Duration", displayName: "Duration", typeName: "System.TimeSpan" },
     { name: "Priority", displayName: "Priority", typeName: "System.String", uiSpecifications: { options: [{ label: "Normal", value: "normal" }, { label: "High", value: "high" }] } },
+    { name: "ContentType", displayName: "Content type", typeName: "System.String", uiHint: "combobox", uiSpecifications: { options: ["application/json", "text/plain", "text/html"].map(value => ({ label: value, value })) } },
     { name: "Identifier", displayName: "Identifier", typeName: "System.Guid" },
     { name: "Notes", displayName: "Notes", typeName: "System.String", uiHint: "multiline" },
     { name: "References", displayName: "References", typeName: "System.String", collectionKind: "List", uiHint: "singleline" }
@@ -527,7 +528,7 @@ const connectionPickerExpressionEditor: StudioExpressionEditorContribution = {
 
 const scalarInputValues: Record<string, unknown> = {
   PolicyReference: "abc", ProposedPremium: 100.5, RenewalCount: 1, Rate: 0.5,
-  Duration: "00:00:30", Priority: "normal", Identifier: "", Notes: "", References: []
+  Duration: "00:00:30", Priority: "normal", ContentType: "", Identifier: "", Notes: "", References: []
 };
 
 const secretPickerExpressionEditor: StudioExpressionEditorContribution = {

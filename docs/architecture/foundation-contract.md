@@ -23,14 +23,14 @@ turn").
 
 ## Measure first
 
-What layer 3 can reach today, counted from the prototype on main ([Elsa.Workflows.Engine.SampleActors](../../engine/tests/SampleActors), the `Elsa.Workflows.Engine` and
-`Elsa.Workflows.Engine` types its models and `WorkflowInstance` use), against the contract below. Public types and their
-public members, positional record fields and enum values included, static helpers and parameters excluded; `IActorType` has 12
-members on main, and the read-model records and command payloads are counted.
+The baseline counts the types and members that layer 3 could reach in the prototype, compared with the contract below.
+The sample models and `WorkflowInstance` now live in [Elsa.Actors.SampleActors](../../foundation/Actors/tests/Testing/SampleActors).
+The count includes public types and members, positional record fields, enum values, read-model records and
+command payloads. It excludes static helpers and parameters. The prototype's `IActorType` had 12 members.
 
 | Surface | Types | Members |
 |---|---:|---:|
-| Built today: `ITurn`, `IExecutionModel`, the metadata interfaces, `Message`, `StartSpec`, `SendOptions`, `InboxKey`, `Kinds`, `IJob`, the commit clock, `IActorType`, `ITurnServices`, `InstanceRef`, `EffectKey` and the rest | 32 | 182 |
+| Prototype baseline including `ITurn`, `IExecutionModel`, the metadata interfaces, `Message`, `StartSpec`, `SendOptions`, `InboxKey`, `Kinds`, `IJob`, the commit clock, `IActorType`, `ITurnServices`, `InstanceRef`, `EffectKey` and the rest | 32 | 182 |
 | Plus the gate 2 additions the pages approved and nobody built (`RestoreWaits` and its plan, `TimerSpec`, `JobSpec`, `SendOptions.DueAt`, `TerminalGrowth`, `IActorType.IsCommand`, `ITurn.Instance.Tenant`, `BoundScope`) | 37 | 198 |
 | Beside it, what the HTTP adapter and hosts reach for ingress and reads: `IWorkerStore` (30 members), `Worker.Post`, `Requests`, `ReplyTo`, `EventRoute`, `EventRow`, `SubscriptionRow` | 7 | 50 or more |
 | **After the cut, the whole foundation contract:** actor side 18 types / 95 members, ingress 11 / 39 (the operator command payload and the admission enums counted here), read models 9 / 33 | **38** | **167** |
@@ -243,8 +243,8 @@ for the composed engine store and the independent actor store.
 | Contract item | Prototype today (`prototypes/kernel-model`) |
 |---|---|
 | `ActorRef`, exact ref | `InstanceRef` with the partition in the id; `CreationAddress.Origin(id, creation)` and `CreationAddress` |
-| `IActorType`, `IJob.AttemptId` | `IActorType` in `Elsa.Workflows.Engine/Turns.cs` and `WorkflowInstance`. The built-in worker supplies one opaque id per physical job entry and counts entries it observes for that delivery. See [job workers](job-workers.md#release-1) for the external worker protocol. |
-| `IActorTurn` | `DurableTurn` plus `TurnInput`, with `Turn` in `Elsa.Workflows.Engine.SampleActors` adding the workflow part and `Seal` building `InstanceRow` and `TurnOutcome` |
+| `IActorType`, `IJob.AttemptId` | [`IActorType`](../../foundation/Actors/src/Core/Turns.cs) is the public contract. The sample `WorkflowInstance` implements the [internal worker interface](../../foundation/Actors/src/Actors/Durable/Turns.cs). The built-in worker supplies one opaque id per physical job entry and counts entries it observes for that delivery. See [job workers](job-workers.md#release-1) for the external worker protocol. |
+| `IActorTurn` | `DurableTurn` plus `TurnInput`, with [`Turn`](../../foundation/Actors/tests/Testing/SampleActors/Turn.cs) in `Elsa.Actors.SampleActors` adding the workflow part and `Seal` building `InstanceRow` and `TurnOutcome` |
 | `End`, `SetHeader`, `ActorHeader` | `InstanceRow`'s columns `Status`, `Model`, `Definition`, `Suspended`, `Children`, `Fault`, `Parent`, `StateVersion`; `EndedAt` and the end mark are the terminal mark the data lifecycle page adds; `Labels` are new projected columns (K3) |
 | The atomic outcome | `Worker` flush → `IWorkerStore.CommitAsync(CommitBatch)` with the k-row fence |
 | Single-writer turns | Node lease, partition epochs and the fence (`Worker`, `DurableHost`, `PartitionRuntime`, `IWorkerStore.TakeAsync`) |
@@ -298,15 +298,15 @@ An inventory on main; no code changes here. Lines are those of main at `9583f4da
 
 | File:line | What | Fix | Milestone |
 |---|---|---|---|
-| [Turn.cs:57,59,114](../../engine/tests/SampleActors/Turn.cs) | `Instance.Ref.Partition`, `InstanceRef.Spread(name, Services.Partitions)`, `Id.StartsWith($"g{partition}/key/")`: placement and key detection by parsing the id | `Placement` hint; the key check goes with the identity-only family | K2 |
+| [Turn.cs:57,59,114](https://github.com/elsa-workflows/elsa-foundation/blob/9583f4da3487a13a27c739294a6ba3538d3f6c13/prototypes/kernel-model/src/Kernel.Workflows/Turn.cs#L57) | `Instance.Ref.Partition`, `InstanceRef.Spread(name, Services.Partitions)`, `Id.StartsWith($"g{partition}/key/")`: placement and key detection by parsing the id | `Placement` hint; the key check goes with the identity-only family | K2 |
 | `Turn.cs:88-91,135-137` | Builds `InstanceRow` with `CreationProtocol.Fingerprint`, `StartIntent`, `Taken[From]`; edits `CommitTimes` through `WorkflowCommitClock.End` | The foundation builds its record from `End`, `SetHeader`, `State`; the end mark and time are its own | K2 |
-| [WorkflowInstance.cs:14-29](../../engine/tests/SampleActors/WorkflowInstance.cs) | `SingleMessage`, `SelectsAlone`, `RevisitsHeld`, `Withholds` read `InstanceRow`, `Delivery.IsDurableJobTicket`, `Flaw` | `Withholds(ActorHeader)`; batching rules move into the foundation | K2 |
+| [WorkflowInstance.cs:14-29](https://github.com/elsa-workflows/elsa-foundation/blob/9583f4da3487a13a27c739294a6ba3538d3f6c13/prototypes/kernel-model/src/Kernel.Workflows/WorkflowInstance.cs#L14) | `SingleMessage`, `SelectsAlone`, `RevisitsHeld`, `Withholds` read `InstanceRow`, `Delivery.IsDurableJobTicket`, `Flaw` | `Withholds(ActorHeader)`; batching rules move into the foundation | K2 |
 | `WorkflowInstance.cs:43-47,50,61,211-212` | `CreationProtocol.HasTerminalNoticeId`, `TurnOutcome.Refuse` (then on `CreationProtocol`), `CreationProtocol.TerminalNoticeId`, `TargetCreation`, `SenderCreation` checks on the parent notice | The notice and its checks are the foundation's (`Kinds.ChildFinished`) | K2 |
 | `WorkflowInstance.cs:57-58,72-73,81-90,129,148,165-171,192-199` | Builds `TurnOutcome` with `Expected`, `Revision`, `Journal`, `Retire(row)`, `Delete`, `Unsubscribe`, composes terminate ids `{origin}#{revision}.{i}` and `InboxKey.Ticket` cancels (FINDINGS L9) | `End` and `Record`; the foundation's cascade and job cancel when a `Terminate` is consumed or on `End(Cancelled)`, its delete with `ProtectsDeletion` | K2 |
 | `WorkflowInstance.cs:138-143` | `RemainingJobs` matches tickets by `InboxKey.Ticket` and `IsWorkerJobCompletion` | The foundation keeps the job registry | K2 |
-| [EffectKey.cs:42](../../engine/tests/SampleActors/EffectKey.cs) | `CreationProtocol.Origin(instance, creation)` (now `CreationAddress.Origin`) | `Instance.Ref.Id` is the origin | K2 |
-| [Contracts.cs:8,62](../../engine/tests/SampleActors/Contracts.cs) | `InstanceInfo.Ref` is `InstanceRef` (plan K2 row); `TerminalIdentity.From(InstanceRow)` | `ActorRef`; the identity-only family goes | K2 |
-| [IdentityMetadataTurn.cs:7-8,28](../../engine/tests/SampleActors/IdentityMetadataTurn.cs) | `TurnOutcome`, `DurableTurn`, `InboxKey` | Goes with the identity-only family | K2 |
+| [EffectKey.cs:42](https://github.com/elsa-workflows/elsa-foundation/blob/9583f4da3487a13a27c739294a6ba3538d3f6c13/prototypes/kernel-model/src/Kernel.Workflows/EffectKey.cs#L42) | `CreationProtocol.Origin(instance, creation)` (now `CreationAddress.Origin`) | `Instance.Ref.Id` is the origin | K2 |
+| [Contracts.cs:8,62](https://github.com/elsa-workflows/elsa-foundation/blob/9583f4da3487a13a27c739294a6ba3538d3f6c13/prototypes/kernel-model/src/Kernel.Workflows/Contracts.cs#L8) | `InstanceInfo.Ref` is `InstanceRef` (plan K2 row); `TerminalIdentity.From(InstanceRow)` | `ActorRef`; the identity-only family goes | K2 |
+| [IdentityMetadataTurn.cs:7-8,28](https://github.com/elsa-workflows/elsa-foundation/blob/9583f4da3487a13a27c739294a6ba3538d3f6c13/prototypes/kernel-model/src/Kernel.Workflows/IdentityMetadataTurn.cs#L7) | `TurnOutcome`, `DurableTurn`, `InboxKey` | Goes with the identity-only family | K2 |
 | `models/Native/Live.cs:61-65,87,91,100,103,108,110-111` | `RespondBeforeCommit` per route; `HttpHost` takes `IWorkerStore` and `Worker`; `InstanceRef.In(local.Partition, …)`, `local.Post(…, ambient:)`, `store.FindSubscriptionsAsync` and a delivery to `waiting[0]`, `EventRoute`, `EventRow`, `store.AddEventAsync` | `RequestAsync` with `Target.Start` or `Target.Event` (fanned out to every waiter) with `AddOptions` and `RequestOptions(Ambient, Deadline, ReleaseBeforeCommit, Inline)` | K2 defines, K8 runs |
 | `models/Native/Incidents.cs:108` | `CreationProtocol.Origin` for the operation key | `turn.Instance.Ref.Id` | K6 |
 | `models/Native/InvocationLifetime.cs:69` | `CommitClockFacts.ModelPrefix` | Goes with the commit clock (owner decision 3); retention reads `Now` and `EndedAt` | K6 |

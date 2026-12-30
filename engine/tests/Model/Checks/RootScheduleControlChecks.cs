@@ -113,7 +113,7 @@ internal static class RootScheduleControlChecks
         var reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
             "schedule-store-held-event", ActorCore.Kinds.Event, null, null,
             new ActorCore.RequestOptions(null, now + 5000), token);
-        Require(reply is { Channel: Request.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
+        Require(reply is { Channel: PendingRequest.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
             $"the store replies to a public held event (channel {reply.Channel}, error {reply.Error}, status {reply.Status}, item {reply.Item})");
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "first")));
         Require(await Apply(5, Control.Set, Header(5, "second")) == new Contract.ScheduleControlResult(Outcome.Applied, reference),
@@ -234,7 +234,7 @@ internal static class RootScheduleControlChecks
                     turn.Subscribe(EventKey, WaitName);
                 }
                 else if (message.Event is not null)
-                    turn.Emit(Request.Response, "accepted");
+                    turn.Emit(PendingRequest.Response, "accepted");
             }
             return ValueTask.CompletedTask;
         }

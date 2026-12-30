@@ -1,3 +1,4 @@
+using static Elsa.Actors.Persistence.EntityFrameworkCore.Testing.ConstraintRows;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
@@ -71,9 +72,7 @@ public sealed class StoreConstraintTests(TestServers servers)
         var numbers = new List<long>();
         foreach (var id in new[] { "first", "second" })
         {
-            var message = context.Add(new MessageEntity { Id = id }).Entity;
-            await context.SaveChangesAsync();
-            numbers.Add(message.Seq);
+            numbers.Add(await AddMessageAsync(context, id));
         }
 
         Assert.True(numbers[0] > 0 && numbers[1] > numbers[0], string.Join(", ", numbers));
@@ -102,42 +101,17 @@ public sealed class StoreConstraintTests(TestServers servers)
         }
     }
 
-    private static int runs;
-
-    private static RootBirthEntity Run(string tenant) => new() { Reference = $"run-{++runs}", Tenant = tenant, Actor = $"actor-{runs}", FirstRevision = 1 };
-
     private static AuthoredEventTransferEntity Transfer(string id, string name, string? fingerprint = null) =>
         new() { Occurrence = id.PadLeft(64, '0'), EventName = name, CommittedAt = 1, Fingerprint = fingerprint ?? Digest };
 
     private static RootResponseEntity Response(string reference, bool present, byte[] payload) =>
         new() { Reference = reference, ResponseKey = Digest, Present = present, Payload = payload };
 
-    private static RetentionPolicyEntity Policy(string tenant, int authentication) =>
-        new() { Tenant = tenant, ActorType = "type", Authentication = new byte[authentication], Revision = 1 };
-
     private static EventDispatchEntity Dispatch(string id, string? actor, string? wait, bool live = false) =>
         new() { Occurrence = id, Ticket = id, LiveThroughActor = actor, LiveThroughWait = wait, LiveComplete = live };
 
-    private static ChildCascadeEntity Cascade(string reference, string? jobs, string children = "[1,2]") =>
-        new() { Reference = reference, Revision = 1, Cursor = 1, Children = children, Jobs = jobs };
-
     private static EventPublicationEntity Publication(string id, long? receiptUntil) =>
         new() { Tenant = "t", Key = "k", Operation = "o", Incarnation = id, Occurrence = id, ReceiptUntil = receiptUntil };
-
-    private static JournalEntryEntity Entry(long position, long? sequence) =>
-        new() { Position = position, Actor = "actor", FirstSequence = sequence, LastSequence = sequence };
-
-    private static WorkerAssignmentEntity Job(long creation, int? slot) => new()
-    {
-        Tenant = "t", Actor = "job", Creation = creation, Deadline = 1, OriginActor = "origin", OriginCreation = 1, Slot = slot,
-        Worker = slot is null ? null : "w", Attempt = slot is null ? null : "a", LeaseUntil = slot, AttemptNumber = slot ?? 0
-    };
-
-    private static WorkerAssignmentEntity Finished(long creation, int? slot) => new()
-    {
-        Tenant = "t", Actor = "job", Creation = creation, Deadline = 1, OriginActor = "origin", OriginCreation = 1, Slot = slot,
-        Worker = "w", Attempt = "a", AttemptNumber = 1, EnteredAt = 1, ReceiptUntil = 1, ReceiptResult = new byte[32]
-    };
 
     private static EventStartSlotEntity Slot(string name) => new() { Tenant = "t", Slot = name, Revision = 1 };
 }

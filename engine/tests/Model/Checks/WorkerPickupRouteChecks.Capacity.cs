@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
+using Elsa.Actors.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
@@ -31,7 +31,7 @@ internal static partial class WorkerPickupRouteChecks
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "capacity.db"),
                 token,
                 new RootPublicEventHost(Kind), ProductStore.MigrateSqliteAsync);
-            var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind("default");
+            var scope = Elsa.Actors.Testing.ContractScopes.Bind("default");
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
@@ -61,11 +61,11 @@ internal static partial class WorkerPickupRouteChecks
             };
             // Leave room for one other origin. Exercise the default without specifying it.
             var pickup = singleWorker
-                ? CheckJobWorkers.For(scope.Tenant, actor, Eligible, TimeSpan.FromSeconds(3), jobsPerHost: 1, jobsPerWorkflow: limit)
+                ? RoutedJob.For(scope.Tenant, actor, Eligible, TimeSpan.FromSeconds(3), jobsPerHost: 1, jobsPerWorkflow: limit)
                 : limit == 2
-                ? CheckJobWorkers.For(scope.Tenant, actor, Eligible, jobsPerHost: 3)
-                : CheckJobWorkers.For(scope.Tenant, actor, Eligible, jobsPerHost: limit + 1, jobsPerWorkflow: limit);
-            static ValueTask<bool> Eligible(QueuedWorkerDispatch dispatch, CancellationToken stop) => ValueTask.FromResult(true);
+                ? RoutedJob.For(scope.Tenant, actor, Eligible, jobsPerHost: 3)
+                : RoutedJob.For(scope.Tenant, actor, Eligible, jobsPerHost: limit + 1, jobsPerWorkflow: limit);
+            static ValueTask<bool> Eligible(RoutedJob dispatch, CancellationToken stop) => ValueTask.FromResult(true);
 
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
@@ -107,9 +107,8 @@ internal static partial class WorkerPickupRouteChecks
                 }
                 var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false }.ToString()).Options;
-                var jobs = new EfStore(() => new EngineDb(options, new RootPublicEventHost(Kind))).WorkerJobs;
-                var page = await jobs.ReadQueuedWorkerJobsAsync(new(scope.Tenant, JobPool.Default), 0, null, 24, token);
-                Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
+                var slots = await RoutedJob.OccupiedSlotsAsync(() => new EngineDb(options, new RootPublicEventHost(Kind)), scope.Tenant, token);
+                Check(slots.Length == RefillKeys.Length - limit && slots.All(count => count == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");
                 var other = await StartAsync("held");
                 await atCapacity.Task.WaitAsync(token);

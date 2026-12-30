@@ -20,11 +20,11 @@ internal static class NativeDetachedHandleChecks
     private static async Task CheckAsync(string mode, Action<bool, string> check)
     {
         const long now = 1_702_310_000_000;
-        var store = new InMemoryStore(1, () => now);
+        var store = new InMemoryFixture(1, () => now);
         var scope = ContractScopes.Bind("native-detached-handles");
-        var ingress = new InMemoryIngress(store, new Requests("native-detached"), "native-detached",
+        var ingress = store.Ingress(new RequestLog("native-detached"), "native-detached",
             (bound, kind) => bound == scope && kind == ActorCore.Kinds.Terminate);
-        var reads = new ActorList(store, 16);
+        var reads = store.Reads(16);
         var runtime = new PublicRuntime(ingress, reads);
         var workflows = new WorkflowRegistry()
             .Add(Wf.Workflow("detached", Wf.Set("complete", "result", "independent")))
@@ -40,12 +40,12 @@ internal static class NativeDetachedHandleChecks
         var parent = accepted.Actor!.Value;
         var address = store.FoundationTarget(scope.Tenant, parent.Id)!.Id;
         var creators = new List<Creator>();
-        var wire = new CountingStore(store, () => { }, (batch, landed) =>
+        var wire = store.Observe(() => { }, (batch, landed) =>
         {
             if (landed)
                 foreach (var message in batch.Turns.Where(turn => turn.Instance == address)
                     .SelectMany(turn => turn.Sent).Where(message => message.InboxScope == InboxKey.ChildCreatorScope))
-                    creators.Add(new(message, store.Messages.ContainsKey(message.InboxKey), Handles()));
+                    creators.Add(new(message, store.Contains(message.InboxKey), Handles()));
         });
         var actor = new PublicWorkflow([new NativeExecutionModel(workflows, new NativeOptions())]);
         await using (var original = await Own("detached-original"))
@@ -54,14 +54,14 @@ internal static class NativeDetachedHandleChecks
             for (var i = 0; i < 25 && creators.Count == 0; i++) await original.RunAsync();
             check(creators is [{ Message.Start.Parent: null, WasPending: true }] &&
                 creators[0].ParentHandles.Count == 0, "the first pending detached creator needs no parent checkpoint handle");
-            check(creators.Count == 1 && store.Messages.ContainsKey(creators[0].Message.InboxKey) &&
+            check(creators.Count == 1 && store.Contains(creators[0].Message.InboxKey) &&
                 !store.Instances.ContainsKey(creators[0].Message.Target.Id), "the original owner leaves a durable pending creator");
         }
 
         await using var successor = await Own("detached-successor");
         await Drive(successor);
         check(creators.Count == 1 && store.Instances.GetValueOrDefault(creators[0].Message.Target.Id)?.Status == InstanceStatus.Finished &&
-            !store.Messages.ContainsKey(creators[0].Message.InboxKey),
+            !store.Contains(creators[0].Message.InboxKey),
             "the successor consumes the pending creator and the detached child finishes independently");
         var resumed = await ingress.SendAsync(scope, new ActorCore.Target.Event("event:advance"), "advance", "published", "yes");
         check(resumed.Outcome == ActorCore.AdmissionOutcome.Accepted, "the retained parent wait accepts its next input after takeover");
@@ -69,7 +69,7 @@ internal static class NativeDetachedHandleChecks
         var detached = creators.Where(creator => creator.Message.Start?.Parent is null).ToArray();
         var boundChildren = creators.Where(creator => creator.Message.Start?.Parent == address).ToArray();
         check(detached.Length == 2 && detached.All(creator => creator.WasPending &&
-                !store.Messages.ContainsKey(creator.Message.InboxKey) &&
+                !store.Contains(creator.Message.InboxKey) &&
                 store.Instances.GetValueOrDefault(creator.Message.Target.Id) is { Status: InstanceStatus.Finished, Revision: 1 }),
             "after restart, both detached children have completed their creator turn once");
         check(detached.Length == 2 && detached.All(creator => !creator.ParentHandles.Contains(creator.Message.Id)) &&
@@ -78,7 +78,7 @@ internal static class NativeDetachedHandleChecks
         check(boundChildren.Length == 1 && boundChildren[0].WasPending &&
                 boundChildren[0].ParentHandles.Contains(boundChildren[0].Message.Id) &&
                 Handles().Contains(boundChildren[0].Message.Id) &&
-                ChildRegistry.Read(store.Instances[address].Children).Select(entry => entry.Id)
+                CommitObservations.Children(store.Instances[address].Children).Select(entry => entry.Id)
                     .SequenceEqual([boundChildren[0].Message.Target.Id]),
             "the pending attached creator and registry keep their existing semantics");
 
@@ -95,15 +95,15 @@ internal static class NativeDetachedHandleChecks
         IReadOnlyList<string> Handles() => store.Instances.GetValueOrDefault(address)?.CustomHandles is { } json
             ? DurableKeyJson.ReadKeys(json) : [];
 
-        async Task<IScopeActivation> Own(string node)
+        async Task<SimulatedActivation> Own(string node)
         {
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor,
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
-                new WorkerOptions { Monotonic = () => 0, PassTurnBudget = 1 });
-            return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
+            var worker = new SimulatedOwner(node, 0, wire, store.Bind(actor,
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
+                new OwnerSettings { Monotonic = () => 0, PassTurnBudget = 1 });
+            return await worker.ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
         }
 
-        static async Task Drive(IScopeActivation owner)
+        static async Task Drive(SimulatedActivation owner)
         {
             await owner.WokenAsync(null);
             for (var i = 0; i < 25; i++) await owner.RunAsync();

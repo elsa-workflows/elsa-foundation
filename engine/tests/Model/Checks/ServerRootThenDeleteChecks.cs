@@ -17,7 +17,7 @@ internal static class ServerRootThenDeleteChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -44,10 +44,10 @@ internal static class ServerRootThenDeleteChecks
         protectedTarget = keep;
         var endsFirst = await Start("ends-first");
         var finishesNaturally = await Start("naturally-finished", "approve");
-        EfStore.RootImage removable;
-        EfStore.RootImage protectedImage;
-        EfStore.RootImage later;
-        EfStore.RootImage beforeFinish;
+        StoreProbe.RootSnapshot removable;
+        StoreProbe.RootSnapshot protectedImage;
+        StoreProbe.RootSnapshot later;
+        StoreProbe.RootSnapshot beforeFinish;
         long originalEpoch;
         await using (var owner = await Own("original"))
         {
@@ -55,7 +55,7 @@ internal static class ServerRootThenDeleteChecks
             protectedImage = await Drive(owner, keep, InstanceStatus.Running);
             later = await Drive(owner, endsFirst, InstanceStatus.Running);
             beforeFinish = await Drive(owner, finishesNaturally, InstanceStatus.Running);
-            originalEpoch = ((Worker)owner).Epoch;
+            originalEpoch = ((OwnerDriver)owner).Epoch;
         }
         var selected = (await reads.GetAsync(tenant, remove, stop))!;
         var selectedKeep = (await reads.GetAsync(tenant, keep, stop))!;
@@ -85,11 +85,11 @@ internal static class ServerRootThenDeleteChecks
 
         await CheckWireFraming(removable);
         await VerifyRollback(removable);
-        EfStore.RootImage endedBeforeDelivery;
-        EfStore.RootImage finishedBeforeAdmission;
+        StoreProbe.RootSnapshot endedBeforeDelivery;
+        StoreProbe.RootSnapshot finishedBeforeAdmission;
         await using (var owner = await Own("successor"))
         {
-            Check(((Worker)owner).Epoch > originalEpoch, "a newer owner processes the admitted operations");
+            Check(((OwnerDriver)owner).Epoch > originalEpoch, "a newer owner processes the admitted operations");
             endedBeforeDelivery = await Drive(owner, endsFirst, InstanceStatus.Cancelled);
             Check((await ingress.SendAsync(tenant, new ActorCore.Target.Ref(finishesNaturally), "natural-approval", NativeKinds.Resume,
                 Gate.Open("approve", "Ada"), cancellationToken: stop)).Outcome ==
@@ -145,16 +145,16 @@ internal static class ServerRootThenDeleteChecks
             "the retired root replays its original admission and refuses a fresh operation");
         return 0;
 
-        async Task CheckWireFraming(EfStore.RootImage current)
+        async Task CheckWireFraming(StoreProbe.RootSnapshot current)
         {
             await using var db = Open();
             var row = await db.Messages.AsNoTracking().SingleAsync(message => message.Target == current.Actor.Id && !message.Done, stop);
             Check(row.Start is not null && !row.Start.StartsWith("!engine-operator/1:", StringComparison.Ordinal) &&
-                OperatorRows.Decode(row, remove.Id).Operator?.RootThenDelete == true,
+                ParkedOperatorRows.ThenDeletes(row, remove.Id),
                 "the combined command has its own envelope and the reader recognizes it");
         }
 
-        async Task VerifyRollback(EfStore.RootImage current)
+        async Task VerifyRollback(StoreProbe.RootSnapshot current)
         {
             var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
             var store = Store();
@@ -165,8 +165,7 @@ internal static class ServerRootThenDeleteChecks
             var terminated = new InstanceRow(current.Actor.Id, current.Model, current.Definition, InstanceStatus.Cancelled,
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
             var turn = new TurnCommit(current.Actor.Id, CreationProtocol.Retire(terminated), current.Revision,
-                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
-                { Command = new DeleteActor(command) };
+                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true).AsDeletion(command);
             try
             {
                 await using var db = Open();
@@ -199,22 +198,22 @@ internal static class ServerRootThenDeleteChecks
         ValueTask<ActorCore.Admission> Then(string id, ActorCore.ActorView at) =>
             runtime.TerminateThenDeleteAsync(tenant, id, at, stop);
 
-        async Task<IScopeActivation> Own(string node)
+        async Task<OwnerActivation> Own(string node)
         {
             var store = Store();
-            var host = new DurableHost([new Worker(node, 0, store, await ProductStore.BindOwnerAsync(store, actorType, stop),
-                new WorkerOptions { Partitions = 1 })]);
+            var host = new OwnerHost([new OwnerDriver(node, 0, store.WorkerStore, await ProductStore.BindOwnerAsync(store, actorType, stop),
+                new DriverOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task Next(IScopeActivation owner)
+        async Task Next(OwnerActivation owner)
         {
             await owner.WokenAsync(null, stop);
             await owner.RunAsync(stop);
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef target, InstanceStatus status)
+        async Task<StoreProbe.RootSnapshot> Drive(OwnerActivation owner, ActorCore.ActorRef target, InstanceStatus status)
         {
             while (true)
             {

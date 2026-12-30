@@ -43,6 +43,8 @@ import {
   updateActivity,
   type ChildSlot
 } from "../workflow-model/workflowAdapter";
+import { isPlainRecord } from "../workflow-model/workflowProperties";
+import { VariableCreationContext, type VariableCreation } from "../variables/variableCreation";
 import { VariableScopeContext, type VariableScope } from "../variables/variableScopeContext";
 import { labelActivityMember, useVariableUses } from "../variables/variableUses";
 import { workflowVariableScopeId } from "../variables/variableRename";
@@ -58,6 +60,7 @@ import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
 import { WorkflowCodeView } from "./WorkflowCodeView";
 import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing";
 import { getWorkflowStartEnabled } from "../workflow-model/workflowStart";
+import { readName } from "../declarations/declarations";
 import { useDeclarationOptions } from "../declarations/useDeclarationOptions";
 import { WorkflowDataView } from "../declarations/WorkflowDataView";
 import { WorkflowPropertiesView } from "./WorkflowPropertiesView";
@@ -170,6 +173,7 @@ import { useAiProviderAvailability } from "../assistant/useAiProviderAvailabilit
 import { useActivityAuthoringCapabilities, useFullActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
 import { PublishedHttpEndpointUrl } from "../activity-properties/PublishedHttpEndpointUrl";
+import { InputDrafts, InputDraftsProvider, useUnsavedInputErrors } from "../activity-properties/inputDrafts";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expressions/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
@@ -243,6 +247,7 @@ export function WorkflowEditor({
     return () => { active = false; };
   }, [context]);
   const expressionEditorSessionScope = useId();
+  const [inputDrafts] = useState(() => new InputDrafts());
   const ownedExpressionTooling = useMemo(
     () => expressionToolingIdentity
       ? createLazyExpressionToolingClient(context, expressionToolingIdentity, expressionEditorSessionScope)
@@ -355,10 +360,6 @@ export function WorkflowEditor({
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
   const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
-  useWorkflowUnsavedChanges({
-    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
-    subject: documentAdapter ? "template" : "workflow"
-  });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 
@@ -535,15 +536,21 @@ export function WorkflowEditor({
     expressionEditors,
     catalogByVersion
   );
+  const unsavedInputErrors = useUnsavedInputErrors(inputDrafts, draft?.state.rootActivity, catalogByVersion);
+  useWorkflowUnsavedChanges({
+    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
+    unsavedInputs: unsavedInputErrors.length > 0,
+    subject: documentAdapter ? "template" : "workflow"
+  });
   const combinedValidationErrors = useMemo(
     () => humanizeValidationErrors(combineValidationErrors({
       draftErrors: draft?.validationErrors,
       serverErrors: draftValidations.available ? draftValidations.errors : null,
       structuralErrors: structuralValidationErrors,
       publicationErrors: publicationPlacementErrors,
-      localErrors: localDraftValidation.errors
+      localErrors: [...localDraftValidation.errors, ...unsavedInputErrors]
     }), activityLabels),
-    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors]);
+    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors, unsavedInputErrors]);
   const collectLocalValidation = useCallback(async (snapshot: WorkflowDraft) => {
     return collectContributionDraftValidation(
       snapshot.state.rootActivity,
@@ -1282,6 +1289,11 @@ export function WorkflowEditor({
   const variableUses = useVariableUses({ context, state: draft?.state, presentation: draft?.activityPresentation, catalog: catalogByVersion });
   const variableScopeFor = (scopeId: string): VariableScope | null =>
     documentAdapter ? null : { scopeId, onVariableRenamed: variableRename.onVariableRenamed, uses: variableUses };
+  const variableCreation: VariableCreation | null = documentAdapter || editorDoc.readOnly || !draft ? null : {
+    options: declarationOptions,
+    names: (draft.state.variables ?? []).filter(isPlainRecord).map(readName),
+    add: variable => updateDraftState(state => ({ ...state, variables: [...state.variables ?? [], variable] }))
+  };
   // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
   // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
   const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
@@ -1293,7 +1305,7 @@ export function WorkflowEditor({
       const row = [...(editorRootRef.current?.querySelectorAll<HTMLElement>(".wf-property-row") ?? [])]
         .find(candidate => candidate.getAttribute("aria-label") === `${label} property`);
       const target = row && [...row.querySelectorAll<HTMLElement>("button, input, textarea, select, [contenteditable='true']")]
-        .find(element => !element.closest(".wf-property-row-header, .wf-expression-actions") && !element.matches(":disabled"));
+        .find(element => !element.closest(".wf-property-row-header, .wf-syntax-picker") && !element.matches(":disabled"));
       if (target) target.focus();
       else if (++attempts < 30) requestAnimationFrame(focusInput);
     };
@@ -1508,7 +1520,9 @@ export function WorkflowEditor({
     onChangeReusableVersion: openVersionChange,
     onEnterSlot: enterSlotScope,
     onReplaceSlotActivity: replaceSlotActivity,
-  }).map(tab => ({ ...tab, content: <VariableScopeContext.Provider value={variableScopeFor(inspectedNode.nodeId)}>{tab.content}</VariableScopeContext.Provider> })) : [];
+  }).map(tab => ({ ...tab, content: <VariableScopeContext.Provider value={variableScopeFor(inspectedNode.nodeId)}>
+    <VariableCreationContext.Provider value={variableCreation}>{tab.content}</VariableCreationContext.Provider>
+  </VariableScopeContext.Provider> })) : [];
   // An element of a BPMN process without an activity, such as a gateway.
   const bpmnElement = selectedNode ? null : bpmnInspectorProps?.element;
   const placementNotice = selectedNode ? activityPaletteNotice(inspectedCatalogItem, paletteContext) : undefined;
@@ -1875,6 +1889,7 @@ export function WorkflowEditor({
   </StudioEditorWorkspace>;
 
   return (
+    <InputDraftsProvider value={inputDrafts}>
     <div ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none">
       <StudioEditorPage
         ref={pageRef}
@@ -2032,7 +2047,8 @@ export function WorkflowEditor({
             publicationUnavailableReason={publicationUnavailableReason}
             onPublishDraft={mayPublish ? () => {
               setHttpTestRequestActivityId(null);
-              void preparePublication("review");
+              if (unsavedInputErrors.length > 0) pageRef.current?.showIssues();
+              else void preparePublication("review");
             } : undefined}
             onOpenPublishedVersion={() => {
               setHttpTestRequestActivityId(null);
@@ -2051,5 +2067,6 @@ export function WorkflowEditor({
       ) : null}
 
     </div>
+    </InputDraftsProvider>
   );
 }

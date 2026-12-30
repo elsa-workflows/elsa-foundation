@@ -37,7 +37,7 @@ internal static class ServerClusterExit
         async Task<(PartitionEntity Owner, long Now)> ReadAsync(CancellationToken token)
         {
             var row = await db.Partitions.AsNoTracking().SingleAsync(row => row.Id == partition, token);
-            return (row, await EngineDialect.For(db).ReadTimeAsync(db, token));
+            return (row, await db.TimeAsync(token));
         }
     }
 }

@@ -5,8 +5,8 @@ for (const appearance of ["light", "dark", "high-contrast"]) {
     await page.setViewportSize({ width: 1000, height: 1000 });
     await page.goto(`/dropdowns.html?appearance=${appearance}`);
     await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", appearance);
-    const capture = page.getByRole("combobox", { name: "Capture into", exact: true });
-    const styles = await capture.evaluate(element => {
+    const output = page.getByRole("combobox", { name: "Output", exact: true });
+    const styles = await output.evaluate(element => {
       const style = getComputedStyle(element);
       const surface = element.closest(".studio-form-control") ?? element;
       return { appearance: style.appearance, height: surface.getBoundingClientRect().height, background: getComputedStyle(surface).backgroundColor, image: style.backgroundImage, padding: parseFloat(style.paddingInlineEnd) };
@@ -16,11 +16,11 @@ for (const appearance of ["light", "dark", "high-contrast"]) {
     expect(styles.background).not.toBe("rgba(0, 0, 0, 0)");
     expect(styles.image).toContain("gradient");
     expect(styles.padding).toBeGreaterThanOrEqual(28);
-    await capture.selectOption("workflow::payload");
-    await expect(capture).toHaveValue("workflow::payload");
-    await capture.focus();
-    await expect(capture).toBeFocused();
-    expect(await capture.evaluate(element => getComputedStyle(element.closest(".studio-form-control") ?? element).outlineStyle)).toBe("none");
+    await output.selectOption("payload");
+    await expect(output).toHaveValue("payload");
+    await output.focus();
+    await expect(output).toBeFocused();
+    expect(await output.evaluate(element => getComputedStyle(element.closest(".studio-form-control") ?? element).outlineStyle)).toBe("none");
     for (const name of ["Response mode", "Page size"]) {
       const select = page.getByRole("combobox", { name, exact: true });
       expect(await select.evaluate(element => getComputedStyle(element).appearance)).toBe("none");
@@ -41,11 +41,11 @@ for (const appearance of ["light", "dark", "high-contrast"]) {
 test("dropdowns fit a narrow view and keep a native control in forced colors", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 950 });
   await page.goto("/dropdowns.html?appearance=dark");
-  const capture = page.getByRole("combobox", { name: "Capture into", exact: true });
-  const bounds = (await capture.boundingBox())!;
+  const output = page.getByRole("combobox", { name: "Output", exact: true });
+  const bounds = (await output.boundingBox())!;
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
   await page.emulateMedia({ forcedColors: "active" });
-  expect(await capture.evaluate(element => getComputedStyle(element).appearance)).toBe("auto");
-  await capture.selectOption("workflow::request");
-  await expect(capture).toHaveValue("workflow::request");
+  expect(await output.evaluate(element => getComputedStyle(element).appearance)).toBe("auto");
+  await output.selectOption("request");
+  await expect(output).toHaveValue("request");
 });

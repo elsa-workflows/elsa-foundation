@@ -1,8 +1,8 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
-using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
-using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
+using static Elsa.Actors.Persistence.Conformance.Context;
+using Kinds = Elsa.Actors.Durable.Kinds;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
@@ -161,7 +161,7 @@ internal static partial class DeliveryChecks
     private static async Task ProtectedStart(TestHost host)
     {
         PendingRootStart? offer = null;
-        var spec = TestHost.Spec() with { Labels = Durable.StartLabels.Encode(new Dictionary<string, string> { [Durable.StartLabels.ExecutableLabel] = "v1" }) };
+        var spec = TestHost.Spec() with { Labels = StartLabels.Encode(new Dictionary<string, string> { ["executable"] = "v1" }) };
         Equal(false, await host.Proofs.HasLiveExecutableAsync("v1", default), "a live workflow before the start");
 
         var admission = await host.StartProtectedAsync("order", spec, async (pending, token) =>
@@ -247,7 +247,7 @@ internal static partial class DeliveryChecks
     private static async Task Commands(TestHost host)
     {
         var (started, other) = (await host.StartAsync("order"), await host.StartAsync("other"));
-        var running = await host.SelectAsync(RootSelection.SealRunning, started);
+        var running = await host.SelectAsync(AdmissionFixtures.SealRunning, started);
         Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "early", Kinds.Terminate, running)).Reason, "a Terminate before the first turn");
         await host.RunUntilAsync(async () => await host.ReadAsync(started) is not null);
 
@@ -262,7 +262,7 @@ internal static partial class DeliveryChecks
         Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "again", Kinds.Terminate, running)).Reason, "a Terminate of an ended workflow");
 
         var ended = (await host.ReadAsync(started))!.Terminal!;
-        var stale = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At + 1), started);
+        var stale = await host.SelectAsync((cursor, tenant, reference) => AdmissionFixtures.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At + 1), started);
         Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "delete", Kinds.Delete, stale)).Reason, "a Delete that selects another end");
         await host.DeleteAsync(started);
     }
@@ -271,20 +271,18 @@ internal static partial class DeliveryChecks
     {
         var started = await host.StartAsync("order");
         await host.RunUntilAsync(async () => await host.ReadAsync(started) is not null);
-        var running = await host.SelectAsync(RootSelection.SealRunning, started);
-        for (var n = 1; n < OperatorAdmission.HeldCallerLimit; n++)
+        var running = await host.SelectAsync(AdmissionFixtures.SealRunning, started);
+        for (var n = 1; n < AdmissionFixtures.HeldCallerLimit; n++)
             Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "held-" + n, Kinds.Terminate, running, held: true)).Outcome, "command " + n);
 
         // Two commands that count the callers at the same time would both take the last place.
         Task<Admission>? last = null;
-        await host.Store.RunAsync(async (transaction, token) =>
+        await host.WithLockedRoot(started, async token =>
         {
-            await transaction.FindRootAsync(Tenant, started.Actor!.Value.Id, exclusive: true, token);
             last ??= Task.Run(() => host.CommandAsync(started, "last", Kinds.Terminate, running, held: true), token);
             await Task.WhenAny(last, Task.Delay(300, token));
             That(!last.IsCompleted, "a command did not wait for the one before it");
-            return true;
-        }, default);
+        });
         Equal(AdmissionOutcome.Accepted, (await last!).Outcome, "the command that takes the last place");
         Equal(RefusalReason.NodeBusy, (await host.CommandAsync(started, "one too many", Kinds.Terminate, running, held: true)).Reason, "a command above the limit");
         Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "nobody waits", Kinds.Terminate, running)).Outcome, "a command whose caller does not wait");
@@ -296,14 +294,14 @@ internal static partial class DeliveryChecks
         await host.SendAsync(started, "1", TestWorkflow.Fail);
         await host.RunUntilAsync(async () => (await host.ReadAsync(started))?.Park is not null);
         var park = (await host.ReadAsync(started))!.Park!;
-        var stale = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealPark(cursor, tenant, reference, park.Revision, park.At + 1), started);
-        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "retry", Kinds.Recover, stale, retry: true)).Reason, "a Recover that selects another failure");
+        var stale = await host.SelectAsync((cursor, tenant, reference) => AdmissionFixtures.SealPark(cursor, tenant, reference, park.Revision, park.At + 1), started);
+        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "retry", Elsa.Actors.Core.Kinds.Recover, stale, retry: true)).Reason, "a Recover that selects another failure");
 
         host.Workflows.Fails = false;
-        var selection = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealPark(cursor, tenant, reference, park.Revision, park.At), started);
-        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "retry", Kinds.Recover, selection, retry: true)).Outcome, "a Recover");
+        var selection = await host.SelectAsync((cursor, tenant, reference) => AdmissionFixtures.SealPark(cursor, tenant, reference, park.Revision, park.At), started);
+        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "retry", Elsa.Actors.Core.Kinds.Recover, selection, retry: true)).Outcome, "a Recover");
         await host.RunUntilAsync(() => host.ReceivedBy(started).Any(message => message.Kind == TestWorkflow.Fail));
-        Equal(Durable.InstanceStatus.Running, (await host.ReadAsync(started))!.Status, "the workflow after its retry");
+        Equal(InstanceStatus.Running, (await host.ReadAsync(started))!.Status, "the workflow after its retry");
     }
 
     private static async Task ScheduleControls(TestHost host)

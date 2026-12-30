@@ -12,7 +12,7 @@ internal static partial class SqliteHostLifetimeChecks
     {
         await InstallAsync(path, TimedJobKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
-        var store = new EfStore(() => OpenDb(path));
+        var store = new ComposedStore(() => OpenDb(path));
         await using var db = OpenDb(path);
         using var releaseJob = new ManualResetEventSlim();
         var actor = new GatedJobActor(releaseJob);
@@ -60,7 +60,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             var before = await ReadJobRowsAsync(pending!.Actor.Id);
-            Require(before.Length == 2 && before.Any(row => row.Kind == Kinds.Job) && before.Any(row => row.Kind == Kinds.JobDeadline),
+            Require(before.Length == 2 && before.Any(row => row.Kind == Kinds.Job) && before.Any(row => row.Kind == ParkedOperatorRows.JobDeadline),
                 "the original job ticket and its deadline exist before the stop");
             using (var deadline = NewDeadline())
                 await service.StopAsync(deadline.Token);
@@ -102,7 +102,7 @@ internal static partial class SqliteHostLifetimeChecks
         }
 
         async Task<JobRow[]> ReadJobRowsAsync(string id) =>
-            await db.Messages.AsNoTracking().Where(row => row.Target == id && row.InboxScope == EfStore.RootTimedJobScope)
+            await db.Messages.AsNoTracking().Where(row => row.Target == id && row.InboxScope == StoreProbe.RootTimedJobScope)
                 .OrderBy(row => row.Seq).Select(row => new JobRow(row.Id, row.Kind, row.JobGeneration, row.Due, row.Done)).ToArrayAsync(token);
     }
 

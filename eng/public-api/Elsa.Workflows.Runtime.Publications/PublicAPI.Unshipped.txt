@@ -83,8 +83,6 @@ Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher.CreateArtif
 Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher.WorkflowExecutableHasher() -> void
 Elsa.Workflows.Runtime.Services.Incidents.IncidentResolutionActions
 Elsa.Workflows.Runtime.Services.Triggers.InMemoryWorkflowTriggerBindingStore
-Elsa.Workflows.Runtime.Services.Triggers.InMemoryWorkflowTriggerBindingStore.ActivateAsync(string! activationId, string? replacedActivationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Runtime.Services.Triggers.InMemoryWorkflowTriggerBindingStore.DeleteByActivationAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Services.Triggers.InMemoryWorkflowTriggerBindingStore.FindActivationStateAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationProjectionState>
 Elsa.Workflows.Runtime.Services.Triggers.InMemoryWorkflowTriggerBindingStore.InMemoryWorkflowTriggerBindingStore() -> void
 Elsa.Workflows.Runtime.Services.Triggers.InMemoryWorkflowTriggerBindingStore.ListByActivationAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!>

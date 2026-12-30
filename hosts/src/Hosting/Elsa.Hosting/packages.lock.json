@@ -392,7 +392,11 @@
         }
       },
       "elsa.actors": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
+        }
       },
       "elsa.actors.core": {
         "type": "Project"
@@ -401,6 +405,31 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.actors.persistence.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
+          "Elsa.Actors.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Microsoft.Data.SqlClient": "[7.0.2, )",
+          "Microsoft.Data.Sqlite.Core": "[10.0.13, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.10, )",
+          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.10, )",
+          "MySql.EntityFrameworkCore": "[10.0.9, )",
+          "Npgsql": "[10.0.3, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.0, )",
+          "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.3, )",
+          "System.Security.Cryptography.Pkcs": "[9.0.21, )"
+        }
+      },
+      "elsa.actors.persistence.schema.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "[10.0.10, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
         }
       },
       "elsa.cluster.core": {
@@ -601,6 +630,9 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
+      },
       "elsa.workflows.design.core": {
         "type": "Project",
         "dependencies": {
@@ -686,6 +718,7 @@
       "elsa.workflows.engine.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
@@ -703,6 +736,7 @@
       "elsa.workflows.engine.persistence.schema.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"

@@ -22,7 +22,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-STORE_VERSIONS = ROOT / 'engine/src/Persistence/EntityFrameworkCore/EfStore.Versions.cs'
+STORE_VERSIONS = ROOT / 'foundation/Actors/src/Persistence/EntityFrameworkCore/Commits/EfStore.Versions.cs'
 
 # Share the acceptance runner's process ownership, readiness, clean-environment and copy guards.
 _spec = importlib.util.spec_from_file_location('current_acceptance_runner', ROOT / 'tools/ux-acceptance/run.py')

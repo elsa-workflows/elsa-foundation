@@ -160,8 +160,8 @@ internal static class GraphChecks
 
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
-            var owner = new Owner("graph", 0, store, registry, new Network());
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
+            var owner = new Owner("graph", 0, store.Store, registry, new Network());
             await owner.StartAsync();
 
             async Task<NativeState?> Run(string workflow)

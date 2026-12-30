@@ -105,7 +105,7 @@ internal sealed partial class EfRuntimeScheduleControlStore
             var position = Position(state);
             return await context.TryCommitAndClearAsync(transaction, SerializableTransactions, operation, token) is { } conflict
                 ? EfWriteAttempt<ScanPosition?>.Retry(conflict) : position;
-        }, conflict => throw CommitFailure(operation, conflict), token);
+        }, conflict => throw CommitFailure(operation, conflict!), token);
     }
 
     private static IQueryable<RuntimeScheduleControlScanEntity> ScanState(RuntimeDbContext db, string scopeHash, string tenantHash) =>

@@ -1,4 +1,4 @@
-import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioCombobox, StudioField } from "@elsa-workflows/studio-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   readActivityInputOptionsProvider,
@@ -39,8 +39,16 @@ export const builtInPropertyEditors: StudioActivityPropertyEditorContribution[] 
     supportsValidationReporting: true,
     // Collection-scoped: owns the whole collection as a checklist when the input declares an option
     // source (so an enum/provider collection prevents duplicates instead of repeating dropdowns).
-    supports: (descriptor, context) => isCollectionScope(context) && !hasUiHint(descriptor, "dropdown") && (hasUiHint(descriptor, "checklist") || hasOptionSource(descriptor)),
+    supports: (descriptor, context) => isCollectionScope(context) && !hasUiHint(descriptor, "dropdown") && !hasUiHint(descriptor, "combobox") && (hasUiHint(descriptor, "checklist") || hasOptionSource(descriptor)),
     component: MultiSelectEditor
+  },
+  {
+    id: "studio.property.combobox",
+    presentsField: true,
+    order: 95,
+    supportsValidationReporting: true,
+    supports: (descriptor, context) => isElementScope(context) && hasUiHint(descriptor, "combobox"),
+    component: ComboboxEditor
   },
   {
     id: "studio.property.dropdown",
@@ -192,15 +200,30 @@ function SinglelineEditor({ descriptor, value, disabled, onChange }: StudioActiv
   const enumHint = isEnumDescriptor(descriptor) && !hasOptionSource(descriptor)
     ? `Enter a valid ${formatSimpleTypeName(descriptor.typeName)} value (enum member name).`
     : undefined;
+  const text = value == null ? "" : String(value);
+  // Long text wraps, but takes no line breaks: a path or an identifier with one would fail only when the workflow runs.
   return (
-    <StudioField label={accessibleName(descriptor)}><input
-      type="text"
+    <StudioField label={accessibleName(descriptor)}><textarea
+      className="studio-growing-text"
+      rows={1}
       aria-label={accessibleName(descriptor)}
       title={enumHint}
-      value={value == null ? "" : String(value)}
+      value={text}
       disabled={disabled}
       placeholder={stringValue(descriptor.defaultValue) || (enumHint ? formatSimpleTypeName(descriptor.typeName) : "")}
-      onChange={event => onChange(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
+      onPaste={event => {
+        const pasted = event.clipboardData.getData("text/plain");
+        if (text.includes("\n") || !/[\r\n]/.test(pasted)) return;
+        // Inserted by the browser, unlike a corrected value, so that the caret stays and Undo works.
+        // It waits for this event to end, because React then puts the old value back, which clears the undo history.
+        event.preventDefault();
+        queueMicrotask(() => document.execCommand("insertText", false, pasted.replace(/[\r\n]+$/, "").replace(/\r\n?|\n/g, " ")));
+      }}
+      // Dropped text can still hold line breaks. Text that already has them, from code or a file, keeps them.
+      onChange={event => onChange(text.includes("\n") ? event.target.value : event.target.value.replace(/\n/g, " "))}
     /></StudioField>
   );
 }
@@ -299,6 +322,7 @@ function PasswordField({ descriptor, value, disabled, onChange }: StudioActivity
 function MultilineEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
   return (
     <StudioField label={accessibleName(descriptor)}><textarea
+      className="studio-growing-text studio-growing-text--multiline"
       aria-label={accessibleName(descriptor)}
       value={value == null ? "" : String(value)}
       disabled={disabled}
@@ -455,6 +479,18 @@ function DropdownEditor({ descriptor, value, disabled, onChange }: StudioActivit
   );
 }
 
+function ComboboxEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
+  return <StudioCombobox
+    label={accessibleName(descriptor)}
+    value={value == null ? "" : String(value)}
+    options={getOptions(descriptor).map(option => ({ label: option.label, value: String(option.value) }))}
+    disabled={disabled}
+    placeholder={stringValue(descriptor.defaultValue)}
+    spellCheck={false}
+    onChange={onChange}
+  />;
+}
+
 function getOptions(descriptor: StudioActivityInputDescriptor): Array<{ label: string; value: unknown }> {
   const specs = descriptor.uiSpecifications ?? {};
   const options = readOptionList(specs.options) ?? readOptionList(specs.items) ?? readOptionList(specs.values);
@@ -528,8 +564,7 @@ function isTimeSpanDescriptor(descriptor: StudioActivityInputDescriptor) {
   return timeSpanTypeNames.has(descriptor.typeName.trim().toLowerCase());
 }
 
-// A descriptor is enum-like when the backend flags it as one. #924 will report enum members via
-// uiSpecifications; until then honour an explicit `enum` marker or an `enum` ui hint. Keyed off
+// A descriptor is enum-like when the backend flags it with an `enum` marker or an `enum` ui hint. Keyed off
 // descriptor metadata only — never off the activity type — so no activity-specific hacks leak in.
 function isEnumDescriptor(descriptor: StudioActivityInputDescriptor) {
   if (hasUiHint(descriptor, "enum")) return true;

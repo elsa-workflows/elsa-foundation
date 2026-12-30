@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -11,26 +11,16 @@ internal static class WorkflowSearchKeys
     private const string Definition = "definition";
     private const string Correlation = "correlationId";
 
-    internal static void Project(ActorListItemEntity item, KeyValuePair<string, string>[] labels)
-    {
-        item.DefinitionKey = First(labels, Definition);
-        item.CorrelationKey = First(labels, Correlation);
-    }
+    internal static (byte[]? First, byte[]? Second) Project(KeyValuePair<string, string>[] labels)
+        => (First(labels, Definition), First(labels, Correlation));
 
-    internal static IQueryable<ActorListItemEntity> Narrow(IQueryable<ActorListItemEntity> runs, KeyValuePair<string, string> label)
-    {
-        if (label.Key == Definition)
+    internal static (byte[]? First, byte[]? Second) Narrow(KeyValuePair<string, string> label) =>
+        label.Key switch
         {
-            var key = Encode(label.Value);
-            return runs.Where(run => run.DefinitionKey == key);
-        }
-        if (label.Key == Correlation)
-        {
-            var key = Encode(label.Value);
-            return runs.Where(run => run.CorrelationKey == key);
-        }
-        return runs;
-    }
+            Definition => (Encode(label.Value), null),
+            Correlation => (null, Encode(label.Value)),
+            _ => default
+        };
 
     private static byte[]? First(KeyValuePair<string, string>[] labels, string name)
     {

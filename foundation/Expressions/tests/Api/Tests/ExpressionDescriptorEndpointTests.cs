@@ -45,7 +45,7 @@ public sealed class ExpressionDescriptorEndpointTests
         var item = typeof(ExpressionDescriptorsResponse).GetProperty(nameof(ExpressionDescriptorsResponse.Items))!.PropertyType
             .GetGenericArguments()[0];
 
-        AssertProperties(item, "Type", "DisplayName", "Description", "EditingMode");
+        AssertProperties(item, "Type", "DisplayName", "Description", "EditingMode", "ShortName");
         Assert.Equal(new[] { "Literal", "Text", "Structured", "Reference" }, Enum.GetNames(item.GetProperty("EditingMode")!.PropertyType));
     }
 
@@ -61,6 +61,18 @@ public sealed class ExpressionDescriptorEndpointTests
             item => Assert.Equal(new ExpressionDescriptorView("Input", "Input", null, ExpressionEditingModeView.Reference), item),
             item => Assert.Equal(new ExpressionDescriptorView("Literal", "Literal", null, ExpressionEditingModeView.Literal), item),
             item => Assert.Equal(new ExpressionDescriptorView("Object", "Object", null, ExpressionEditingModeView.Structured), item));
+    }
+
+    [Fact]
+    public async Task Expression_descriptor_response_includes_the_texts_a_language_registers()
+    {
+        var descriptor = Descriptor("Query", "Query language", ExpressionEditingMode.Text);
+        descriptor.Properties = new Dictionary<string, object> { ["ShortName"] = "QL", ["Description"] = "Queries orders." };
+        var handler = new ListExpressionDescriptorsRequestHandler(new StubExpressionDescriptorRegistry([descriptor]));
+
+        var response = await handler.Handle(new ListExpressionDescriptors(), CancellationToken.None);
+
+        Assert.Contains(new ExpressionDescriptorView("Query", "Query language", "Queries orders.", ExpressionEditingModeView.Text, "QL"), response.Items);
     }
 
     [Fact]

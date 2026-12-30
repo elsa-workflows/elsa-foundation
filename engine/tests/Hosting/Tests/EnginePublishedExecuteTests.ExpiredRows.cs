@@ -19,17 +19,7 @@ public sealed partial class EnginePublishedExecuteTests
         await using var host = await OneNodeHost.StartAsync("expired_rows", atomicAdmission: true, [ExecutableOf("expired", "expired", Sequence("sequence"))],
             token, prepareStore: async engine =>
             {
-                var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
-                engine.Add(new RootBirthEntity { Reference = "run", Tenant = Scope.Value, Actor = "run", Creation = 1, Creator = "creator", FirstRevision = 1 });
-                await engine.SaveChangesAsync(token);
-                engine.Add(new MessageEntity { InboxScope = -4, Id = "kept", Target = "run", Kind = "event", KeepUntil = 1000, Done = true, KeptBy = 0 });
-                foreach (var (id, until) in Enumerable.Range(1, expired).Select(n => ($"expired-{n}", 1000L)).Append(("current", tomorrow)))
-                    engine.AddRange(
-                        new MessageEntity { InboxScope = -4, Id = id, Target = "run", Kind = "event", KeepUntil = until, Done = true },
-                        new StartReceiptEntity { Tenant = Scope.Value, Operation = id, Reference = "run", Until = until },
-                        new DirectReceiptEntity { Reference = "run", Operation = id, Until = until },
-                        new OperatorReceiptEntity { Tenant = Scope.Value, Operation = id, Reference = "run", Until = until });
-                await engine.SaveChangesAsync(token);
+                await ActorTables.SeedExpiryAsync(engine, Scope.Value, expired, token);
             });
 
         var left = "";
@@ -41,10 +31,10 @@ public sealed partial class EnginePublishedExecuteTests
         }
 
         static async Task<string> ReadLeftAsync(EngineDbContext engine) =>
-            $"{await JoinAsync(engine.Set<MessageEntity>().Select(message => message.Id))} " +
-            $"starts:{await JoinAsync(engine.Set<StartReceiptEntity>().Select(receipt => receipt.Operation))} " +
-            $"sends:{await JoinAsync(engine.Set<DirectReceiptEntity>().Select(receipt => receipt.Operation))} " +
-            $"commands:{await JoinAsync(engine.Set<OperatorReceiptEntity>().Select(receipt => receipt.Operation))}";
+            $"{await JoinAsync(engine.MessageRows().Select(message => message.Id))} " +
+            $"starts:{await JoinAsync(engine.StartReceiptRows().Select(receipt => receipt.Operation))} " +
+            $"sends:{await JoinAsync(engine.DirectReceiptRows().Select(receipt => receipt.Operation))} " +
+            $"commands:{await JoinAsync(engine.OperatorReceiptRows().Select(receipt => receipt.Operation))}";
 
         static async Task<string> JoinAsync(IQueryable<string> ids) => string.Join(',', (await ids.ToListAsync()).Order(StringComparer.Ordinal));
     }

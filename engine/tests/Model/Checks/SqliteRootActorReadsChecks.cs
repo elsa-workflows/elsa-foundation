@@ -28,7 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
                 (_, _, kind) => kind == ActorCore.Kinds.Delete, cancellationToken: token);
-            var reader = new EfStore(() => OpenDb(file));
+            var reader = new ComposedStore(() => OpenDb(file));
             var first = await AdmitAsync(tenant, "first", "nul");
             var escaped = await AdmitAsync(tenant, "escaped", "escaped");
             var parked = await AdmitAsync(tenant, "parked", "park");
@@ -52,8 +52,8 @@ internal static partial class SqliteHostLifetimeChecks
             var parkedImage = (await reader.ReadFirstRootAsync(tenant.Tenant, parked.Id, token))!;
             var loaded = (await reader.LoadAsync([parkedImage.Actor.Id, pending, parkedImage.Actor.Id], token)).OrderBy(row => row.Revision).ToArray();
             Require(loaded is [{ Status: InstanceStatus.Running, Revision: 1 } running, { Status: InstanceStatus.Faulted, Revision: 2 } faulted] &&
-                faulted.Id == parkedImage.Actor.Id && faulted.FoundationDispatchHeader?.Reference == parked.Id &&
-                running.Id == pending && running.FoundationDispatchHeader?.Reference == first.Id,
+                faulted.Id == parkedImage.Actor.Id && faulted.DispatchReference() == parked.Id &&
+                running.Id == pending && running.DispatchReference() == first.Id,
                 "one batched SQLite load restores the exact Parked and Running roots, each once");
 
             // Spec 1266: the inspection read of an ordinary root's committed state, under the host's bound scope.
@@ -162,24 +162,16 @@ internal static partial class SqliteHostLifetimeChecks
                 AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {actor.Id} AND m."InboxScope" = 0 AND NOT m."Done"
             """).AsNoTracking().SingleAsync(token);
-        var creator = CreatorRows.Decode(admitted);
-        var start = creator.Start!;
+        var creator = FormatFixture.DecodeCreator(admitted);
         var drift = new CreatorRouteDrift(admitted.Target);
-        var store = new EfStore(() => OpenDb(file, drift));
+        var store = new ComposedStore(() => OpenDb(file, drift));
         await store.PrepareOwnerAsync(token);
         store.BindWorkerNode();
 
         var leaseTime = TimeSpan.FromSeconds(10);
         var lease = await store.TakeAsync(admitted.Partition, "creator-bind-probe", leaseTime, token)
             ?? throw new InvalidOperationException("The creator-bind probe did not take its fence.");
-        var header = new FoundationHeaderChange(start.Definition, new Dictionary<string, string>());
-        var row = new InstanceRow(creator.Target.Id, start.Model, start.Definition, InstanceStatus.Running, "null", 1, null,
-            History: start.History, StateVersion: 1, Creation: 1, StartIntent: CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload))
-        {
-            NextJobGeneration = 0,
-            FoundationDispatchHeader = new(tenant, actor.Id, header)
-        };
-        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header, Command = new StartActor() };
+        var turn = FormatFixture.Birth(tenant, actor.Id, creator, "null");
         var batch = new CommitBatch(admitted.Partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
         drift.Armed = true;
         var refused = await store.CommitAsync(batch, token);

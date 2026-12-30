@@ -8,8 +8,9 @@ import { ConversionControl, useConversionProfiles } from "./ActivityPropertiesPa
 import { DisclosureChip, FieldMenu } from "./FieldMenu";
 import { SensitiveBadge, sensitivityMenuItem } from "./sensitivity";
 import { getOutputPropertyName, readOutputCapture, withCaptureConversion, writeOutputCapture, type ActivityOutputCapture } from "./activityOutputCapture";
-import { makeVariableReference } from "../variables/scopedVariables";
-import { selectedOptionKey, VariableTargetSelect } from "../variables/variableTargetPicker";
+import { makeVariableReference, referencedVariableKey } from "../variables/scopedVariables";
+import { convertibleValue } from "../variables/variableCreation";
+import { VariablePicker } from "../variables/VariablePicker";
 
 /**
  * Inspector Outputs editor. An activity output is produced, not authored, but the author may capture its
@@ -122,26 +123,25 @@ function OutputCaptureRow({
         </div>
       </div>
       {output.description ? <p className="wf-output-description">{output.description}</p> : null}
-      <div className="wf-output-capture">
-        <span className="wf-output-capture-label" aria-hidden="true">Capture into</span>
-        <VariableTargetSelect
-          ariaLabelledBy={labelId}
-          ariaLabel={`Capture ${label} into a variable`}
-          visibleVariables={visibleVariables}
-          status={scopeStatus}
-          retry={scopeRetry}
-          selected={selectedOptionKey(capture?.target ?? null)}
-          workflowScopeOnly
-          onSelect={selection => {
-            if (!selection) {
-              onChange(null);
-              return;
-            }
-            const target = makeVariableReference(selection.referenceKey, selection.scopeId);
-            onChange(capture ? { ...capture, target } : { target });
-          }}
-        />
-      </div>
+      <VariablePicker
+        label="Capture into"
+        labelledBy={labelId}
+        variables={visibleVariables.filter(variable => variable.isWorkflowScope)}
+        takenNames={visibleVariables.filter(variable => !variable.isWorkflowScope).map(variable => variable.name)}
+        value={convertibleValue(output.typeName, output.collectionKind)}
+        status={scopeStatus}
+        retry={scopeRetry}
+        selected={referencedVariableKey(capture?.target ?? null)}
+        clearLabel="Not captured"
+        onSelect={variable => {
+          if (!variable) {
+            onChange(null);
+            return;
+          }
+          const target = makeVariableReference(variable.referenceKey, variable.scopeId);
+          onChange(capture ? { ...capture, target } : { target });
+        }}
+      />
       {capture && wrappedForConversion && (conversionOpen || conversionAuthored) ? (
         <div className="wf-conversion-region">
           {conversionOpen ? (

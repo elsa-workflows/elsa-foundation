@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
 
@@ -20,7 +22,7 @@ internal sealed class BoundProtectedRootStarts(string actorType,
             !FoundationMetadataLimits.IsOutsideMessageId(operationId) || !StartLabels.TryEncode(spec.Labels, out var labels))
             return new(ActorCore.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
+        budget.CancelAfter(InlineStartRules.OneWayBudget);
         try
         {
             var start = StartSpec.ForRoot(spec, labels);

@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Elsa.Workflows.Engine.Simulation;
 
-if (args is ["--park-operator-demo"]) return await ParkOperatorDemo.RunAsync();
+if (args is ["--park-operator-demo"]) return await ActorScenarios.RunParkOperatorDemo();
 
 // Usage:
 //   dotnet run -c Release --project engine/tests/Simulation -- --seeds 10000 [--from 1] [--actions 300] [--flaw Name[,Name]] [--count 1024|4096] [--digests file]
@@ -29,7 +29,7 @@ if (args.Contains("--check-flaws"))
 string? Arg(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
 var actions = int.Parse(Arg("--actions") ?? "300");
 // The store's virtual partitions, a fence row and a journal each. A world places the first few of them.
-var count = int.Parse(Arg("--count") ?? VirtualPartitions.Provisional.ToString(System.Globalization.CultureInfo.InvariantCulture));
+var count = int.Parse(Arg("--count") ?? ActorScenarios.DefaultPartitions.ToString(System.Globalization.CultureInfo.InvariantCulture));
 Generator.Faults = double.Parse(Arg("--faults") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
 var flaws = (Arg("--flaw") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Flaw.None, (all, name) => all | Enum.Parse<Flaw>(name, true));
 
@@ -74,97 +74,99 @@ if (args.Contains("--contract"))
 if (args.Contains("--commit-clock-check"))
 {
     var failed = false;
-    await CommitClockChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.CommitClock((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--short-wait-check"))
 {
     var failed = false;
-    await ShortWaitChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ShortWait((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--inline-ephemeral-check"))
 {
     var failed = false;
-    await InlineEphemeralChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
+    await ActorScenarios.InlineEphemeral((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
     return failed ? 1 : 0;
 }
 if (args.Contains("--job-result-size-check"))
 {
     var failed = false;
-    await JobResultSizeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
+    await ActorScenarios.JobResultSize((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws,
+        huge => new Elsa.Workflows.Engine.Model.BackgroundResult(Elsa.Workflows.Engine.Model.TransitionKind.Complete,
+            System.Text.Json.Nodes.JsonValue.Create(huge), "Done", null));
     return failed ? 1 : 0;
 }
 if (args.Contains("--held-job-result-check"))
 {
     var failed = false;
-    await HeldJobResultChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
+    await ActorScenarios.HeldJobResult((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-control-identity-check"))
 {
     var failed = false;
-    await ParkHandoffCreditChecks.CheckControlIdentities((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ControlIdentities((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-rotating-waits-check"))
 {
-    await ParkRotatingWaitChecks.Run();
+    await ActorScenarios.ParkRotatingWait();
     return 0;
 }
 if (args.Contains("--park-coverage-budget-check"))
 {
     var failed = false;
-    await ParkCoverageBudgetChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkCoverageBudget((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-page-bounds-check"))
 {
     var failed = false;
-    await ParkPageBoundsChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkPageBounds((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-large-drain-check"))
 {
     var failed = false;
-    await ParkLargeDrainChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkLargeDrain((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-cached-release-check"))
 {
     var failed = false;
-    await ParkCachedReleaseChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkCachedRelease((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-kept-check"))
 {
     var failed = false;
-    await ParkKeptChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkKept((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-recovery-check"))
 {
     var failed = false;
-    await ParkKeptChecks.CheckRecoverArrivals((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.RecoverArrivals((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-retry-check"))
 {
     var failed = false;
-    await ParkRetryChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkRetry((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-recovery-native-check"))
 {
     var failed = false;
     await ContractNativeChecks.CheckRecoveryTimers((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
-    await ParkKeptChecks.CheckInvalidTimerRecoveryPlan((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.InvalidTimerRecoveryPlan((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-recovery-kept-event-check"))
 {
     var failed = false;
-    await ParkKeptChecks.CheckRecoverKeptEvents((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.RecoverKeptEvents((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-recovery-subscription-check"))
@@ -176,19 +178,19 @@ if (args.Contains("--park-recovery-subscription-check"))
 if (args.Contains("--park-recovery-job-check"))
 {
     var failed = false;
-    await ParkKeptChecks.CheckRecoverJobResult((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.RecoverJobResult((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--private-kinds-check"))
 {
     var failed = false;
-    await PrivateKindsChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.PrivateKinds((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--sequential-cascade-check"))
 {
     var failed = false;
-    await SequentialCascadeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.SequentialCascade((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--public-http-edge-check"))
@@ -230,61 +232,61 @@ if (args.Contains("--native-detached-handles-check"))
 if (args.Contains("--cascade-pages-check"))
 {
     var failed = false;
-    await CascadePageChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await NativeScenarios.Cascade((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-cohort-tuple-check"))
 {
     var failed = false;
-    await ParkCohortTupleChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkCohortTuple((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--tenant-pass-check"))
 {
     var failed = false;
-    await TenantPassChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.TenantPass((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--scope-age-check"))
 {
     var failed = false;
-    await ScopeAgeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ScopeAge((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--backlog-worker-check"))
 {
     var failed = false;
-    await BacklogWorkerChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.BacklogWorker((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--start-brake-check"))
 {
     var failed = false;
-    await StartBrakeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.StartBrake((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--backlog-store-check"))
 {
     var failed = false;
-    await BacklogStoreChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.BacklogStore((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--pass-turn-budget-check"))
 {
     var failed = false;
-    await PassTurnBudgetChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.PassTurnBudget((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-handoff-credit-check"))
 {
     var failed = false;
-    await ParkHandoffCreditChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkHandoffCredit((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-drain-cascade-check"))
 {
     var failed = false;
-    await ParkDrainCascadeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkDrainCascade((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--foundation-value-check"))
@@ -296,37 +298,37 @@ if (args.Contains("--foundation-value-check"))
 if (args.Contains("--delayed-delete-check"))
 {
     var failed = false;
-    await DelayedDeleteChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.DelayedDelete((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--park-delete-check"))
 {
     var failed = false;
-    await ParkDeleteChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.ParkDelete((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--retirement-cascade-check"))
 {
     var failed = false;
-    await RetirementCascadeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.RetirementCascade((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--same-turn-withdrawal-check"))
 {
     var failed = false;
-    await SameTurnWithdrawalChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.SameTurnWithdrawal((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--metadata-envelope-check"))
 {
     var failed = false;
-    await MetadataEnvelopeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.MetadataEnvelope((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--event-byte-budget-check"))
 {
     var failed = false;
-    await EventByteBudgetChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.EventByteBudget((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--broadcast-cardinality-check"))
@@ -338,13 +340,13 @@ if (args.Contains("--broadcast-cardinality-check"))
 if (args.Contains("--event-identity-check"))
 {
     var failed = false;
-    await EventIdentityChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await NativeScenarios.Publication((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--paged-publication-check"))
 {
     var failed = false;
-    await FoundationEventSendChecks.CheckPagedPublication((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.PagedPublication((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 
@@ -354,19 +356,19 @@ if (args.Contains("--contract-jobs"))
 if (args.Contains("--foundation-tenant-check"))
 {
     var failed = false;
-    await FoundationTenantChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.FoundationTenant((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Contains("--host-job-drain-check"))
-    return await HostJobDrainChecks.RunAsync();
+    return await ActorScenarios.HostJobDrain();
 if (args.Contains("--host-drain-check"))
-    return await HostDrainChecks.RunAsync();
+    return await ActorScenarios.HostDrain();
 if (args.Contains("--host-t12-check"))
-    return await HostT12Checks.RunAsync(flaws);
+    return await ActorScenarios.HostT12(flaws);
 if (args.Contains("--foundation-migration-dispatch-check"))
 {
     var failed = false;
-    await FoundationMigrationDispatchChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    await ActorScenarios.FoundationMigrationDispatch((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
 if (args.Any(argument => argument is "--migration-plan-dispatch" or "--native-migration-validation" or
@@ -385,19 +387,20 @@ if (args.Contains("--native-direct-preview-check"))
 if (args.Contains("--public-owner-check"))
 {
     var failed = false;
-    await PublicOwnerChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
+    await ActorScenarios.PublicOwner((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }, flaws);
     return failed ? 1 : 0;
 }
 
 if (args.Contains("--digest-check")) return DigestCheck();
-if (args.Contains("--lease-check")) return await LeaseChecks.Run(flaws);
+if (args.Contains("--lease-check")) return await ActorScenarios.Lease(flaws, ContractNativeChecks.Run,
+    ContractNativeChecks.CheckRecoveryTimers, NativeScenarios.Cascade, FoundationValueChecks.Run);
 if (args.Contains("--job-trial-check")) return await ContractActorWorkload.RunJobTrialChecks(count, flaws);
 if (args.Contains("--landed-check")) return LandedChecks.Run();
-if (args.Contains("--placement-check")) return PlacementChecks.Run(flaws);
+if (args.Contains("--placement-check")) return ActorScenarios.Placement(flaws);
 if (args.Contains("--native-mutations")) return NativeMutations(int.Parse(Arg("--seeds") ?? "2000"));
 if (args.Contains("--mutations")) return Mutations(int.Parse(Arg("--seeds") ?? "2000"));
-if (args.Contains("--node-lease-mutations")) return await NodeLeaseMutations();
-if (Arg("--backlog") is { } backlog) return Backlog(int.Parse(backlog));
+if (args.Contains("--node-lease-mutations")) return await ActorScenarios.NodeLeaseMutations();
+if (Arg("--backlog") is { } backlog) return ActorScenarios.Backlog(int.Parse(backlog));
 if (Arg("--seed") is { } one) return Replay(int.Parse(one), flaws) ? 0 : 1;
 return Sweep(int.Parse(Arg("--from") ?? "1"), int.Parse(Arg("--seeds") ?? "10000"), flaws) ? 0 : 1;
 
@@ -476,14 +479,14 @@ int DigestCheck()
     static string RetakeDigest(OwnedLease result)
     {
         var digest = new RunDigest();
-        digest.Add(Wire.Describe(result));
+        digest.Add(ActorScenarios.Describe(result));
         return digest.Close();
     }
     var firstFence = new PartitionFence(2, 3, 4);
     var lastFence = new PartitionFence(5, 6, 7);
     var retaken = Retake(firstFence, lastFence);
-    Check(Wire.Describe(retaken) == "taken [p2 e3 @4, p5 e6 @7] at 8", "a retake reports each returned fence and the store time");
-    Check(Wire.Describe(Retake()) == "taken [] at 8", "a retake can return no partitions");
+    Check(ActorScenarios.Describe(retaken) == "taken [p2 e3 @4, p5 e6 @7] at 8", "a retake reports each returned fence and the store time");
+    Check(ActorScenarios.Describe(Retake()) == "taken [] at 8", "a retake can return no partitions");
     var original = RetakeDigest(retaken);
     Check(original == RetakeDigest(retaken with { Taken = retaken.Taken.ToList() }), "the collection type does not affect a retake digest");
     Check(original != RetakeDigest(retaken with { Now = 9 }), "the retake time affects the digest");
@@ -495,7 +498,7 @@ int DigestCheck()
 
     var untouched = After(_ => { });
     Check(untouched != After(world => world.Actors[0].Wire.ReleaseAsync(0, epoch: 99).AsTask().Wait()), "a store call that changes no row changes the digest");
-    Check(untouched != After(world => world.Store.AddAsync(new Message("m", InstanceRef.In(0, "c"), "add")).AsTask().Wait()), "a row that no call wrote changes the digest");
+    Check(untouched != After(world => world.WorkerStore.AddAsync(new Message("m", InstanceRef.In(0, "c"), "add")).AsTask().Wait()), "a row that no call wrote changes the digest");
     return failed ? 1 : 0;
 }
 
@@ -584,37 +587,6 @@ bool Sweep(int from, int seeds, Flaw flaws)
     return failures.IsEmpty;
 }
 
-// What it costs to recover the messages a dead owner held: commits until idle, for trial groups of different sizes.
-int Backlog(int messages)
-{
-    foreach (var group in new[] { 1, 8, 64 })
-    {
-        var time = 1_000_000L;
-        var store = new InMemoryStore(1, () => time);
-        var commits = 0;
-        var counting = new CountingStore(store, () => commits++);
-        var options = new WorkerOptions { TrialGroup = group, MaxAttempts = 10, Monotonic = () => time };
-        var first = new Worker("first", 0, counting, new WorkflowInstance([new Counter()]), options);
-        new DurableHost([first]).ActivateAsync(0).AsTask().Wait();
-        for (var i = 0; i < messages; i++) store.AddAsync(new Message("x" + i, InstanceRef.In(0, "c" + i), "add", Json.Write(new Add("t" + i)), Start: Counter.Spec)).AsTask().Wait();
-        first.PollAsync().Wait();
-        first.FlushAsync().Wait();      // marked, and then the owner dies with all of them in memory
-        time += 60_000;
-        commits = 0;
-        var second = new Worker("second", 0, counting, new WorkflowInstance([new Counter()]), options);
-        new DurableHost([second]).ActivateAsync(0).AsTask().Wait();
-        while (store.Messages.Count > 0)
-        {
-            second.PollAsync().Wait();
-            second.LoadAsync().Wait();
-            foreach (var id in second.Ready.ToList()) second.RunTurn(id);
-            second.FlushAsync().Wait();
-        }
-        Console.WriteLine($"{messages} messages held by a dead owner, trial group {group}: {commits} commits to recover them");
-    }
-    return 0;
-}
-
 // The native model broken on purpose, one flaw at a time, with native instances in the mix.
 int NativeMutations(int seeds)
 {
@@ -696,25 +668,6 @@ int Mutations(int seeds)
         Console.WriteLine(caught is { } c
             ? $"{mutation}: CAUGHT at seed {c.Seed} after {acts} actions, {clock.ElapsedMilliseconds} ms: {c.Violation}"
             : $"{mutation}: NOT CAUGHT in {seeds} seeds ({acts} actions, {clock.ElapsedMilliseconds} ms)");
-    }
-    return missed;
-}
-
-// The node lease's mutations (NL-2, NL-3, NL-5, NL-8, NL-10), each caught by a node-lease witness of --lease-check.
-async Task<int> NodeLeaseMutations()
-{
-    Flaw[] mutations = [Flaw.TakeIgnoresNodeLease, Flaw.HeartbeatIgnoresAnswer, Flaw.PlainReadEmptyFence, Flaw.KeepUnheldRows, Flaw.ReleaseDuringTake,
-        Flaw.RenewRegardlessOfPasses, Flaw.TakeRenewsWedgedHost];
-    var missed = 0;
-    foreach (var mutation in mutations)
-    {
-        List<string> failed = [];
-        NodeLeaseChecks.Flaws = mutation;
-        try { await NodeLeaseChecks.Run((ok, name) => { if (!ok) failed.Add(name); }); }
-        catch (Exception e) { failed.Clear(); Console.WriteLine($"  {mutation}: the witnesses threw {e.GetType().Name}: no catch"); }
-        finally { NodeLeaseChecks.Flaws = Flaw.None; }
-        if (failed.Count == 0) missed++;
-        Console.WriteLine(failed.Count > 0 ? $"{mutation}: CAUGHT by {failed.Count} node-lease witness(es): {failed[0]}" : $"{mutation}: NOT CAUGHT by the node-lease witnesses");
     }
     return missed;
 }

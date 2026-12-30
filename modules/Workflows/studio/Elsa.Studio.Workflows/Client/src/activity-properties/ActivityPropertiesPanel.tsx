@@ -30,7 +30,8 @@ import type {
   StudioExpressionDescriptor,
   StudioExpressionEditingMode
 } from "@elsa-workflows/studio-sdk";
-import { GenericObjectExpandedEditor, objectExpressionEditorId } from "../expressions/objectExpressionEditor";
+import { GenericObjectExpandedEditor } from "../expressions/GenericObjectExpandedEditor";
+import { objectExpressionEditorId } from "../expressions/objectExpressionEditor";
 import { isJsonElementTypeName } from "../workflow-model/jsonType";
 import type { ActivityNode, ScriptBodyWriteSet, VisibleVariableView, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -38,7 +39,6 @@ import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDes
 import {
   acceptsOnlySecretReference,
   formatInputTypeName,
-  formatTypeName,
   getInputPropertyName,
   getLiteralEditorValue,
   conflictsWithStructuredEditor,
@@ -84,7 +84,6 @@ import { CollectionValueEditor } from "./CollectionValueEditor";
 import { DictionaryValueEditor } from "./DictionaryValueEditor";
 import { ReportedPropertyEditor } from "./ReportedPropertyEditor";
 import { dictionaryEntries } from "./dictionaryEditorModel";
-import { clearDictionaryEditorSessionScope } from "./dictionaryEditorSession";
 import { useDialogFocus } from "../shared/useDialogFocus";
 import { advanceActivityExpressionRevision, createActivityExpressionDocument } from "../expressions/activityExpressionDocument";
 import type { ActivityDataBinding } from "../expressions/activityDataSelectionApi";
@@ -111,7 +110,8 @@ const inlineSyntaxEditorIds = new Set([
   ...inlineTextEditorIds,
   "studio.property.number",
   "studio.property.timespan",
-  "studio.property.dropdown"
+  "studio.property.dropdown",
+  "studio.property.combobox"
 ]);
 const inlineTextTypeNames = new Set(["string", "system.string", "text", "uri", "system.uri"]);
 // The built-in masked editor: the only editor a masked literal is given.
@@ -138,7 +138,6 @@ export interface ActivityPropertiesPanelProps {
   scopeRetry?: () => void;
   /** The selected script activity's may-write set from the scope analysis (spec 1231 FR-036), when it has one. */
   scriptWrites?: ScriptBodyWriteSet | null;
-  dictionarySessionScope?: string;
   expressionEditorSessionScope?: string;
   /** Lets an enclosing Inspector tab provide the section context without a duplicate heading. */
   showHeading?: boolean;
@@ -174,7 +173,6 @@ export function ActivityPropertiesPanel({
   scopeStatus,
   scopeRetry,
   scriptWrites,
-  dictionarySessionScope,
   expressionEditorSessionScope,
   showHeading = true,
   emptyLabel = "This activity does not expose editable properties.",
@@ -184,10 +182,9 @@ export function ActivityPropertiesPanel({
   onChange
 }: ActivityPropertiesPanelProps) {
   const isActivityDefinitionGraph = useWorkflowReferenceAuthoring()?.inputBindingTarget === "referenceKey";
-  const generatedDictionarySessionScope = useId();
+  const generatedExpressionEditorSessionScope = useId();
   const propertyGroupId = useId();
-  const effectiveDictionarySessionScope = dictionarySessionScope ?? generatedDictionarySessionScope;
-  const effectiveExpressionEditorSessionScope = expressionEditorSessionScope ?? effectiveDictionarySessionScope;
+  const effectiveExpressionEditorSessionScope = expressionEditorSessionScope ?? generatedExpressionEditorSessionScope;
   const latestActivity = useRef(activity);
   const latestReadOnly = useRef(readOnly);
   latestReadOnly.current = readOnly;
@@ -229,7 +226,6 @@ export function ActivityPropertiesPanel({
     setRowDisclosureFallbacks(current => updateDisclosureSignal(current, key, shouldForceOpen));
   }, []);
 
-  useEffect(() => () => clearDictionaryEditorSessionScope(effectiveDictionarySessionScope), [effectiveDictionarySessionScope]);
   useEffect(() => {
     if (expressionEditorSessionScope) return;
     return () => {
@@ -302,7 +298,6 @@ export function ActivityPropertiesPanel({
       draftId={draftId}
       expressionTooling={expressionTooling}
       workflowState={workflowState}
-      dictionarySessionScope={effectiveDictionarySessionScope}
       expressionEditorSessionScope={effectiveExpressionEditorSessionScope}
       toolingAuthorizationAvailable={toolingAuthorization.available}
       toolingAuthorizationEpoch={toolingAuthorization.epoch}
@@ -803,7 +798,6 @@ type PropertyRowProps = {
   draftId: string;
   expressionTooling?: StudioExpressionToolingClient;
   workflowState: WorkflowDefinitionState;
-  dictionarySessionScope: string;
   expressionEditorSessionScope: string;
   toolingAuthorizationAvailable: boolean;
   toolingAuthorizationEpoch: number;
@@ -835,7 +829,6 @@ function PropertyRow({
   draftId,
   expressionTooling,
   workflowState,
-  dictionarySessionScope,
   expressionEditorSessionScope,
   toolingAuthorizationAvailable,
   toolingAuthorizationEpoch,
@@ -907,7 +900,8 @@ function PropertyRow({
     ...input,
     uiSpecifications: { ...input.uiSpecifications, options: dynamicOptions.options }
   } : input;
-  const editorDisabled = readOnly || (!!provider && dynamicOptions.status !== "ready");
+  const takesUnlistedValues = input.uiHint?.toLowerCase() === "combobox";
+  const editorDisabled = readOnly || (!!provider && !takesUnlistedValues && dynamicOptions.status !== "ready");
   const context: StudioActivityPropertyEditorContext = {
     activity, activityId: activity.nodeId, expressionDescriptors, readOnly: editorDisabled,
     inputValues: readLiteralInputValues(activity, activityDescriptor),
@@ -1374,7 +1368,6 @@ function PropertyRow({
     <DictionaryValueEditor
       key={expanded ? "dictionary-inline-expanded" : "dictionary-inline-collapsed"}
       input={effectiveInput}
-      sessionScopeKey={dictionarySessionScope}
       valueTypeName={dictionaryType.valueTypeName}
       value={value}
       editors={editors}
@@ -1480,27 +1473,18 @@ function PropertyRow({
   );
   // A single value holds the picker at its end. A list, a dictionary and an editor with a layout of its own get a line above
   // them for it, so that it stands at the same place for every kind of value.
-  const holdsActions = !rawJson && !isCollectionEditor && !moduleOwnedStructured &&
+  const holdsPicker = !rawJson && !isCollectionEditor && !moduleOwnedStructured &&
     (editorPresentsField || editingMode === "text" || editingMode === "structured" ||
       !(editingMode === "reference" && contributedExpressionEditor) && isSingleLineInput(input, editor?.id));
-  const valueActions = wrapped ? <span className="wf-expression-actions">
-    {canExpandEditor && !dictionaryType ? <StudioButton
-      type="button"
-      className="wf-expression-expand-button"
-      aria-label={`Open expanded ${input.displayName || input.name} editor`}
-      title="Open expanded editor"
-      onClick={() => setExpandRequested(true)}
-    ><Maximize2 size={13} /></StudioButton> : null}
-    <SyntaxPicker
-      label={`${input.displayName || input.name} expression syntax`}
-      value={syntax}
-      descriptors={syntaxDescriptors}
-      getUnavailableReason={getUnavailableReason}
-      disabled={readOnly}
-      variant="inline"
-      onChange={setSyntax}
-    />
-  </span> : null;
+  const syntaxPicker = wrapped ? <SyntaxPicker
+    label={`${input.displayName || input.name} expression syntax`}
+    value={syntax}
+    descriptors={syntaxDescriptors}
+    getUnavailableReason={getUnavailableReason}
+    disabled={readOnly}
+    variant="inline"
+    onChange={setSyntax}
+  /> : null;
   const collectionSummary = dictionaryType ? countLabel(dictionaryEntries(value).length, "entry", "entries")
     : collectionType ? countLabel(toLiteralCollection(value).length, "item", "items")
     : isCollectionEditor ? "List" : null;
@@ -1529,7 +1513,7 @@ function PropertyRow({
   if (wrapped && hasAuthoredInput(activity, input) && !isMaskedInput(input))
     menuItems.push(sensitivityMenuItem(wrapped, readOnly, next => onChange(writeInputValue(activity, input, next), input)));
   const fieldEditor = editorPresentsField
-    ? <StudioFieldAdornmentProvider labelHidden trailing={holdsActions ? valueActions : null}>{renderedValueEditor}</StudioFieldAdornmentProvider>
+    ? <StudioFieldAdornmentProvider labelHidden trailing={holdsPicker ? syntaxPicker : null}>{renderedValueEditor}</StudioFieldAdornmentProvider>
     : renderedValueEditor;
 
   return (
@@ -1540,6 +1524,13 @@ function PropertyRow({
           onClick={() => rowRef.current?.querySelector<HTMLLabelElement>("label[data-hidden='true'], [data-hidden='true'] > label")?.control?.focus()}>{input.displayName || input.name}</span>
         <SensitiveBadge argument={wrapped} />
         {!canRevealConversion ? <span className="wf-property-row-type">{formatInputTypeName(input)}</span> : null}
+        {canExpandEditor && !dictionaryType ? <StudioButton
+          type="button"
+          className="wf-expression-expand-button"
+          aria-label={`Open expanded ${input.displayName || input.name} editor`}
+          title="Open expanded editor"
+          onClick={() => setExpandRequested(true)}
+        ><Maximize2 size={13} /></StudioButton> : null}
         <FieldMenu label={input.displayName || input.name} items={menuItems} anchorRef={chooserAnchorRef} />
         {offersChooseData && chooserOpen ? <DataChooser
           target={{ nodeId: activity.nodeId, inputKey: getInputPropertyName(input) }}
@@ -1550,19 +1541,19 @@ function PropertyRow({
         /> : null}
       </div>
       {input.description ? <p>{input.description}</p> : null}
-      {valueActions && holdsActions ? (
+      {syntaxPicker && holdsPicker ? (
         <div className={`wf-expression-field${editorPresentsField ? "" : " wf-expression-field--boxed"}`}>
           <div className="wf-expression-editor">
             {fieldEditor}
             {renderExpressionDiagnostics(inlineDiagnostics)}
           </div>
-          {editorPresentsField ? null : valueActions}
+          {editorPresentsField ? null : syntaxPicker}
         </div>
       ) : (
         <>
-          {valueActions ? <div className="wf-expression-field wf-expression-field--boxed">
+          {syntaxPicker ? <div className="wf-expression-field wf-expression-field--boxed">
             <span className="wf-expression-editor wf-expression-kind">{collectionSummary}</span>
-            {valueActions}
+            {syntaxPicker}
           </div> : null}
           {fieldEditor}
           {renderExpressionDiagnostics(inlineDiagnostics)}
@@ -1676,7 +1667,7 @@ function PropertyRow({
           <StudioButton type="button" onClick={dynamicOptions.retry}>Retry</StudioButton>
         </div>
       ) : null}
-      {provider && dynamicOptions.status === "ready" && dynamicOptions.options.length === 0 ? (
+      {provider && !takesUnlistedValues && dynamicOptions.status === "ready" && dynamicOptions.options.length === 0 ? (
         <p className="wf-property-options-status" role="status">No options available.</p>
       ) : null}
       {/* User interaction opens this after rowRef mounts. The overlay is position:fixed and must
@@ -1689,7 +1680,6 @@ function PropertyRow({
         <div className="wf-tokens" ref={portalThemeRef}>
           <ExpandedPropertyEditor
             input={input}
-            dictionarySessionScope={dictionarySessionScope}
             value={editorValue}
             ownerValue={value}
             syntax={syntax}
@@ -1734,7 +1724,6 @@ function arePropertyRowPropsEqual(previous: PropertyRowProps, next: PropertyRowP
     previous.focusInputKey !== next.focusInputKey ||
     previous.focusInputRequest !== next.focusInputRequest ||
     previous.expressionTooling !== next.expressionTooling ||
-    previous.dictionarySessionScope !== next.dictionarySessionScope ||
     previous.expressionEditorSessionScope !== next.expressionEditorSessionScope ||
     previous.toolingAuthorizationAvailable !== next.toolingAuthorizationAvailable ||
     previous.toolingAuthorizationEpoch !== next.toolingAuthorizationEpoch ||
@@ -1846,7 +1835,6 @@ function copyThemeCustomProperties(source: Element | null, target: HTMLElement |
 
 function ExpandedPropertyEditor({
   input,
-  dictionarySessionScope,
   value,
   ownerValue,
   syntax,
@@ -1869,7 +1857,6 @@ function ExpandedPropertyEditor({
   onClose
 }: {
   input: StudioActivityInputDescriptor;
-  dictionarySessionScope: string;
   value: unknown;
   ownerValue: unknown;
   syntax: string;
@@ -1958,7 +1945,6 @@ function ExpandedPropertyEditor({
             {dictionaryType ? (
               <DictionaryValueEditor
                 input={input}
-                sessionScopeKey={dictionarySessionScope}
                 valueTypeName={dictionaryType.valueTypeName}
                 value={value}
                 editors={propertyEditors}
@@ -2060,15 +2046,16 @@ function renderEditor(
 }
 
 function GenericTextExpressionEditor({ descriptor, syntax, value, disabled, initialFocus, onChange }: StudioExpressionEditorProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (initialFocus) inputRef.current?.focus();
   }, [initialFocus, syntax]);
 
   return (
-    <StudioField label={`${descriptor.displayName || descriptor.name} expression`}><input
-      type="text"
+    <StudioField label={`${descriptor.displayName || descriptor.name} expression`}><textarea
+      className="studio-growing-text"
+      rows={1}
       aria-label={`${descriptor.displayName || descriptor.name} expression`}
       value={value == null ? "" : String(value)}
       disabled={disabled}
@@ -2224,6 +2211,11 @@ export function ConversionControl({
   );
 }
 
+/** What the button inside a field says: "fx" offers an expression, anything else names what the field holds now. */
+function syntaxMark(syntax: string, descriptor: StudioExpressionDescriptor | undefined) {
+  return syntax === "Literal" ? "fx" : descriptor?.shortName || descriptor?.displayName || syntax;
+}
+
 export function SyntaxPicker({
   label,
   value,
@@ -2256,8 +2248,19 @@ export function SyntaxPicker({
   const className = [
     "wf-syntax-picker-trigger",
     inline ? variant : "",
+    inline && value === "Literal" ? "literal" : "",
     open ? "open" : ""
   ].filter(Boolean).join(" ");
+
+  // The code editor keeps its text clear of an inline picker, which lies on top of it.
+  useEffect(() => {
+    const picker = triggerRef.current?.parentElement;
+    const field = picker?.closest<HTMLElement>(".wf-expression-field");
+    if (!inline || !field || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => field.style.setProperty("--wf-expression-picker-width", `${picker!.offsetWidth}px`));
+    observer.observe(picker!);
+    return () => observer.disconnect();
+  }, [inline]);
 
   useEffect(() => {
     if (!open) return;
@@ -2356,7 +2359,7 @@ export function SyntaxPicker({
         onClick={() => open ? closePicker(false) : openPicker()}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span>{selectedName}</span>
+        <span>{inline ? syntaxMark(value, selected) : selectedName}</span>
       </StudioButton>
       <AnchoredPopover
         anchorRef={triggerRef}
@@ -2672,7 +2675,7 @@ function isSingleLineInput(input: StudioActivityInputDescriptor, editorId: strin
 
 function isExpandableTextInput(input: StudioActivityInputDescriptor, editorId: string | undefined) {
   const uiHint = input.uiHint?.toLowerCase();
-  if (uiHint === "checkbox" || uiHint === "dropdown") return false;
+  if (uiHint === "checkbox" || uiHint === "dropdown" || uiHint === "combobox") return false;
   if (editorId && !inlineTextEditorIds.has(editorId) && uiHint !== "multiline") return false;
 
   const normalizedType = input.typeName.split(",", 1)[0]?.trim().toLowerCase();

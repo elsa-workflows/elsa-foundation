@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- These checks exercise the experimental actor provider contracts directly. -->
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit" />
+    <ProjectReference Include="../Testing/Elsa.Actors.Testing.csproj" />
+  </ItemGroup>
+</Project>

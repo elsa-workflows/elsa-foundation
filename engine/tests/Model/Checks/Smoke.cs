@@ -78,22 +78,22 @@ internal static class Smoke
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
             Console.WriteLine($"every activity, {mode}");
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
             // The host's transport sees each outbound effect with the key its activity put in it.
             var outbound = new List<OutboundSending>();
-            var owner = new Owner("n1", 0, store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
+            var owner = new Owner("n1", 0, store.Store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
             await owner.StartAsync();
             var key = new JsonObject { ["key"] = "k-" + mode };
             owner.Worker.Post(new Message("m1", InstanceRef.In(0, "listener"), Kinds.Start, Start: NativeModel.Spec("smoke-listener", mode, key)), fresh: true);
             owner.Worker.Post(new Message("m2", InstanceRef.In(0, "all"), Kinds.Start, Start: NativeModel.Spec("smoke-all", mode, key.DeepClone().AsObject())), fresh: true);
             await owner.PumpAsync();
-            await EventRouting.PublishAsync(store, new EventRow("event:go-k-" + mode, "e-go", "null", Environment.TickCount64 + 60_000));
-            await owner.PumpAsync(poll: true, until: () => owner.Status("0/all") == InstanceStatus.Finished && owner.Status("0/listener") == InstanceStatus.Finished && store.Instances.Values.Count(i => i.Definition == "smoke-child" && i.Status == InstanceStatus.Finished) == 2 && store.Messages.Values.All(m => m.Done), keepPolling: true);
+            await store.PublishAsync(new EventRow("event:go-k-" + mode, "e-go", "null", Environment.TickCount64 + 60_000));
+            await owner.PumpAsync(poll: true, until: () => owner.Status("0/all") == InstanceStatus.Finished && owner.Status("0/listener") == InstanceStatus.Finished && store.Instances.Values.Count(i => i.Definition == "smoke-child" && i.Status == InstanceStatus.Finished) == 2 && store.AllMessagesDone, keepPolling: true);
             var state = owner.State("0/all")!;
             Check(state.Variables["output"]?.GetValue<string>() == Expected, $"output is '{state.Variables["output"]}'");
             Check(owner.State("0/listener")!.Variables["output"]?.GetValue<string>() == "heard", "the published event resumed the listener");
             Check(store.Instances.Values.Count(i => i.Definition == "smoke-child" && i.Status == InstanceStatus.Finished) == 2, "two children finished, one waited for, one detached");
-            Check(store.Subscriptions.Count == 0 && store.Messages.Values.All(m => m.Done), "no subscription and no message left");
+            Check(store.Subscriptions.Count == 0 && store.AllMessagesDone, "no subscription and no message left");
             Check(state.Frames.Count == 0 && state.Agenda.Count == 0 && state.Waits.Count == 0, "no frame, work or wait left in the state");
             var http = outbound.SingleOrDefault(o => o.Effect is HttpSendEffect);
             var mail = outbound.SingleOrDefault(o => o.Effect is EmailSendEffect);
@@ -113,13 +113,13 @@ internal static class Smoke
 
         Console.WriteLine("cancel");
         {
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
-            var owner = new Owner("n1", 0, store, registry, new Network());
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
+            var owner = new Owner("n1", 0, store.Store, registry, new Network());
             await owner.StartAsync();
             owner.Worker.Post(new Message("m1", InstanceRef.In(0, "w"), Kinds.Start, Start: NativeModel.Spec("smoke-wait")), fresh: true);
             await owner.PumpAsync();
             Check(store.Subscriptions.Count == 1, "the wait is a subscription");
-            await store.AddAsync(new Message("c1", InstanceRef.In(0, "w"), NativeKinds.Cancel, KeepUntil: Environment.TickCount64 + 60_000));
+            await store.Store.AddAsync(new Message("c1", InstanceRef.In(0, "w"), NativeKinds.Cancel, KeepUntil: Environment.TickCount64 + 60_000));
             await owner.PumpAsync(poll: true, until: () => owner.Status("0/w") == InstanceStatus.Cancelled);
             Check(store.Subscriptions.Count == 0, "cancelled: the subscription is gone");
         }
@@ -127,8 +127,8 @@ internal static class Smoke
         Console.WriteLine("Flowchart: an All join after a decision");
         foreach (var mode in new[] { Modes.Balanced, Modes.Durable })     // Ephemeral leaves no row to read
         {
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
-            var owner = new Owner("n1", 0, store, registry, new Network());
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
+            var owner = new Owner("n1", 0, store.Store, registry, new Network());
             await owner.StartAsync();
             owner.Worker.Post(new Message("m1", InstanceRef.In(0, "dj"), Kinds.Start, Start: NativeModel.Spec("smoke-decision-join", mode)), fresh: true);
             await owner.PumpAsync(until: () => owner.Status("0/dj") is InstanceStatus.Finished);
@@ -140,8 +140,8 @@ internal static class Smoke
 
         Console.WriteLine("Flowchart: a run started by a trigger inside it");
         {
-            var store = new InMemoryStore(1, () => Environment.TickCount64);
-            var owner = new Owner("n1", 0, store, registry, new Network());
+            var store = new InMemoryFixture(1, () => Environment.TickCount64);
+            var owner = new Owner("n1", 0, store.Store, registry, new Network());
             await owner.StartAsync();
             owner.Worker.Post(new Message("m1", InstanceRef.In(0, "ft"), Kinds.Start, Start: NativeModel.Spec("smoke-flow-trigger", Modes.Balanced, triggerNode: "go", trigger: JsonValue.Create("hi"))), fresh: true);
             await owner.PumpAsync(until: () => owner.Status("0/ft") is InstanceStatus.Finished);
@@ -163,9 +163,9 @@ internal static class Smoke
         Console.WriteLine("HTTP 1 and 5: a request starts the workflow; the response is released after the commit of its turn");
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced })
         {
-            var store = new InMemoryStore(1, Now);
+            var store = new InMemoryFixture(1, Now);
             var network = new Network();
-            var owner = new Owner("n1", 0, store, registry, network);
+            var owner = new Owner("n1", 0, store.Store, registry, network);
             await owner.StartAsync();
             var rowsAtRelease = -1;
             network.OnAnswer = _ => rowsAtRelease = store.Instances.Count;
@@ -175,9 +175,9 @@ internal static class Smoke
                 mode == Modes.Ephemeral ? "Ephemeral: nothing written; released at once" : "Balanced: released after the row was committed");
         }
         {
-            var store = new InMemoryStore(1, Now);
+            var store = new InMemoryFixture(1, Now);
             var network = new Network();
-            var owner = new Owner("n1", 0, store, registry, network);
+            var owner = new Owner("n1", 0, store.Store, registry, network);
             await owner.StartAsync();
             var rowsAtRelease = -1;
             network.OnAnswer = _ => rowsAtRelease = store.Instances.Count;
@@ -187,9 +187,9 @@ internal static class Smoke
 
         Console.WriteLine("HTTP 2: respond, then continue");
         {
-            var store = new InMemoryStore(1, Now);
+            var store = new InMemoryFixture(1, Now);
             var network = new Network();
-            var owner = new Owner("n1", 0, store, registry, network);
+            var owner = new Owner("n1", 0, store.Store, registry, network);
             await owner.StartAsync();
             string? id = null;
             network.OnAnswer = reply => id = reply.Key[..reply.Key.IndexOf('#')];
@@ -202,9 +202,9 @@ internal static class Smoke
         Console.WriteLine("HTTP 3: a wait before the response");
         foreach (var path in new[] { "quotes", "slow" })
         {
-            var store = new InMemoryStore(1, Now);
+            var store = new InMemoryFixture(1, Now);
             var network = new Network();
-            var owner = new Owner("n1", 0, store, registry, network);
+            var owner = new Owner("n1", 0, store.Store, registry, network);
             await owner.StartAsync();
             var released = false;
             network.OnAnswer = _ => released = true;
@@ -214,8 +214,8 @@ internal static class Smoke
 
         Console.WriteLine("HTTP 4: a second request resumes the workflow waiting at an HttpEndpoint");
         {
-            var store = new InMemoryStore(1, Now);
-            var owner = new Owner("n1", 0, store, registry, new Network());
+            var store = new InMemoryFixture(1, Now);
+            var owner = new Owner("n1", 0, store.Store, registry, new Network());
             await owner.StartAsync();
             var first = await owner.Http.SendAsync(Post("orders", new { id = 42 }), owner.Worker, Modes.Balanced, () => owner.PumpAsync());
             Check(first.Body?.GetValue<string>() == "waiting for approval of 42", $"one node, first: '{first.Body}'");
@@ -226,8 +226,8 @@ internal static class Smoke
         }
         {
             var network = new Network();
-            var store = new InMemoryStore(2, Now);
-            var (a, b) = (new Owner("A", 0, store, registry, network), new Owner("B", 1, store, registry, network));
+            var store = new InMemoryFixture(2, Now);
+            var (a, b) = (new Owner("A", 0, store.Store, registry, network), new Owner("B", 1, store.Store, registry, network));
             await a.StartAsync();
             await b.StartAsync();
             var first = await a.Http.SendAsync(Post("orders", new { id = 43 }), a.Worker, Modes.Balanced, () => a.PumpAsync());
@@ -240,16 +240,16 @@ internal static class Smoke
                 $"two nodes: answered on B by the owner on A, {network.Hops} hop: '{second.Body}'");
         }
         {
-            var store = new InMemoryStore(1, Now);
+            var store = new InMemoryFixture(1, Now);
             var network = new Network();
-            var owner = new Owner("n1", 0, store, registry, network);
+            var owner = new Owner("n1", 0, store.Store, registry, network);
             await owner.StartAsync();
             await owner.Http.SendAsync(Post("orders", new { id = 44 }), owner.Worker, Modes.Balanced, () => owner.PumpAsync());
             var lost = await owner.Http.SendAsync(Post("orders/44/approve", new { by = "lee" }), owner.Worker, Modes.Balanced, async () =>
             {
                 await owner.Worker.PollAsync();
                 await owner.Worker.DisposeAsync();       // explicitly stand down before the turn runs
-                await owner.Host.ActivateAsync(owner.Worker.Partition);
+                await owner.Worker.ActivateAsync(owner.Worker.Partition);
                 await owner.PumpAsync(poll: true);
             });
             var finished = store.Instances.Values.Single().Status;

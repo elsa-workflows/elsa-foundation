@@ -31,7 +31,7 @@ internal static class SqliteRootIngressChecks
             await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),
                 "SQLite ingress requires an installed store");
             await using var db = Open();
-            await RefusedAsync<ArgumentOutOfRangeException>(() => ProductStore.PrepareAsync(db, token, FoundationRootCreator.MaxPartitions + 1),
+            await RefusedAsync<ArgumentOutOfRangeException>(() => ProductStore.PrepareAsync(db, token, AdmissionProbe.MaxPartitions + 1),
                 "a store refuses more partitions than a reference can name");
             await ProductStore.PrepareAsync(db, token, 2);
             var foundation = await SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token);
@@ -50,7 +50,7 @@ internal static class SqliteRootIngressChecks
                     : "concurrent starts through case aliases share one lease and replay the issued reference");
 
             var creatorRow = await db.Messages.AsNoTracking().SingleAsync(token);
-            var creator = CreatorRows.Decode(creatorRow);
+            var creator = AdmissionProbe.DecodeCreator(creatorRow);
             Require(creator is { Id: "start", Due: 0, TargetCreation: 1 } && creator.Start?.Input == Payload
                 && creatorRow.Payload is null && creatorRow.KeepUntil is null,
                 "the creator preserves explicit due zero and exactly round-trips otherwise unrepresentable input code units");
@@ -62,7 +62,7 @@ internal static class SqliteRootIngressChecks
                 sends.All(result => result.Actor == root),
                 "a pending creator accepts exact-reference sends and records one occurrence for duplicate concurrent sends");
             var initial = await db.Messages.AsNoTracking().Where(row => row.InboxScope == InboxKey.OccurrenceScope).SingleAsync(token);
-            var decoded = DirectRows.Decode(initial, root.Id);
+            var decoded = AdmissionProbe.DecodeDirect(db, initial, root.Id);
             Require(decoded is { Id: "send", Kind: "advance", Due: 0, TargetCreation: 1 } &&
                 decoded.Payload == Payload && initial.KeepUntil > 0 && initial.Seq > creatorRow.Seq,
                 "the direct occurrence preserves the envelope, retention bound, and creator-before-input order");
@@ -126,7 +126,7 @@ internal static class SqliteRootIngressChecks
 
             await RefusedAsync<NotSupportedException>(() => foundation.RequestAsync(scope, target, "held", "advance", null, null, new(null, 1), token).AsTask(),
                 "staged SQLite ingress requires the later held-reply slice before it accepts requests");
-            await db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId).ExecuteDeleteAsync(token);
+            await StoreMarker.DeleteAsync(db, token);
             await RefusedAsync<StoreFormatException>(() => SendAsync("after-marker-change"),
                 "an already open ingress rechecks the store stamp in its write transaction");
             return 0;

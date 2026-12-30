@@ -1,39 +1,12 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
-/// <summary>What staging a change to an activation projection in the caller's transaction did (#2230).</summary>
-internal enum ProjectionStaging
-{
-    /// <summary>The change is tracked, for the caller to save and commit.</summary>
-    Staged,
-
-    /// <summary>Nothing needed to change: the switch is made, or there is no projection to delete.</summary>
-    Unchanged,
-
-    /// <summary>A projection state moved while it was read; the caller rolls back and reads again.</summary>
-    Moved,
-
-    /// <summary>The projection serves, so a deletion that spares a serving projection left it alone.</summary>
-    Serves
-}
-
 internal static class EfRuntimeOperationalStoreSupport
 {
-    /// <summary>
-    /// The retry an activation projection switch of either EF projection store runs through, and the trigger-binding
-    /// store's read of a projection's state (#2265). An attempt that read a state that moved asks for another itself. One
-    /// whose write lost to a revision another writer moved, or that the provider chose as a deadlock victim, is retried
-    /// once its own transaction has rolled back (<see cref="TryCommitAndClearAsync"/>). Each call says what running out means.
-    /// </summary>
-    public static readonly EfWriteRetry ProjectionSwitches = new(
-        EfWriteRetry.DefaultMaxAttempts,
-        exception => EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.Transient));
-
     /// <summary>
     /// The retry for a store's own serializable transaction. PostgreSQL can refuse one for what another transaction read and
     /// wrote at any statement, the commit included, so a transient conflict counts as a lost race also outside a save.
@@ -53,19 +26,6 @@ internal static class EfRuntimeOperationalStoreSupport
     private static bool LostSerializableRace(Exception exception) =>
         EfRelationalExceptionClassifier.IsTransientWriteConflict(exception) ||
         EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey);
-
-    /// <summary>
-    /// Whether the activation projection state <paramref name="state"/> selects no longer stands where <paramref name="read"/>
-    /// saw it, or no longer stands missing when it was. Its generation is compared (<see cref="IActivationProjectionState"/>),
-    /// so a projection deleted and prepared again with other content has moved, though its revision is back where it was.
-    /// Read without tracking, so a tracked state cannot answer for the row.
-    /// </summary>
-    public static async Task<bool> StateMovedAsync<TState>(IQueryable<TState> state, TState? read, CancellationToken ct)
-        where TState : class, IActivationProjectionState =>
-        await state.AsNoTracking().Select(x => new ProjectionGeneration(x.Revision, x.ProjectionFingerprint)).SingleOrDefaultAsync(ct)
-        != (read is null ? null : new ProjectionGeneration(read.Revision, read.ProjectionFingerprint));
-
-    private sealed record ProjectionGeneration(long Revision, string ProjectionFingerprint);
 
     /// <summary>Saves the context's changes, unless there are none, commits the store's own transaction, and clears the tracker.</summary>
     public static async Task CommitAndClearAsync(this DbContext context, IDbContextTransaction transaction, CancellationToken ct,
@@ -109,17 +69,13 @@ internal static class EfRuntimeOperationalStoreSupport
         }
     }
 
-    /// <summary>Commits the store's own transaction once, with no retry (<see cref="TryCommitAndClearAsync"/>).</summary>
-    public static Task CommitMutationAndClearAsync(this DbContext context, IDbContextTransaction transaction, string operation, CancellationToken ct) =>
-        context.TryCommitAndClearAsync(transaction, retry: null, operation, ct);
-
     /// <summary>
     /// What <paramref name="operation"/> reports for a commit that failed with <paramref name="failure"/>, or for a retry that
-    /// ran out on it: a lost race, or no failure at all when the last attempt read a state that moved, changed concurrently;
-    /// a transient conflict, as one; any other provider failure, as not committed.
+    /// ran out on it: a lost race, as changed concurrently; a transient conflict, as one; any other provider failure, as
+    /// not committed.
     /// </summary>
-    public static InvalidOperationException CommitFailure(string operation, Exception? failure) =>
-        failure is null || EfRelationalExceptionClassifier.IsSaveConflict(failure, EfWriteConflict.Concurrency) ? ChangedConcurrently(operation, failure)
+    public static InvalidOperationException CommitFailure(string operation, Exception failure) =>
+        EfRelationalExceptionClassifier.IsSaveConflict(failure, EfWriteConflict.Concurrency) ? ChangedConcurrently(operation, failure)
         : EfRelationalExceptionClassifier.IsTransientWriteConflict(failure) ? new($"{operation} encountered a transient write conflict; retry the operation.", failure)
         : new($"{operation} could not be committed.", failure);
 

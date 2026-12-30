@@ -1,0 +1,37 @@
+[
+  {
+    "activity": "Shop.Products.GetPrice",
+    "description": "Finds the price of a product.",
+    "path": "products/price",
+    "inputs": [{ "name": "Product", "type": "String" }],
+    "result": "Decimal"
+  },
+  {
+    "activity": "Shop.Orders.Place",
+    "description": "Places an order and returns its number.",
+    "path": "orders",
+    "inputs": [
+      { "name": "Product", "type": "String" },
+      { "name": "Quantity", "type": "Int32" }
+    ],
+    "result": "String"
+  },
+  {
+    "activity": "Shop.Shipments.Book",
+    "description": "Books a shipment and returns its tracking code when the carrier has accepted it.",
+    "path": "shipments",
+    "inputs": [{ "name": "Order", "type": "String" }],
+    "needsApiKey": true,
+    "result": "String"
+  },
+  {
+    "activity": "Shop.Orders.Confirm",
+    "description": "Tells the customer that the order is on its way.",
+    "path": "orders/confirm",
+    "inputs": [
+      { "name": "Order", "type": "String" },
+      { "name": "TrackingCode", "type": "String" }
+    ],
+    "result": "Boolean"
+  }
+]

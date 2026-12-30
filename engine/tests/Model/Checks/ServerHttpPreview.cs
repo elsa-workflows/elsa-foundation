@@ -37,7 +37,7 @@ internal static class ServerHttpPreview
         EngineDb Open() => ProductStore.OpenServer(options);
         await using var db = Open();
         Require(await ServerDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
@@ -226,7 +226,7 @@ internal static class ServerHttpPreview
             return accepted;
         }
 
-        async Task<EfStore.RootImage> DriveAsync(Worker worker, EfStore source, ActorCore.ActorRef reference, string targetTenant, long revision)
+        async Task<StoreProbe.RootSnapshot> DriveAsync(OwnerDriver worker, ComposedStore source, ActorCore.ActorRef reference, string targetTenant, long revision)
         {
             for (var pass = 0; pass < 20; pass++)
             {

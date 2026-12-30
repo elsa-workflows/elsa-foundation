@@ -72,12 +72,18 @@ public sealed class SendHttpRequest(
     /// Optional request body text, encoded with the declared charset or UTF-8. A value that is not text is sent as its
     /// JSON text. Empty text sends an empty body; null sends none.
     /// </summary>
-    [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
+    [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
     [JsonConverter(typeof(HttpBodyTextJsonConverter))]
     public string? Content { get; set; }
 
     /// <summary>Media type and optional charset for the request body. Defaults to <c>text/plain</c> with UTF-8.</summary>
-    [ActivityInput(Key = nameof(ContentType), DefaultValue = "text/plain", DefaultSyntax = "Literal", Options = ["text/plain", "application/json"], Tier = InputTier.Optional)]
+    [ActivityInput(
+        Key = nameof(ContentType),
+        UIHint = ActivityInputUIHints.ComboBox,
+        Options = ["text/plain", "application/json", "application/x-www-form-urlencoded", "application/xml"],
+        DefaultValue = "text/plain",
+        DefaultSyntax = "Literal",
+        Tier = InputTier.Optional)]
     public string? ContentType { get; set; }
 
     /// <summary>

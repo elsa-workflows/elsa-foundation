@@ -8,7 +8,7 @@ internal static partial class PlaybackChecks
 {
     private static void CheckProjectionBoundary()
     {
-        JournalAppend[] journal =
+        JournalProbe.Append[] journal =
         [
             new(3, 5, new("3/one", 7, "[null,null]", 2)),
             new(1, 5, new("1/other", 2, "null", 1)),
@@ -17,7 +17,7 @@ internal static partial class PlaybackChecks
         var observed = new List<ActorJournalRow>();
         IActorRowStager? previous = null;
         var gap = new PlaybackInvalidSlot(0);
-        var batch = PlaybackBatch.Stage(new ProbeProjector((row, rows) =>
+        var batch = JournalProbe.Stage(WorkflowJournalMapping.Create(new ProbeProjector((row, rows) =>
         {
             if (previous is not null)
                 Require(Refused(() => previous.Stage(gap)), "the preceding append no longer accepts rows");
@@ -29,7 +29,7 @@ internal static partial class PlaybackChecks
                     Refused(() => rows.Stage(new PlaybackCandidate((int)row.EntryCount, "a", "{}", null))),
                 "staged slots must belong to the current append");
             rows.Stage(gap);
-        }), journal);
+        })), journal);
         Require(observed.SequenceEqual(journal.Select(append => append.Row)), "projection preserves append order");
         Require(batch.Gaps.Select(g => ((int)g[0]!, (long)g[1]!, (int)g[2]!))
                 .SequenceEqual([(3, 5L, 0), (1, 5L, 0), (3, 8L, 0)]),
@@ -40,13 +40,13 @@ internal static partial class PlaybackChecks
         observed.Clear();
         try
         {
-            PlaybackBatch.Stage(new ProbeProjector((row, rows) =>
+            JournalProbe.Stage(WorkflowJournalMapping.Create(new ProbeProjector((row, rows) =>
             {
                 observed.Add(row);
                 previous = rows;
                 rows.Stage(gap);
                 throw failure;
-            }), journal);
+            })), journal);
             throw new InvalidOperationException("A failed projector returned a batch.");
         }
         catch (InvalidOperationException error) when (error == failure)

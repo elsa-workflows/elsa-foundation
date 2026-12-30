@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The EF Core mappings for actor storage in a composed database.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.EntityFrameworkCore" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Actors.Persistence.EntityFrameworkCore.Testing" /></ItemGroup>
+</Project>

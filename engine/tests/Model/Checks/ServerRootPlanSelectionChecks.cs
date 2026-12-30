@@ -21,7 +21,7 @@ internal static class ServerRootPlanSelectionChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -49,8 +49,8 @@ internal static class ServerRootPlanSelectionChecks
         var foreign = await Start(red, "foreign-eligible", NativeSource(complete: false));
 
         var ownerStore = Store();
-        var host = new DurableHost([new Worker("plan-selection-owner", 0, ownerStore,
-            await ProductStore.BindOwnerAsync(ownerStore, actorType, stop), new WorkerOptions { Partitions = 1 })]);
+        var host = new OwnerHost([new OwnerDriver("plan-selection-owner", 0, ownerStore.WorkerStore,
+            await ProductStore.BindOwnerAsync(ownerStore, actorType, stop), new DriverOptions { Partitions = 1 })]);
         await host.HeartbeatAsync(Defaults.Lease, stop);
         await using var owner = await host.ActivateAsync(0, stop)
             ?? throw new InvalidOperationException("The fixture owner could not take its partition.");

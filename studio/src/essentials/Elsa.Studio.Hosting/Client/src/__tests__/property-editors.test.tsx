@@ -168,7 +168,7 @@ function renderTypedEditor(id: string, descriptor: StudioActivityInputDescriptor
       {...props}
     />
   ));
-  return container.querySelector<HTMLInputElement>("input")!;
+  return container.querySelector<HTMLInputElement>("input, textarea")!;
 }
 
 function resolves(id: string, descriptor: StudioActivityInputDescriptor, scope: "element" | "collection" = "element") {
@@ -244,6 +244,57 @@ describe("TimeSpan activity property editor", () => {
 
     typeInto(input, "30 seconds");
     expect(container.querySelector(".studio-property-error")?.textContent).toMatch(/hh:mm:ss/);
+  });
+});
+
+describe("text property editors", () => {
+  function edit(id: string, value: string, next: string) {
+    const changes: unknown[] = [];
+    const field = renderTypedEditor(id, { name: "Text", typeName: "System.String" }, { value, onChange: change => changes.push(change) });
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, next);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    field.dispatchEvent(enter);
+    return { changes, takesEnter: !enter.defaultPrevented };
+  }
+
+  it("takes no line breaks in single-line text, but keeps the ones it already has", () => {
+    expect(edit("studio.property.singleline", "/orders", "/orders\n/new")).toEqual({ changes: ["/orders /new"], takesEnter: false });
+    expect(edit("studio.property.singleline", "a\nb", "a\nbc").changes).toEqual(["a\nbc"]);
+  });
+
+  it("takes line breaks in multiline text", () => {
+    expect(edit("studio.property.multiline", "Dear", "Dear\ncustomer")).toEqual({ changes: ["Dear\ncustomer"], takesEnter: true });
+  });
+});
+
+describe("combo box activity property editor", () => {
+  const contentType: StudioActivityInputDescriptor = {
+    name: "ContentType",
+    typeName: "System.String",
+    uiHint: "combobox",
+    uiSpecifications: { options: [{ label: "JSON", value: "application/json" }] }
+  };
+  const winner = (scope: "element" | "collection") => [...builtInPropertyEditors]
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+    .find(editor => resolves(editor.id, contentType, scope))?.id;
+
+  it("takes the value of a listed option and any other text", () => {
+    const changes: unknown[] = [];
+    const input = renderTypedEditor("studio.property.combobox", contentType, { onChange: change => changes.push(change) });
+
+    flushSync(() => input.click());
+    flushSync(() => document.querySelector<HTMLElement>("[role='option']")!.click());
+    typeInto(input, "text/calendar");
+
+    expect(changes).toEqual(["application/json", "text/calendar"]);
+  });
+
+  it("edits a single value and each item of a list, not the list as a whole", () => {
+    expect(winner("element")).toBe("studio.property.combobox");
+    expect(winner("collection")).toBeUndefined();
   });
 });
 

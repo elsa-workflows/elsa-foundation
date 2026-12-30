@@ -69,7 +69,7 @@ public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator, IActivit
     private const string VariableRefusedCode = "javascript.variable.refused";
 
     /// <summary>The JavaScript program to execute.</summary>
-    [ActivityInput(Key = "script")]
+    [ActivityInput(Key = "script", UIHint = ActivityInputUIHints.MultiLine)]
     [JsonConverter(typeof(ScriptTextConverter))]
     [Required]
     public string Script { get; set; } = "";

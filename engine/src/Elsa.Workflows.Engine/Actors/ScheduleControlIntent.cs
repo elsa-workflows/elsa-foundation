@@ -1,28 +1,13 @@
+using Elsa.Actors.Admissions;
+using Elsa.Actors.Durable;
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Core;
-using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
+using static Elsa.Actors.Admissions.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;
-
-/// <summary>A schedule's host-owned key, qualified by the tenant on every store access.</summary>
-internal readonly record struct ScheduleRootKey(string Definition, string Key)
-{
-    internal void Validate()
-    {
-        if (string.IsNullOrWhiteSpace(Definition) || string.IsNullOrWhiteSpace(Key) ||
-            !FoundationMetadataLimits.FitsLiveWaitName(Definition) || !FoundationMetadataLimits.FitsLiveWaitName(Key))
-            throw new ArgumentException("Invalid schedule root identity.");
-    }
-
-    // Creator operations are local to each generated root. The inventory row owns deduplication by key.
-    internal string CreatorOperation => "schedule/" + FoundationRootCreator.OperationDigest(Key);
-
-    /// <summary>The start of the actor name of every schedule root of the tenant.</summary>
-    internal static string NamePrefix(string tenant) => tenant + "_schedule_";
-}
 
 /// <summary>One trusted Set or Stop of a schedule at a revision, and the message that carries it to the schedule actor.</summary>
 internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision, ScheduleControlKind Kind, string? SetHeader)
@@ -96,18 +81,19 @@ internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision,
 
     internal ScheduleControlMessage Encode(string tenant, string actorType, string reference)
     {
-        var metadata = new StoredScheduleControl(tenant, actorType, Key.Definition, Key.Key, Revision, Kind, Fingerprint(tenant, actorType));
+        var metadata = new StoredScheduleControl(tenant, actorType, Key.Definition, Key.Key, Revision, (StoredScheduleControlKind)Kind, Fingerprint(tenant, actorType));
         var (header, body, kind) = EncodeDirect(Operation, 1, MessageKind, Payload, null, held: false, scheduleControl: metadata);
         if (!FitsEnvelope(header, body))
-            throw new Elsa.Workflows.Engine.Durable.MetadataLimitExceeded(nameof(SetHeader), FoundationMetadataLimits.RootContentBytes);
+            throw new Elsa.Actors.Durable.MetadataLimitExceeded(nameof(SetHeader), FoundationMetadataLimits.RootContentBytes);
         return new($"{reference}/{FoundationRootCreator.OperationDigest(Operation)}/{Guid.NewGuid():N}", header, body, kind);
     }
 
     /// <summary>Checks that a stored control message still says what its recorded intent says.</summary>
     internal static void RequireStored(StoredScheduleControl control, string operation, string kind, string? payload)
     {
-        var intent = new ScheduleControlIntent(new(control.Definition, control.Key), control.Revision, control.Kind,
-            control.Kind == ScheduleControlKind.Set ? payload : null);
+        var controlKind = (ScheduleControlKind)control.Kind;
+        var intent = new ScheduleControlIntent(new(control.Definition, control.Key), control.Revision, controlKind,
+            controlKind == ScheduleControlKind.Set ? payload : null);
         try
         {
             if (control.Tenant is not { Length: >= 1 and <= 64 } ||

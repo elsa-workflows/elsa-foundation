@@ -26,7 +26,7 @@ internal static class ServerRootRetentionChecks
         var beforeLock = new BeforeLock();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(beforeLock).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -46,7 +46,9 @@ internal static class ServerRootRetentionChecks
         var policies = new RootRetention(new DeliveryStore(Open), PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
-        await using var owner = await OwnAsync();
+        var host = await HostAsync();
+        await host.HeartbeatAsync(Defaults.Lease, stop);
+        await using var owner = await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         var expired = await EndAsync(blue, "expired");
         var otherTenant = await EndAsync(red, "expired");
         var running = await StartAsync(blue, "running", Wait);
@@ -75,7 +77,7 @@ internal static class ServerRootRetentionChecks
         await sweeps.CheckExpiryAsync(cold, remembered);
         var scheduled = await EndAsync(blue, "scheduled");
         Check(true, "an owner goes on after the last rows of a run that it remembers are gone");
-        await sweeps.CheckScheduledAsync(cold, scheduled);
+        await sweeps.CheckScheduledAsync(cold.WorkerStore, scheduled);
 
         await sweeps.CheckLeftoversAsync(await EndAsync(blue, "leftovers"));
         var many = new List<ActorCore.ActorRef>();
@@ -103,7 +105,7 @@ internal static class ServerRootRetentionChecks
         {
             var view = (await reads.GetAsync(blue, held, stop))!;
             var admitted = await ingress.SendAsync(blue, new ActorCore.Target.Ref(held), "delete", ActorCore.Kinds.Delete,
-                Elsa.Workflows.Engine.Durable.Json.Write(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: stop);
+                Elsa.Actors.Durable.Json.Write(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: stop);
             Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
         };
         Check(await sweeps.SweepAsync() is { Deleted: 0 } && beforeLock.Run is null, "the sweep leaves the run to the command");
@@ -174,16 +176,16 @@ internal static class ServerRootRetentionChecks
             return run;
         }
 
-        async Task<IScopeActivation> OwnAsync()
+        async Task<OwnerHost> HostAsync()
         {
             var store = Store();
-            var host = new DurableHost([new Worker("retention-owner", 0, store, await ProductStore.BindOwnerAsync(store, actor, stop), new WorkerOptions { Partitions = 1 })]);
-            await host.HeartbeatAsync(Defaults.Lease, stop);
-            return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
+            return new([new OwnerDriver("retention-owner", 0, store.WorkerStore, await ProductStore.BindOwnerAsync(store, actor, stop), new DriverOptions { Partitions = 1 })]);
         }
 
         async Task NextAsync()
         {
+            // The whole check can take longer than one lease.
+            await host.HeartbeatAsync(Defaults.Lease, stop);
             await owner.WokenAsync(null, stop);
             await owner.RunAsync(stop);
         }

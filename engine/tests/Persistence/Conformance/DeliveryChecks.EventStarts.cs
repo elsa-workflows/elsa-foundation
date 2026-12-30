@@ -1,7 +1,7 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
-using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
+using static Elsa.Actors.Persistence.Conformance.Context;
 using ActorStart = Elsa.Actors.Core.StartSpec;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;

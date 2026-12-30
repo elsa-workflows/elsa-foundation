@@ -4,6 +4,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.Recovery;
+using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -153,7 +154,7 @@ internal static class RecurringOccurrenceClaimContract
         Assert.Equal(Due, takenOver.Schedule.NextOccurrence);
 
         Assert.True(await store.SettleClaimAsync(takenOver, Now.AddMinutes(1)));
-        await node().ActivateAsync("publication-b", "publication-a");
+        await SwitchAsync(node(), "publication-b", "publication-a");
         Assert.Equal(Now.AddMinutes(1), (await store.FindAsync(replacement.ScheduleId))!.NextOccurrence);
     }
 
@@ -169,7 +170,7 @@ internal static class RecurringOccurrenceClaimContract
             Slotted("publication-a", "artifact-a", next: Now.AddSeconds(30), createdAt: Due.AddHours(-1)),
             Slotted("publication-a", "artifact-a", next: Due, createdAt: Due.AddHours(-1), node: "node-removed")
         ]);
-        await store.ActivateAsync("publication-a", replacedActivationId: null);
+        await SwitchAsync(store, "publication-a", replacedActivationId: null);
 
         var replacement = Slotted("publication-b", "artifact-b", next: Now.AddSeconds(50), createdAt: Now.AddSeconds(-10));
         await ActivateAsync(store, replacement, replacedActivationId: "publication-a");
@@ -193,7 +194,7 @@ internal static class RecurringOccurrenceClaimContract
         await store.PrepareActivationAsync("publication-b", [replacement]);
 
         clock.SetUtcNow(Now.AddSeconds(40));
-        await store.ActivateAsync("publication-b", "publication-a");
+        await SwitchAsync(store, "publication-b", "publication-a");
 
         Assert.Equal(Now.AddSeconds(30), (await store.FindAsync(replacement.ScheduleId))!.NextOccurrence);
         Assert.Equal(Now.AddSeconds(30), Assert.Single(await store.ClaimDueAsync(Request("pump", clock.GetUtcNow()))).Schedule.NextOccurrence);
@@ -248,18 +249,25 @@ internal static class RecurringOccurrenceClaimContract
         new(RecurringTriggerSchedule.BuildId(activationId, artifactId, node), artifactId, node, "Timer", "hash-claims",
             RecurringScheduleKind.Interval, "PT1M", next, createdAt, activationId, "slot-claims");
 
-    // What the activation coordinator does when an activation fails after its projections switched: the replaced activation
-    // is restored in the candidate's place, then the candidate's projections are removed.
-    private static async Task CompensateAsync(IRecurringTriggerScheduleStore store, string restored, string removed)
-    {
-        await store.ActivateAsync(restored, removed);
-        await store.DeleteByActivationAsync(removed);
-    }
+    // What the activation switch does when it reverts an activation: the replaced activation is restored in the candidate's
+    // place, and the candidate's projection is deleted with it.
+    private static Task CompensateAsync(IRecurringTriggerScheduleStore store, string restored, string removed) =>
+        SwitchAsync(store, restored, removed, deleteReplaced: true);
 
     private static async Task ActivateAsync(IRecurringTriggerScheduleStore store, RecurringTriggerSchedule schedule, string? replacedActivationId)
     {
         await store.PrepareActivationAsync(schedule.ActivationId!, [schedule]);
-        await store.ActivateAsync(schedule.ActivationId!, replacedActivationId);
+        await SwitchAsync(store, schedule.ActivationId!, replacedActivationId);
+    }
+
+    // The store's part of an activation switch, as its backend's switch makes it (ProjectionSteps).
+    private static Task SwitchAsync(IRecurringTriggerScheduleStore store, string activationId, string? replacedActivationId, bool deleteReplaced = false)
+    {
+        if (store is EfRecurringTriggerScheduleStore ef)
+            return ProjectionSteps.SwitchAsync(ef, EfRecurringScheduleStores.Scope, activationId, replacedActivationId, deleteReplaced);
+
+        ProjectionSteps.Switch((IInMemoryActivationProjection)store, activationId, replacedActivationId, deleteReplaced);
+        return Task.CompletedTask;
     }
 }
 
@@ -269,7 +277,7 @@ internal static class RecurringOccurrenceClaimContract
 /// </summary>
 internal sealed class EfRecurringScheduleStores(Func<IInterceptor[], RuntimeDbContext> createContext) : IAsyncDisposable
 {
-    private const string Scope = "recurring-occurrences";
+    public const string Scope = "recurring-occurrences";
     private readonly List<RuntimeDbContext> _contexts = [];
 
     /// <summary>The clock every store reads when an activation takes over an occurrence.</summary>

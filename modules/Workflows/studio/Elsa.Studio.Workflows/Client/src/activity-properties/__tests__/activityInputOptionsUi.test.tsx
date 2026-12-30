@@ -73,7 +73,7 @@ function state(node: ActivityNode): WorkflowDefinitionState {
   return { variables: [], rootActivity: node, inputs: [], outputs: [] };
 }
 
-function renderPanel(context: StudioEndpointContext, node: ActivityNode, objectCollection = false, fieldTier?: string) {
+function renderPanel(context: StudioEndpointContext, node: ActivityNode, objectCollection = false, fieldTier?: string, uiHint?: string) {
   const descriptor = activityInputOptionsDescriptor({
     name: "Field",
     typeName: objectCollection ? "System.Collections.Generic.ICollection`1[System.String]" : "System.String",
@@ -81,6 +81,7 @@ function renderPanel(context: StudioEndpointContext, node: ActivityNode, objectC
   });
   const field = descriptor.inputs.find(input => input.name === "Field")!;
   if (fieldTier !== undefined) field.tier = fieldTier;
+  if (uiHint !== undefined) field.uiHint = uiHint;
   descriptor.inputs.unshift({ name: "Entity", typeName: "System.String", isWrapped: true });
   flushSync(() => root.render(
     <ActivityPropertiesPanel
@@ -203,6 +204,22 @@ describe("dynamic activity input options", () => {
     await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("select[aria-label='Field']")?.disabled).toBe(false));
     expect(postJson).toHaveBeenCalledTimes(2);
     expect(container.querySelector("[role='alert']")).toBeNull();
+  });
+
+  it("lets the author type in a combo box while its options load, fail or are empty", async () => {
+    const postJson = vi.fn().mockRejectedValueOnce(new Error("provider failed")).mockResolvedValueOnce({ options: [] });
+    const field = () => container.querySelector<HTMLSelectElement>("select[aria-label='Field']")!;
+
+    renderPanel(optionsContext(postJson), activity("Customer"), false, undefined, "combobox");
+    expect(field().disabled).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(container.querySelector("[role='alert']")?.textContent).toContain("Options are unavailable"));
+    expect(field().disabled).toBe(false);
+
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-property-options-error button")!.click());
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(container.querySelector("[role='alert']")).toBeNull());
+    expect(container.textContent).not.toContain("No options available.");
   });
 
   it("keeps an Object collection Contribution disabled while dynamic options load or fail", async () => {

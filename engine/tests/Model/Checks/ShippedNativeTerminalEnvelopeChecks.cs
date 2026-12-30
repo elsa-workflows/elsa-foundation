@@ -32,9 +32,9 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 ? await OpenServerAsync(scope, token)
                 : await OpenSqliteAsync(Path.Combine(directory!.FullName, "engine.db"), scope, token);
             await using var database = open();
-            var marker = await database.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.Current, "the installed store has the shipped root format");
-            var cold = new EfStore(open);
+            var marker = await StoreMarker.ReadAsync(database, token, track: true);
+            Check(marker.IsCurrent, "the installed store has the shipped root format");
+            var cold = new ComposedStore(open);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
                 TestWf.Node<Gate>("idle"))));
@@ -44,7 +44,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var committed = new Dictionary<string, InstanceRow>(StringComparer.Ordinal);
             var exact = await StartAsync("exact");
             var overflow = await StartAsync("overflow");
-            EfStore.RootImage saved;
+            StoreProbe.RootSnapshot saved;
             long previousEpoch;
             int exactPadding;
             await using (var original = await OwnAsync("original", new PublicActor([previous])))
@@ -77,7 +77,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
             var content = await ReadPhysicalContentAsync(ended.Actor.Id);
             var journal = await cold.ReadJournalOfAsync(0, ended.Actor.Id, 0, token);
-            Check(content <= EfStore.RootContentBytes && journal.Last() is { Entries: """["end"]""" } end &&
+            Check(content <= StoreProbe.RootContentBytes && journal.Last() is { Entries: """["end"]""" } end &&
                 end.Revision == ended.Revision && journal.Count(entry => entry.Revision == ended.Revision) == 1 &&
                 await database.Messages.AsNoTracking().CountAsync(row => row.Target == ended.Actor.Id && row.Kind == Kinds.Terminate && row.Done, token) == 1 &&
                 await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
@@ -89,12 +89,12 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(Definition), cancellationToken: token)).Actor
                 ?? throw new InvalidOperationException($"The {id} root start was refused.");
 
-            async Task<(EfStore.RootImage Checkpoint, int Padding)> GrowAsync(Worker owner, ActorCore.ActorRef reference, int extraBytes)
+            async Task<(StoreProbe.RootSnapshot Checkpoint, int Padding)> GrowAsync(OwnerDriver owner, ActorCore.ActorRef reference, int extraBytes)
             {
                 var before = await DriveAsync(owner, reference, 1);
                 var state = State(before);
                 var row = committed[reference.Id];
-                var growth = row.FoundationDispatchHeader!.TerminalGrowth;
+                var growth = row.TerminalGrowth();
                 Check(growth == 7 && ReceiptModel.IsOpen(state),
                     "the committed state holds one open receipt with its closure reserve");
                 // Growing replaces the empty padding with ASCII, adding exactly this many UTF-8 bytes.
@@ -105,7 +105,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 {
                     var grown = committed[reference.Id];
                     Check(result.Status == InstanceStatus.Running && result.State == grown.State &&
-                        RowBytes(grown, PublicHeaderReserve) + grown.FoundationDispatchHeader!.TerminalGrowth == Envelope,
+                        RowBytes(grown, PublicHeaderReserve) + grown.TerminalGrowth() == Envelope,
                         $"the exact projected Native envelope commits ({Envelope} bytes)");
                 }
                 else
@@ -122,34 +122,32 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), id, kind, Json.Write(message), cancellationToken: token)).Outcome ==
                     ActorCore.AdmissionOutcome.Accepted, $"the shipped ingress admits {id} to its exact root");
 
-            async Task<Worker> OwnAsync(string name, PublicActor actor)
+            async Task<OwnerDriver> OwnAsync(string name, PublicActor actor)
             {
-                var store = new EfStore(open);
+                var store = new ComposedStore(open);
                 await store.PrepareOwnerAsync(token);
                 var roots = store.BindWorkerNode(actor, null);
-                var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
-                    rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-                    supported: WorkflowContributions.Supported);
-                var observed = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
-                var proxy = (ServerRootParkOpeningChecks.ObservedCommit)observed;
-                proxy.Store = store;
+                var adapter = store.Adapter(roots, actor, issueSelf: false, useChildHandles: false);
+                var observed = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
+                var proxy = (ObservedCommit)observed;
+                proxy.Store = store.WorkerStore;
                 proxy.Write = async (batch, commitToken) =>
                 {
                     var result = await store.CommitAsync(batch, commitToken);
                     if (result.Landed)
                         foreach (var turn in batch.Turns)
-                            if (turn.Row is { FoundationDispatchHeader: { } header } row) committed[header.Reference] = row;
+                            if (turn.Row is { } row && row.DispatchReference() is { } reference) committed[reference] = row;
                     return result;
                 };
-                var owner = new Worker(name, 0, observed, adapter, new WorkerOptions { Partitions = 1, Lease = Lease });
-                var host = new DurableHost([owner]);
+                var owner = new OwnerDriver(name, 0, observed, adapter, new DriverOptions { Partitions = 1, Lease = Lease });
+                var host = new OwnerHost([owner]);
                 await host.HeartbeatAsync(Lease, token);
                 if (await host.ActivateAsync(0, token) == owner) return owner;
                 await owner.DisposeAsync();
                 throw new InvalidOperationException($"The {name} fixture owner did not take its partition.");
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker owner, ActorCore.ActorRef reference, long revision)
+            async Task<StoreProbe.RootSnapshot> DriveAsync(OwnerDriver owner, ActorCore.ActorRef reference, long revision)
             {
                 await owner.WokenAsync(null, token);
                 while (owner.Owns)
@@ -181,7 +179,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         EngineDb Open() => ServerHosting.CreateContext(options, PublicActor.ActorType);
         await using var database = Open();
         Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty database");
-        var store = new EfStore(Open);
+        var store = new ComposedStore(Open);
         await ProductStore.PrepareAsync(Open, token);
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate, cancellationToken: token);
@@ -199,8 +197,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         return (Open, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path));
     }
 
-    private static int Version(EfStore.RootImage image) => Json.Read<JsonElement>(image.TypeData).GetProperty("Version").GetInt32();
-    private static NativeState State(EfStore.RootImage image) => Json.Read<NativeState>(image.State!);
+    private static int Version(StoreProbe.RootSnapshot image) => Json.Read<JsonElement>(image.TypeData).GetProperty("Version").GetInt32();
+    private static NativeState State(StoreProbe.RootSnapshot image) => Json.Read<NativeState>(image.State!);
 
     private static void Check(bool pass, string description)
     {

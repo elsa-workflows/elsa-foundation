@@ -63,10 +63,9 @@ test("the activity inspector preserves a JavaScript session across compact, expa
   // With help dismissed, Escape now arms the documented Escape-then-Tab exit.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
-  const expand = page.getByRole("button", { name: "Open expanded Path editor" });
-  await expect(expand).toBeFocused();
+  await expect(syntax).toBeFocused();
 
-  await expand.click();
+  await page.getByRole("button", { name: "Open expanded Path editor" }).click();
   const dialog = page.getByRole("dialog", { name: "Path" });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".studio-code-editor-rich-expanded .cm-gutters")).toBeVisible();
@@ -129,18 +128,33 @@ test("unavailable IntelliSense keeps syntax-aware editing available", async ({ p
 
   const initialSource = await editor.textContent();
   expect(initialSource).toContain("formatTotal(total)");
-  await editor.press("End");
+  await editor.press("ControlOrMeta+End");
   await page.keyboard.insertText(" updated");
   await expect.poll(() => editor.textContent()).toBe(`${initialSource} updated`);
 });
 
+test("the preview of an expression wraps like the editor that replaces it", async ({ page }) => {
+  await page.goto("/?mode=expression-code-intelligence&tooling=unavailable");
+  const preview = page.getByRole("button", { name: /JavaScript expression\. Activate to edit\./ });
+  const editor = page.locator(".studio-code-editor-rich-compact .cm-editor");
+  await preview.click();
+  await editor.locator(".cm-content").press("ControlOrMeta+a");
+  await page.keyboard.insertText("order.lines.filter(line => line.total > 100).map(line => line.name)");
+  const editing = (await editor.boundingBox())!;
+  expect(editing.height).toBeGreaterThan(40);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  const shown = (await preview.boundingBox())!;
+  expect(shown.width).toBe(editing.width);
+  expect(shown.height).toBeCloseTo(editing.height, 0);
+});
+
 for (const width of [390, 900]) {
-  test(`keeps syntax controls on the input line when compact feedback grows (${width}px)`, async ({ page }) => {
+  test(`keeps the syntax picker on the first input line when compact feedback grows (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/?mode=expression-code-intelligence&tooling=unavailable&theme=dark");
 
     const syntax = page.getByRole("button", { name: /^Path expression syntax:/ });
-    const expand = page.getByRole("button", { name: "Open expanded Path editor" });
     for (const language of ["JavaScript", "Liquid"]) {
       if (language === "Liquid") {
         await syntax.click();
@@ -157,14 +171,14 @@ for (const width of [390, 900]) {
       await expect(feedback).toContainText(`${language} IntelliSense is unavailable`);
       const editorBox = (await editor.boundingBox())!;
       const feedbackBox = (await feedback.boundingBox())!;
-      for (const control of [syntax, expand]) {
-        const box = (await control.boundingBox())!;
-        expect(box.y).toBeGreaterThanOrEqual(editorBox.y);
-        expect(box.y + box.height).toBeLessThanOrEqual(editorBox.y + editorBox.height + 1);
-        expect(box.y + box.height).toBeLessThanOrEqual(feedbackBox.y);
-      }
-      const scrollerBox = (await page.locator(".studio-code-editor-rich-compact .cm-scroller").boundingBox())!;
-      expect(scrollerBox.x + scrollerBox.width).toBeLessThanOrEqual((await expand.boundingBox())!.x);
+      const syntaxBox = (await syntax.boundingBox())!;
+      expect(syntaxBox.y).toBeGreaterThanOrEqual(editorBox.y);
+      expect(syntaxBox.y + syntaxBox.height).toBeLessThanOrEqual(editorBox.y + 36);
+      expect(editorBox.y + editorBox.height).toBeLessThanOrEqual(feedbackBox.y);
+      const scroller = page.locator(".studio-code-editor-rich-compact .cm-scroller");
+      const scrollerBox = (await scroller.boundingBox())!;
+      expect(scrollerBox.x + scrollerBox.width).toBeLessThanOrEqual(syntaxBox.x);
+      expect(await scroller.evaluate(element => element.scrollWidth - element.clientWidth), "long code wraps").toBe(0);
     }
   });
 }

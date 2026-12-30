@@ -26,7 +26,7 @@ internal static partial class SqliteHostLifetimeChecks
             var scope = EmbeddedActorTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
-            var store = new EfStore(() => OpenDb(path));
+            var store = new ComposedStore(() => OpenDb(path));
             await using var db = OpenDb(path);
 
             await using var service = SqliteNode.Over(path, "sqlite-timed-node", actor,
@@ -36,12 +36,12 @@ internal static partial class SqliteHostLifetimeChecks
             var issued = await WaitForAsync(chained, 1);
             var initialJob = await actor.FirstEntered.Task.WaitAsync(token);
             Require(issued is { Status: InstanceStatus.Running, NextJobGeneration: 1 } &&
-                JobRegistry.Read(issued.Jobs) is [{ Generation: 0 }] &&
+                StateFamilyFixture.ReadJobs(issued.Jobs) is [{ Generation: 0 }] &&
                 initialJob is { AttemptNumber: 1, Deadline: > 0 } && initialJob.Actor == chained,
                 "the first bind persists its running job generation and exposes the exact leased attempt");
             var stored = await db.Messages.AsNoTracking().Where(message => message.Target == issued.Actor.Id &&
-                message.InboxScope == EfStore.RootTimedJobScope).OrderBy(message => message.Seq).ToListAsync(token);
-            Require(stored.Count == 2 && stored[0].Kind == Kinds.JobDeadline && stored[0].Due == initialJob.Deadline &&
+                message.InboxScope == StoreProbe.RootTimedJobScope).OrderBy(message => message.Seq).ToListAsync(token);
+            Require(stored.Count == 2 && stored[0].Kind == ParkedOperatorRows.JobDeadline && stored[0].Due == initialJob.Deadline &&
                 stored[1].Kind == Kinds.Job && stored.All(message => message.JobGeneration == 0),
                 "the checkpoint, ticket and absolute deadline commit together");
 
@@ -94,7 +94,7 @@ internal static partial class SqliteHostLifetimeChecks
                 return result.Actor!.Value;
             }
 
-            async Task<EfStore.RootImage> WaitForAsync(ActorCore.ActorRef reference, long revision)
+            async Task<StoreProbe.RootSnapshot> WaitForAsync(ActorCore.ActorRef reference, long revision)
             {
                 while (true)
                 {
@@ -106,9 +106,9 @@ internal static partial class SqliteHostLifetimeChecks
                 }
             }
 
-            async Task RequireNoJobRowsAsync(EfStore.RootImage image) =>
+            async Task RequireNoJobRowsAsync(StoreProbe.RootSnapshot image) =>
                 Require(!await db.Messages.AnyAsync(message => message.Target == image.Actor.Id &&
-                    message.InboxScope == EfStore.RootTimedJobScope, token), "settlement leaves no physical ticket, deadline or result");
+                    message.InboxScope == StoreProbe.RootTimedJobScope, token), "settlement leaves no physical ticket, deadline or result");
         }
         finally { directory.Delete(recursive: true); }
     }
@@ -121,7 +121,7 @@ internal static partial class SqliteHostLifetimeChecks
         var registry = new Elsa.Workflows.Engine.Model.WorkflowRegistry()
             .Add(Workflow("time-limit", Elsa.Workflows.Engine.Model.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));
         var actor = new NativeActor([new Elsa.Workflows.Engine.Model.NativeExecutionModel(registry, new Elsa.Workflows.Engine.Model.NativeOptions())]);
-        var store = new EfStore(() => OpenDb(path));
+        var store = new ComposedStore(() => OpenDb(path));
         await using var service = SqliteNode.Over(path, "native-time-limit", actor,
             reason => throw new InvalidOperationException(reason), Loops).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
@@ -135,7 +135,7 @@ internal static partial class SqliteHostLifetimeChecks
         await service.StopAsync(token);
         Require(service.LastError is null, "the time limit check leaves a clean owner");
 
-        async Task<EfStore.RootImage> RunAsync(string definition)
+        async Task<StoreProbe.RootSnapshot> RunAsync(string definition)
         {
             var start = NativeActor.Start(Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(definition));
             var committed = await ingress.SendAsync(scope, new ActorCore.Target.Start(start), definition,

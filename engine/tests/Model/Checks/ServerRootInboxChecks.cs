@@ -16,7 +16,7 @@ internal static class ServerRootInboxChecks
         EngineDb Context(DbContextOptions<EngineDb> configuration) =>
             ServerHosting.CreateContext(configuration, new Probe().Type);
         EngineDb Open() => Context(options);
-        EfStore Store() => new(Open);
+        ComposedStore Store() => new(Open);
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = budget.Token;
         await using (var db = Open())
@@ -142,7 +142,7 @@ internal static class ServerRootInboxChecks
 
         await using (var db = Open())
         {
-            var protocol = StoreFormat.Current.MessageProtocol;
+            var protocol = StoreMarker.CurrentProtocol;
             var incompatible = checked(protocol + 100);
             try
             {
@@ -173,11 +173,11 @@ internal static class ServerRootInboxChecks
         await PollCrowdedInboxAsync();
         return 0;
 
-        // To find an earlier command, MySQL reads all that waits for the workflow. An owner that looks for one for each of these messages needs
-        // longer than a database command may take, and then never gets past them.
+        // An owner that reads all of these to find an earlier command for each message needs longer than a database command may take, and then
+        // never gets past them.
         async Task PollCrowdedInboxAsync()
         {
-            const int waiting = 10_000, limit = 500;
+            const int waiting = 75_000, limit = 500;
             var target = (await store.ReadFirstRootAsync(blue.Tenant, sibling.Id, stop))!.Actor.Id;
             await using var db = Open();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -195,11 +195,7 @@ internal static class ServerRootInboxChecks
             await crowd.Where(row => row.Seq < last).ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, long.MaxValue), stop);
             Check((await PollAsync()).SequenceEqual([last]), "a poll passes over those that the owner has read, and finds the last one");
 
-            async Task<long[]> PollAsync()
-            {
-                await using var snapshot = await StoreSnapshot.OpenAsync(Open, stop);
-                return [.. (await new InboxPoll(snapshot, snapshot.Now, limit).ReadAsync([0], stop)).Select(read => read.Message.Seq)];
-            }
+            Task<long[]> PollAsync() => AdmissionProbe.PollAsync(Open, limit, stop);
         }
 
         async Task Restore(string sql)
@@ -226,16 +222,16 @@ internal static class ServerRootInboxChecks
         ValueTask<ActorCore.Admission> Send(ActorCore.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
             ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, messageKind, payload, new(DueAt: due), stop);
 
-        async Task<Worker> Own(string node)
+        async Task<OwnerDriver> Own(string node)
         {
             var ownerStore = Store();
-            var worker = new Worker(node, 0, ownerStore, await ProductStore.BindOwnerAsync(ownerStore, probe, stop));
-            var host = new DurableHost([worker]);
+            var worker = new OwnerDriver(node, 0, ownerStore.WorkerStore, await ProductStore.BindOwnerAsync(ownerStore, probe, stop));
+            var host = new OwnerHost([worker]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
-            return (Worker?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture could not take ownership.");
+            return (OwnerDriver?)await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture could not take ownership.");
         }
 
-        async Task Drive(Worker worker, Func<Task<bool>> finished)
+        async Task Drive(OwnerDriver worker, Func<Task<bool>> finished)
         {
             while (!await finished())
             {
