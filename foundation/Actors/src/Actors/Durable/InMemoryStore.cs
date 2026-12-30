@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Partitions;

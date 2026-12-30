@@ -27,9 +27,7 @@ work extends the owner's 13 November Park decision; the owner adopted the extens
 - **No trace context.** `Message` in [Messages.cs](../../foundation/Actors/src/Actors/Durable/Messages.cs) has no
   headers; the sketch's `message` table lists `headers`, and its contract says the engine owns trace headers on
   messages.
-- **No metric instruments.** The harnesses count commands, round trips, takes, resets and deadlocks
-  ([COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md), [ENGINES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md)),
-  which shows where each number comes from.
+- **Metrics** of the meter `Elsa.Workflows.Engine`, in [Actors/Metrics](../../foundation/Actors/src/Actors/Metrics). See [Metrics](#metrics).
 - **Park**, in `WorkflowInstance.Park` ([WorkflowInstance.cs](../../foundation/Actors/tests/Testing/SampleActors/WorkflowInstance.cs);
   [DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md), "Park"). Unrelated jobs already entered keep their tickets and
   completion path (`RemainingJobs`). A timer not yet due stays a row; when it comes due it is a message to a faulted
@@ -80,7 +78,10 @@ its marks) gains about 81 B, 5 %. These are estimates; release 1's cost run meas
 
 ## Metrics
 
-Meter `Elsa.Engine`, instrument names in Elsa's existing style (`elsa.runtime.admission.*` in
+Built: the metrics in [Monitor an Elsa host](../monitoring.md#what-to-watch), `elsa.engine.commits.active`, `elsa.engine.events.ticket_failures`,
+and from the table below the ones of the drain and the cascade. The rest of the table is a design that is not built.
+
+Meter `Elsa.Workflows.Engine`, instrument names in Elsa's existing style (`elsa.runtime.admission.*` in
 `RuntimeAdmissionTelemetry.cs`). Attributes are small fixed sets. Instance ids, keys and payloads never become
 attributes; tenant appears only where a row says so, with a cap on distinct values. A per-partition attribute is
 opt-in, since 1,024 virtual partitions per gauge is too many for most backends; the distribution over partitions is
@@ -90,22 +91,16 @@ reported as a histogram instead.
 |---|---|---|---|
 | `elsa.engine.inbox.depth` | gauge, {message} | Due, unconsumed messages in the partitions this node owns. Exact while a partition's last poll came back short; beyond that, question 3's capped estimate | Backlog |
 | `elsa.engine.partition.backlog` | histogram, {message} | Each owned virtual partition's due-depth estimate (question 3's `backlog` field), one sample per partition per sample interval; per-partition series opt-in | The bound of question 3, per virtual partition |
-| `elsa.engine.inbox.oldest_age` | gauge, s | Time since the oldest due, unconsumed message became due | The alerting signal for a stuck or slow partition |
 | `elsa.engine.admission.refusals` | counter, {request} | Requests refused at admission, by reason and by tenant (capped) | Question 3's refusals, named here as the [fairness page](fairness-and-backpressure.md#release-1-the-basic-form) asks |
 | `elsa.engine.timer.lateness` | histogram, s | Delivery time minus due time, for timers | Timers are messages; lateness is what users notice |
-| `elsa.engine.turn.duration` | histogram, s | Wall time of a turn, by actor type, model and outcome (committed, held, parked, threw) | Slow models and activities |
-| `elsa.engine.commit.duration` | histogram, s | The fenced store call, from send to answer, by outcome (landed, fenced, unknown, transient, definite) | Commit latency, the database's share |
 | `elsa.engine.commit.turns` | histogram, {turn} | Instance commits per flush | Batching is the cost model: 100 instance commits cost the round trips of one |
 | `elsa.engine.resets` | counter | Owner resets, by cause (fenced, unknown outcome) | A stale owner, or connections breaking mid-commit |
-| `elsa.engine.lease.takeovers` | counter | Takes of a partition whose other owner's lease had expired | Failovers |
-| `elsa.engine.partitions.owned` | gauge, {partition} | Partitions this node owns | Balance across nodes |
 | `elsa.engine.partition.releases` | counter | Releases, by reason (balance, drain, operator) | Handovers |
 | `elsa.engine.poison.trials` | counter | Messages and job tickets put on trial | Poison counting is the weakest part of the design (sketch, "Earlier open questions") |
 | `elsa.engine.park.transitions` | counter | Parks, by reason (poison threshold, turn threw, definite commit error) | Why instances park |
 | `elsa.engine.parked` | gauge, {instance} | Parked work not yet recovered or discarded, from the parked-work read model | The operator's queue |
 | `elsa.engine.projector.lag` | gauge, {position} | Partition position minus projection cursor, maximum and sum over the partitions this node projects | How stale lists and the viewer's projected rows are |
 | `elsa.engine.projector.round.duration` | histogram, s | One projector round | Projector cost |
-| `elsa.engine.jobs.active`, `elsa.engine.job.duration` | gauge {job}; histogram, s, by outcome | Background jobs in flight and their run time | Job load |
 | `elsa.engine.instances.loaded` | gauge, {instance} | Instances held in memory | The bound on instances in memory (FINDINGS section 19) |
 | `elsa.engine.drain.held` | gauge, {message} | Rows restored by recover drains that their models hold | The part of a drain's addition to due depth and memory that the progress gate does not bound |
 | `elsa.engine.drain.pending`, `elsa.engine.drain.pending.bytes` | gauges, {message} and By | Restored rows of open recover drains that this owner has not yet handed off (neither delivered into a committed model turn nor held; a row withheld by a suspension stays counted; ticket kinds, job, meet and publish, are engine work and never counted, so the gauges count model backlog only), and their stored size with payloads; attribute `aggregate`: `sum` over this node's drains, or `max`, the largest single instance's value (proposed, fifth review R5-M3) | The part the handoff credit bounds, which the held gauge alone did not show |

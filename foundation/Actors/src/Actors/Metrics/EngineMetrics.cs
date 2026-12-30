@@ -1,0 +1,54 @@
+using System.Diagnostics.Metrics;
+
+namespace Elsa.Actors.Metrics;
+
+/// <summary>
+/// The metrics of the engine. They cover the whole process, whose hosts and shells share them. What an operator does with them is in
+/// <c>docs/monitoring.md</c>.
+/// </summary>
+internal static class EngineMetrics
+{
+    internal static readonly Meter Meter = new("Elsa.Workflows.Engine");
+    internal static readonly Lazy<Counter<long>> EventTicketFailures = CreateCounter("elsa.engine.events.ticket_failures", "{attempt}",
+        "Number of committed event ticket step failures.");
+    internal static readonly Lazy<Counter<long>> CascadePages = CreateCounter("elsa.engine.cascade.pages", "{page}",
+        "Number of termination cascade pages committed.");
+
+    internal static readonly WorkMeter Turns = new(Meter, "{turn}", "elsa.engine.turns.active", "Turns in progress.",
+        "elsa.engine.turn.duration", "How long a turn took, without its commit.");
+    internal static readonly WorkMeter Jobs = new(Meter, "{job}", "elsa.engine.jobs.active", "Background jobs in progress.",
+        "elsa.engine.job.duration", "How long one attempt at a background job took, with saving its result.");
+    internal static readonly WorkMeter Commits = new(Meter, "{commit}", "elsa.engine.commits.active", "Commits that wait for the database.",
+        "elsa.engine.commit.duration", "How long the database took to answer a commit.");
+
+    internal static readonly InstanceOutcomes Outcomes = new(Meter);
+    internal static readonly OwnerGauges Owners = new(Meter);
+    internal static readonly NodeStates Nodes = new(Meter);
+    internal static readonly EventCounter ForcedStops = new(Meter, "elsa.engine.node.forced_stops", "{stop}",
+        "Stops that ran out of time, so that another host has to wait for the lease before it can go on with the work.");
+    internal static readonly EventCounter MissedHeartbeats = new(Meter, "elsa.engine.heartbeats.missed", "{heartbeat}",
+        "Heartbeats that did not renew this host's lease, because the database did not answer or the host itself hangs.");
+    internal static readonly EventCounter LeaseTakeovers = new(Meter, "elsa.engine.lease.takeovers", "{partition}",
+        "Partitions that this host took from a host whose lease ran out.");
+
+    internal static Lazy<Counter<long>> CreateCounter(string name, string unit, string description) =>
+        new(() => Meter.CreateCounter<long>(name, unit, description), LazyThreadSafetyMode.PublicationOnly);
+
+    internal static void Add(Lazy<Counter<long>> counter, long value, KeyValuePair<string, object?> tag)
+    {
+        try { counter.Value.Add(value, tag); }
+        catch (Exception)
+        {
+            // MeterListener callbacks run on the committing thread. A telemetry failure must leave the landed answer intact.
+        }
+    }
+
+    internal static void Record(Gauge<long> gauge, long value)
+    {
+        try { gauge.Record(value); }
+        catch (Exception)
+        {
+            // As for Add: a listener must not fail the pass, the heartbeat or the admission that measured the value.
+        }
+    }
+}

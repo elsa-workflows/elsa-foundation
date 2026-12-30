@@ -3,6 +3,7 @@ using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Commit;
 using Elsa.Actors.Jobs;
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
 using Elsa.Actors.Partitions;
 using Elsa.Actors.Turns;
@@ -184,6 +185,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
     }
     public bool Owns => _memory.Held.Count != 0;
+    /// <summary>How many partitions this worker holds under a lease that has not run out. Any thread may ask.</summary>
+    internal int OwnedPartitions => _leaseGuard.MillisecondsLeft() == 0 ? 0 : _memory.Held.Count;
     public long Evicted { get; private set; }
 
     /// <summary>
@@ -2194,6 +2197,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private async Task Drive(TurnInput input, CancellationToken cancellationToken,
         Func<CancellationToken, ValueTask<TurnOutcome>>? prepare = null)
     {
+        using var measured = EngineMetrics.Turns.Begin();
         var generation = _generation;
         var fence = input.Slot.TurnFence;
         var inline = input.Spec?.FoundationInlineTenant is not null || input.Row?.FoundationInlineBirth is not null;
@@ -3146,7 +3150,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     try
                     {
-                        result = await _store.CommitAsync(batch, attempt.Token).AsTask().WaitAsync(budget, cancellationToken);
+                        result = await SendAsync(batch, attempt.Token).WaitAsync(budget, cancellationToken);
                     }
                     catch (TimeoutException)
                     {
@@ -3156,7 +3160,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                         return Outcome.Refused;
                     }
                 }
-                else result = await _store.CommitAsync(batch, cancellationToken);
+                else result = await SendAsync(batch, cancellationToken);
             }
             catch (Exception e)
             {
@@ -3435,10 +3439,17 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             if (unit.Slot is { } slot) slot.Busy = false;
     }
 
+    private async Task<Committed> SendAsync(CommitBatch batch, CancellationToken cancellationToken)
+    {
+        using var measured = EngineMetrics.Commits.Begin();
+        return await _store.CommitAsync(batch, cancellationToken);
+    }
+
     /// <summary>The commit landed (or there was nothing to write): now, and only now, memory follows.</summary>
     private void Apply(TurnOutcome unit, Queue<long>? seqs, bool handOver, CancellationToken cancellationToken, ReplyRelease release, IReadOnlySet<int>? fenced = null,
         long handOverDue = long.MaxValue)
     {
+        EngineMetrics.Outcomes.Landed(unit);
         TaskCompletionSource<InlineRootResult>? inlineReceipt = null;
         if (!unit.InMemory && (unit.Slot?.Row?.FoundationInlineBirth is not null ||
             unit.Row?.FoundationInlineBirth is not null ||

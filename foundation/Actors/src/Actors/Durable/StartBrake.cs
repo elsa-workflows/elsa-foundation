@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Elsa.Actors.Metrics;
 using Microsoft.Extensions.Logging;
 using Contract = Elsa.Actors.Core;
 
@@ -65,6 +66,8 @@ internal sealed class StartBrake(TimeProvider clock)
     private const int Unknown = -1;                                         // the store may hold anything: before the first heartbeat, or after a write whose outcome nobody learned
     private static readonly Gauge<long> Wait = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.starts.wait", "ms",
         "How long a new start would wait on this host before it begins.");
+    private static readonly Gauge<long> Waiting = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.starts.waiting", "{start}",
+        "Number of stored starts that wait for this host.");
     private static readonly Lazy<Counter<long>> Refusals = EngineMetrics.CreateCounter("elsa.engine.starts.braked", "{start}",
         "Number of starts refused because they would have waited too long.");
 
@@ -226,11 +229,12 @@ internal sealed class StartBrake(TimeProvider clock)
     /// <summary>Says again whether the host is behind, after a change to what waits or to its pace.</summary>
     private void Judge()
     {
+        var waiting = 0;
         bool was, behind;
         TimeSpan wait;
         lock (_sync)
         {
-            var (waiting, perSecond, silence) = (0, 0d, TimeSpan.Zero);
+            var (perSecond, silence) = (0d, TimeSpan.Zero);
             foreach (var owner in _owners)
             {
                 waiting += owner.Waiting;
@@ -247,6 +251,7 @@ internal sealed class StartBrake(TimeProvider clock)
             Volatile.Write(ref _behindMs, behind ? (int)wait.TotalMilliseconds : 0);
         }
         EngineMetrics.Record(Wait, (long)wait.TotalMilliseconds);
+        EngineMetrics.Record(Waiting, waiting);
         if (behind != was) Changed?.Invoke(behind, wait);
     }
 

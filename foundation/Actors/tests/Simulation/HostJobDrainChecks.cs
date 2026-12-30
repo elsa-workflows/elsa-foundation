@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Testing.InMemory;
 using Elsa.Actors.Partitions;
 using Elsa.Actors.Nodes;
@@ -2479,6 +2480,7 @@ internal static class HostJobDrainChecks
             }, logger);
 
         await service.StartAsync(CancellationToken.None);
+        var forced = EngineMetrics.ForcedStops.Count;
         using var deadline = new CancellationTokenSource();
         var stopping = service.StopAsync(deadline.Token);
         try
@@ -2497,6 +2499,7 @@ internal static class HostJobDrainChecks
         finally { release.TrySetResult(); }
         await ExpectCanceled(stopping, deadline.Token);
         Check(!escalated && logger.Count == 1, "the owner can finish inside the existing escalation grace after one warning");
+        Check(EngineMetrics.ForcedStops.Count == forced + 1, "a stop that its deadline kills counts as one forced stop");
     }
 
     private sealed class DeadlineLog : ILogger

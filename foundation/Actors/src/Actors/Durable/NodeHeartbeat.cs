@@ -1,3 +1,4 @@
+using Elsa.Actors.Metrics;
 using Elsa.Actors.Ownership;
 
 namespace Elsa.Actors.Durable;
@@ -60,6 +61,7 @@ internal sealed class NodeHeartbeat
         if (!Open)
         {
             Withheld++;
+            EngineMetrics.MissedHeartbeats.Add();
             return null;
         }
         var workers = Workers;
@@ -69,6 +71,7 @@ internal sealed class NodeHeartbeat
         catch (Exception)
         {
             Missed++;       // a heartbeat that fails renews nothing, whatever the engine's error (a deadlock victim rolled back whole)
+            if (!cancellationToken.IsCancellationRequested) EngineMetrics.MissedHeartbeats.Add();      // a host that stops cancels its last one
             return null;
         }
         // After the store returns: the registry holds any Worker created before this read (F2). One map, O(total claims).
