@@ -1,4 +1,5 @@
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
@@ -9,6 +10,7 @@ namespace Elsa.Connections.Resolution;
 internal sealed class DefaultConnectionResolver(
     IConnectionRepository repository,
     IConnectionTypeRegistry types,
+    IAuthenticationSchemeRegistry schemes,
     IConnectionCredentialSourceRegistry credentials) : IConnectionResolver
 {
     public async ValueTask<IResolvedConnection> ResolveAsync(ConnectionResolveRequest request, CancellationToken cancellationToken = default)
@@ -62,6 +64,6 @@ internal sealed class DefaultConnectionResolver(
                 $"Connection '{name}' type '{document.Definition.TypeName}' is not registered.");
 
         var hosts = type.ResolveHosts(new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase));
-        return new ResolvedConnection(document, hosts, credentials);
+        return new ResolvedConnection(document, hosts, schemes.Find(document.Definition.AuthScheme), credentials);
     }
 }

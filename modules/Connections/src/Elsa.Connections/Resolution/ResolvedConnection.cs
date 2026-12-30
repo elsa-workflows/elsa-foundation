@@ -1,13 +1,16 @@
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
+using Elsa.Connections.Credentials;
 
 namespace Elsa.Connections.Resolution;
 
 internal sealed class ResolvedConnection(
     ConnectionDocument document,
     AllowedHostsPolicy hosts,
+    IAuthenticationSchemeProvider? scheme,
     IConnectionCredentialSourceRegistry credentials) : IResolvedConnection
 {
     public string TenantId => document.Definition.TenantId;
@@ -39,7 +42,8 @@ internal sealed class ResolvedConnection(
             FieldName = fieldName,
             SourceKind = field.SourceKind,
             SecretName = field.SecretName,
-            NamedCredentialName = field.NamedCredentialName
+            NamedCredentialName = field.NamedCredentialName,
+            Destinations = ConnectionDestinations.Of(fieldName, hosts, scheme, Settings)
         }, cancellationToken);
     }
 

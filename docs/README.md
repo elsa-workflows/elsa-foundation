@@ -13,6 +13,7 @@ Start here if you are a developer who wants to run, understand or contribute to 
 - [PostgreSQL tuning](postgresql-tuning.md): one connection string, the defaults it turns on, the settings that override them, and what a host reaches.
 - [SQL Server and MySQL](sql-server-and-mysql.md): selecting either one, and what the database needs first.
 - [Azure databases without a password](azure-database-identity.md): signing in with a managed identity or workload identity.
+- [APIs that need a Microsoft Entra token](../modules/Connections/src/AzureIdentity/README.md): calling them from a workflow as the host's managed identity or workload identity.
 
 ## Understand it
 

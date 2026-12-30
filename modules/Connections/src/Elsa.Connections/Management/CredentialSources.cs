@@ -1,7 +1,11 @@
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Credentials;
+using Elsa.Connections.NamedCredentials;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Types;
@@ -9,7 +13,11 @@ using Elsa.Secrets.Core.Types;
 namespace Elsa.Connections.Management;
 
 /// <summary>Checks where a create or update request takes its credentials from: an inline value, an existing secret or a named credential.</summary>
-internal sealed class CredentialSources(ISecretManager secretManager, IConnectionPermissionGate permissionGate, TimeProvider timeProvider)
+internal sealed class CredentialSources(
+    ISecretManager secretManager,
+    IConnectionPermissionGate permissionGate,
+    NamedCredentialLimits namedCredentials,
+    TimeProvider timeProvider)
 {
     /// <summary>Checks the shape only, so it can run before the permission gate.</summary>
     public static void ValidateShape(IDictionary<string, ConnectionSecretFieldInput> inputs)
@@ -112,6 +120,28 @@ internal sealed class CredentialSources(ISecretManager secretManager, IConnectio
             {
                 throw new ArgumentException("The selected secret is unavailable for connection credentials.", nameof(inputs));
             }
+        }
+    }
+
+    /// <summary>
+    /// Refuses a connection whose named credentials the settings of the host don't let it use. A field in
+    /// <paramref name="inputs"/> replaces the stored one.
+    /// </summary>
+    public void EnsureNamedCredentialsAllowed(
+        string tenantId,
+        IConnectionTypeProvider type,
+        IAuthenticationSchemeProvider scheme,
+        IDictionary<string, string> settings,
+        IDictionary<string, ConnectionSecretField> stored,
+        IDictionary<string, ConnectionSecretFieldInput> inputs)
+    {
+        var replaced = inputs.Where(input => CarriesCredential(input.Value)).ToDictionary(input => input.Key, input => input.Value.NamedCredentialName);
+        var kept = stored.Where(field => !replaced.ContainsKey(field.Key)).Select(field => KeyValuePair.Create(field.Key, field.Value.NamedCredentialName));
+        foreach (var (fieldName, credentialName) in kept.Concat(replaced))
+        {
+            if (!string.IsNullOrWhiteSpace(credentialName) &&
+                namedCredentials.Refusal(credentialName, tenantId, ConnectionDestinations.Of(fieldName, type, scheme, settings)) is { } refusal)
+                throw new ArgumentException(refusal, "secretFields");
         }
     }
 
