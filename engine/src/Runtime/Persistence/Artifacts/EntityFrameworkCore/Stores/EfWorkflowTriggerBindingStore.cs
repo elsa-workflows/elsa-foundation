@@ -14,10 +14,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// An activation projection is its state row and its binding rows, read in separate statements. Every write that changes
 /// whether a row serves, or the projection's immutable content, moves the state in the transaction that writes the rows:
 /// preparing, switching and deleting a projection create, move or delete its state. So rows read while the state stood
-/// still belong to it, and a state that moved while they were read is read again, never taken for a corrupt projection:
-/// two calls can make the same switch at once (#2265). <c>EfWorkflowActivationSwitch</c> stages the switch and the
-/// deletion through <see cref="StageSwitchAsync"/> and <see cref="StageDeletionAsync"/> in the transaction that moves the
-/// slot (#2230).
+/// still belong to it. <c>EfWorkflowActivationSwitch</c> stages the switch and the deletion through
+/// <see cref="StageSwitchAsync"/> and <see cref="StageDeletionAsync"/> in the serializable transaction that moves the slot
+/// (#2230), where a state stands still once it is read. <see cref="FindActivationStateAsync"/> reads outside a
+/// transaction. When the state moved while its rows were read, it reads both again and never takes them for a corrupt
+/// projection (#2265).
 /// </remarks>
 public sealed class EfWorkflowTriggerBindingStore(
     RuntimeDbContext context,
@@ -96,21 +97,16 @@ public sealed class EfWorkflowTriggerBindingStore(
 
     /// <summary>
     /// Stages the switch to an activation's bindings in the caller's transaction, which <c>EfWorkflowActivationSwitch</c>
-    /// shares with the slot transition (#2230). It reads both projections and decides only once neither state moved while
-    /// they were read. The caller saves, commits, and reads again on <see cref="ProjectionStaging.Moved"/> or a lost write.
-    /// With <paramref name="deleteReplaced"/> the replaced projection is deleted rather than switched off, as a revert does.
+    /// shares with the slot transition (#2230). The caller saves, commits, and reads again on a lost write. With
+    /// <paramref name="deleteReplaced"/> the replaced projection is deleted rather than switched off, as a revert does.
     /// </summary>
-    internal async ValueTask<ProjectionStaging> StageSwitchAsync(string scope, string activationId, string? replacedActivationId, bool deleteReplaced, CancellationToken cancellationToken)
+    internal async ValueTask StageSwitchAsync(string scope, string activationId, string? replacedActivationId, bool deleteReplaced, CancellationToken cancellationToken)
     {
         var candidate = await context.WorkflowTriggerBindingProjectionStates.SingleOrDefaultAsync(x => x.Id == ProjectionId(scope, activationId), cancellationToken);
         var candidateRows = candidate is null ? [] : await RowsForActivation(scope, activationId, cancellationToken);
         var distinct = replacedActivationId is not null && !StringComparer.Ordinal.Equals(activationId, replacedActivationId);
         var replaced = distinct ? await context.WorkflowTriggerBindingProjectionStates.SingleOrDefaultAsync(x => x.Id == ProjectionId(scope, replacedActivationId!), cancellationToken) : null;
         var replacedRows = replaced is null ? [] : await RowsForActivation(scope, replacedActivationId!, cancellationToken);
-        if (await StateMovedAsync(scope, activationId, candidate, cancellationToken) ||
-            distinct && await StateMovedAsync(scope, replacedActivationId!, replaced, cancellationToken))
-            return ProjectionStaging.Moved;
-
         if (candidate is null)
             throw new InvalidOperationException($"Activation '{activationId}' has no prepared trigger-binding projection.");
         EnsureProjection(candidate, candidateRows, scope, activationId);
@@ -120,7 +116,7 @@ public sealed class EfWorkflowTriggerBindingStore(
         if (candidate.IsActive)
         {
             if (replaced is not { IsActive: true })
-                return ProjectionStaging.Staged;
+                return;
             throw new InvalidOperationException($"Activation '{activationId}' is active while replaced activation '{replacedActivationId}' is still active.");
         }
         // Switching a candidate on is refused once its replaced activation no longer serves: two activations never serve
@@ -141,24 +137,20 @@ public sealed class EfWorkflowTriggerBindingStore(
             replaced.IsActive = false; replaced.Revision = checked(replaced.Revision + 1);
             replaced.SchemaVersion = RuntimeSchemaWriteVersion.TriggerBinding(context, replaced.SchemaVersion);
         }
-        return ProjectionStaging.Staged;
     }
 
     /// <summary>
-    /// Stages the deletion of an activation's projection in the caller's transaction (#2230). It reads the state before
-    /// the rows and again after them, so a switch committed meanwhile is read again rather than taken for a corrupt
-    /// projection; with <paramref name="unlessServing"/> a projection that serves is left alone. Every row and the state
-    /// are deleted at the revisions read, so a switch that commits before the caller does makes its commit lose, and the
-    /// caller reads again.
+    /// Stages the deletion of an activation's projection in the caller's transaction (#2230). With
+    /// <paramref name="unlessServing"/> a projection that serves is left alone, and the answer is <see langword="false"/>.
+    /// Every row and the state are deleted at the revisions read, so a switch that commits before the caller does makes
+    /// its commit lose, and the caller reads again.
     /// </summary>
-    internal async ValueTask<ProjectionStaging> StageDeletionAsync(string scope, string activationId, bool unlessServing, CancellationToken cancellationToken)
+    internal async ValueTask<bool> StageDeletionAsync(string scope, string activationId, bool unlessServing, CancellationToken cancellationToken)
     {
         var state = await context.WorkflowTriggerBindingProjectionStates.SingleOrDefaultAsync(x => x.Id == ProjectionId(scope, activationId), cancellationToken);
         var rows = await RowsForActivation(scope, activationId, cancellationToken);
-        if (await StateMovedAsync(scope, activationId, state, cancellationToken))
-            return ProjectionStaging.Moved;
         if (unlessServing && state is { IsActive: true })
-            return ProjectionStaging.Serves;
+            return false;
 
         foreach (var row in rows)
             _ = Read(row, scope, Decode(row.TriggerBindingId));
@@ -168,7 +160,7 @@ public sealed class EfWorkflowTriggerBindingStore(
             context.WorkflowTriggerBindingProjectionStates.Remove(state);
         }
         context.WorkflowTriggerBindings.RemoveRange(rows);
-        return ProjectionStaging.Staged;
+        return true;
     }
 
     /// <summary>The context every staged change writes through; a switch commits only stores that share it.</summary>
@@ -236,8 +228,17 @@ public sealed class EfWorkflowTriggerBindingStore(
         }
     }
 
-    private Task<bool> StateMovedAsync(string scope, string activationId, WorkflowTriggerBindingProjectionStateEntity? read, CancellationToken ct) =>
-        EfRuntimeOperationalStoreSupport.StateMovedAsync(context.WorkflowTriggerBindingProjectionStates.Where(x => x.Id == ProjectionId(scope, activationId)), read, ct);
+    /// <summary>
+    /// Whether the projection state no longer stands where <paramref name="read"/> saw it. Its generation is compared: the
+    /// revision every switch moves and the fingerprint of the content it was prepared with, because a projection deleted
+    /// and prepared again starts over at the creation revision (#2265).
+    /// </summary>
+    private async Task<bool> StateMovedAsync(string scope, string activationId, WorkflowTriggerBindingProjectionStateEntity read, CancellationToken ct) =>
+        await context.WorkflowTriggerBindingProjectionStates.AsNoTracking().Where(x => x.Id == ProjectionId(scope, activationId))
+            .Select(x => new ProjectionGeneration(x.Revision, x.ProjectionFingerprint)).SingleOrDefaultAsync(ct)
+        != new ProjectionGeneration(read.Revision, read.ProjectionFingerprint);
+
+    private sealed record ProjectionGeneration(long Revision, string ProjectionFingerprint);
 
     private string RequireScope() => EfRuntimeOperationalStoreSupport.RequireScope(accessContextAccessor);
     private static string Encode(string value) => EfRuntimeOperationalStoreSupport.Encode(value);
