@@ -91,3 +91,20 @@ test("binds an input to a variable that it creates", async ({ page }) => {
   await expect(field).toContainText("customer");
   await expect(page.getByText(/^Created customer as String\./)).toBeVisible();
 });
+
+test("closes the list when a narrower window hides its field", async ({ page }) => {
+  const desktop = { width: 1440, height: 900 };
+  const phone = { width: 390, height: 900 };
+  await page.setViewportSize(phone);
+  await page.goto("/?mode=activity-duplicate-editor&step-variables");
+  await page.getByText("Notify buyer").first().click();
+  // Closing it on a phone makes the canvas its view, so that narrowing the window again hides the field.
+  await page.getByRole("button", { name: "Close inspector", exact: true }).click();
+  await page.setViewportSize(desktop);
+  await inspectorTab(page, "Outputs").click();
+  const target = variableField(page, "Status code Capture into");
+  const choices = await openVariableChoices(page, target);
+  await page.setViewportSize(phone);
+  await expect(target).toBeHidden();
+  await expect(choices).toBeHidden();
+});
