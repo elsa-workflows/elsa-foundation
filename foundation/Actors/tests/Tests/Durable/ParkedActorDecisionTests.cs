@@ -148,7 +148,68 @@ public sealed class ParkedActorDecisionTests
         Assert.True(retried.Covers(Turn(retried)));
     }
 
-    private static ActorAdapter Owner(params TimerSpec[] timers) => new(new Headers(), new Order(timers), new FoundationSelfIssuer(Handle));
+    [Fact]
+    public void A_terminate_ends_the_actor_when_one_commit_can_clear_all_it_keeps()
+    {
+        var ended = Owner().DecideOnParkedRoot(Parked with { Suspended = true }, Terminate(Facts), now: 0);
+
+        var command = Assert.IsType<EndParkedActor>(ended.Command);
+        Assert.Null(command.Page);
+        Assert.False(command.StaysFailed);
+        Assert.Equal((InstanceStatus.Cancelled, false), (ended.Row!.Status, ended.Row.Suspended));
+    }
+
+    [Fact]
+    public void A_terminate_clears_the_first_page_when_the_actor_keeps_too_much_for_one_commit()
+    {
+        var page = Owner().DecideOnParkedRoot(Parked, Terminate(Facts with { Page = new(Rows: 2, Bytes: 20, Fits: false) }), now: 0);
+
+        Assert.Equal(2, Assert.IsType<EndParkedActor>(page.Command).Page);
+        Assert.Equal(Parked with { Revision = 10 }, page.Row);
+    }
+
+    [Fact]
+    public void A_later_page_of_a_clearing_leaves_no_entry_in_the_history()
+    {
+        var next = LastPage(failures: 0).Message;
+        next = next with { Operator = next.Operator! with { RootParkFacts = next.Operator!.RootParkFacts! with { Page = new(Rows: 2, Bytes: 20, Fits: false) } } };
+
+        var page = Owner().DecideOnParkedRoot(Parked, new(next, 1), now: 0);
+
+        Assert.Null(page.Journal);
+        Assert.True(Assert.IsType<EndParkedActor>(page.Command).Covers(Turn((EndParkedActor)page.Command) with { Journal = null }));
+    }
+
+    [Fact]
+    public void A_cleared_actor_that_is_protected_from_deletion_ends_as_failed()
+    {
+        var ended = Owner(new Order(protects: true)).DecideOnParkedRoot(Parked, LastPage(failures: 0), now: 0);
+
+        Assert.True(Assert.IsType<EndParkedActor>(ended.Command).StaysFailed);
+        Assert.Equal(InstanceStatus.Faulted, ended.Row!.Status);
+    }
+
+    [Fact]
+    public void Only_the_end_of_an_actor_covers_messages_to_its_relatives()
+    {
+        var message = Terminate(Facts).Message;
+        var (end, page) = (new EndParkedActor(message, 9), new EndParkedActor(message, 9) { Page = 2 });
+        Message[] notices = [new("notice", new("0/parent-1"), Kinds.ChildFinished)];
+
+        Assert.True(end.Covers(Turn(end) with { Unsubscribe = true, FoundationRootChildSends = notices }));
+        Assert.False(end.Covers(Turn(end) with { Unsubscribe = true, Row = Parked with { Parent = "0/parent-1" } }));
+        Assert.True(page.Covers(Turn(page)));
+        Assert.False(page.Covers(Turn(page) with { FoundationRootChildSends = notices }));
+    }
+
+    private static ActorAdapter Owner(params TimerSpec[] timers) => Owner(new Order(timers));
+
+    private static ActorAdapter Owner(Order order) => new(new Headers(), order, new FoundationSelfIssuer(Handle));
+
+    private static Delivery Terminate(FoundationRootParkFacts facts) => new(new("terminate-1", new(Workflow), Kinds.Terminate, TargetCreation: 1)
+    {
+        Operator = new(Selection: null) { RootParkMark = Mark, RootParkWindow = 1_000, RootParkFacts = facts }
+    }, 1);
 
     private static Delivery LastPage(long failures) => new(new("delete-1", new(Workflow), Kinds.Delete, TargetCreation: 1)
     {
@@ -194,15 +255,15 @@ public sealed class ParkedActorDecisionTests
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw new NotSupportedException();
     }
 
-    /// <summary>An actor that waits for <paramref name="timers"/>.</summary>
-    private sealed class Order(IReadOnlyList<TimerSpec> timers) : IActorType
+    /// <summary>An actor that waits for <paramref name="timers"/>, and that nobody may delete when <paramref name="protects"/> is set.</summary>
+    private sealed class Order(IReadOnlyList<TimerSpec>? timers = null, bool protects = false) : IActorType
     {
         public string Type => "order";
         public bool Withholds(ActorHeader header) => false;
         public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public RestorePlan RestoreWaits(ActorHeader header, string state) => new(timers, [], []);
+        public RestorePlan RestoreWaits(ActorHeader header, string state) => new(timers ?? [], [], []);
         public long TerminalGrowth(ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(ActorHeader header, string state, long now) => false;
+        public bool ProtectsDeletion(ActorHeader header, string state, long now) => protects;
     }
 }

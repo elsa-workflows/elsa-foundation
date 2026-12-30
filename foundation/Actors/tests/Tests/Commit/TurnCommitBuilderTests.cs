@@ -710,17 +710,6 @@ public sealed class TurnCommitBuilderTests
         Assert.Same(asked.Message, Assert.IsType<ParkActor>(Build(turn).Command).Operator);
     }
 
-    [Theory]
-    [InlineData(InstanceStatus.Faulted)]
-    [InlineData(InstanceStatus.Cancelled)]
-    public void A_Terminate_that_names_the_park_is_committed_as_the_command_to_end_the_parked_actor(InstanceStatus after)
-    {
-        var asked = ParkCommand(Kinds.Terminate);
-        var turn = new TurnOutcome(Workflow) { Row = RootRun() with { Status = after }, Expected = 7, Consumed = [asked] };
-
-        Assert.Same(asked.Message, Assert.IsType<EndParkedActor>(Build(turn).Command).Operator);
-    }
-
     [Fact]
     public void A_page_of_a_published_event_is_committed_as_the_command_to_deliver_it_before_the_deadline()
     {
