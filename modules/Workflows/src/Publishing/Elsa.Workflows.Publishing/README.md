@@ -70,7 +70,8 @@ This feature satisfies these Design-owned contracts:
   [the interface](../../Design/Persistence/Core/Contracts/IWorkflowDefinitionPublicationDeletionGuard.cs).
 - `WorkflowDefinitionUnpublisher : IWorkflowDefinitionUnpublisher` — unpublishes a workflow that is moved to the recycle
   bin from every slot, so no trigger starts it anymore. Runs in progress go on to their end. Restoring the workflow does not
-  publish it again. `UnpublishDeletedWorkflowsStartupTask` finishes at shell start what a stopped process left.
+  publish it again. `UnpublishDeletedWorkflowsStartupTask` does the same at shell start for workflows that a source (JSON
+  files, Git) deleted, and for what a stopped process left.
 - `WorkflowVersionDeletionGuard : IWorkflowVersionDeletionGuard` — refuses to delete a version that a publication, an
   unfinished run or another workflow still uses. It needs the runtime's `IUnfinishedWorkflowRunReader`; without it,
   deleting a version answers 501.

@@ -1,6 +1,5 @@
 using Elsa.Events.Core.Contracts;
 using Elsa.Mediator.Core.Contracts;
-using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Core.Reconciliation;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -38,14 +37,10 @@ internal sealed class PublishReconciledWorkflowVersions(
     IWorkflowActivationAuthority activationAuthority,
     IPublicationRecordStore recordStore,
     IRequestSender requestSender,
-    IWorkflowDefinitionUnpublisher unpublisher,
     TimeProvider timeProvider) : IEventHandler<WorkflowVersionsReconciled>
 {
     public async Task Handle(WorkflowVersionsReconciled domainEvent, CancellationToken cancellationToken)
     {
-        foreach (var claim in domainEvent.Claims.Where(claim => claim.Deleted).DistinctBy(claim => claim.DefinitionId, StringComparer.Ordinal))
-            await IsolateAsync(claim, () => UnpublishDeleted(claim, cancellationToken), LogUnpublishFailed, cancellationToken);
-
         // Latest claim per definition, opted-in sources only. SemVer sort keys compare ordinally —
         // the same ordering the reconciler and the version store use.
         var latestClaims = domainEvent.Claims
@@ -54,39 +49,25 @@ internal sealed class PublishReconciledWorkflowVersions(
             .Select(group => group.OrderByDescending(claim => claim.SemVerSortKey, StringComparer.Ordinal).First());
 
         foreach (var claim in latestClaims)
-            await IsolateAsync(claim, () => PublishLatestVersion(claim, cancellationToken), LogPublishFailed, cancellationToken);
-    }
-
-    private async Task IsolateAsync(WorkflowVersionSourceClaim claim, Func<Task> handle,
-        Action<WorkflowVersionSourceClaim, Exception> logFailure, CancellationToken cancellationToken)
-    {
-        try
         {
-            await handle();
+            try
+            {
+                await PublishLatestVersion(claim, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Host shutdown/cancellation is not a per-definition failure — the pass is being
+                // cancelled and must observe it; swallowing would keep publishing during teardown.
+                throw;
+            }
+            catch (Exception exception)
+            {
+                // Deliberately catch-all (reviewed on #1161): any other exception — expected or not —
+                // must never escape, because Sequential delivery would fail the reconcile pass and
+                // shell activation with it. Surface, isolate, continue with the next definition.
+                LogPublishFailed(claim, exception);
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Host shutdown/cancellation is not a per-definition failure — the pass is being
-            // cancelled and must observe it; swallowing would keep publishing during teardown.
-            throw;
-        }
-        catch (Exception exception)
-        {
-            // Deliberately catch-all (reviewed on #1161): any other exception — expected or not —
-            // must never escape, because Sequential delivery would fail the reconcile pass and
-            // shell activation with it. Surface, isolate, continue with the next definition.
-            logFailure(claim, exception);
-        }
-    }
-
-    /// <summary>
-    /// Takes a workflow that its source deleted out of service, also when the source doesn't publish: someone can have published
-    /// it in Studio. A source's deletion of a workflow that it doesn't own is ignored, so the stored definition decides.
-    /// </summary>
-    private async Task UnpublishDeleted(WorkflowVersionSourceClaim claim, CancellationToken cancellationToken)
-    {
-        if (await definitionStore.FindByIdAsync(claim.DefinitionId, cancellationToken) is { DeletedAt: not null })
-            await unpublisher.UnpublishDeletedAsync([claim.DefinitionId], cancellationToken);
     }
 
     private async Task PublishLatestVersion(WorkflowVersionSourceClaim claim, CancellationToken cancellationToken)
@@ -209,14 +190,6 @@ internal sealed class PublishReconciledWorkflowVersions(
             logger.LogInformation(
                 "Publish-on-reconcile: workflow definition '{DefinitionId}' v{Version} from source '{SourceId}' is published as artifact '{ArtifactId}' ({Outcome}).",
                 claim.DefinitionId, claim.Version, claim.SourceId, artifactId, wasCreated ? "created" : "replayed unchanged");
-    }
-
-    private void LogUnpublishFailed(WorkflowVersionSourceClaim claim, Exception exception)
-    {
-        logger.LogError(
-            exception,
-            "Publish-on-reconcile: workflow definition '{DefinitionId}' was deleted by source '{SourceId}', but unpublishing it failed, so its triggers can still start it. The next reconciliation or restart tries again.",
-            claim.DefinitionId, claim.SourceId);
     }
 
     private void LogPublishFailed(WorkflowVersionSourceClaim claim, Exception exception)

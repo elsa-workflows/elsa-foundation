@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>
-/// At shell start, unpublishes workflows that are deleted but still in service: the process stopped, or unpublishing failed,
-/// after their deletion was committed.
+/// At shell start, unpublishes workflows that are deleted but still in service: a source reconciler deleted them just before,
+/// or the process stopped, or unpublishing failed, after their deletion was committed.
 /// </summary>
 /// <remarks>
 /// Runs after the startup reconcilers, like <see cref="CompleteInterruptedPublicationsStartupTask"/>. A host without a

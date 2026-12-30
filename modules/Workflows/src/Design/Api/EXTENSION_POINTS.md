@@ -230,6 +230,12 @@ Summary: `IUpdateDraftCommand`, `ICreateDraftCommand`, `ICloneDraftFromVersionCo
 
 A replacement `IAddWorkflowDefinitionCommand` returns the definition's committed creation timestamps in `WorkflowDefinitionCreated` at the store's precision, and returns those same timestamps when replaying the operation. The create endpoint uses this result, not a read of the definition's later state.
 
+### `IWorkflowDefinitionUnpublisher` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
+- **Signature:** `EnsureCanUnpublishAsync(definitionIds)` refuses, before a deletion, what it may not unpublish (409). `UnpublishDeletedAsync(definitionIds)` runs after the deletion is committed; it handles every definition before it throws `DeletedWorkflowStillPublishedException` (500, `deleted-still-published`).
+- **Default impl:** none in a design-only host. `Elsa.Workflows.Publishing` registers `WorkflowDefinitionUnpublisher`.
+- **Override:** `services.Replace(ServiceDescriptor.Scoped<IWorkflowDefinitionUnpublisher, MyUnpublisher>())`.
+- **Depended on by:** `WorkflowDefinitionDeletion`, which the definition and folder deletion endpoints use, and Publishing's `UnpublishDeletedWorkflowsStartupTask`.
+
 ### `IWorkflowDefinitionPublicationStateLookup` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
 - **Signature:** `ListByDefinitionIdsAsync(workflowDefinitionIds)` returns a dictionary of `WorkflowDefinitionPublicationSummary` values: `State` (`Draft`, `Published`, `Retracted`, `Retired`) and optional `PublishedVersionId`, the active publication's immutable source version ID. An absent entry means the provider cannot establish publication state.
 - **Default impl:** `NullWorkflowDefinitionPublicationStateLookup` in `Elsa.Workflows.Design.Api.Services`, so MinimalEndpoints `GetRequiredService` succeeds on a design-only host and list/detail views leave `publicationState` unset. Publishing `Replace`s it with `WorkflowDefinitionPublicationStateLookup`. Live and empty slots cover Published and Retracted on every store. The source version comes from the active configured primary slot, or a unique version shared by all valid active publications when no primary is active. Conflicting or unavailable records leave the source version unset. Without a slot, Retired needs journal evidence and Draft needs a complete definition-keyed journal lookup; unsupported lookup leaves the state unset. The in-memory journal supports this lookup; the EF ledger lacks a definition-id hash — tracked by [#2801](https://github.com/elsa-workflows/elsa-foundation/issues/2801).

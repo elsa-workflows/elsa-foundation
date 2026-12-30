@@ -734,8 +734,7 @@ public sealed partial class WorkflowLibraryApiContractTests
             using var response = await SendAsync(host, method, path, "library-all", body);
 
             Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-            Assert.Equal("delete", service.Log.First());
-            Assert.StartsWith("unpublish orders", Assert.Single(service.Log.Skip(1)));
+            Assert.Equal(["delete", method == "DELETE" ? "unpublish orders" : "unpublish orders, second"], service.Log);
         }
     }
 
