@@ -24,18 +24,52 @@ for (const [theme, width] of [["light", 900], ["dark", 900], ["dark", 320]] as c
       const caption = row.querySelector(".wf-property-row-header")!.getBoundingClientRect();
       const description = row.querySelector(":scope > p")?.getBoundingClientRect();
       const picker = row.querySelector(".wf-syntax-picker-trigger")!.getBoundingClientRect();
-      return { end: row.getBoundingClientRect().right - picker.right, below: Math.round(picker.top - (description ?? caption).bottom), size: `${picker.width}x${picker.height}` };
+      return { end: row.getBoundingClientRect().right - picker.right, below: Math.round(picker.top - (description ?? caption).bottom), height: picker.height };
     }));
     expect(places.length).toBeGreaterThan(8);
     expect(new Set(places.map(place => JSON.stringify(place))).size, JSON.stringify(places)).toBe(1);
   });
 }
 
+test("wraps and grows single-line text, without taking line breaks", async ({ page }) => {
+  await page.goto("/?mode=scalar-inputs&theme=light");
+  const field = page.getByLabel("Identifier", { exact: true });
+  const picker = page.getByRole("button", { name: /^Identifier expression syntax:/ });
+  await field.fill("order");
+  const before = { field: (await field.boundingBox())!, picker: (await picker.boundingBox())! };
+
+  await field.press("End");
+  await field.press("Enter");
+  await expect(field).toHaveValue("order");
+  await field.fill("a long identifier ".repeat(12));
+  const after = { field: (await field.boundingBox())!, picker: (await picker.boundingBox())! };
+  expect(after.field.height).toBeGreaterThan(before.field.height * 2);
+  expect(after.picker.height).toBe(before.picker.height);
+  expect(after.picker.y - after.field.y).toBe(before.picker.y - before.field.y);
+  expect(await field.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
+});
+
+test("pasted line breaks become spaces, and the paste keeps the caret and can be undone", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/?mode=scalar-inputs&theme=light");
+  const field = page.getByLabel("Identifier", { exact: true });
+  await field.click();
+  await page.keyboard.type("startend");
+  for (let index = 0; index < 3; index++) await page.keyboard.press("ArrowLeft");
+  await page.evaluate(() => navigator.clipboard.writeText("A\nB\r\nC\n"));
+  await page.keyboard.press("ControlOrMeta+v");
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue("startA B C!end");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(field).toHaveValue("startend");
+});
+
 test("keeps numeric validation below the input without stretching its syntax picker", async ({ page }) => {
   await page.goto("/?mode=scalar-inputs&theme=dark");
   const field = page.getByLabel("Renewal count", { exact: true });
   const picker = page.getByRole("button", { name: /^Renewal count expression syntax:/ });
-  const before = await picker.boundingBox();
+  const before = (await picker.boundingBox())!;
+  await expect(picker).toHaveText("fx");
   await field.fill("1.5");
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByRole("alert")).toContainText("Enter a whole number");
@@ -46,7 +80,10 @@ test("keeps numeric validation below the input without stretching its syntax pic
   await picker.click();
   await page.getByRole("option", { name: "JavaScript", exact: true }).click();
   await expect(picker).toHaveAttribute("title", "JavaScript");
-  expect(await picker.boundingBox()).toEqual(before);
+  await expect(picker).toHaveText("JS");
+  const named = (await picker.boundingBox())!;
+  expect(named.x + named.width).toBeCloseTo(before.x + before.width, 0);
+  expect([named.y, named.height]).toEqual([before.y, before.height]);
   await expect(page.getByLabel("Renewal count expression", { exact: true })).toHaveValue("2");
   await expect(page.getByRole("button", { name: "Open expanded Renewal count editor" })).toBeVisible();
 });

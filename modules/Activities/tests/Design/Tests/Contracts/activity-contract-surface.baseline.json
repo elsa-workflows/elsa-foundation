@@ -269,7 +269,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -868,7 +868,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -1480,7 +1480,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -1721,7 +1721,7 @@
           "collectionKind": "Single",
           "isRequired": true,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -1774,7 +1774,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -2224,7 +2224,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -2292,7 +2292,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -2862,7 +2862,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -2898,7 +2898,7 @@
           "collectionKind": "Single",
           "isRequired": true,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -2992,7 +2992,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3535,7 +3535,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3583,7 +3583,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3641,7 +3641,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3677,7 +3677,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3747,7 +3747,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3783,7 +3783,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -3889,7 +3889,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null

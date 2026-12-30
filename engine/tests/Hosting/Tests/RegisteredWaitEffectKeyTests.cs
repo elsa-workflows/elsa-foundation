@@ -80,9 +80,9 @@ public sealed class RegisteredWaitEffectKeyTests
 
         ServiceProvider Open(bool reopened, string replacementAnswer)
         {
-            var owner = new Activities.ActivityRegistration(parent with { Version = reopened ? "1.1.0" : "1.0.0" },
+            var owner = new Activities.ActivityRegistration(typeof(IterationOwner), parent with { Version = reopened ? "1.1.0" : "1.0.0" },
                 _ => new IterationOwner(reopened, unreadableParent, replacementAnswer));
-            var leaf = new Activities.ActivityRegistration(child, _ => new WaitingChild(entries, resumes), keyPrefix: Prefix);
+            var leaf = new Activities.ActivityRegistration(child, (_, _) => new WaitingChild(entries, resumes), keyPrefix: Prefix);
             var registry = new EngineActivityRegistry([owner, leaf], []);
             var services = new ServiceCollection().AddSingleton<Activities.IActivityRegistry>(registry);
             Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, Prefix);
@@ -107,7 +107,7 @@ public sealed class RegisteredWaitEffectKeyTests
         var descriptor = new Activities.ActivityDescriptor(Child, "1.0.0", Activities.ActivityKind.Waiting, [], [], ["Done"], [],
             null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Child"));
         var registry = new EngineActivityRegistry(
-            [new Activities.ActivityRegistration(descriptor, _ => new FaultingWait(), keyPrefix: Prefix)], []);
+            [new Activities.ActivityRegistration(descriptor, (_, _) => new FaultingWait(), keyPrefix: Prefix)], []);
         var collection = new ServiceCollection().AddSingleton<Activities.IActivityRegistry>(registry);
         Activities.ActivityServiceCollectionExtensions.AddActivityKeys(collection, Prefix, tracksResumption: true);
         using var services = collection.BuildServiceProvider();

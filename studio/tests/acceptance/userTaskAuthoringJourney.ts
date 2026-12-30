@@ -2,10 +2,10 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { editorViews, inspectorTab, reviewPublication, saveWorkflow } from "../workflowEditor";
+import { addDeclaration, chooseType, declarationRow } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Spec 1228 (S-8): the type list offers the dynamic kind as "JSON", stored under the Any alias.
-const jsonAlias = "Any";
 
 /**
  * An author adds a task and its result to a workflow, publishes it, answers the task and reads the workflow's output.
@@ -85,23 +85,18 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   const outputNodeId = await outputNode.getAttribute("data-id");
   await views.getByRole("tab", { name: "Outputs", exact: true }).click();
   const outputSave = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/") && (response.request().postDataJSON().state?.outputs?.length ?? 0) > 0);
-  await page.getByRole("button", { name: "Add output", exact: true }).click();
+  await addDeclaration(page, "output", "ReviewData", panel => chooseType(panel, "JSON"));
   const added = await outputSave; expect(added.status()).toBe(200);
   expect(added.request().postDataJSON().state.outputs[0]).not.toHaveProperty("isNullable");
-  await page.getByLabel("Output name", { exact: true }).fill("ReviewData");
-  // A remounted editor briefly uses the text fallback while its descriptor catalog loads.
-  // This composed host provides the catalog; wait for its native picker before selecting JSON.
-  await page.getByRole("combobox", { name: "Output type", exact: true }).selectOption(jsonAlias);
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
-  await page.getByRole("button", { name: "Add variable", exact: true }).click();
-  await page.getByLabel("Variable name", { exact: true }).fill("Review data");
-  await page.getByRole("combobox", { name: "Variable type", exact: true }).selectOption(jsonAlias);
-  await page.getByLabel("Variable storage driver", { exact: true }).selectOption("elsa.json");
-  await page.getByLabel("Variable default value", { exact: true }).fill("{}");
-  await expect(page.getByLabel("Variable type", { exact: true })).toHaveValue(jsonAlias);
-  await expect(page.getByLabel("Variable storage driver", { exact: true })).toHaveValue("elsa.json");
+  await addDeclaration(page, "variable", "Review data", async panel => {
+    await chooseType(panel, "JSON");
+    await panel.getByRole("combobox", { name: "Storage", exact: true }).selectOption("elsa.json");
+    await panel.getByRole("textbox", { name: "Default", exact: true }).fill("{}");
+  });
+  await expect(declarationRow(page, "Review data")).toContainText("JSON");
   await views.getByRole("tab", { name: "Outputs", exact: true }).click();
-  await expect(page.getByLabel("Output type", { exact: true })).toHaveValue(jsonAlias);
+  await expect(declarationRow(page, "ReviewData")).toContainText("JSON");
   await page.setViewportSize(projectViewport);
   await capture(page, info, "json-output-definitions");
   await page.setViewportSize({ width: 1600, height: 1100 });

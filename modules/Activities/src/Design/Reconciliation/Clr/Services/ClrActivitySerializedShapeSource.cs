@@ -58,7 +58,7 @@ internal sealed class ClrActivitySerializedShapeSource(
                 return Answer(Unavailable(revision, "activity.shape.source-contract-mismatch"));
 
             if (installed.ImplementationType is not { } activityType)
-                return Answer(Unavailable(revision, "activity.shape.metadata-type-unavailable"));
+                return Answer(DescribeWithoutClass(installed.Descriptor));
             var metadataSeed = activityType.Module.ModuleVersionId.ToString("N");
             if (ResultType(activityType) is not { } resultType)
                 return Answer(new ClrSerializedShapeReader(revision, limits, cancellationToken, metadataSeed)
@@ -116,6 +116,18 @@ internal sealed class ClrActivitySerializedShapeSource(
         catch (Exception exception) when (MetadataFailure(exception))
         {
             return Answer(Unavailable(revision, "activity.shape.metadata-unavailable"));
+        }
+
+        ActivitySerializedShape DescribeWithoutClass(ActivityDescriptor activity)
+        {
+            var reader = new SourceActivityShapeReader(activity, revision, limits, cancellationToken);
+            if (projectionKey == "$result")
+                return activity.Result is { } result
+                    ? reader.ReadResult(result, memberPath)
+                    : Unavailable(revision, "activity.shape.no-typed-result");
+            return activity.Outputs.SingleOrDefault(output => output.Key == projectionKey) is { } output
+                ? reader.ReadOutput(output, memberPath)
+                : Unavailable(revision, "activity.shape.projection-not-declared");
         }
     }
 

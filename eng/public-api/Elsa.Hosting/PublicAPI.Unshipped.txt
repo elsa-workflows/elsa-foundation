@@ -2,6 +2,7 @@
 Elsa.Hosting.ElsaBuilder
 Elsa.Hosting.ElsaBuilder.AddActivationStrategy<TStrategy>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddActivity<TActivity>() -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.AddActivitySource<TSource>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddWorkflow<TWorkflow>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.ApplyMigrationsAtStart() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UseMySql(string! connectionString) -> Elsa.Hosting.ElsaBuilder!

@@ -102,10 +102,13 @@ internal sealed class MySqlDialect : EngineDialect
 
     internal override IQueryable<StoredMessage> MessagesByTarget(EngineDbContext context) => MessagesBy(context, "Partition_Target_Seq");
 
+    // MySQL uses the index on the computed column only for a condition that names that column.
+    internal override IQueryable<StoredMessage> CommandsByTarget(EngineDbContext context) => MessagesBy(context, "Pending", "WHERE `IsCommand` = 1");
+
     // MySQL plans by statistics that can be minutes old. When many messages arrive after a quiet time, they still say that there are hardly any,
     // and MySQL would read all pending messages for every partition.
-    private static IQueryable<StoredMessage> MessagesBy(EngineDbContext context, string index) =>
-        context.Set<StoredMessage>().FromSqlRaw($"SELECT * FROM `elsa_engine_message` FORCE INDEX (`IX_elsa_engine_message_{index}`)");
+    private static IQueryable<StoredMessage> MessagesBy(EngineDbContext context, string index, string condition = "") =>
+        context.Set<StoredMessage>().FromSqlRaw($"SELECT * FROM `elsa_engine_message` FORCE INDEX (`IX_elsa_engine_message_{index}`) {condition}");
 
     internal override string AddEventHorizon =>
         """INSERT INTO `elsa_engine_event_horizon` (`Tenant`, `Through`) VALUES ({0}, 0) ON DUPLICATE KEY UPDATE `Through` = `Through`""";

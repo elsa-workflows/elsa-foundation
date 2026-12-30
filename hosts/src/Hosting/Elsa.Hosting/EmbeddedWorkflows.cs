@@ -18,6 +18,9 @@ internal sealed class EmbeddedWorkflows
     public void AddActivity<TActivity>() where TActivity : class, IActivityImplementation =>
         _services.Add(services => services.AddActivity<TActivity>());
 
+    public void AddActivitySource<TSource>() where TSource : class, IActivitySource =>
+        _services.Add(services => services.AddActivitySource<TSource>());
+
     public void AddActivationStrategy<TStrategy>() where TStrategy : class, IWorkflowActivationStrategy =>
         _services.Add(services => services.AddSingleton<IWorkflowActivationStrategy, TStrategy>());
 

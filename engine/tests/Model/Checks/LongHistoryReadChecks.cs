@@ -144,7 +144,7 @@ internal static class LongHistoryReadChecks
             async Task CopyAsync<T>(string template, params (string Column, string Value)[] changes) where T : class
             {
                 var entity = engine.Model.FindEntityType(typeof(T))!;
-                var columns = entity.GetProperties().Select(property => property.GetColumnName()).ToArray();
+                var columns = entity.GetProperties().Where(property => property.GetComputedColumnSql() is null).Select(property => property.GetColumnName()).ToArray();
                 var values = columns.Select(column => changes.FirstOrDefault(change => change.Column == column).Value ?? $"\"{column}\"");
                 var numbers = server
                     ? $"generate_series(1, {Rows}) AS i"

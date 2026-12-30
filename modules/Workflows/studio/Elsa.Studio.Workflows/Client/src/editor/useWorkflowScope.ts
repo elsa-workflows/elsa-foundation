@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { StudioActivityDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import type { ActivityAvailabilityDiagnostics, ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../workflow-model/workflowTypes";
+import type { ActivityAvailabilityDiagnostics, ActivityCatalogItem, WorkflowDraft } from "../workflow-model/workflowTypes";
 import { findActivityAvailabilityDiagnostic } from "../activity-availability/activityAvailability";
 import {
   getActivityDesignerSupport,
@@ -112,14 +112,8 @@ export function useWorkflowScope({
   const isBpmnDesigner = !isUnsupportedDesigner && scope?.slot.mode === "bpmn";
   const canAddActivitiesToCanvas = !root || !isUnsupportedDesigner;
 
-  // Resolves any node's descriptor the way the inspector does, for surfaces that name a node's inputs (rename notice).
-  const describeActivity = useCallback(
-    (node: ActivityNode) => resolveActivityDescriptor(node, catalogByVersion, descriptorsByType, descriptorsByVersion),
-    [catalogByVersion, descriptorsByType, descriptorsByVersion]);
-
   return {
     catalogByVersion,
-    describeActivity,
     availabilityLookup,
     scopeOwner,
     isUnsupportedDesigner,

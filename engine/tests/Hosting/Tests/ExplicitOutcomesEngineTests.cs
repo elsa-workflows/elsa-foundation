@@ -217,7 +217,7 @@ public sealed class ExplicitOutcomesEngineTests
             new Dictionary<string, RuntimeInputBinding> { [input] = Literal(input, choices) },
             new Dictionary<string, string>(), activityContract: contract);
         var calls = 0;
-        var registration = new Declared.ActivityRegistration(descriptor with { Version = installedVersion }, _ =>
+        var registration = new Declared.ActivityRegistration(descriptor with { Version = installedVersion }, (_, _) =>
         {
             calls++;
             return new PublishedChoice(typed, selected);

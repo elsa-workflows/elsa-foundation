@@ -32,25 +32,29 @@ import {
   type DictionaryRow,
   type DictionaryValidationError
 } from "./dictionaryEditorModel";
-import {
-  dictionaryValueSignature,
-  readDictionaryEditorSession,
-  writeDictionaryEditorSession,
-  type DictionaryEditorTab
-} from "./dictionaryEditorSession";
+import { useInputDrafts } from "./inputDrafts";
+import { stableJson } from "../shared/stableJson";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { copyTextToClipboard } from "../editor/editorHelpers";
 
 const textFallbackEditorId = "studio.property.text-fallback";
 const jsonAdapter: StudioCodeLanguageAdapter = { language: "json", displayName: "JSON" };
 let nextRowId = 0;
-let nextStandaloneScopeId = 0;
-const standaloneScopes = new WeakMap<object, string>();
+
+type DictionaryEditorTab = "table" | "json";
 
 interface EditorRow extends DictionaryRow {
   id: string;
   /** Added, but not filled in yet. The row holds nothing to save. */
   untouched?: boolean;
+}
+
+interface DictionaryDraft {
+  rows: EditorRow[];
+  /** Only while the JSON is invalid. */
+  jsonDraft?: string;
+  complexDrafts: Record<string, string>;
+  activeTab: DictionaryEditorTab;
 }
 
 interface RemovedEntry {
@@ -66,7 +70,6 @@ export interface DictionaryValueEditorProps {
   editors: StudioActivityPropertyEditorContribution[];
   context: StudioActivityPropertyEditorContext;
   disabled: boolean;
-  sessionScopeKey?: string;
   validationScopeKey?: string;
   onValidationChange?(instanceKey: string, hasError: boolean): void;
   onDisclosureFallbackChange?(instanceKey: string, shouldForceOpen: boolean): void;
@@ -75,14 +78,18 @@ export interface DictionaryValueEditorProps {
   onChange(value: unknown): void;
 }
 
-export function DictionaryValueEditor({
+/** Starts again when a read-only view, such as a tested version, takes the place of the draft: each shows its own entries. */
+export function DictionaryValueEditor(props: DictionaryValueEditorProps) {
+  return <DictionaryFields key={props.disabled ? "read-only" : "editable"} {...props} />;
+}
+
+function DictionaryFields({
   input,
   valueTypeName,
   value,
   editors,
   context,
   disabled,
-  sessionScopeKey,
   validationScopeKey = "standalone",
   onValidationChange,
   onDisclosureFallbackChange,
@@ -91,8 +98,7 @@ export function DictionaryValueEditor({
   onChange
 }: DictionaryValueEditorProps) {
   const configuration = readDictionaryConfiguration(input);
-  const effectiveSessionScope = sessionScopeKey ?? readStandaloneSessionScope(context.activity);
-  const sessionKey = `${effectiveSessionScope}:${readActivityIdentity(context.activity)}:${input.name}`;
+  const inputDrafts = useInputDrafts();
   const validationInstanceScope = useId();
   const reportValidationChange = useCallback((instanceKey: string, hasError: boolean) => {
     onValidationChange?.(`${validationInstanceScope}\u001f${instanceKey}`, hasError);
@@ -101,18 +107,15 @@ export function DictionaryValueEditor({
     onDisclosureFallbackChange?.(`${validationInstanceScope}\u001f${instanceKey}`, shouldForceOpen);
   }, [onDisclosureFallbackChange, validationInstanceScope]);
   const externalValue = useMemo(() => normalizeDictionaryValue(value), [value]);
-  const externalSignature = dictionaryValueSignature(externalValue);
-  const initialSession = readDictionaryEditorSession<EditorRow>(sessionKey);
-  const [rows, setRows] = useState<EditorRow[]>(() => initialSession?.baseline === externalSignature && initialSession.rows
-    ? initialSession.rows
-    : createRows(externalValue));
-  const [activeTab, setActiveTab] = useState<DictionaryEditorTab>(initialSession?.activeTab ?? "table");
-  const [jsonDraft, setJsonDraft] = useState(() => initialSession?.baseline === externalSignature && initialSession.jsonDraft != null
-    ? initialSession.jsonDraft
-    : formatDictionaryJson(externalValue));
-  const [complexDrafts, setComplexDrafts] = useState<Record<string, string>>(
-    () => initialSession?.baseline === externalSignature ? initialSession.complexDrafts ?? {} : {}
-  );
+  const externalSignature = stableJson(externalValue);
+  // Not a reason to write the draft again: the expanded editor can hold a newer one than the inline editor behind it.
+  const target = useRef({ activity: context.activity, input });
+  target.current = { activity: context.activity, input };
+  const [initialDraft] = useState(() => disabled ? null : inputDrafts.read<DictionaryDraft>(context.activity, input));
+  const [rows, setRows] = useState<EditorRow[]>(() => initialDraft?.rows ?? createRows(externalValue));
+  const [activeTab, setActiveTab] = useState<DictionaryEditorTab>(initialDraft?.activeTab ?? "table");
+  const [jsonDraft, setJsonDraft] = useState(() => initialDraft?.jsonDraft ?? formatDictionaryJson(externalValue));
+  const [complexDrafts, setComplexDrafts] = useState<Record<string, string>>(initialDraft?.complexDrafts ?? {});
   const [filter, setFilter] = useState("");
   const [pinnedRowIds, setPinnedRowIds] = useState<Set<string>>(() => new Set());
   // The author is still filling in this row, so a missing key is not an error yet.
@@ -121,12 +124,12 @@ export function DictionaryValueEditor({
   const [copyError, setCopyError] = useState("");
   const [pendingTab, setPendingTab] = useState<DictionaryEditorTab | null>(null);
   const effectiveTab: DictionaryEditorTab = variant === "inline" ? "table" : activeTab;
-  const emittedSignature = useRef<string | null>(null);
+  /** The stored value that the fields show or that they just sent. */
+  const shownSignature = useRef(externalSignature);
   const rootRef = useRef<HTMLDivElement>(null);
-  const copyScope = useMemo(() => ({ sessionKey, externalSignature, jsonDraft }), [sessionKey, externalSignature, jsonDraft]);
+  const copyScope = useMemo(() => ({ externalSignature, jsonDraft }), [externalSignature, jsonDraft]);
   const captureNotificationGuard = useNotificationGuard(copyScope);
   useEffect(() => setCopyError(""), [copyScope]);
-  const mountedRef = useRef(false);
   const keyRefs = useRef(new Map<string, HTMLInputElement>());
   const tableValidation = useMemo(
     () => validateRows(rows, configuration.keyComparison, valueTypeName),
@@ -140,7 +143,14 @@ export function DictionaryValueEditor({
     .filter(error => error.rowId !== newRowId || error.code !== "blank-key");
   const tableErrorCount = tableErrors.length + countInvalidDrafts(rows, complexDrafts);
   const jsonErrorCount = jsonValidation.valid ? 0 : jsonValidation.errors.length;
-  const hasPrivateError = (effectiveTab === "table" ? tableErrorCount : jsonErrorCount) > 0;
+  // A stored value can be invalid too. That is not an edit of the author.
+  const hasUnsavedRows = countInvalidDrafts(rows, complexDrafts) > 0 || !tableValidation.valid && !showsStoredRows(rows, externalValue);
+  const hasUnsavedJson = !jsonValidation.valid && jsonDraft !== formatDictionaryJson(externalValue);
+  const hasUnsavedEdits = hasUnsavedRows || hasUnsavedJson;
+  /** The table would replace the JSON that the author still has to fix in the expanded editor. */
+  const jsonComesFirst = variant === "inline" && hasUnsavedJson;
+  const rowsDisabled = disabled || jsonComesFirst;
+  const hasPrivateError = (effectiveTab === "table" ? tableErrorCount : jsonErrorCount) > 0 || jsonComesFirst;
 
   useEffect(() => {
     reportValidationChange("dictionary", hasPrivateError);
@@ -156,33 +166,21 @@ export function DictionaryValueEditor({
   }, [variant]);
 
   useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      return;
-    }
-    if (emittedSignature.current === externalSignature) {
-      emittedSignature.current = null;
-      return;
-    }
-    const retained = readDictionaryEditorSession<EditorRow>(sessionKey);
-    if (retained?.baseline === externalSignature) return;
-    const nextRows = createRows(externalValue);
-    setRows(nextRows);
+    // A save also returns the same value as a new object, which is no reason to reset the fields.
+    if (shownSignature.current === externalSignature) return;
+    shownSignature.current = externalSignature;
+    setRows(createRows(externalValue));
     setJsonDraft(formatDictionaryJson(externalValue));
     setComplexDrafts({});
     setActiveTab("table");
-    writeDictionaryEditorSession(sessionKey, { baseline: externalSignature, rows: nextRows, activeTab: "table" });
-  }, [externalSignature, externalValue, sessionKey]);
+  }, [externalSignature, externalValue]);
 
   useEffect(() => {
-    writeDictionaryEditorSession(sessionKey, {
-      baseline: externalSignature,
-      rows,
-      jsonDraft: jsonValidation.valid ? undefined : jsonDraft,
-      complexDrafts: Object.keys(complexDrafts).length > 0 ? complexDrafts : undefined,
-      activeTab
-    });
-  }, [activeTab, complexDrafts, externalSignature, jsonDraft, jsonValidation.valid, rows, sessionKey]);
+    if (disabled) return;
+    const { activity, input } = target.current;
+    if (hasUnsavedEdits) inputDrafts.write(activity, input, { rows, jsonDraft: hasUnsavedJson ? jsonDraft : undefined, complexDrafts, activeTab } satisfies DictionaryDraft);
+    else inputDrafts.clear(activity, input);
+  }, [activeTab, complexDrafts, externalSignature, hasUnsavedEdits, inputDrafts, hasUnsavedJson, disabled, jsonDraft, rows]);
 
   // The author leaves a row with a click or a key. Showing its error on blur would move the button that is being clicked.
   useEffect(() => {
@@ -202,10 +200,8 @@ export function DictionaryValueEditor({
   const emitRows = (nextRows: EditorRow[], drafts = complexDrafts) => {
     const validation = validateRows(nextRows, configuration.keyComparison, valueTypeName);
     if (!validation.valid || countInvalidDrafts(nextRows, drafts) > 0) return;
-    const signature = dictionaryValueSignature(validation.value);
-    emittedSignature.current = signature;
+    shownSignature.current = stableJson(validation.value);
     setJsonDraft(formatDictionaryJson(validation.value));
-    writeDictionaryEditorSession(sessionKey, { baseline: signature, rows: nextRows, complexDrafts: drafts, activeTab });
     onChange(validation.value);
   };
 
@@ -246,7 +242,7 @@ export function DictionaryValueEditor({
     requestAnimationFrame(() => {
       const next = nextRows[Math.min(index, nextRows.length - 1)];
       if (next) keyRefs.current.get(next.id)?.focus();
-      else document.querySelector<HTMLButtonElement>(`[data-dictionary-add='${cssEscape(sessionKey)}']`)?.focus();
+      else rootRef.current?.querySelector<HTMLButtonElement>("[data-dictionary-add]")?.focus();
     });
   };
 
@@ -284,10 +280,8 @@ export function DictionaryValueEditor({
     const parsed = parseDictionaryJson(document.value, configuration.keyComparison, valueTypeName);
     if (!parsed.valid) return;
     const nextRows = createRows(parsed.value);
-    const signature = dictionaryValueSignature(parsed.value);
-    emittedSignature.current = signature;
+    shownSignature.current = stableJson(parsed.value);
     setRows(nextRows);
-    writeDictionaryEditorSession(sessionKey, { baseline: signature, rows: nextRows, activeTab: "json" });
     onChange(parsed.value);
   };
 
@@ -321,7 +315,7 @@ export function DictionaryValueEditor({
   const jsonTab = tabElementIds(tabsId, 1);
 
   return (
-    <div ref={rootRef} className={`wf-dictionary-editor ${variant}`} data-dictionary-session={sessionKey}>
+    <div ref={rootRef} className={`wf-dictionary-editor ${variant}`}>
       {variant === "expanded" ? (
         <>
           <StudioTabs
@@ -378,7 +372,7 @@ export function DictionaryValueEditor({
                     valueTypeName={valueTypeName}
                     editors={editors}
                     context={context}
-                    disabled={disabled}
+                    disabled={rowsDisabled}
                     validationScopeKey={validationScopeKey}
                     onValidationChange={reportValidationChange}
                     onDisclosureFallbackChange={reportDisclosureFallback}
@@ -404,8 +398,8 @@ export function DictionaryValueEditor({
           <div className="wf-dictionary-actions">
             <StudioButton
               size="sm"
-              disabled={disabled}
-              data-dictionary-add={sessionKey}
+              disabled={rowsDisabled}
+              data-dictionary-add
               onClick={addRow}
             >
               <Plus size={13} /> Add entry
@@ -443,7 +437,9 @@ export function DictionaryValueEditor({
 
       {hasPrivateError ? (
         <p className="wf-dictionary-unsaved" role="status">
-          Your changes to {input.displayName || input.name} are not saved until this is fixed.
+          {jsonComesFirst
+            ? `The JSON you typed for ${input.displayName || input.name} is not saved yet. Open the expanded editor to fix it.`
+            : `Your changes to ${input.displayName || input.name} are not saved until this is fixed.`}
         </p>
       ) : null}
       {removed ? (
@@ -539,7 +535,7 @@ function DictionaryRowEditor({
               onKeyDown={event => {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
-                event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
+                event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value textarea, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
               }}
             />
           </StudioField>
@@ -549,7 +545,11 @@ function DictionaryRowEditor({
         role="cell"
         className="wf-dictionary-cell value"
         onKeyDown={event => {
-          if (event.key !== "Enter" || event.defaultPrevented || !(event.target instanceof HTMLInputElement)) return;
+          if (event.key !== "Enter") return;
+          // Single-line text is a text area that refuses Enter; one that takes it gets a new line.
+          const advances = event.target instanceof HTMLTextAreaElement ? event.defaultPrevented
+            : event.target instanceof HTMLInputElement && !event.defaultPrevented;
+          if (!advances) return;
           event.preventDefault();
           onAdvance();
         }}
@@ -778,6 +778,11 @@ function validateRows(rows: EditorRow[], comparison: DictionaryKeyComparison, va
     : { valid: false, errors: validation.errors.map(error => ({ ...error, rowId: entries[error.index].id })) };
 }
 
+function showsStoredRows(rows: EditorRow[], stored: Record<string, unknown>) {
+  const withoutIds = (entries: DictionaryRow[]) => stableJson(entries.map(({ key, value }) => [key, value]));
+  return withoutIds(rows.filter(row => !row.untouched)) === withoutIds(dictionaryEntries(stored));
+}
+
 function countInvalidDrafts(rows: EditorRow[], drafts: Record<string, string>) {
   return rows.filter(row => drafts[row.id] != null && !parseComplexDraft(drafts[row.id]).valid).length;
 }
@@ -843,24 +848,4 @@ function advanceFromValue(
   const next = visibleRows[visibleIndex + 1];
   if (next) keyRefs.current.get(next.id)?.focus();
   else if (row.key.trim()) addRow();
-}
-
-function readActivityIdentity(activity: unknown) {
-  if (!activity || typeof activity !== "object") return "activity";
-  const record = activity as Record<string, unknown>;
-  return String(record.nodeId ?? record.id ?? "activity");
-}
-
-function readStandaloneSessionScope(activity: unknown) {
-  if (!activity || typeof activity !== "object") return "standalone-dictionary-editor";
-  const existing = standaloneScopes.get(activity);
-  if (existing) return existing;
-  nextStandaloneScopeId += 1;
-  const scope = `standalone-dictionary-editor-${nextStandaloneScopeId}`;
-  standaloneScopes.set(activity, scope);
-  return scope;
-}
-
-function cssEscape(value: string) {
-  return value.replace(/["\\]/g, "\\$&");
 }

@@ -49,7 +49,8 @@ internal static class ServerRootSelfChecks
         var boundary = Timer(actor, 3, deadline);
         var siblingTimer = Timer(actor, 4, long.MaxValue - 1);
         CommitBatch Batch(params TurnCommit[] turns) => new(0, lease.Epoch, 1, window, false, turns, [], []);
-        var emit = new TurnCommit(actor, row with { Revision = 2 }, 1, [], [direct.InboxKey], [sent, zero, future, boundary, siblingTimer], [], [], null);
+        var emit = new TurnCommit(actor, row with { Revision = 2 }, 1, [], [direct.InboxKey], [sent, zero, future, boundary, siblingTimer], [], [], null)
+            { Command = new ContinueActor() };
         Check((await scoped.CommitAsync(Batch(emit), stop)).Landed, "silent checkpoint and full-size emitted input");
         var key = sent.InboxKey;
         var stored = key with { Scope = EfStore.RootSelfScope };
@@ -90,7 +91,7 @@ internal static class ServerRootSelfChecks
         row = (await cold.LoadAsync([actor], stop)).Single();
         Check(row.Revision == 2 && (await cold.CommitAsync(Batch() with { Seen = [key] }, stop)).Landed,
             "qualified owner can mark the unchanged input");
-        var consume = new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null);
+        var consume = new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null) { Command = new ContinueActor() };
         var refusedValue = false;
         try { await cold.CommitAsync(Batch(consume with { FoundationValues = [new("outside the state"u8)] }), stop); }
         catch (NotSupportedException) { refusedValue = true; }
@@ -104,10 +105,12 @@ internal static class ServerRootSelfChecks
             scoped.RootSelfIssuer!.Handle, CreationAddress.Origin(actor, 1), 2, 1, null),
             "cold poll distinguishes the explicit zero deadline from an immediate send");
         row = (await cold.LoadAsync([actor], stop)).Single();
-        TurnCommit Advance(Message input) => new(actor, row with { Revision = row.Revision + 1 }, row.Revision, [input.InboxKey], [], [], [], [], null);
+        TurnCommit Advance(Message input) => new(actor, row with { Revision = row.Revision + 1 }, row.Revision, [input.InboxKey], [], [], [], [], null)
+            { Command = new ContinueActor() };
         Check((await cold.CommitAsync(Batch(Advance(zero)), stop)).Landed, "the zero-deadline timer can settle");
         row = (await cold.LoadAsync([actor], stop)).Single();
-        var settleSibling = new TurnCommit(actor, row with { Revision = 5 }, 4, [], [sibling.InboxKey], [], [], [], null);
+        var settleSibling = new TurnCommit(actor, row with { Revision = 5 }, 4, [], [sibling.InboxKey], [], [], [], null)
+            { Command = new ContinueActor() };
         Check((await cold.CommitAsync(Batch(settleSibling), stop)).Landed, "the direct sibling settles before the future timer");
         row = (await cold.LoadAsync([actor], stop)).Single();
         Check(!(await cold.CommitAsync(Batch(Advance(future)), stop)).Landed, "the fenced settlement refuses the future timer");
@@ -134,7 +137,7 @@ internal static class ServerRootSelfChecks
         await ingress.AdmitDirectAsync(tenant, reference, "recall", "change", cancellationToken: stop);
         var stimulus = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
         var withdraw = new TurnCommit(actor, row with { Revision = recallRevision + 1 }, recallRevision, [], [stimulus.InboxKey], [], [], [], null)
-            { FoundationSelfRecalls = new HashSet<InboxKey> { future.InboxKey } };
+            { Command = new ContinueActor(), FoundationSelfRecalls = new HashSet<InboxKey> { future.InboxKey } };
         var refused = false;
         try { await bare.CommitAsync(Batch(empty with { FoundationSelfRecalls = withdraw.FoundationSelfRecalls }), stop); }
         catch (StoreException error) when (error.Failure == Failure.Definite) { refused = true; }
@@ -173,7 +176,8 @@ internal static class ServerRootSelfChecks
         var peerInput = (await ingress.ReadPendingDirectAsync(tenant, peerRef, stop)).Single();
         var peerRow = (await peerClient.LoadAsync([peer], stop)).Single();
         var peerTimer = Timer(peer, 0, long.MaxValue);
-        var issue = new TurnCommit(peer, peerRow with { Revision = 2 }, 1, [], [peerInput.InboxKey], [peerTimer], [], [], null);
+        var issue = new TurnCommit(peer, peerRow with { Revision = 2 }, 1, [], [peerInput.InboxKey], [peerTimer], [], [], null)
+            { Command = new ContinueActor() };
         Check((await peerClient.CommitAsync(Batch(issue) with { Position = 2 }, stop)).Landed && await PendingTimer(peerTimer),
             "second root issues its own pending private timer");
 

@@ -110,7 +110,7 @@ describe("IntrinsicInspector", () => {
     const retargeted: ActivityNode = { ...node, intrinsic: { ...node.intrinsic!, variable: { referenceKey: "row", declaringScopeId: "container-1" } } };
     flushSync(() => active!.root.render(inspector(setVariableActivity, retargeted, vi.fn(), changed)));
     expect(expectedType(container)).toBe("Expected type: String");
-    expect(container.querySelector('input[type="text"]')).not.toBeNull();
+    expect(container.querySelector('textarea')).not.toBeNull();
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
   });
 

@@ -42,7 +42,7 @@ public sealed partial class EfStore
         string[] returned = split ? turn.Done.Where(OperatorEnvelope.IsOccurrence).Select(key => key.Id).ToArray() : [];
         if (split)
         {
-            turn = WithoutOperators(turn);
+            turn = WithoutOperators(turn, park.Operator);
             envelopes = envelopes.Where(input => !OperatorEnvelope.IsOccurrence(input.InboxKey)).ToArray();
         }
         // A recorded timed result is already durably published. If its actor callback faults,
@@ -53,7 +53,7 @@ public sealed partial class EfStore
         // suspend a root, so only there can a Park open or continue on a suspended one.
         // Every park on this path names a stored message: the ones it keeps, the event it could not publish, or the operator
         // commands it gives back. The check reads `park.Inputs` and not `envelopes`, which no longer holds the last two.
-        if (turn.Row is not { Status: InstanceStatus.Faulted, Fault: { } fault } row ||
+        if (turn.Row is not { Status: InstanceStatus.Faulted, Fault: { } fault } row || !split && park.Operator is not null ||
             turn.Expected is not > 0 || park.Inputs.Count == 0 || opening && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
             turn.FoundationKept is not { } kept || kept.Count != turn.Done.Count ||
             !SameInputs(envelopes, turn.Done) ||
@@ -94,15 +94,14 @@ public sealed partial class EfStore
             { ChildEffects = childEffects, Publication = publication });
     }
 
-    private static TurnCommit WithoutOperators(TurnCommit turn)
+    private static TurnCommit WithoutOperators(TurnCommit turn, Message? asked)
     {
         bool Ordinary(InboxKey key) => !OperatorEnvelope.IsOccurrence(key);
-        var command = turn.FoundationRootOperator;
         if (turn.FoundationKept is not { } kept ||
-            command is not null && (Ordinary(command.InboxKey) || turn.Done is not [var only] || only != command.InboxKey)) throw RootShape();
+            asked is not null && (Ordinary(asked.InboxKey) || turn.Done is not [var only] || only != asked.InboxKey)) throw RootShape();
         return turn with
         {
-            Done = turn.Done.Where(Ordinary).ToArray(), FoundationRootOperator = null,
+            Done = turn.Done.Where(Ordinary).ToArray(),
             FoundationKept = kept.Where(entry => Ordinary(entry.Key)).ToDictionary()
         };
     }

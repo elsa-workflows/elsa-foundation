@@ -68,6 +68,40 @@ public sealed class LabelWorkflow : WorkflowDefinition<OrderRequest, string>
         workflow.Return(workflow.PrintLabel(text: workflow.From(request => request.OrderId)).Outputs.Summary);
 }
 
+public sealed class SecretLabelWorkflow : WorkflowDefinition<OrderRequest>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest> workflow) => workflow.PrintLabel(text: workflow.Secret("label-key"));
+}
+
+/// <summary>Returns two activities that one class serves. Neither has a class of its own.</summary>
+public sealed class Calculations : IActivitySource
+{
+    public IEnumerable<ActivityRegistration> Activities() =>
+    [
+        Calculation("Tests.Add", (left, right) => left + right),
+        Calculation("Tests.Multiply", (left, right) => left * right)
+    ];
+
+    private static ActivityRegistration Calculation(string key, Func<int, int, int> calculate) => new(
+        new(key, "1.0.0", ActivityKind.Leaf, [new("Left", "Int32", true), new("Right", "Int32", true)], [], ["Done"], [], null, false,
+            SideEffectProfile.ReplaySafe, false, false, null, new(key)) { Result = new("Int32") },
+        (_, inputs) => new Calculate(calculate(inputs.Get<int>("Left"), inputs.Get<int>("Right"))));
+
+    private sealed class Calculate(int answer) : Activity<int>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => ValueTask.FromResult(Complete(answer));
+    }
+}
+
+public sealed class CalculationWorkflow : WorkflowDefinition<OrderRequest, int>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest, int> workflow)
+    {
+        var sum = workflow.Add<object, int>("Tests.Add@1.0.0", step => step.From("Left", workflow.From(request => request.Quantity)).Value("Right", 4), "add");
+        workflow.Return(workflow.Add<object, int>("Tests.Multiply@1.0.0", step => step.From("Left", sum.Result).Value("Right", 10), "multiply").Result);
+    }
+}
+
 public sealed class WaitingWorkflow : WorkflowDefinition<OrderRequest, string>
 {
     protected override void Build(IWorkflowBuilder<OrderRequest, string> workflow)

@@ -30,13 +30,17 @@ import {
   type StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { codeActivityProviderKey, type ActivityDefinitionDraftView, type ActivityDefinitionVersionView, type ActivityDefinitionWorkspaceContribution } from "./activityDefinitionTypes";
-import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinition, getActivityDefinitionDraft, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, validateActivityDefinitionDraft } from "./activityDesignApi";
+import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinition, getActivityDefinitionDraft, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, useWorkflowActivities, validateActivityDefinitionDraft } from "./activityDesignApi";
 import { validateActivityDefinitionCandidate, validateActivityDefinitionVersionCandidate } from "./activityDesignApi";
 import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
 import {
   contractDiagnosticView, focusBoundaryMappingDiagnostic, focusContractDiagnostic, focusSettingControl, isBoundaryMappingPointer,
   hasDiagnosticPlace, isContractDiagnostic, unsupportedDiagnosticFocus, waitForNextFrame, waitForSettingTarget, type ContractView
 } from "./activityDiagnosticFocus";
+import { InputDrafts, InputDraftsProvider, useUnsavedInputErrors } from "../activity-properties/inputDrafts";
+import { createValidationActivityLabels } from "../validation/validationActivityLabels";
+import { UNSAVED_INPUT_TYPE } from "../validation/validationDiagnostics";
+import { toEditorIssues } from "../validation/validationIssues";
 import { ActivityImplementationHostContext, type ActivityImplementationView } from "./activityImplementationHost";
 import { ActivityDraftNameDialog } from "./ActivityDraftNameDialog";
 import { keepSettingFocus } from "./settingFocus";
@@ -329,6 +333,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const boundaryElements = useRef<Partial<Record<ContractView, HTMLElement | null>>>({});
   const providerEditorRef = useRef<HTMLElement | null>(null);
   const variablesEditorRef = useRef<HTMLElement | null>(null);
+  const [revealedVariable, setRevealedVariable] = useState<{ index: number }>();
   const publicationNotificationGuardRef = useRef<(() => boolean) | null>(null);
   const diagnosticFocusRequestRef = useRef(0);
   const setPublicationPendingLock = useCallback((pending: boolean) => {
@@ -361,21 +366,30 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   /** The edits that a save can't take over yet: the user has to finish them first. */
   const hasUnfinishedEdits = !contractLocallyValid || proposalApplying || codeBufferState.dirty;
   const canSaveBeforeLeaving = isActiveDraft(draft.status) && !hasUnfinishedEdits && status !== "conflict" && !publicationPending;
+  const [inputDrafts] = useState(() => new InputDrafts());
+  const catalog = useWorkflowActivities(context, { enabled: isActivityGraph }).data?.activities;
+  const graphRoot = useMemo(() => isActivityGraph
+    ? activityGraphDocumentAdapter.readRoot({ payload: draft.provider.payload, layout: draft.layout }) : null, [draft.layout, draft.provider.payload, isActivityGraph]);
+  const unsavedInputErrors = useUnsavedInputErrors(inputDrafts, graphRoot, catalog);
+  const hasUnsavedInputs = unsavedInputErrors.length > 0;
+  const activityLabels = useMemo(() => createValidationActivityLabels({
+    root: graphRoot, presentation: draft.activityPresentation, catalogByVersion: new Map(catalog?.map(item => [item.activityVersionId, item]))
+  }), [catalog, draft.activityPresentation, graphRoot]);
   useEffect(() => {
     onNavigationGuardChange(blocked);
     return () => onNavigationGuardChange(false);
   }, [blocked, onNavigationGuardChange]);
   const releaseUnsavedChanges = useStudioUnsavedChanges({
-    dirty: blocked,
+    dirty: blocked || hasUnsavedInputs,
     saving: publicationPending,
-    save: canSaveBeforeLeaving ? async () => Boolean(await flushExactSavedRevision()) : undefined,
+    save: canSaveBeforeLeaving ? async () => Boolean(await flushExactSavedRevision()) && !hasUnsavedInputs : undefined,
     dialogs: getDialogs(),
     subject: "activity"
   });
   /** Leaves for another page of this activity or of Studio, which the guard above doesn't hear about. */
   const leave = async (go: () => void) => {
     if (publicationPending) return;
-    const saved = !blocked || canSaveBeforeLeaving && Boolean(await flushExactSavedRevision());
+    const saved = (!blocked || canSaveBeforeLeaving && Boolean(await flushExactSavedRevision())) && !hasUnsavedInputs;
     if (!saved) {
       if (!await getDialogs().confirm({
         title: "Discard unsaved changes?", message: "Your changes to this activity will be lost.",
@@ -747,12 +761,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       result = focusContractDiagnostic(contractElements.current[view] ?? null, location.jsonPointer, location.referenceKey, contractHandles.current[view] ?? null);
     } else if (location.providerKey === draft.provider.providerKey && location.jsonPointer?.startsWith("/variables")) {
+      const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
       setActiveView("variables");
+      if (index !== undefined) setRevealedVariable({ index: Number(index) });
       await waitForNextFrame();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
-      const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
       const findCell = () => index === undefined ? variablesEditorRef.current
-        : variablesEditorRef.current?.querySelector<HTMLElement>(`[data-variable-index="${index}"] [data-variable-default]`) ?? null;
+        : variablesEditorRef.current?.querySelector<HTMLElement>("[data-declaration-default]") ?? null;
       // The field stays disabled until the data types are loaded.
       const target = await waitForSettingTarget(() => {
         const cell = findCell();
@@ -1060,6 +1075,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         onSelect: hasDiagnosticPlace(diagnostic) ? () => { void focusDiagnostic(diagnostic); } : undefined
       }];
     }),
+    ...toEditorIssues(unsavedInputErrors, {
+      activityLabels,
+      onSelectNode: nodeId => { void focusDiagnostic({
+        code: UNSAVED_INPUT_TYPE, severity: "Error", message: "", metadata: {}, subject: { kind: "ActivityDraft", id: draft.draftId },
+        location: { providerKey: draft.provider.providerKey, referenceKey: nodeId, jsonPointer: "/rootActivity/inputs" }
+      }); }
+    }),
     ...(validationFailed ? [{
       id: "unavailable", tone: "warning" as const, message: "The server can't check this activity now. Some problems may only show when you publish.",
       fix: { label: "Check again", onFix: () => setValidationFailed(false) }
@@ -1089,7 +1111,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   ];
   const home = editorHome(backTo, workspaceContribution, agentWorkspace);
 
-  return <div className="wf-editor ad-draft-editor" data-studio-workspace-backdrop="none">
+  return <InputDraftsProvider value={inputDrafts}><div className="wf-editor ad-draft-editor" data-studio-workspace-backdrop="none">
     <StudioEditorPage
       title={draftHeaderTitle(definitionDisplayName, draft)}
       subject="activity"
@@ -1131,10 +1153,9 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         { id: "inputs", label: "Inputs", count: draft.contract.inputs.length, content: contractView("inputs", "input") },
         { id: "outputs", label: "Outputs", count: draft.contract.outputs.length, content: contractView("outputs", "output") },
         { id: "outcomes", label: "Outcomes", count: draft.contract.outcomes.length, content: contractView("outcomes", "outcome") },
-        ...(hasGraphVariables ? [{ id: "variables", label: "Variables", count: graphVariableCount(draft.provider.payload), content: <section ref={variablesEditorRef} className="wf-properties-view ad-variables-view">
-          <p className="wf-muted">Only the steps of this activity can use these variables. Every run starts with its own values.</p>
+        ...(hasGraphVariables ? [{ id: "variables", label: "Variables", count: graphVariableCount(draft.provider.payload), content: <section ref={variablesEditorRef} className="wf-data-view">
           <WorkflowLazyBoundary label="the variables" onFailure={() => setProviderEditorFailed(true)}>
-            <ActivityGraphVariablesEditor context={context} value={implementationProps.value} readOnly={providerReadOnly} onChange={updateImplementation} />
+            <ActivityGraphVariablesEditor context={context} contract={implementationProps.contract} value={implementationProps.value} readOnly={providerReadOnly} reveal={revealedVariable} onChange={updateImplementation} />
           </WorkflowLazyBoundary>
         </section> }] : []),
         { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={providerReadOnly} onApply={scheduleSave} onBufferStateChange={updateCodeBufferState} /> }
@@ -1173,7 +1194,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     {draftNameOpen ? <ActivityDraftNameDialog name={draft.presentationLabel ?? ""} onClose={() => setDraftNameOpen(false)}
       onSave={name => { scheduleSave({ ...currentRef.current, presentationLabel: name || null }); setDraftNameOpen(false); }} /> : null}
     {migrationOpen && !readOnly ? <ActivityDefinitionProviderMigrationDialog context={context} draft={draft} activityEditors={activityEditors} onClose={() => setMigrationOpen(false)} onCreated={created => { setMigrationOpen(false); onOpenDraft(created.definitionId, created.draftId); }} /> : null}
-  </div>;
+  </div></InputDraftsProvider>;
 }
 
 function editorHome(backTo: StudioLinkTarget | undefined, contribution: ActivityDefinitionWorkspaceContribution | undefined, agentWorkspace: boolean): StudioLinkTarget {

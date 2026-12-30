@@ -1,7 +1,7 @@
 import { RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StatusChip, StudioButton, StudioVersionHistory, TechnicalDetails } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioButton, StudioTimestamp, StudioVersionHistory, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import type { StudioAssistantRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionState, WorkflowDefinitionVersionDetails, WorkflowVersionSummary } from "../workflow-model/workflowTypes";
 import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
@@ -124,7 +124,7 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
           ariaLabel: `Select version ${version.version}`,
           title: `Version ${version.version}`,
           subtitle: <>
-            {formatDate(version.createdAt)}
+            <StudioTimestamp value={version.createdAt} format="short" />
             {version.restoredFromVersion ? <><br />Restored from version {version.restoredFromVersion}</> : null}
           </>,
           status: statusOf(version.id)

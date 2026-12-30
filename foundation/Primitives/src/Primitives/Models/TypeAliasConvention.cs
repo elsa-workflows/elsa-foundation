@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace Elsa.Primitives.Models;
 
@@ -73,6 +74,10 @@ public static class TypeAliasConvention
     /// </summary>
     public static readonly IReadOnlySet<string> ReservedBareAliases =
         new HashSet<string>(PrimitiveAliasesByFullName.Values, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly IReadOnlyDictionary<string, Type> BuiltInTypes = PrimitiveAliasesByFullName
+        .Where(entry => entry.Value != AnyAlias)
+        .ToDictionary(entry => entry.Value, entry => Type.GetType(entry.Key, throwOnError: true)!, StringComparer.Ordinal);
 
     /// <summary>
     /// The alias of the dynamic kind: any valid JSON value. Studio shows it as JSON (spec 1228 FR-017).
@@ -153,6 +158,16 @@ public static class TypeAliasConvention
             return false;
 
         return DynamicKindNames.Contains(WithoutNullableSuffix(alias));
+    }
+
+    /// <summary>
+    /// The .NET type that a value of a built-in type is read as, nullable or not: <c>int?</c> for <c>Int32?</c>, and
+    /// <see cref="JsonElement"/> for the dynamic kind. Null for the alias of any other type.
+    /// </summary>
+    public static Type? FindBuiltInType(string alias)
+    {
+        var type = IsDynamicKind(alias) ? typeof(JsonElement) : BuiltInTypes.GetValueOrDefault(WithoutNullableSuffix(alias));
+        return type is { IsValueType: true } && alias.EndsWith('?') ? typeof(Nullable<>).MakeGenericType(type) : type;
     }
 
     /// <summary>The .NET JSON types that hold JSON of one shape only, by short and full name.</summary>

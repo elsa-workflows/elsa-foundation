@@ -997,6 +997,7 @@ Elsa.Workflows.IWorkflowBuilder<TRequest>.ActivationStrategy.get -> string?
 Elsa.Workflows.IWorkflowBuilder<TRequest>.ActivationStrategy.set -> void
 Elsa.Workflows.IWorkflowBuilder<TRequest>.Expression<T>(string! language, string! source, params (string! Name, Elsa.Workflows.IWorkflowValue! Value)[]! arguments) -> Elsa.Workflows.ExpressionSource<T>!
 Elsa.Workflows.IWorkflowBuilder<TRequest>.From<T>(System.Linq.Expressions.Expression<System.Func<TRequest, T>!>! member) -> Elsa.Workflows.WorkflowRequestRead<T>!
+Elsa.Workflows.IWorkflowBuilder<TRequest>.Secret(string! name) -> Elsa.Workflows.WorkflowValue<string!>!
 Elsa.Workflows.IWorkflowBuilder<TRequest>.Value<T>(T? literal) -> Elsa.Workflows.WorkflowValue<T>!
 Elsa.Workflows.IWorkflowValue
 Elsa.Workflows.IWorkflowValue<T>

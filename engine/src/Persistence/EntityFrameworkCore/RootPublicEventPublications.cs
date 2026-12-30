@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -22,6 +23,28 @@ internal static class RootPublicEventPublications
             EventId = DurableKeyJson.Write(id), Payload = text, PayloadEscaped = escaped, ReceiptUntil = receiptUntil, KeepUntil = keepUntil,
             CleanupAt = keepUntil ?? now
         }).Entity;
+    }
+
+    /// <summary>The record of how far this event has been delivered.</summary>
+    internal static EventDispatchEntity NewDispatch(this RootPublicEventTicket ticket) =>
+        new() { Occurrence = ticket.Occurrence, Ticket = ticket.Id, Target = ticket.Target.Id, Partition = ticket.Target.Partition };
+
+    internal static IQueryable<EventDispatchEntity> PendingDispatch(this RootPublicEventTicket ticket, EngineDbContext engine) =>
+        engine.Set<EventDispatchEntity>().Where(row => row.Occurrence == ticket.Occurrence && row.Ticket == ticket.Id &&
+            row.Target == ticket.Target.Id && row.Partition == ticket.Target.Partition && row.Status == (int)Contract.PublicationStatus.Pending);
+
+    /// <summary>Gives up on the publication. The caller rolls back the whole transaction if the dispatch or ticket changed.</summary>
+    internal static async Task<bool> DeadLetterAsync(this RootPublicEventTicket ticket, EngineDb db, EngineDbContext engine,
+        bool fromPark, CancellationToken token)
+    {
+        ticket.RequireActive();
+        // An initial ticket still carries the event. There is no dispatch until its first page commits.
+        if (!ticket.Initial && await ticket.PendingDispatch(engine)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, (int)Contract.PublicationStatus.DeadLettered), token) != 1)
+            return false;
+        if (!await ticket.AbandonAsync(db, engine, fromPark, token)) return false;
+        await RootEventStarts.DiscardStagedMatchesAsync(engine, ticket.Occurrence, token);
+        return true;
     }
 
     /// <summary>

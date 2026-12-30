@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { StudioDashboardRecordLinkContribution } from "@elsa-workflows/studio-sdk";
 import { TechnicalDetails } from "@elsa-workflows/studio-ui";
-import { StudioField, StudioMultiSelectField, StatusChip, StudioButton, StudioDialog, StudioDialogFooter, StudioVersionHistory } from "@elsa-workflows/studio-ui";
+import { StudioField, StudioMultiSelectField, StatusChip, StudioButton, StudioDialog, StudioDialogFooter, StudioTimestamp, StudioVersionHistory } from "@elsa-workflows/studio-ui";
 import type { DashboardApi } from "./api";
 import { ResultView } from "./ResultView";
 import type { AudienceCandidate, AudienceGrant, DashboardResource, DashboardTile, DefinitionRevision, QueryResult, QueryValue, Visualization } from "./types";
@@ -165,7 +165,7 @@ export function HistoryDialog({ api, resource, onClose, onRestored, onAccessLost
         id: item.revision,
         ariaLabel: `Inspect revision ${item.revision}`,
         title: `Revision ${item.revision}`,
-        subtitle: <time dateTime={item.updatedAt}>{formatStudioDate(item.updatedAt)}</time>,
+        subtitle: <StudioTimestamp value={item.updatedAt} format="short" />,
         status: item.revision === resource.revision ? <StatusChip tone="info">Current</StatusChip> : undefined
       }))}
       selectedId={selectedRevision}

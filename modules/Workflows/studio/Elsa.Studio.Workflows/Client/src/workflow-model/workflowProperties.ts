@@ -156,17 +156,6 @@ export function generateId(): string {
   return `id-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 }
 
-export function generateUniqueName(prefix: string, existingNames: Iterable<string>): string {
-  const taken = new Set(existingNames);
-  let index = 1;
-  let candidate = `${prefix}${index}`;
-  while (taken.has(candidate)) {
-    index += 1;
-    candidate = `${prefix}${index}`;
-  }
-  return candidate;
-}
-
 export function createVariable(options: {
   name: string;
   alias?: string;
@@ -237,33 +226,41 @@ function parseDateDefault(draft: string): { value?: unknown; error?: string } {
     : { error: "Invalid date." };
 }
 
-function parseNumericDefault(alias: string, draft: string): { value?: unknown; error?: string } {
-  const canonicalAlias = alias.trim().split(".").pop()?.toLowerCase() ?? "";
+const integerRanges: Record<string, [bigint, bigint]> = {
+  byte: [0n, 255n], sbyte: [-128n, 127n],
+  int16: [-32768n, 32767n], short: [-32768n, 32767n],
+  uint16: [0n, 65535n], ushort: [0n, 65535n],
+  int32: [-2147483648n, 2147483647n], int: [-2147483648n, 2147483647n],
+  uint32: [0n, 4294967295n], uint: [0n, 4294967295n],
+  int64: [-9223372036854775808n, 9223372036854775807n], long: [-9223372036854775808n, 9223372036854775807n],
+  uint64: [0n, 18446744073709551615n], ulong: [0n, 18446744073709551615n]
+};
+
+const canonicalNumberAlias = (alias: string) => alias.trim().split(".").pop()?.toLowerCase() ?? "";
+
+/** Why the text is no number of the type. A number that JavaScript can't hold exactly is still one. */
+export function numberTextError(alias: string, draft: string): string | undefined {
+  const canonicalAlias = canonicalNumberAlias(alias);
   const decimal = draft.trim();
-  const integerRanges: Record<string, [bigint, bigint]> = {
-    byte: [0n, 255n], sbyte: [-128n, 127n],
-    int16: [-32768n, 32767n], short: [-32768n, 32767n],
-    uint16: [0n, 65535n], ushort: [0n, 65535n],
-    int32: [-2147483648n, 2147483647n], int: [-2147483648n, 2147483647n],
-    uint32: [0n, 4294967295n], uint: [0n, 4294967295n],
-    int64: [-9223372036854775808n, 9223372036854775807n], long: [-9223372036854775808n, 9223372036854775807n],
-    uint64: [0n, 18446744073709551615n], ulong: [0n, 18446744073709551615n]
-  };
   const range = integerRanges[canonicalAlias];
   if (range) {
-    if (!/^-?\d+$/.test(decimal)) return { error: "Integer required." };
+    if (!/^-?\d+$/.test(decimal)) return "Integer required.";
     const value = BigInt(decimal);
-    if (value < range[0] || value > range[1]) return { error: "Value out of range." };
-    const number = Number(value);
-    return Number.isSafeInteger(number) ? { value: number } : { error: "Integer exceeds safe range." };
+    return value < range[0] || value > range[1] ? "Value out of range." : undefined;
   }
 
   const isDecimal = canonicalAlias === "decimal";
   const pattern = isDecimal ? /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/ : /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
-  const number = Number(decimal);
-  if (!pattern.test(decimal) || decimal === "" || !Number.isFinite(number)) return { error: "Enter a number." };
-  if (!hasSafeNumericPrecision(decimal)) return { error: "Number exceeds safe precision." };
-  return { value: number };
+  return pattern.test(decimal) && Number.isFinite(Number(decimal)) ? undefined : "Enter a number.";
+}
+
+function parseNumericDefault(alias: string, draft: string): { value?: unknown; error?: string } {
+  const error = numberTextError(alias, draft);
+  if (error) return { error };
+  const text = draft.trim();
+  const number = Number(text);
+  if (canonicalNumberAlias(alias) in integerRanges) return Number.isSafeInteger(number) ? { value: number } : { error: "Integer exceeds safe range." };
+  return hasSafeNumericPrecision(text) ? { value: number } : { error: "Number exceeds safe precision." };
 }
 
 function hasSafeJsonNumbers(source: string): boolean {
@@ -298,12 +295,14 @@ export function createInput(options: { name: string; alias?: string; storageDriv
   };
 }
 
+/** A display name that only repeats the name follows it. */
+function withName<T extends WorkflowInput | WorkflowOutput>(existing: T, patch: Partial<T>): T {
+  const follows = patch.name !== undefined && (!existing.displayName || existing.displayName === existing.name);
+  return { ...existing, ...(follows ? { displayName: patch.name } : {}), ...patch };
+}
+
 export function updateInput(existing: WorkflowInput, patch: Partial<WorkflowInput>): WorkflowInput {
-  const displayName = patch.name !== undefined
-    && (existing.displayName == null || existing.displayName === "" || existing.displayName === existing.name)
-    ? { displayName: patch.name }
-    : {};
-  const updated = { ...existing, ...displayName, ...patch };
+  const updated = withName(existing, patch);
   if (Object.prototype.hasOwnProperty.call(patch, "defaultValue") && patch.defaultValue === undefined) delete updated.defaultValue;
   if (Object.prototype.hasOwnProperty.call(patch, "defaultSyntax") && patch.defaultSyntax === undefined) delete updated.defaultSyntax;
   return updated;
@@ -322,7 +321,7 @@ export function createOutput(options: { name: string; alias?: string }): Workflo
 }
 
 export function updateOutput(existing: WorkflowOutput, patch: Partial<WorkflowOutput>): WorkflowOutput {
-  return { ...existing, ...patch };
+  return withName(existing, patch);
 }
 
 // --- display helpers -------------------------------------------------------

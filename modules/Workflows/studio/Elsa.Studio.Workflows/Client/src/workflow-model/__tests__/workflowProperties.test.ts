@@ -6,7 +6,6 @@ import {
   defaultEditorFor,
   descriptorAlias,
   friendlyTypeLabel,
-  generateUniqueName,
   isPersistenceMode,
   literalDefault,
   makeArgumentType,
@@ -332,14 +331,6 @@ describe("descriptor helpers", () => {
   it("reads a descriptor's alias, tolerating legacy typeName", () => {
     expect(descriptorAlias(descriptors[0])).toBe("Boolean");
     expect(descriptorAlias(descriptors[3])).toBe("Legacy.Type");
-  });
-});
-
-describe("name generation", () => {
-  it("returns the first free indexed name", () => {
-    expect(generateUniqueName("Variable", [])).toBe("Variable1");
-    expect(generateUniqueName("Variable", ["Variable1", "Variable2"])).toBe("Variable3");
-    expect(generateUniqueName("Variable", ["Variable1", "Variable3"])).toBe("Variable2");
   });
 });
 

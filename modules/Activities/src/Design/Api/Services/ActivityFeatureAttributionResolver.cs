@@ -4,7 +4,7 @@ using Elsa.Activities.Design.Api.Contracts;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>
-/// Default <see cref="IActivityFeatureAttributionResolver"/>: maps the activity class's assembly to the shell feature whose
+/// Default <see cref="IActivityFeatureAttributionResolver"/>: maps the assembly of the activity's class or source to the shell feature whose
 /// startup type lives in that assembly (from the CShells runtime feature catalog). The catalog is optional so a host
 /// without CShells degrades to null attribution instead of failing catalog reads.
 /// </summary>
@@ -14,13 +14,13 @@ internal sealed class ActivityFeatureAttributionResolver(IRuntimeFeatureCatalog?
     // that is thread-safe enough for scoped use.
     private Dictionary<string, string>? _featureIdByAssemblyName;
 
-    public async ValueTask<string?> ResolveProvidingFeatureAsync(Type activityType, CancellationToken cancellationToken)
+    public async ValueTask<string?> ResolveProvidingFeatureAsync(Type provider, CancellationToken cancellationToken)
     {
         if (featureCatalog is null)
             return null;
 
         var index = _featureIdByAssemblyName ??= await BuildIndexAsync(featureCatalog, cancellationToken);
-        var assemblyName = activityType.Assembly.GetName().Name;
+        var assemblyName = provider.Assembly.GetName().Name;
         return assemblyName is not null && index.TryGetValue(assemblyName, out var featureId) ? featureId : null;
     }
 

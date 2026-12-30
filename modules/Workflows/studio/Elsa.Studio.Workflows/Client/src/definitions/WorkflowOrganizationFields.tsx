@@ -26,18 +26,21 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
   const notificationScope = useMemo(() => ({ context, definitionId }), [context, definitionId]);
   const captureNotificationGuard = useNotificationGuard(notificationScope);
   const reload = () => setAttempt(value => value + 1);
-  const retry = () => { setLoaded(last => last && { ...last, status: "loading" }); reload(); };
 
   useEffect(() => setOpen(null), [context, definitionId]);
   useEffect(() => {
     let active = true;
-    loadSummary(context, definitionId).then(
-      summary => { if (active) setLoaded({ context, definitionId, summary }); },
-      // After a change the last known values stay, next to the message.
-      () => { if (active) setLoaded(last => ({
-        context, definitionId, status: "failed", summary: last?.context === context && last.definitionId === definitionId ? last.summary : null
-      })); }
-    );
+    // While it loads and after a failure, the last known values stay.
+    const show = (status: "loading" | "failed") => { if (active) setLoaded(last => ({
+      context, definitionId, status, summary: last?.context === context && last.definitionId === definitionId ? last.summary : null
+    })); };
+    async function load() {
+      const supported = await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-organization");
+      if (supported) show("loading");
+      const summary = supported ? await loadSummary(context, definitionId) : null;
+      if (active) setLoaded({ context, definitionId, summary });
+    }
+    load().catch(() => show("failed"));
     return () => { active = false; };
   }, [context, definitionId, attempt]);
 
@@ -55,10 +58,13 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
   if (!current) return null;
   const { summary, status } = current;
   return <>
-    {status === "loading" ? <p className="wf-properties-status" role="status">Loading the folder and tags…</p> : null}
     {status === "failed" ? <p className="wf-properties-status is-error" role="alert">
-      The folder and tags could not be loaded. <StudioButton size="sm" onClick={retry}>Retry</StudioButton>
+      The folder and tags could not be loaded. <StudioButton size="sm" onClick={reload}>Retry</StudioButton>
     </p> : null}
+    {!summary && status === "loading" ? <dl className="wf-properties-facts">
+      <div><dt>Folder</dt><dd><span role="status">Loading…</span></dd></div>
+      <div><dt>Tags</dt><dd><span role="status">Loading…</span></dd></div>
+    </dl> : null}
     {summary ? <dl className="wf-properties-facts">
       <div>
         <dt>Folder</dt>
@@ -82,9 +88,7 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
   </>;
 }
 
-/** Null when the server has no folders and tags. */
-async function loadSummary(context: StudioEndpointContext, definitionId: string): Promise<OrganizationSummary | null> {
-  if (!await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-organization")) return null;
+async function loadSummary(context: StudioEndpointContext, definitionId: string): Promise<OrganizationSummary> {
   const [organization, movable] = await Promise.all([
     getWorkflowOrganization(context, definitionId),
     hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definition-folder-move")
