@@ -1508,6 +1508,7 @@ elsa_runtime_schedule_occurrence.ContentJson (occurrence)
   $.executable.artifactVersion: string
   $.executable.definitionId: string
   $.executable.definitionVersionId: string
+  $.group: integer
   $.id: string
   $.origin.fingerprint: string
   $.origin.tenantId: string
@@ -1531,6 +1532,7 @@ elsa_runtime_schedule_occurrence.ContentJson (renewed)
   $.occurrence.executable.artifactVersion: string
   $.occurrence.executable.definitionId: string
   $.occurrence.executable.definitionVersionId: string
+  $.occurrence.group: integer
   $.occurrence.id: string
   $.occurrence.origin.fingerprint: string
   $.occurrence.origin.tenantId: string

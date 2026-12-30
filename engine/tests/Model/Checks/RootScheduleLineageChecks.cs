@@ -198,7 +198,8 @@ internal static class RootScheduleLineageChecks
             signal.Listen(target => woken.Add(target.Partition));
             (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).AttachSignal(signal);
             var hinted = await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
-            var due = Wire(occurrence with { ArmGeneration = 4 });
+            await ProductStore.PrepareAsync(db, token, partitions: 2, groups: 1);
+            var due = Wire(occurrence with { ArmGeneration = 4, Group = 1 });
             var workflow = new ActorCore.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
             var accepted = await hinted.AdmitAsync(due, workflow, token);
             var partition = await db.Database.SqlQuery<int>($"""
@@ -206,6 +207,7 @@ internal static class RootScheduleLineageChecks
                 """).SingleAsync(token);
             Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && woken.SequenceEqual([partition]),
                 "an accepted occurrence tells its partition's owner once");
+            Require(partition >= 2, "an occurrence starts its workflow in the partition group that it was accepted for");
             Require((await hinted.AdmitAsync(due, workflow, token)).Outcome == ActorCore.AdmissionOutcome.Duplicate && woken.Count == 1,
                 "a repeated occurrence wakes no owner");
         }
@@ -215,7 +217,7 @@ internal static class RootScheduleLineageChecks
                 new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (ActorCore.History)spec.History), token).AsTask();
 
         static Contract.AcceptedScheduleOccurrence Wire(RootScheduleOccurrence item) =>
-            new(item.Schedule.Definition, item.Schedule.Key, new(item.ScheduleReference), item.ArmGeneration, item.TimerDelivery, item.Due);
+            new(item.Schedule.Definition, item.Schedule.Key, new(item.ScheduleReference), item.ArmGeneration, item.TimerDelivery, item.Due) { Group = item.Group };
 
         Task<bool> RetiredAsync(RootScheduleOccurrence item, string actorReference) =>
             relay.ConfirmRetiredAsync(Wire(item), new(pinned.Model, pinned.Definition, pinned.Input), new(actorReference), token).AsTask();

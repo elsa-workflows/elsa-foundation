@@ -228,6 +228,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
                 return occurrences.ConfirmRetiredAsync(Select(occurrence), start, actor, token);
             })
         {
+            SelectGroup = occurrences.SelectGroup,
             ApplyRecurringEventAsync = (key, revision, kind, header, token) =>
                 controls.ApplyRecurringEventControlAsync(scope, key, revision, kind, header, token)
         };
@@ -250,5 +251,5 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
 
     private static AcceptedScheduleOccurrence Select(RuntimeScheduleOccurrence occurrence) =>
         new(occurrence.Executable.DefinitionId, occurrence.ScheduleKey, new(occurrence.ScheduleReference),
-            occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds());
+            occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds()) { Group = occurrence.Group };
 }

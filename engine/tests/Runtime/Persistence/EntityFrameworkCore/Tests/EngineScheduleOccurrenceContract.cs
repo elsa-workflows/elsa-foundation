@@ -107,8 +107,10 @@ internal static partial class EngineScheduleOccurrenceContract
         await Assert.ThrowsAsync<InvalidDataException>(() => AcceptAsync(original with { PinnedStart = PinnedStart(first, version: 2) }).AsTask());
 
         var replacement = original with { ActivationId = "schedule-b", PublicationRevision = 2, ArmGeneration = 2,
-            TimerDeliveryId = "timer-b", Executable = second, PinnedStart = PinnedStart(second) };
+            TimerDeliveryId = "timer-b", Executable = second, PinnedStart = PinnedStart(second), Group = 2 };
         Assert.Equal(AttemptOutcome.Accepted, await AcceptAsync(replacement));
+        // Another host may place the same occurrence elsewhere. What was accepted first is what every host delivers.
+        Assert.Equal(AttemptOutcome.Accepted, await AcceptAsync(replacement with { Group = 1 }));
         Assert.Equal(AttemptOutcome.Retry, await AcceptAsync(replacement with { ArmGeneration = 3, TimerDeliveryId = "expired-timer" }, Now.AddMinutes(2)));
         await using var restarted = open();
         var relay = Store(restarted, access, clock);
@@ -264,7 +266,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.DoesNotContain("PinnedStart", retired.ContentJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(first.ArtifactId, retired.ContentJson);
         Assert.True(await relay.TryRetireAsync(original, actorReference, MustNotReadProof));
-        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original, _ => throw new InvalidOperationException("Retired replays need no schedule clock.")));
+        Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original with { Group = 1 }, _ => throw new InvalidOperationException("Retired replays need no schedule clock.")));
         Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(original,
             original.AcceptBefore.AddMinutes(3), _ => throw new InvalidOperationException("Old retirement receipts replay across attempt renewal.")));
         await relay.MarkMaterializedAsync(original, actorReference);
@@ -509,10 +511,13 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Empty(await store.ListPendingAsync(named, null, 10));
 
         Assert.Equal(AttemptOutcome.Accepted,
-            await store.HandoffOwnAsync(due, Successor(due), latest.Stamp, renewedDeadline, ReadClock));
+            await store.HandoffOwnAsync(due, Successor(due) with { Group = 1 }, latest.Stamp, renewedDeadline, ReadClock));
+        // A host that places the same occurrence elsewhere gets the answer of the first attempt, and doesn't move it.
+        await HandOffElsewhereAsync();
         Assert.Empty(await store.ListPendingAsync(unqualified, null, 10));
         var accepted = Assert.Single(await store.ListPendingAsync(named, null, 10)).Occurrence;
         Assert.NotNull(accepted.Origin);
+        Assert.Equal(1, accepted.Group);
         Assert.Equal(due.Id, accepted.Id);
         Assert.Equal(named, accepted.Scope);
         Assert.Equal(final, accepted.Executable);
@@ -527,6 +532,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.DoesNotContain("PinnedStart", retired.ContentJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(final.ArtifactId, retired.ContentJson);
         Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(due, NoClock));
+        await HandOffElsewhereAsync();
         await Assert.ThrowsAsync<InvalidDataException>(() => store.AcceptOwnAsync(due with { PinnedStart = PinnedStart(first, version: 2) }, NoClock).AsTask());
 
         var changed = await Publish(next, "repub-changed", 3, named, new string('B', 64));
@@ -545,6 +551,8 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Empty(await store.ListPendingAsync(named, null, 10));
         Assert.Equal(AttemptOutcome.Accepted, await store.AcceptOwnAsync(due, NoClock));
 
+        async Task HandOffElsewhereAsync() => Assert.Equal(AttemptOutcome.Accepted, await store.HandoffOwnAsync(due with { Group = 2 },
+            Successor(due) with { Group = 2 }, latest.Stamp, renewedDeadline, NoClock));
         RuntimeScheduleOccurrence Successor(RuntimeScheduleOccurrence offer) =>
             offer with { Scope = named, ActivationId = finalActivation, PublicationRevision = 3, Executable = final, PinnedStart = PinnedStart(final) };
         ValueTask<DateTimeOffset> ReadClock(CancellationToken _) => ValueTask.FromResult(clock.GetUtcNow());

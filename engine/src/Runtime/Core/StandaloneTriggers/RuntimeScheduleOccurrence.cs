@@ -23,6 +23,13 @@ internal sealed record RuntimeScheduleOccurrence(
 
     public static string ReservationKey(string scheduleKey) => WorkflowTriggerBinding.BuildId(ReservationType, scheduleKey, "owner");
 
+    /// <summary>
+    /// The partition group of the workflow, chosen when the occurrence is accepted. The first acceptance decides, so that every host
+    /// delivers the occurrence to the same place. It doesn't identify the occurrence: a later attempt may choose another.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Group { get; init; }
+
     /// <summary>When accepted by a successor, the immutable original offer that owns the timer identity.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuntimeScheduleOccurrenceOrigin? Origin { get; init; }

@@ -1,5 +1,6 @@
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
 using static Elsa.Actors.Admissions.RootAdmissionWire;
 
 namespace Elsa.Actors.Admissions;
@@ -27,11 +28,14 @@ public readonly record struct ScheduleRootKey(string Definition, string Key)
 public sealed record RootScheduleOccurrence(ScheduleRootKey Schedule, string ScheduleReference, long ArmGeneration,
     string TimerDelivery, long Due)
 {
+    /// <summary>The partition group (<see cref="PartitionGroups"/>) of the workflow, which decides its address together with the occurrence.</summary>
+    public int Group { get; init; }
+
     public void Validate()
     {
         Schedule.Validate();
         if (!FoundationRootCreator.IsGeneratedReference(ScheduleReference) || ArmGeneration <= 0 || Due <= 0 ||
-            string.IsNullOrWhiteSpace(TimerDelivery) || !FoundationMetadataLimits.FitsLiveWaitName(TimerDelivery))
+            Group is < 0 or > PartitionGroups.Most || string.IsNullOrWhiteSpace(TimerDelivery) || !FoundationMetadataLimits.FitsLiveWaitName(TimerDelivery))
             throw new ArgumentException("Invalid schedule occurrence identity.");
     }
 
@@ -58,19 +62,22 @@ public sealed class RootCreation
     public static RootCreation ForSchedule(string tenant, ScheduleRootKey key, StartSpec schedule, ActorIssuer issuer)
     {
         var name = ScheduleRootKey.NamePrefix(tenant) + Guid.NewGuid().ToString("N");
-        return Create(tenant, name, key.CreatorOperation, schedule, issuer);
+        return Create(tenant, name, group: 0, key.CreatorOperation, schedule, issuer);
     }
 
     /// <summary>The first message of the workflow an accepted occurrence starts. The same occurrence always gives the same reference.</summary>
     public static RootCreation ForOccurrence(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow, ActorIssuer issuer) =>
-        Create(tenant, tenant + "_occurrence_" + occurrence.AddressDigest, occurrence.CreatorOperation, workflow, issuer);
+        Create(tenant, tenant + "_occurrence_" + occurrence.AddressDigest, occurrence.Group, occurrence.CreatorOperation, workflow, issuer);
 
     /// <summary>The first message of a workflow that a caller or an Event starts, under a new reference in the given partition.</summary>
     internal static RootCreation ForStart(string tenant, InstanceRef actor, string operation, StartSpec workflow, ActorIssuer issuer,
         string? replyTo, long? due = null) => Create(tenant, actor, operation, workflow, issuer, replyTo, due);
 
-    private static RootCreation Create(string tenant, string name, string operation, StartSpec specification, ActorIssuer issuer) =>
-        Create(tenant, InstanceRef.In(InstanceRef.Spread(name, issuer.PartitionCount), name), operation, specification, issuer, replyTo: null, due: null);
+    private static RootCreation Create(string tenant, string name, int group, string operation, StartSpec specification, ActorIssuer issuer)
+    {
+        var range = PartitionGroups.Range(group, issuer.PartitionCount);
+        return Create(tenant, InstanceRef.In(range.Lo + InstanceRef.Spread(name, range.Count), name), operation, specification, issuer, replyTo: null, due: null);
+    }
 
     private static RootCreation Create(string tenant, InstanceRef actor, string operation, StartSpec specification, ActorIssuer issuer,
         string? replyTo, long? due)

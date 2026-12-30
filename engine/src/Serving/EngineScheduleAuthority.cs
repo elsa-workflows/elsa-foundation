@@ -94,7 +94,7 @@ internal static class EngineScheduleAuthority
                 CanonicalScope(exactScope) != CanonicalScope(scope) || authority.FoundationTenant != actors.Tenant ||
                 !MatchesClaim(authority.ScheduleKey, executable.DefinitionId, authority.TriggerNode, owner) ||
                 ReadPinnedStart(authority.PinnedStart, authority.FoundationTenant, executable, authority.TriggerNode, authority.ScheduleKey)
-                    is not { Material: var material })
+                    is not { Start: var start, Material: var material })
                 return null;
 
             // The payload is read from stored JSON, where a missing member is null whatever its type says.
@@ -104,7 +104,7 @@ internal static class EngineScheduleAuthority
             return new(new(exactScope, authority.ScheduleKey, offer.Schedule.Id, owner.SlotName, owner.ActivationId,
                 owner.PublicationRevision, offer.ArmGeneration, timer, DateTimeOffset.FromUnixTimeMilliseconds(offer.DueAtUnixMilliseconds),
                 DateTimeOffset.FromUnixTimeMilliseconds(offer.OfferUntilUnixMilliseconds), executable, authority.TriggerNode, authority.PinnedStart),
-                span.Stamp, material);
+                span.Stamp, material, start);
         }
         catch (Exception invalid) when (invalid is JsonException or ArgumentException) { return null; }
     }
@@ -166,7 +166,13 @@ internal static class EngineScheduleAuthority
 /// <param name="Occurrence">The occurrence the job offers to the Runtime store.</param>
 /// <param name="Continuity">The stamp of the publication span that owns the schedule.</param>
 /// <param name="Material">The executable that the pinned start names.</param>
-internal sealed record VerifiedScheduleOffer(RuntimeScheduleOccurrence Occurrence, string Continuity, WorkflowExecutableIdentity Material);
+/// <param name="Start">The pinned start.</param>
+internal sealed record VerifiedScheduleOffer(RuntimeScheduleOccurrence Occurrence, string Continuity, WorkflowExecutableIdentity Material,
+    StartSpec Start)
+{
+    /// <summary>The occurrence with the partition group that <paramref name="selectGroup"/> gives its start.</summary>
+    internal RuntimeScheduleOccurrence Place(Func<StartSpec, int> selectGroup) => Occurrence with { Group = selectGroup(Start) };
+}
 
 internal delegate ValueTask<RuntimeScheduleAttemptOutcome> AcceptScheduleOccurrence(RuntimeScheduleOccurrence occurrence,
     WorkflowExecutableIdentity material, DateTimeOffset attemptDeadline,
@@ -182,16 +188,18 @@ internal sealed class EngineScheduleOccurrenceAcceptor : IScheduleOccurrenceAcce
     private readonly TriggerScope _scope;
     private readonly BoundScope _actors;
     private readonly Func<CancellationToken, ValueTask<long>> _readScheduleClock;
+    private readonly Func<StartSpec, int> _selectGroup;
     private readonly AcceptScheduleOccurrence _accept;
     private readonly HandoffScheduleOccurrence? _handoff;
 
     internal EngineScheduleOccurrenceAcceptor(TriggerScope scope, BoundScope actors, Func<CancellationToken, ValueTask<long>> readScheduleClock,
-        AcceptScheduleOccurrence accept, HandoffScheduleOccurrence? handoff = null)
+        Func<StartSpec, int> selectGroup, AcceptScheduleOccurrence accept, HandoffScheduleOccurrence? handoff = null)
     {
         EngineScheduleAuthority.RequireBoundScope(scope, actors);
         _scope = scope;
         _actors = actors;
         _readScheduleClock = readScheduleClock ?? throw new ArgumentNullException(nameof(readScheduleClock));
+        _selectGroup = selectGroup;
         _accept = accept ?? throw new ArgumentNullException(nameof(accept));
         _handoff = handoff;
     }
@@ -206,9 +214,10 @@ internal sealed class EngineScheduleOccurrenceAcceptor : IScheduleOccurrenceAcce
             EngineScheduleAuthority.ReadOffer(occurrence, _scope, _actors) is not { } verified)
             return false;
         var deadline = DateTimeOffset.FromUnixTimeMilliseconds(attemptDeadline);
-        var outcome = await _accept(verified.Occurrence, verified.Material, deadline, ReadClockAsync, cancellationToken);
+        var offered = verified.Place(_selectGroup);
+        var outcome = await _accept(offered, verified.Material, deadline, ReadClockAsync, cancellationToken);
         if (outcome == RuntimeScheduleAttemptOutcome.Refused && _handoff is not null)
-            outcome = await _handoff(occurrence, verified.Occurrence, verified.Continuity, deadline, ReadClockAsync, cancellationToken);
+            outcome = await _handoff(occurrence, offered, verified.Continuity, deadline, ReadClockAsync, cancellationToken);
         return outcome switch
         {
             RuntimeScheduleAttemptOutcome.Accepted => true,
