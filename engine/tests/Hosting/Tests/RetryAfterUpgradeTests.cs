@@ -52,43 +52,7 @@ public sealed class RetryAfterUpgradeTests
               "State": null,
               "Scope": {"@iteration:6974656D73:item": "item"},
               "Attempt": 0,
-              "RecoveryMaterial": {
-                "workflow": "artifact-7",
-                "root": "items",
-                "variables": {},
-                "parents": [{"Key": "item", "Parent": "items"}],
-                "nodes": [
-                  {
-                    "Id": "item",
-                    "Type": "RegisteredLeaf",
-                    "Slot": "Items",
-                    "Background": false,
-                    "Children": [],
-                    "Captures": [],
-                    "Inputs": [{"Key": "Number", "Kind": "LiteralBinding", "Value": {"Value": 42}}],
-                    "Hosted": {
-                      "Activity": "Tests.ImportOrder",
-                      "PinnedVersion": "1.0.0",
-                      "ResultRequired": false
-                    }
-                  },
-                  {
-                    "Id": "items",
-                    "Type": "HostedComposite",
-                    "Slot": null,
-                    "Background": false,
-                    "Children": ["item"],
-                    "Captures": [],
-                    "Inputs": [],
-                    "Hosted": {
-                      "Activity": "Tests.RetryableItems",
-                      "PinnedVersion": "1.0.0",
-                      "ResultRequired": false
-                    }
-                  }
-                ],
-                "incidentStrategy": "Fault"
-              }
+              "WorkflowHash": "01fc7f837e4ad31bb75d596ca2e98f9fd36698c0716dc6a10d041479f4c6884e"
             }
           },
           "Agenda": [],
@@ -126,7 +90,7 @@ public sealed class RetryAfterUpgradeTests
 
         var item = Assert.Single(run.Native.Frames.Values, frame => frame.Intervention is not null);
         fail = false;
-        // The description is compared twice: when the retry is accepted, and when the accepted retry runs.
+        // The hash is compared twice: when the retry is accepted, and when the accepted retry runs.
         run = await run.DeliverAsync(Open(), new Contract.Message("retry-1", NativeRetry.Kind,
             JsonSerializer.Serialize(new NativeRetry("operator-1", item.Id, item.Intervention!.Id, "repaired"))));
         Assert.Contains(run.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString()!.StartsWith("recovery:operator-1:Accepted:", StringComparison.Ordinal));
@@ -136,8 +100,8 @@ public sealed class RetryAfterUpgradeTests
     }
 
     /// <summary>
-    /// A saved run names the engine's node types and the kinds of binding by these names, and compares them when it continues.
-    /// After 4.0, renaming one ends the runs that are in flight.
+    /// The hash in a saved run covers the names of the engine's node types and kinds of binding, and is compared on a retry.
+    /// After 4.0, renaming one refuses the retries of the runs that wait for one.
     /// </summary>
     [Fact]
     public void The_type_names_in_a_saved_run_are_fixed()

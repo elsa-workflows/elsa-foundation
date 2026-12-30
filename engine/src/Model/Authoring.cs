@@ -352,6 +352,13 @@ internal sealed class Workflow
     [System.Text.Json.Serialization.JsonIgnore]
     public Lazy<RecordableValues>? Recordable { get; internal set; }
 
+    /// <summary>
+    /// The hash of <see cref="NativeRecoveryMaterial.Describe"/>, worked out when a run first saves a retryable step; null on a
+    /// workflow that no publication mapped, whose steps can't be retried.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Lazy<string>? DescriptionHash { get; internal set; }
+
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);
 }

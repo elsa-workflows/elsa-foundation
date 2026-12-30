@@ -156,7 +156,7 @@ internal sealed partial class Burst
 
     private void PinRecoveryIdentity(Frame frame)
     {
-        frame.RecoveryMaterial ??= NativeRecoveryMaterial.Describe(_wf);
+        frame.WorkflowHash ??= _wf.DescriptionHash!.Value;
         frame.OperationKey ??= turn.OperationOrigin + "/activity/" + frame.Id;
     }
 
