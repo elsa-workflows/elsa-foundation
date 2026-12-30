@@ -503,12 +503,13 @@ public sealed class AssignmentChecks
             Check(await workers.ReadOfferedWorkerDispatchAsync(Carry(lost), null, token) is null && await TakeOfferAsync(Carry(lost)) is null &&
                 await workers.TryExpireWorkerGrantAsync(lost, token), "an offer that nobody used ends with its lease");
 
-            var returned = await AssignAsync(1, TimeSpan.FromMinutes(5));
+            // Neither offer ran the job's code, so the job still counts no attempt.
+            var returned = await AssignAsync(0, TimeSpan.FromMinutes(5));
             Check(await workers.TryReturnOfferedWorkerJobAsync(Carry(returned), token) && !await workers.TryReturnOfferedWorkerJobAsync(Carry(returned), token) &&
                 await TakeOfferAsync(Carry(returned)) is null, "a returned offer ends at once");
 
-            var second = await AssignAsync(2, TimeSpan.FromMinutes(5));
-            Check(await TakeOfferAsync(Carry(lost)) is null && await workers.ReadOfferedWorkerDispatchAsync(Carry(second), null, token) is { Queued.PriorAttempt: 3 },
+            var second = await AssignAsync(0, TimeSpan.FromMinutes(5));
+            Check(await TakeOfferAsync(Carry(lost)) is null && await workers.ReadOfferedWorkerDispatchAsync(Carry(second), null, token) is { Queued.PriorAttempt: 1 },
                 "only the latest offer of a job counts");
             var takes = await Task.WhenAll(TakeOfferAsync(Carry(second)), TakeOfferAsync(Carry(second)));
             var taken = takes.Single(take => take is not null)!;
@@ -2202,10 +2203,11 @@ public sealed class AssignmentChecks
             while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < a.LeaseUntil) await Task.Delay(20, token);
             Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token),
                 "the expired exact attempt releases its slot once while the executing actor remains suspended");
+            var counted = entered ? 1 : 0;
             var refill = await store.TryGrantWorkerJobAsync(Job(jobs[2]), "refill-sibling", 2, TimeSpan.FromSeconds(2), token);
             var after = await ReadAssignmentsAsync();
             Check(refill is { Slot: 1 } && after.Single(row => row.Actor == b.Job.Actor) == sibling &&
-                after.Single(row => row.Actor == a.Job.Actor) == (before with { Slot = null, Worker = null, Attempt = null, LeaseUntil = null, EnteredAt = null }) &&
+                after.Single(row => row.Actor == a.Job.Actor) == (before with { Slot = null, Worker = null, Attempt = null, LeaseUntil = null, EnteredAt = null, AttemptNumber = counted }) &&
                 await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Suspended: true, ParkAt: null } unchanged &&
                 unchanged.Revision == suspended.Revision && unchanged.Jobs == suspended.Jobs &&
                 (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
@@ -2215,7 +2217,7 @@ public sealed class AssignmentChecks
             Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(refill!, token), "the temporary sibling grant releases capacity before resume");
             await OperateAsync(ActorCore.Kinds.Resume, suspended: false);
             var replacement = await AssignAsync(jobs[0], "replacement-after-resume");
-            Check(replacement is { AttemptNumber: 2 } && replacement.Job == a.Job && replacement.Deadline == a.Deadline &&
+            Check(replacement is not null && replacement.AttemptNumber == counted + 1 && replacement.Job == a.Job && replacement.Deadline == a.Deadline &&
                 replacement.Attempt != a.Attempt && await store.TryEnterWorkerJobAsync(a, token) is null &&
                 await SettleAsync(a) == ResultDisposition.Refused && await store.TryEnterWorkerJobAsync(replacement, token) is not null,
                 "resume allows only the fresh attempt for the same job and original deadline");

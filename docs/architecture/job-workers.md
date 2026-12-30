@@ -154,6 +154,25 @@ activity, the job is not stopped: its attempts go on, and the result is dropped.
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
 ([EngineJobs.cs](../../engine/src/Hosting/EngineJobs.cs)).
 
+### An attempt that is lost
+
+When a host dies, or can't save a result because it loses the database, another one runs its jobs again, and an outside effect
+such as an email can happen twice. An activity or a job handler can see that this may be so:
+
+```csharp
+if (context.LostAttempts > 0)
+    // An earlier attempt may have sent the message. Look it up, or leave it to a person.
+```
+
+`LostAttempts` counts the attempts that started the code and ended without a result. Failures that the code reported don't count, and neither does
+an operator who retries the activity: that is new work with a new effect key. Three limits:
+
+- **It can be a false alarm.** The host may have died, or given the job back while it stopped, before the code sent anything.
+- **The earlier attempt may still be running.** A host that froze can wake up and send after all. Only a service that recognises
+  the effect key closes that gap.
+- **An inline activity gets no signal.** It runs again when its host dies before the turn is saved, so in Balanced and Ephemeral mode
+  also when that happens during a later activity. An activity with an outside effect therefore belongs in the background.
+
 ### Worker pools
 
 A host can keep workers free for some jobs, for example so that slow reports never hold up web calls. The settings give a job a

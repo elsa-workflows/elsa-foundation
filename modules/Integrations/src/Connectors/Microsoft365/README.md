@@ -57,6 +57,10 @@ v1 is delegated `/me` (optional `User id` for a shared mailbox or calendar). App
 | Download File | `GET …/content` | `Files.Read` | drive id, item id or item path, user id | `{fileName, contentType, content}` |
 | Post Teams Channel Message | `POST /teams/{team}/channels/{channel}/messages` | `ChannelMessage.Send` | team id, channel id, content, content type, attachments (JSON) | `{id, webUrl}` |
 
+**Send Mail** and **Post Teams Channel Message** run as background jobs. A crash later in the workflow doesn't send them again.
+A message can still arrive twice when its host dies, stops or loses the database before the result is saved, because Graph takes no
+key for them.
+
 Subject, body, file bytes, Teams content and Teams attachments refuse secret bindings
 (`EchoedToOutput`). JSON inputs (To/Cc/Bcc when they start with `[`, attendees, attachments)
 fault with `invalid_input` when they are not a JSON array.

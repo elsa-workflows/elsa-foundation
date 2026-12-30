@@ -67,10 +67,10 @@ internal interface IWorkerAssignmentTransaction
     Task RenewLeaseAsync(WorkerJobIdentity job, long until, CancellationToken token);
 
     /// <summary>
-    /// Takes the held job from its worker, with the result that the worker may have saved. The job waits again, and no worker may take
-    /// it before <paramref name="availableAt"/>.
+    /// Takes the held job from its worker, with the result that the worker may have saved. The job waits again with the
+    /// given counts, and no worker may take it before <paramref name="availableAt"/>.
     /// </summary>
-    Task ReleaseAsync(WorkerJobIdentity job, int failedAttempts, long? availableAt, CancellationToken token);
+    Task ReleaseAsync(WorkerJobIdentity job, int attemptNumber, int failedAttempts, long? availableAt, CancellationToken token);
 
     Task SavePendingResultAsync(WorkerJobIdentity job, string payload, CancellationToken token);
 
@@ -142,7 +142,7 @@ internal sealed record StoredJobActor(JobActorState State, string Reference, str
     KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, string? Jobs);
 
 /// <summary>A job as stored. Without a slot it waits, unless it has a receipt.</summary>
-/// <param name="AttemptNumber">Every attempt that a worker got.</param>
+/// <param name="AttemptNumber">The attempts that ran the job's code, and the one that a worker has now.</param>
 /// <param name="FailedAttempts">The attempts whose code reported a failure. The others were lost with their worker.</param>
 /// <param name="AvailableAt">Before this time no worker may take the waiting job.</param>
 internal sealed record StoredWorkerJob(WorkerJobOrigin Origin, long Deadline, int AttemptNumber, int FailedAttempts, long? AvailableAt, int? Slot,

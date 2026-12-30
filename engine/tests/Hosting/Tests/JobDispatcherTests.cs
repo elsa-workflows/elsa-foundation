@@ -84,7 +84,7 @@ public sealed class JobDispatcherTests
         Assert.Single(run.ServiceCalls);
         await run.Runner.RunAsync(next.Reference, CancellationToken.None);
 
-        Assert.Equal(2, run.ServiceCalls.Length);
+        Assert.Equal(["0", "1"], run.ServiceCalls.Select(call => call.LostAttempts));
         Assert.Single(run.ServiceCalls.Select(call => call.EffectKey).Distinct());
     }
 
@@ -96,7 +96,7 @@ public sealed class JobDispatcherTests
 
         await run.Runner.RunAsync((await scheduler.NextAsync()).Reference, CancellationToken.None);
 
-        Assert.Single(run.ServiceCalls);
+        Assert.Equal("0", Assert.Single(run.ServiceCalls).LostAttempts);
     }
 
     [Fact]

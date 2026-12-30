@@ -28,6 +28,7 @@ public static class JobChecks
             New("a result goes to the workflow without being saved first", DirectResult),
             New("the receipt of a result goes once its time is over", ExpiredReceipt),
             New("the job of a lost worker waits again", LostWorker),
+            New("an attempt that never ran is not counted", UnusedAttempt),
             New("a worker keeps its job while it renews its lease", RenewedLease),
             New("a failed job waits for its next attempt", Retry),
             New("a suspended workflow starts no job, but keeps those that run", Suspended),
@@ -63,7 +64,7 @@ public static class JobChecks
         Equal(new(0, 2), await host.Jobs.CountWorkerJobsAsync(Queue, 10, jobsPerWorkflow: 2, default), "the counts");
 
         That(await host.Jobs.TryReleaseWorkerGrantAsync(granted[0], default), "the worker could not give its job back");
-        var next = (await WaitingAsync(host)).Single(job => job.PriorAttempt == 0);
+        var next = (await WaitingAsync(host)).Single(waiting => waiting.Job != granted[0].Job);
         Equal(1, (await GrantAsync(host, next)).Slot, "the slot of the job that was given back");
     }
 
@@ -135,6 +136,18 @@ public static class JobChecks
         That(await host.Jobs.TryRenewWorkerGrantAsync(grant, Lease, default) is null, "the lost worker renewed its lease");
         Equal(StageWorkerCompletion.Refused, await host.Jobs.StageWorkerCompletionAsync(grant, Sent, default), "the result of the lost worker");
         That(!await host.Jobs.TryReleaseWorkerGrantAsync(grant, default), "the lost worker gave the job back");
+    }
+
+    private static async Task UnusedAttempt(JobHost host)
+    {
+        await StartAsync(host, "order", "mail");
+        var (returned, _) = await TakeAsync(host, "mail");
+        That(await host.Jobs.TryReleaseWorkerGrantAsync(returned, default), "the worker could not give the job back");
+        var (lost, _) = await TakeAsync(host, "mail", ShortLease);
+        await Task.Delay(ShortLease);
+        That(await host.Jobs.TryExpireWorkerGrantAsync(lost, default), "the job was not taken from the lost worker");
+        Equal(1, (await TakeAsync(host, "mail")).Grant.AttemptNumber, "the first attempt that can run");
+        That(!await host.Jobs.TryReleaseWorkerGrantAsync(returned, default), "an earlier worker gave the job back once more");
     }
 
     private static async Task RenewedLease(JobHost host)

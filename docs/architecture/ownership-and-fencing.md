@@ -307,7 +307,8 @@ that deduplicates by it would drop a genuine effect as a repeat. The iteration p
 no extra commit is paid for it. The activity hands the key to the receiver where the receiver looks for a repeat: the
 built-in HTTP activity sends it as the `Idempotency-Key` header, the email activity as the local part of the
 `Message-ID`. **Deduplication is the receiving side's job**, and conditional: a receiver that keeps the keys it has seen
-drops the repeat, one that does not sees the effect twice. The engine records no key and drops no repeat. The
+drops the repeat, one that does not sees the effect twice. The engine records no key and drops no repeat. It does tell a
+background activity and a job handler [how many earlier attempts were lost](job-workers.md#an-attempt-that-is-lost). The
 prototype's simulation (NATIVE.md, N7) checks that an outbound effect carries its key, that a resend after a lost turn
 result or a takeover carries the same key, that one key belongs to one activation, and that a key never leaves in two
 turns that both landed; a resend's content is not compared, since the receiver keeps the first. Its smoke replays one

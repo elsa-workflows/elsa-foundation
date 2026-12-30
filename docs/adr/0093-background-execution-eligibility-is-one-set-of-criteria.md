@@ -1,6 +1,6 @@
 # Background Execution Eligibility Is One Set Of Criteria, Declared By The Activity And Enforced In One Place
 
-Status: accepted (2026-11-12). It follows from analysis A-2.
+Status: accepted (2026-11-12). It follows from analysis A-2. Amended on 2026-12-30: C7 admits an effect that can happen twice.
 
 It records the eligibility rules of spec 241
 ([native durable background activities](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/241-native-durable-offload/spec.md)) as an architecture
@@ -81,10 +81,17 @@ hold. The **Check** column says who must guarantee it under this ADR; the **Toda
 | C4 | **Durable result.** No stream, transient-resource or non-persistable result or projection. | E | publish checks all three; run time checks persistability only |
 | C5 | **No hidden result.** No sensitive or encryption-required result or projection. *Limit of today's support (below).* | E | enforced |
 | C6 | **No coordinator effects from the body.** The body does not dispatch workflows or publish stimuli; those belong to the coordinator. | R | enforced at run time |
-| C7 | **Tolerates running more than once.** After a worker is lost the body runs again. Its external effects are idempotent, or keyed on the stable invocation identity (`InvocationId`), as D-2 requires of every external effect. | D | in spec 241, not on the attribute |
-| C8 | **Cancels cooperatively.** The body observes its cancellation token and stops. A body that ignores it cannot change the outcome (spec 241 FR-008), but it keeps a worker busy. | D | in spec 241, not on the attribute |
+| C7 | **Tolerates running more than once.** After a worker is lost the body runs again. Its external effects are idempotent, or carry the effect key, as D-2 requires of every external effect. When the other system recognises no key, the activity's documentation says that the effect can happen twice (amended below). | D | on the attribute |
+| C8 | **Cancels cooperatively.** The body observes its cancellation token and stops. A body that ignores it cannot change the outcome (spec 241 FR-008), but it keeps a worker busy. | D | on the attribute |
 | C9 | **Variables only through inputs and results.** The body does not read or write workflow variables. Variables reach it through its inputs, read on the coordinator; its result reaches variables through output captures, applied on the coordinator. Both are protected by the lost-update rule of ADR 0092. Enforced by refusing a background placement for an activity that reads variables by name (`IRuntimeScopedVariableReader`), and later for one with ADR 0090's `[AccessesUndeclaredVariables]` or a writable `VariableReference<T>` input. *Limit of today's support (below).* | E | **new**: true by construction, not enforced |
 | C10 | **Worker-bound inputs are supported.** Every input that travels to the worker has a supported durable representation, can be materialized on the worker from that representation, and keeps its required protection through storage, transport and diagnostics. Secret references resolve at worker activation; raw secret material does not enter ordinary persisted snapshots. An unsupported input is refused clearly before background admission. Existing snapshot checks are reused where they satisfy this criterion; the result-side exclusions are not copied to inputs, so a supported JSON or `Any` input can qualify while an `Any` result (C3) cannot. | E | **new**: only the general snapshot checks apply |
+
+**C7 and services without a key (amended 2026-12-30).** Mail, Teams and Slack recognise no key, so C7 kept the activities that
+send there out of the background. That made repeats more likely, not less. An inline activity also runs again when its host is
+lost, and in Balanced and Ephemeral mode a loss during a later activity of the same turn is enough, because the turn is saved
+as a whole. A background activity's result is saved by itself. So such an activity may be marked, and its documentation says that
+the effect can happen twice. The engine tells it how many earlier attempts were lost
+(`ActivityExecutionContext.LostAttempts`), so that it can choose not to repeat the effect. An inline activity gets no such signal.
 
 **Limits of today's support.** C3, C5 and C9 do not ban a category for good. They hold because the support a
 background step would need does not exist yet, and they are refused clearly until it does, never by silently

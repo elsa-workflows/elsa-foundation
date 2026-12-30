@@ -45,6 +45,10 @@ A static bot token can instead use the foundation `http` `bearer` scheme. Slack'
 | Lookup User by Email | `users.lookupByEmail` | `users:read`, `users:read.email` | email | `{found, user}` — `users_not_found` is not a fault |
 | Upload File | `files.getUploadURLExternal`, POST bytes to `upload_url`, `files.completeUploadExternal` | `files:write` | channel (optional), filename, content (`byte[]`), title, initial comment, thread ts (optional) | file id(s) |
 
+**Send Message** and **Reply in Thread** run as background jobs. A crash later in the workflow doesn't post them
+again. A message can still appear twice when its host dies, stops or loses the database before the result is saved, because Slack
+documents no key that prevents it.
+
 Text, blocks, file bytes and the upload initial comment refuse secret bindings (`EchoedToOutput`).
 
 ## When an activity runs again

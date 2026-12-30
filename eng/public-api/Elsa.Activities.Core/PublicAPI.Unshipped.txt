@@ -111,6 +111,8 @@ Elsa.Activities.ActivityExecutionContext.EffectKey.init -> void
 Elsa.Activities.ActivityExecutionContext.Equals(Elsa.Activities.ActivityExecutionContext? other) -> bool
 Elsa.Activities.ActivityExecutionContext.IterationPath.get -> string!
 Elsa.Activities.ActivityExecutionContext.IterationPath.init -> void
+Elsa.Activities.ActivityExecutionContext.LostAttempts.get -> int
+Elsa.Activities.ActivityExecutionContext.LostAttempts.init -> void
 Elsa.Activities.ActivityExecutionContext.RunId.get -> string!
 Elsa.Activities.ActivityExecutionContext.RunId.init -> void
 Elsa.Activities.ActivityFault
@@ -797,6 +799,8 @@ Elsa.Activities.JobContext.EffectKey.get -> string!
 Elsa.Activities.JobContext.EffectKey.init -> void
 Elsa.Activities.JobContext.Equals(Elsa.Activities.JobContext? other) -> bool
 Elsa.Activities.JobContext.JobContext(string! RunId, string! ActivityId, string? WaitId, string! EffectKey, int Attempt) -> void
+Elsa.Activities.JobContext.LostAttempts.get -> int
+Elsa.Activities.JobContext.LostAttempts.init -> void
 Elsa.Activities.JobContext.RunId.get -> string!
 Elsa.Activities.JobContext.RunId.init -> void
 Elsa.Activities.JobContext.WaitId.get -> string?

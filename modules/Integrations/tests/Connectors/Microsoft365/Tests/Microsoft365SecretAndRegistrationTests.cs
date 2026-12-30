@@ -54,13 +54,15 @@ public sealed class Microsoft365SecretAndRegistrationTests
             activities.Select(activity => activity.Type).Order(StringComparer.Ordinal));
         Assert.All(activities, activity =>
         {
-            Assert.Equal("1.0.0", activity.Version);
+            Assert.Equal(activity.Background is null ? "1.0.0" : "2.0.0", activity.Version);
             Assert.False(string.IsNullOrWhiteSpace(activity.Presentation.Icon));
             Assert.False(activity.IsTrigger);
             Assert.Contains(activity.Inputs, input => input is { Key: "Connection", DisplayName: "Connection", ConnectionType: "http" });
             Assert.Contains(activity.Inputs, input => input is { Key: "GraphBaseUrl", DisplayName: "Graph base URL" });
             Assert.All(activity.Inputs, input => Assert.False(string.IsNullOrWhiteSpace(input.DisplayName), $"{activity.Type}.{input.Key} is missing DisplayName."));
         });
+        Assert.Equal(["Microsoft365.PostTeamsChannelMessage", "Microsoft365.SendMail"],
+            activities.Where(activity => activity.Background is not null).Select(activity => activity.Type).Order(StringComparer.Ordinal));
     }
 
     [Fact]

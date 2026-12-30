@@ -15,6 +15,9 @@ public interface IJob
 
     /// <summary>How many earlier attempts ended in a <see cref="RetryableJobFailure"/>. Attempts lost with their host don't count.</summary>
     int FailedAttempts { get; }
+
+    /// <summary>How many earlier attempts started and ended without a result, because their host was lost or gave the job back.</summary>
+    int LostAttempts => AttemptNumber - 1 - FailedAttempts;
     long? Deadline { get; }
 }
 

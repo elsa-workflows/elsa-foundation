@@ -119,6 +119,8 @@ internal class ActivityContext
             (instance, frame, node, attempt, cancellationToken, iterationPath, effectKey);
 
     internal string? JobTenant { get; init; }
+    /// <summary>The attempts of this background job that were lost with their host; 0 in a turn.</summary>
+    internal int LostAttempts { get; init; }
     /// <summary>The tenant the foundation admitted the instance under, in a turn; null where the turn has none (#6396).</summary>
     internal string? Tenant { get; init; }
     public ActorRef Instance { get; }
@@ -181,6 +183,7 @@ internal sealed record NativeHostedCall(string Activity, JsonObject Inputs, stri
 {
     internal object? ActivationRegistration { get; init; }
     internal string? KeyPrefix { get; init; }
+    internal int LostAttempts { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
@@ -337,6 +340,7 @@ internal static class RegisteredLeaf
                 PinnedVersion = leaf.PinnedVersion,
                 ActivationRegistration = leaf.ActivationRegistration,
                 KeyPrefix = leaf.KeyPrefix,
+                LostAttempts = context.LostAttempts,
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
                 ExactStart = context.ExactStart,

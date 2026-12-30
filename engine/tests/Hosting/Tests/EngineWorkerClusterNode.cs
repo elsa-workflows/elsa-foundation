@@ -259,6 +259,7 @@ public sealed class CallService(IHttpClientFactory clients) : Activity<ActivityU
 {
     internal const string Type = "Fixture.CallService";
     internal const string EffectKeyHeader = "Idempotency-Key";
+    internal const string LostAttemptsHeader = "X-Lost-Attempts";
 
     [ActivityInput(Key = "url")]
     public string Url { get; set; } = "";
@@ -266,7 +267,7 @@ public sealed class CallService(IHttpClientFactory clients) : Activity<ActivityU
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         using var client = clients.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, Url) { Headers = { { EffectKeyHeader, context.EffectKey } } };
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url) { Headers = { { EffectKeyHeader, context.EffectKey }, { LostAttemptsHeader, context.LostAttempts.ToString() } } };
         using var response = await client.SendAsync(request, context.CancellationToken);
         return response.IsSuccessStatusCode ? Complete(ActivityUnit.Value)
             : Fault("service." + response.StatusCode, "The service refused the call.", isRetryable: response.StatusCode == HttpStatusCode.ServiceUnavailable);
@@ -309,7 +310,8 @@ internal sealed class ServiceCallHandler(IHttpClientFactory clients) : IJobHandl
     public async ValueTask<ServiceAnswer> RunAsync(ServiceCall call, JobContext context, CancellationToken cancellationToken)
     {
         using var client = clients.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, call.Url) { Headers = { { CallService.EffectKeyHeader, context.EffectKey } } };
+        using var request = new HttpRequestMessage(HttpMethod.Get, call.Url) { Headers =
+            { { CallService.EffectKeyHeader, context.EffectKey }, { CallService.LostAttemptsHeader, context.LostAttempts.ToString() } } };
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return new(response.StatusCode);

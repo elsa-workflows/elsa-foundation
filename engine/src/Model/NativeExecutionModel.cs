@@ -192,7 +192,7 @@ internal sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExec
         var executable = args.ExecutableSelection is { } selection
             ? await SelectAsync(args.Workflow, selection, cancellationToken)
             : registry.Get(args.Workflow);
-        var result = await ExecuteBackground(executable, job.Actor, args, cancellationToken, _options.RunRegisteredLeaf, job.Tenant);
+        var result = await ExecuteBackground(executable, job.Actor, args, cancellationToken, _options.RunRegisteredLeaf, job.Tenant, job.LostAttempts);
         if (result.Fault is not { IsRetryable: true } || executable.Nodes[args.Node].Hosted is not { } activity) return result;
         // The activity may report the cancellation as its fault. A job that its host gives back has not failed.
         cancellationToken.ThrowIfCancellationRequested();
@@ -212,7 +212,7 @@ internal sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExec
 
     private static async ValueTask<BackgroundResult> ExecuteBackground(Workflow executable, Contract.ActorRef actor,
         BackgroundArgs args, CancellationToken cancellationToken,
-        Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf, string? jobTenant = null)
+        Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf, string? jobTenant = null, int lostAttempts = 0)
     {
         var node = executable.Nodes[args.Node];
         if (node.PreExecutionRefusal is { } refused)
@@ -233,7 +233,7 @@ internal sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExec
             {
                 // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
                 UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
-                JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
+                JobTenant = jobTenant, LostAttempts = lostAttempts, RunRegisteredLeaf = runRegisteredLeaf
             };
             return await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context);
         }
