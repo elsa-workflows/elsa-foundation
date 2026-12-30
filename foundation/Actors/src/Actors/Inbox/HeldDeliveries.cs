@@ -5,9 +5,10 @@ namespace Elsa.Actors.Inbox;
 
 /// <summary>
 /// The messages an owner holds in memory for one period of ownership, each under its id, and three groups among
-/// them that the Worker goes through without reading every message:
+/// them that can be gone through without reading every message:
 /// <list type="bullet">
-/// <item><see cref="TimedJobs"/>: what the Worker reads when it looks for jobs whose deadline has passed.</item>
+/// <item><see cref="TimedJobs"/>: what is read to find the jobs whose deadline has passed
+/// (<c>JobHandover.CloseDueDeadlines</c>).</item>
 /// <item><see cref="Meets"/>: the tickets that ask the owner to read or publish events, in the order they came,
 /// except that <see cref="RotateNextEventStep"/> moves the step it returns to the end.</item>
 /// <item><see cref="ExhaustedCatchUps"/>: what the Worker reads when it decides whether a running workflow may be
@@ -21,7 +22,7 @@ namespace Elsa.Actors.Inbox;
 /// Worker gives the message of a held delivery another id only together with <see cref="Rekey"/>.
 /// </para>
 /// <para>
-/// Not thread-safe and takes no lock: like every field of <c>WorkerMemory</c> it relies on the Worker.
+/// Not thread-safe and takes no lock: it relies on the Worker.
 /// </para>
 /// </summary>
 internal sealed class HeldDeliveries

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Inbox;
 using Elsa.Actors.Instances;
@@ -18,12 +17,15 @@ namespace Elsa.Actors.Durable;
 /// <para>
 /// It is a plain holder: the Worker reads and writes every field, each under the lock it had as a field of the
 /// Worker. A part with rules of its own, such as <see cref="PollProgress"/>, is a field here and is replaced with it.
-/// Only the Worker has a reference to the memory, and reads that reference again at each use, so what runs after a
-/// reset meets the new memory. The one thing kept across an await on purpose is the job queue: a job hands its
-/// result to the queue of the period it began in, which no pass reads after that period has ended.
+/// The <see cref="JobHandover"/> is the one part with a lock of its own, because a job may publish to it from
+/// another thread. Only the Worker has a reference to the memory, and reads that reference again at each use, so
+/// what runs after a reset meets the new memory. Two things are kept on purpose. A job keeps the handover of the
+/// period it began in over its whole run, and hands its result to it; the Worker no longer receives from that
+/// handover once the period has ended. And the check of job deadlines (<c>Worker.ExpireTimedJobs</c>) takes the
+/// handover and the timed jobs from one read of the memory, so that a handover checks the jobs of its own period.
 /// </para>
 /// </summary>
-internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights, Flaw flaws)
+internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights, Flaw flaws, Func<long> clock, Func<long> nextObservation)
 {
     // ---- ownership ----
     public readonly SortedDictionary<int, HeldPartition> Held = [];
@@ -45,8 +47,8 @@ internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights,
     public bool Flushing;
 
     // ---- jobs ----
-    // Each period of ownership has its own handoff. A callback that outlives a reset can only post to its old queue.
-    public readonly ConcurrentQueue<JobPublication> JobPublications = new();
+    // Each period of ownership has its own handover. A job that outlives a reset can only publish to its old one.
+    public readonly JobHandover JobHandover = new(clock, nextObservation);
     public readonly HashSet<Delivery> SchedulerRetries = [];
     public int JobsDeferredByCancellation;
     public bool JobsWaitingForTrial, JobsWaitingForTerminate, DeferredJobEligibility;
