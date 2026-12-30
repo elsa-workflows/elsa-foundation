@@ -17,6 +17,13 @@ Use two identities, each with its own Kubernetes service account:
 
 ## PostgreSQL
 
+The host must already use PostgreSQL. Both hosts use SQLite until you choose another engine:
+
+- On the Foundation image, [select it for the packages](host-feeds/pinning-and-closures.md#selecting-the-ef-provider-engine).
+- On both, set [`Elsa:Persistence:EntityFramework:Provider`](docker.md#environment-variables) to `PostgreSql`.
+- The workflow engine (`WorkflowsRuntimeHosting`) and the token store (`FoundationIdentityOpenIddict`) don't follow that setting. Set `Provider` on them too, and leave the engine's `SqlitePath` empty.
+- A feature that names its own `Provider` or `ConnectionString` in the shell file keeps it. Change or clear the ones that still name SQLite.
+
 1. Turn it on in the host, `Elsa.Foundation.Host` or `Elsa.Workbench.Host`, and leave the password out of every connection string. The user name is the name of the identity.
 
    ```json
