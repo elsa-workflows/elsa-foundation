@@ -80,7 +80,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
                 auxiliaryActor: settings.Schedule, protectChildBirths: settings.ProtectChildBirths);
             owner.JobWorkers = workers;
             owner.InlineStarts = settings.InlineStarts;
-            return new LocalOwners([owner], workers);
+            return new LocalOwners([owner], workers, settings);
         }
     }
 }

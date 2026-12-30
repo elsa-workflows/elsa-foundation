@@ -49,6 +49,7 @@ Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Kind.get -> Elsa.Api.Asp
 Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Owner.get -> string?
 Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Reason.get -> string?
 Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Value.get -> string?
+Elsa.Api.AspNetCore.LiveStreamExtensions
 Elsa.Api.AspNetCore.ManagementApiKeyAuthentication
 Elsa.Api.AspNetCore.SchemaWriteRefusalProblem
 Elsa.Api.AspNetCore.UnownedEndpointException
@@ -108,6 +109,7 @@ static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Permission(string
 static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Public(string! category, string! reason) -> Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata!
 static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.operator !=(Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? left, Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? right) -> bool
 static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.operator ==(Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? left, Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? right) -> bool
+static Elsa.Api.AspNetCore.LiveStreamExtensions.CreateLiveStreamSource(this Microsoft.AspNetCore.Http.HttpContext! context) -> System.Threading.CancellationTokenSource!
 static Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.KeysEqual(string! expected, string! actual) -> bool
 static Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.RequireAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext! context, Microsoft.AspNetCore.Http.EndpointFilterDelegate! next) -> System.Threading.Tasks.ValueTask<object?>
 static Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.Validate(Microsoft.AspNetCore.Http.HttpContext! httpContext) -> Microsoft.AspNetCore.Http.IResult?

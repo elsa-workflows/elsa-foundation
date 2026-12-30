@@ -25,6 +25,8 @@ name: elsa-stack
 services:
   elsa-workbench:
     image: elsaworkflows/elsa-workbench:latest
+    # Docker kills after 10 seconds otherwise, while the host gives its work 30.
+    stop_grace_period: 40s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # Demo stacks have no migration step, so the host applies migrations on shell activation. The image's

@@ -93,6 +93,16 @@ public sealed class SlackActivityTests
     }
 
     [Fact]
+    public async Task AddReaction_completes_when_an_earlier_attempt_added_it()
+    {
+        await using var harness = SlackTestSupport.CreateHarness();
+        harness.Http.ResponseContent = """{"ok":false,"error":"already_reacted"}""";
+        var activity = SlackTestSupport.Activity<AddReaction>(harness, react => (react.Channel, react.Ts, react.EmojiName) = ("C1", "123.456", "eyes"));
+
+        Assert.Equal(ActivityTransitionKind.Complete, (await activity.RunAsync()).Kind);
+    }
+
+    [Fact]
     public async Task LookupChannel_returns_channel()
     {
         await using var harness = SlackTestSupport.CreateHarness();

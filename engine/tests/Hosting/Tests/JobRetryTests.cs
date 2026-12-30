@@ -26,6 +26,21 @@ public sealed class JobRetryTests
         Assert.Single(run.Receiver.Calls, call => call.Branch == "downstream");
     }
 
+    [Fact]
+    public async Task A_host_that_is_told_to_stop_finishes_its_job_and_takes_no_other()
+    {
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, holdCalls: true);
+        await run.Receiver.WaitForAsync(calls => calls.Length == 1);
+
+        run.AnnounceStop();
+        run.Receiver.ReleaseAll();
+        await run.WaitForNextJobAsync();
+
+        // A host that still took jobs would have sent the request of the next one by now.
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Assert.Equal("service", Assert.Single(run.Receiver.Calls).Branch);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -42,6 +42,8 @@ internal sealed class EfClusterMembershipLifecycle(
     ClusterMembershipHostStop hostStop,
     ILogger<EfClusterMembershipLifecycle> logger) : IHostedLifecycleService, IAsyncDisposable, IDisposable
 {
+    private static readonly TimeSpan StopReportLimit = TimeSpan.FromSeconds(2);
+
     private readonly CancellationTokenSource _stopping = new();
     private Task? _heartbeats;
 
@@ -74,14 +76,14 @@ internal sealed class EfClusterMembershipLifecycle(
 
     public Task StartedAsync(CancellationToken cancellationToken) => member.ActivateAsync(cancellationToken);
 
-    public Task StoppingAsync(CancellationToken cancellationToken) => member.DrainAsync(cancellationToken);
+    public Task StoppingAsync(CancellationToken cancellationToken) => ReportStopAsync(member.DrainAsync, "stops", cancellationToken);
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public async Task StoppedAsync(CancellationToken cancellationToken)
     {
         await StopHeartbeatsAsync();
-        await member.LeaveAsync(cancellationToken);
+        await ReportStopAsync(member.LeaveAsync, "left the cluster", cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -91,6 +93,24 @@ internal sealed class EfClusterMembershipLifecycle(
     }
 
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Tells the other hosts about the stop. They find out by themselves when the membership expires, so a store that fails
+    /// must not fail the stop, and one that doesn't answer must not use the time that the host's work needs.
+    /// </summary>
+    private async Task ReportStopAsync(Func<CancellationToken, Task> report, string what, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(StopReportLimit);
+        try
+        {
+            await report(limit.Token).WaitAsync(limit.Token);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "This host could not report that it {What}. The other hosts find out when its membership expires.", what);
+        }
+    }
 
     private async Task HeartbeatAsync(CancellationToken stopping)
     {

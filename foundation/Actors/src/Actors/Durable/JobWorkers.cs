@@ -13,7 +13,7 @@ namespace Elsa.Actors.Durable;
 internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateForActorType,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<JobRoute?>> find, int jobsPerHost, int jobsPerWorkflow,
     TimeSpan? workerLease = null, Action<JobQueueState>? queueChanged = null, Func<JobOffer, CancellationToken, ValueTask>? offer = null,
-    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null)
+    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null, CancellationToken hostStopping = default)
 {
     /// <summary>The tenants whose jobs this host runs.</summary>
     internal IReadOnlyList<string> Tenants => tenants;
@@ -141,7 +141,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     {
         var offered = OfferedWorkerJob.Read(reference);
         if (!tenants.Contains(offered.Job.Tenant)) throw new InvalidOperationException("The background job belongs to another tenant.");
-        using var starting = CancellationTokenSource.CreateLinkedTokenSource(abandon, _closing.Token);
+        using var starting = CancellationTokenSource.CreateLinkedTokenSource(abandon, _closing.Token, hostStopping);
         await _slots.WaitAsync(starting.Token);
         try
         {
@@ -171,19 +171,25 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         return handler?.Actor.Type == dispatch.Model ? handler : null;
     }
 
+    /// <summary>How many jobs run here now.</summary>
+    internal int Running => _running.Count;
+
     /// <summary>
     /// Stops taking jobs and lets the running ones finish for at most <paramref name="grace"/>. The rest is cancelled and given
     /// back, so that another host can run it at once. Call it while the owners still run, so that they can apply the results.
     /// </summary>
-    internal async Task DrainAsync(TimeSpan grace, CancellationToken token)
+    /// <returns>How many jobs were cancelled.</returns>
+    internal async Task<int> DrainAsync(TimeSpan grace, CancellationToken token)
     {
         await _closing.CancelAsync();
         // A job holds its slot, and no job starts without one.
         SemaphoreSlim[] slots = _offerSlots is null ? [_slots] : [_offerSlots, _slots];
         var held = 0;
-        if (await TakeSlotsAsync(grace)) return;
+        if (await TakeSlotsAsync(grace)) return 0;
+        var cancelled = Running;
         await _abandoned.CancelAsync();
         await TakeSlotsAsync(AbandonGrace);
+        return cancelled;
 
         async Task<bool> TakeSlotsAsync(TimeSpan limit)
         {
@@ -227,7 +233,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         var first = FirstPartition ?? Random.Shared.Next(partitions);
         var hints = partitions > 1
             ? new ScopeHints(store, queue.Tenant, partitions, WorkerScan.Queued(queue.Pool), null, reportError) : null;
-        using var closing = CancellationTokenSource.CreateLinkedTokenSource(stop, _closing.Token);
+        using var closing = CancellationTokenSource.CreateLinkedTokenSource(stop, _closing.Token, hostStopping);
         try
         {
             for (var reason = SweepReason.Tick; reason != SweepReason.Stopped && !ownerStopping(); reason = await WaitForSweepAsync())

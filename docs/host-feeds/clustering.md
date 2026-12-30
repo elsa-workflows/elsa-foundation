@@ -96,6 +96,48 @@ A new outcome isn't refused: an older host never takes it.
 Studio shows the activity labels, help texts and options of the newest release, on every host and also after you go back to
 the older one.
 
+**Stopping a host.** Tell the host to stop with SIGTERM, as `docker stop`, Docker Compose and Kubernetes do. There is nothing to
+drain first: the stop does that, within `ShutdownTimeoutSeconds` (30 by default, one setting for the whole host).
+
+1. At once, the host accepts no new connections and takes no more background jobs.
+2. Requests in progress get a third of the time, 10 of the 30 seconds. Then their connections are closed, and the log names each one.
+   A request that waits for a background job that has not started yet gets its answer only if another host runs that job in time.
+3. The engine saves its runs and gives them to the other hosts. Background jobs that still run get a third of the time to finish.
+   After that they are cancelled, and another host starts them again at once. Without another host, they wait for the next start.
+
+The log says when the engine stops, how many jobs it waits for, how many it cancelled and how long the stop took. A warning that
+the "deadline killed the drain" means that the host couldn't save everything in time, for example because the database didn't answer.
+[The metrics](../monitoring.md) show stopping nodes, active turns and jobs, and forced stops.
+
+A host that is killed, or doesn't finish in time, loses no recorded work. Another host goes on with its runs and jobs about 15 seconds
+later, when its leases have run out, and nobody has to do anything. What was under way then happens again. `Send HTTP Request` sends
+the same `Idempotency-Key` for it, so that the receiver can recognise it. The exception are workflows with the persistence mode
+**Ephemeral**: such a run lives in memory until it waits, fails or starts a background job, and is gone when its host is killed. Use
+another mode for work that may not be lost.
+
+Give the host the time that it needs before it is killed:
+
+- **Docker** kills after 10 seconds by default. Use `docker stop --time 40`, or `stop_grace_period: 40s` in Docker Compose.
+- **Kubernetes** kills after `terminationGracePeriodSeconds`, 30 by default, and that includes the `preStop` hook. While a pod stops,
+  requests still arrive for a few seconds, until every load balancer knows. The host refuses them, so let it wait before it stops:
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 50 # 10 for preStop, 30 for ShutdownTimeoutSeconds, 10 to spare
+  containers:
+    - name: elsa
+      lifecycle:
+        preStop:
+          exec:
+            command: ["sleep", "10"]
+      readinessProbe:
+        httpGet: { path: /health/ready, port: 8080 }
+      livenessProbe:
+        httpGet: { path: /health/live, port: 8080 }
+```
+
+If your jobs or requests take longer than 10 seconds, raise `ShutdownTimeoutSeconds` to three times that, and the grace period with it.
+
 **Rolling a new module version out.** Install the new release of an EF module on one host and it reads the new schema
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the
 old version, and a feature that needs the new one answers `409` with code `schema-version-not-finalized`, saying it

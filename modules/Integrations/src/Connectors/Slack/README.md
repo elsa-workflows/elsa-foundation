@@ -47,9 +47,16 @@ A static bot token can instead use the foundation `http` `bearer` scheme. Slack'
 
 Text, blocks, file bytes and the upload initial comment refuse secret bindings (`EchoedToOutput`).
 
+## When an activity runs again
+
+An activity runs again when its host is lost before the result is saved. **Send Message**, **Reply in Thread** and **Upload File**
+can then post twice, because Slack documents no key that prevents it. **Update Message** and **Add Reaction** have
+the same result the second time.
+
 ## Errors
 
 - Slack `ok:false` becomes an activity fault whose code is the Slack `error` string.
+  Only `already_reacted` completes **Add Reaction**, because the reaction is there.
 - `missing_scope` includes the `needed` scope in the message.
 - `invalid_auth`, `token_revoked` and `account_inactive` throw `ConnectionUnavailableException`
   (`ConnectionUnavailable`) so the connection can be re-authorized.

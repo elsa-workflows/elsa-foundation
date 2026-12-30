@@ -15,22 +15,26 @@ public sealed class ActorJobHost
 
     internal ActorJobHost(JobWorkers workers) => Workers = workers;
 
-    /// <summary>Creates one host. The lookup can decline work that belongs to a different host.</summary>
+    /// <summary>Creates one host. The lookup can decline work that belongs to a different host. No job starts once <paramref name="hostStopping"/> cancels.</summary>
     public ActorJobHost(IReadOnlyList<string> tenants, string? stateForActorType,
         Func<JobCandidate, CancellationToken, ValueTask<JobRoute?>> find, int jobsPerHost, int jobsPerWorkflow,
         Func<string, string, bool> carriesWorkForItsStarter, Action<JobQueueState>? queueChanged = null,
-        Func<JobOffer, CancellationToken, ValueTask>? offer = null, IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null)
+        Func<JobOffer, CancellationToken, ValueTask>? offer = null, IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null,
+        CancellationToken hostStopping = default)
     {
         ArgumentNullException.ThrowIfNull(find);
         ArgumentNullException.ThrowIfNull(carriesWorkForItsStarter);
         Workers = new(tenants, stateForActorType, (dispatch, token) => find(JobCandidate.From(dispatch), token),
-            jobsPerHost, jobsPerWorkflow, queueChanged: queueChanged, offer: offer, pools: pools, otherPools: otherPools)
+            jobsPerHost, jobsPerWorkflow, queueChanged: queueChanged, offer: offer, pools: pools, otherPools: otherPools, hostStopping: hostStopping)
             { CarriesWorkForItsStarter = carriesWorkForItsStarter };
     }
 
     /// <summary>Runs a job previously offered to another scheduler, after checking eligibility again.</summary>
     public Task RunOfferedAsync(string reference, CancellationToken abandon) => Workers.RunOfferedAsync(reference, abandon);
 
-    /// <summary>Stops accepting jobs and gives work in progress time to finish.</summary>
-    public Task DrainAsync(TimeSpan grace, CancellationToken token) => Workers.DrainAsync(grace, token);
+    /// <summary>How many jobs this host runs now.</summary>
+    public int Running => Workers.Running;
+
+    /// <summary>Stops accepting jobs, gives work in progress time to finish, and returns how many jobs it then cancelled.</summary>
+    public Task<int> DrainAsync(TimeSpan grace, CancellationToken token) => Workers.DrainAsync(grace, token);
 }

@@ -140,6 +140,26 @@ public sealed class Microsoft365ActivityTests
     }
 
     [Fact]
+    public async Task CreateEvent_sends_the_same_transaction_id_again_when_it_is_repeated()
+    {
+        await using var harness = Microsoft365TestSupport.CreateHarness();
+        harness.Http.ResponseContent = """{"id":"e1","subject":"Sync"}""";
+        IActivity activity = Microsoft365TestSupport.Activity<CreateEvent>(harness, create =>
+        {
+            create.Subject = "Sync";
+            create.Start = new DateTimeOffset(2026, 10, 25, 14, 0, 0, TimeSpan.Zero);
+            create.End = new DateTimeOffset(2026, 10, 25, 15, 0, 0, TimeSpan.Zero);
+        });
+
+        foreach (var effect in new[] { "first", "first", "second" })
+            await activity.ExecuteAsync(new ActivityExecutionContext("run-1", "activity-1", "", 1, effect));
+
+        var ids = harness.Http.Recorded.Select(request => Microsoft365TestSupport.BodyJson(request).GetProperty("transactionId").GetGuid()).ToArray();
+        Assert.Equal(ids[0], ids[1]);
+        Assert.NotEqual(ids[0], ids[2]);
+    }
+
+    [Fact]
     public async Task CreateEvent_converts_a_plus_two_offset_to_the_utc_default()
     {
         await using var harness = Microsoft365TestSupport.CreateHarness();

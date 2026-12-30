@@ -8,7 +8,7 @@ internal static class ScheduleJobChecks
 {
     internal static ActorJobHost Create(string tenant, string model, Contract.IActorType actor,
         ConcurrentQueue<string?> states, TaskCompletionSource<JobOffer> offered, Func<JobSource, Contract.ActorRef, bool> current) =>
-        WorkflowJobRouting.CreateWorkers(new(new ScheduleHandlers(actor, states), [ContractScopes.Bind(tenant)], [JobPool.Default], [], 1, 1, _ => { },
+        WorkflowJobRouting.CreateWorkers(new(new ScheduleHandlers(actor, states), [ContractScopes.Bind(tenant)], [JobPool.Default], [], 1, 1, _ => { }, TimeSpan.Zero,
             (offer, _) => { offered.TrySetResult(offer); return ValueTask.CompletedTask; }), model,
             (job, reference, schedule, _) => ValueTask.FromResult(current(job, reference) && schedule == new JobSchedule("orders", "daily")));
 
