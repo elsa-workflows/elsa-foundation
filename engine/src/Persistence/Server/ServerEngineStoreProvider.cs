@@ -117,7 +117,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         public async ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             await ServerHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
-        private ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
+        private ValueTask<bool> MatchesScheduleAsync(JobSource job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
             new(new RootSchedules(new DeliveryStore(OpenDatabase), _host.ScheduleActorType)
                 .OwnsJobAsync(job, reference.Id, schedule, token));
 
