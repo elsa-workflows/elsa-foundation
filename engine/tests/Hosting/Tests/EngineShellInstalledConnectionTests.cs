@@ -12,6 +12,8 @@ using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Workflows;
+using Elsa.Integrations.Connectors.Microsoft365;
+using Elsa.Integrations.Connectors.Slack;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
@@ -32,8 +34,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using Elsa.Integrations.Connectors.Microsoft365;
-using Elsa.Integrations.Connectors.Slack;
 using ConnectionReference = Elsa.Activities.ConnectionReference;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

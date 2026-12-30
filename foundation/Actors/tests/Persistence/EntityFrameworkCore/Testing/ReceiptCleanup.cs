@@ -167,7 +167,7 @@ public sealed class ReceiptCleanup(bool server, bool mySql)
                 WHERE "Tenant"={Tenant} AND "Partition"={queued.Job.Partition} AND "Actor"={queued.Job.Actor}
                   AND "Creation"={queued.Job.Creation} AND "Generation"={queued.Job.Generation}
                 """).SingleAsync(token);
-            Check(outcome is { AttemptNumber: 2, Slot: null, EnteredAt: not null, ReceiptUntil: not null } &&
+            Check(outcome is { AttemptNumber: 1, Slot: null, EnteredAt: not null, ReceiptUntil: not null } &&
                 outcome.Deadline == abandoned.Deadline && outcome.EnteredAt >= abandoned.LeaseUntil &&
                 actor.Entries == 1 && actor.Applications == 1 && !await jobs.TryExpireWorkerGrantAsync(abandoned, token),
                 "the original reservation expires and a replacement applies once using the same job and deadline");
@@ -524,8 +524,8 @@ public sealed class ReceiptCleanup(bool server, bool mySql)
                 Entered.SetResult(job.AttemptId);
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
             }
-            Check(job.Key == JobKey && job.AttemptNumber == 2 &&
-                Interlocked.Increment(ref _entries) == (job.Actor == Recovery ? 2 : 1), "one replacement callback enters");
+            var expected = job.Actor == Recovery ? 2 : 1;
+            Check(job.Key == JobKey && job.AttemptNumber == expected && Interlocked.Increment(ref _entries) == expected, "one replacement callback enters");
             return JobKey;
         }
 

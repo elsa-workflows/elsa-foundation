@@ -5,7 +5,7 @@ using Microsoft.Graph.Models;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.PostTeamsChannelMessage", Icon = "messages-square")]
-[Version("1.0.0")]
+[Version("2.0.0")]
 [Background]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Attachments), SecretBindingRefusalReason.EchoedToOutput)]

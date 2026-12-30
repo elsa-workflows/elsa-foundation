@@ -155,7 +155,7 @@ public sealed class DiscoveryChecks(bool sparseSweep)
                 final.Count(row => row is { Partition: 0, Generation: < 24, Number: 0, Slot: null, HasReceipt: false }) == 24,
                 "the result of the lost scope waits for its new owner, and the refused first page keeps its unentered assignments");
             var freed = final.Single(row => row.Partition == 5);
-            Check(await ReadOwnerAsync(5) is null && freed is { Slot: not null, Number: 2, EnteredAt: not null, HasReceipt: false } &&
+            Check(await ReadOwnerAsync(5) is null && freed is { Slot: not null, Number: 1, EnteredAt: not null, HasReceipt: false } &&
                 freed.Deadline == expired!.Deadline && freed.OriginPartition == 5 &&
                 !await pickupStore.TryExpireWorkerGrantAsync(expired, token),
                 "the expired job of an unowned scope runs again within its original deadline, and its result waits for an owner");

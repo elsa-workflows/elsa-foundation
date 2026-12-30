@@ -155,7 +155,7 @@ The host logs every retry. An attempt that is lost with its host is not a failur
 
 ### An attempt that is lost
 
-When a host dies, another one runs its jobs again, and an outside effect such as an email can happen twice. An activity or a job
+When a host dies, or can't save a result because it loses the database, another one runs its jobs again, and an outside effect such as an email can happen twice. An activity or a job
 handler can see that this may be so:
 
 ```csharp
@@ -163,10 +163,10 @@ if (context.LostAttempts > 0)
     // An earlier attempt may have sent the message. Look it up, or leave it to a person.
 ```
 
-`LostAttempts` counts the attempts that ended without a result. Failures that the code reported don't count, and neither does
+`LostAttempts` counts the attempts that started the code and ended without a result. Failures that the code reported don't count, and neither does
 an operator who retries the activity: that is new work with a new effect key. Three limits:
 
-- **It can be a false alarm.** A host may have died before it sent anything, or given the job back while it stopped.
+- **It can be a false alarm.** The host may have died, or given the job back while it stopped, before the code sent anything.
 - **The earlier attempt may still be running.** A host that froze can wake up and send after all. Only a service that recognises
   the effect key closes that gap.
 - **An inline activity gets no signal.** It runs again when its host dies before the turn is saved, so in Balanced and Ephemeral mode

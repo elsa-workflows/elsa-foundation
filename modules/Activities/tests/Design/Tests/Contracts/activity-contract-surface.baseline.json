@@ -3074,8 +3074,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.PostTeamsChannelMessage",
-      "version": "1.0.0",
-      "contractHash": "5ABDAFFD439AAE105DA05730FD5AD4505853E3B603CEE8932BA53620E59477C4",
+      "version": "2.0.0",
+      "contractHash": "025896E76C7EDAD5FA31A86B440C01516A039CE310198758CBF063901E6A21E6",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3193,8 +3193,8 @@
     },
     {
       "activityTypeKey": "Microsoft365.SendMail",
-      "version": "1.0.0",
-      "contractHash": "BCA51D3041F979847E5AB88E99AC8F53EE01FC8261CF3F9BE5402DDC6037BBD0",
+      "version": "2.0.0",
+      "contractHash": "9B993DE0000509DCD88D4CAC0F4877939AAFA5684659C9F7601416CBCE9B403C",
       "category": "Microsoft365",
       "executionType": "Action",
       "inputs": [
@@ -3754,8 +3754,8 @@
     },
     {
       "activityTypeKey": "Slack.ReplyInThread",
-      "version": "1.0.0",
-      "contractHash": "0A33800B23035200725CF6995FC3C734E05513AF42627316D72B65F1180591E9",
+      "version": "2.0.0",
+      "contractHash": "0C029B72B992FFC1A8D44225158C4BC342A4E0D6D45B69C90A89244B24598AA3",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [
@@ -3861,8 +3861,8 @@
     },
     {
       "activityTypeKey": "Slack.SendMessage",
-      "version": "1.0.0",
-      "contractHash": "92E369F0C841847EE89E3867B6F2AEC749FF09E7F78BA76FB152ED1F45DF89B7",
+      "version": "2.0.0",
+      "contractHash": "AF75B9C1CE0F78A4340787F4F6C30AE9F9E1C20941782F9DEC5684E31E4C6E63",
       "category": "Slack",
       "executionType": "Action",
       "inputs": [

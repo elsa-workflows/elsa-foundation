@@ -37,8 +37,8 @@ public interface IJobHandler<in TArguments, TResult>
 public sealed record JobContext(string RunId, string ActivityId, string? WaitId, string EffectKey, int Attempt)
 {
     /// <summary>
-    /// How many earlier attempts ended without a result, because their host was lost or gave the job back. Each of them may have had its
-    /// outside effect, and a host that only froze may still have it.
+    /// How many earlier attempts started and ended without a result, because their host was lost or gave the job back. Each of them may
+    /// have had its outside effect, and a host that only froze may still have it.
     /// </summary>
     public int LostAttempts { get; init; }
 }

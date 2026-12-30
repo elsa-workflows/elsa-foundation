@@ -5,7 +5,7 @@ using Microsoft.Graph.Models;
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
 [Activity("Microsoft365.SendMail", Icon = "send")]
-[Version("1.0.0")]
+[Version("2.0.0")]
 [Background]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]

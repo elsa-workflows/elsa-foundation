@@ -195,14 +195,16 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) =>
         ReleaseAsync(offer.Job, (now, stored) => IsOffered(stored, offer, now), token);
 
-    // The job keeps its deadline, and the next attempt competes for a slot again. The old attempt can't be used any more.
+    // The job keeps its deadline, and the next attempt competes for a slot again. The old attempt can't be used any more. One that never
+    // ran the job's code leaves no trace in the count, because the next one would be told that it may have had an effect.
     private Task<bool> ReleaseAsync(WorkerJobIdentity job, Func<long, StoredWorkerJob, bool> mayRelease, CancellationToken token) =>
         store.WriteAsync(async (jobs, ct) =>
         {
             if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.KeepsJobs ||
                 !mayRelease(await jobs.ReadTimeAsync(ct), stored) ||
                 actor.State.Parked && await ReadTicketAsync(jobs, job, stored, ct) is null) return false;
-            await jobs.ReleaseAsync(job, stored.FailedAttempts, availableAt: null, ct);
+            var attempts = stored.EnteredAt is null ? stored.AttemptNumber - 1 : stored.AttemptNumber;
+            await jobs.ReleaseAsync(job, attempts, stored.FailedAttempts, availableAt: null, ct);
             return true;
         }, token);
 
@@ -218,7 +220,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             var now = await jobs.ReadTimeAsync(ct);
             if (now >= stored.LeaseUntil || now >= stored.Deadline) return RetryWorkerJob.Refused;
             if (delayMs >= stored.Deadline - now) return RetryWorkerJob.TooLate;
-            await jobs.ReleaseAsync(grant.Job, stored.FailedAttempts + 1, now + delayMs, ct);
+            await jobs.ReleaseAsync(grant.Job, stored.AttemptNumber, stored.FailedAttempts + 1, now + delayMs, ct);
             return RetryWorkerJob.Retried;
         }, token);
     }

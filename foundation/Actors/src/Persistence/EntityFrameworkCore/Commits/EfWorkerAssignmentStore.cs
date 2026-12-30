@@ -132,12 +132,12 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
     public Task RenewLeaseAsync(WorkerJobIdentity job, long until, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row.SetProperty(x => x.LeaseUntil, until), token));
 
-    public Task ReleaseAsync(WorkerJobIdentity job, int failedAttempts, long? availableAt, CancellationToken token) =>
+    public Task ReleaseAsync(WorkerJobIdentity job, int attemptNumber, int failedAttempts, long? availableAt, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row
             .SetProperty(x => x.Slot, (int?)null).SetProperty(x => x.Worker, (string?)null).SetProperty(x => x.Attempt, (string?)null)
             .SetProperty(x => x.LeaseUntil, (long?)null).SetProperty(x => x.EnteredAt, (long?)null)
-            .SetProperty(x => x.PendingResult, (string?)null).SetProperty(x => x.FailedAttempts, failedAttempts)
-            .SetProperty(x => x.AvailableAt, availableAt), token));
+            .SetProperty(x => x.PendingResult, (string?)null).SetProperty(x => x.AttemptNumber, attemptNumber)
+            .SetProperty(x => x.FailedAttempts, failedAttempts).SetProperty(x => x.AvailableAt, availableAt), token));
 
     public Task SavePendingResultAsync(WorkerJobIdentity job, string payload, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row.SetProperty(x => x.PendingResult, payload), token));
