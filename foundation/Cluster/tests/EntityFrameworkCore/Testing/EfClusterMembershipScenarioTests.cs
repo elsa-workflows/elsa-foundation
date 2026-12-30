@@ -116,6 +116,22 @@ public abstract class EfClusterMembershipScenarioTests(EfClusterMembershipTestSt
     }
 
     [SkippableFact]
+    public async Task A_host_stops_although_its_store_does_not_answer()
+    {
+        var source = new SilentSource();
+        var logs = new CapturedLogs();
+        var host = BuildHost(Fixture.Clock, NewHostId("silent"), services => services.AddSingleton<IMemberReportSource<RunnabilitySection>>(source), logs);
+        await host.StartAsync();
+        source.Silent = true;
+        // The member writes one thing at a time, so what never ends keeps it from telling that the host stops.
+        _ = host.Services.GetRequiredService<IClusterMembership>().PublishReportAsync().AsTask();
+
+        await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(2, logs.At(LogLevel.Warning).Count(message => message.Contains("could not report that it", StringComparison.Ordinal)));
+    }
+
+    [SkippableFact]
     public async Task US4_1_3_and_4_a_restart_after_the_earlier_incarnation_expired_joins_at_once_and_displaces_it()
     {
         var observer = await StartAsync(NewHostId("observer"), clockOffset: -Timings.SkewAllowance);
@@ -529,6 +545,18 @@ public abstract class EfClusterMembershipScenarioTests(EfClusterMembershipTestSt
         public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task StopAsync(CancellationToken cancellationToken) => whileStopping();
+    }
+
+    private sealed class SilentSource : IMemberReportSource<RunnabilitySection>
+    {
+        public bool Silent { get; set; }
+
+        public async ValueTask<RunnabilitySection> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            if (Silent)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new([]);
+        }
     }
 
     private sealed class CapturedLogs : ILoggerProvider

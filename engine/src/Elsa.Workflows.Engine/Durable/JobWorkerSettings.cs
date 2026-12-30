@@ -24,9 +24,11 @@ public interface IJobHandlers
 /// <param name="JobsPerWorkflow">How many jobs of one workflow run at once, over all hosts.</param>
 /// <param name="QueueChanged">Learns when too many jobs of a pool start to wait or none of them runs, and when that ends.</param>
 /// <param name="Offer">Passes a job on to another scheduler, or null when this host runs the jobs that it takes.</param>
+/// <param name="StopGrace">How long a running job gets to finish once the engine stops. After that it is cancelled and another host runs it again.</param>
+/// <param name="HostStopping">Cancels when the host begins to stop. From then on it takes no more jobs, also while the engine still runs.</param>
 public sealed record JobWorkerSettings(IJobHandlers Handlers, IReadOnlyList<BoundScope> Tenants, IReadOnlyList<string> Pools,
     IReadOnlyList<string> OtherPools, int JobsPerHost, int JobsPerWorkflow, Action<JobQueueState> QueueChanged,
-    Func<JobOffer, CancellationToken, ValueTask>? Offer = null);
+    TimeSpan StopGrace, Func<JobOffer, CancellationToken, ValueTask>? Offer = null, CancellationToken HostStopping = default);
 
 /// <summary>A job that no host runs yet.</summary>
 /// <param name="ActorType">The type of the actor that waits for the job.</param>

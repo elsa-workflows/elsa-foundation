@@ -66,6 +66,14 @@ formatting (UTC by default; an explicit Windows or IANA id otherwise). An unknow
 faults as `invalid_input`. Teams attachments require `Content type` `html` and a matching
 `<attachment id="..."></attachment>` tag in Content for each attachment id.
 
+## When an activity runs again
+
+An activity runs again when its host is lost before the result is saved.
+
+- **Create Event** sends a `transactionId` that is the same every time, so Graph creates one event.
+- **Upload File** writes the same path again. With conflict behavior `rename`, the default, that makes a second file, and with `fail` it faults.
+- **Send Mail** and **Post Teams Channel Message** can send twice: Graph takes no key for them.
+
 ## Errors
 
 - Graph errors become an activity fault whose code and message are only `error.code` and

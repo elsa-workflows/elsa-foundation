@@ -104,7 +104,7 @@ public static class StructuredLogsApi
             return;
         }
 
-        using var liveCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        using var liveCts = context.CreateLiveStreamSource();
         var pageSize = Math.Max(1, options.MaxRecentQuerySize);
         StructuredLogReplayCursor? position;
         var isResume = request.Headers.TryGetValue("Last-Event-ID", out var lastEventId);
@@ -163,12 +163,12 @@ public static class StructuredLogsApi
                         options.TailPollInterval <= TimeSpan.Zero
                             ? TimeSpan.FromMilliseconds(10)
                             : options.TailPollInterval,
-                        context.RequestAborted),
-                    context.RequestAborted);
+                        liveCts.Token),
+                    liveCts.Token);
             }
             catch (OperationCanceledException)
             {
-                // The client disconnected; the outer cleanup cancels the eager wake-feed subscription.
+                // The client disconnected or the host stops; the outer cleanup cancels the eager wake-feed subscription.
             }
         }
         finally

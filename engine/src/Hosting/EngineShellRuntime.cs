@@ -30,7 +30,7 @@ namespace Elsa.Workflows.Engine.Hosting;
 
 internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, EngineRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, EngineJobs jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, EngineEventPublicationRelay? events = null,
+    BoundScope testTenant, EngineJobs jobs, TimeSpan jobStopGrace, CancellationToken hostStopping, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, EngineEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -170,8 +170,9 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         var handlers = new EngineJobHandlers(jobs, persistenceScope, tenant, model, actor, auxiliary);
         var jobDispatcher = findJobDispatcher();
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
-            new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed,
-                jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name, offer.Pool), stopping))));
+            new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed, jobStopGrace,
+                jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name, offer.Pool), stopping),
+                hostStopping)));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));

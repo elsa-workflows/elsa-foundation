@@ -207,11 +207,13 @@ Elsa.Workflows.Engine.Durable.JobSchedule.Key.get -> string!
 Elsa.Workflows.Engine.Durable.JobSchedule.Key.init -> void
 Elsa.Workflows.Engine.Durable.JobWorkerSettings
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.<Clone>$() -> Elsa.Workflows.Engine.Durable.JobWorkerSettings!
-Elsa.Workflows.Engine.Durable.JobWorkerSettings.Deconstruct(out Elsa.Workflows.Engine.Durable.IJobHandlers! Handlers, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.BoundScope!>! Tenants, out System.Collections.Generic.IReadOnlyList<string!>! Pools, out System.Collections.Generic.IReadOnlyList<string!>! OtherPools, out int JobsPerHost, out int JobsPerWorkflow, out System.Action<Elsa.Actors.Durable.JobQueueState>! QueueChanged, out System.Func<Elsa.Actors.Durable.JobOffer!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>? Offer) -> void
+Elsa.Workflows.Engine.Durable.JobWorkerSettings.Deconstruct(out Elsa.Workflows.Engine.Durable.IJobHandlers! Handlers, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.BoundScope!>! Tenants, out System.Collections.Generic.IReadOnlyList<string!>! Pools, out System.Collections.Generic.IReadOnlyList<string!>! OtherPools, out int JobsPerHost, out int JobsPerWorkflow, out System.Action<Elsa.Actors.Durable.JobQueueState>! QueueChanged, out System.TimeSpan StopGrace, out System.Func<Elsa.Actors.Durable.JobOffer!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>? Offer, out System.Threading.CancellationToken HostStopping) -> void
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.Equals(Elsa.Workflows.Engine.Durable.JobWorkerSettings? other) -> bool
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.Handlers.get -> Elsa.Workflows.Engine.Durable.IJobHandlers!
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.Handlers.init -> void
-Elsa.Workflows.Engine.Durable.JobWorkerSettings.JobWorkerSettings(Elsa.Workflows.Engine.Durable.IJobHandlers! Handlers, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.BoundScope!>! Tenants, System.Collections.Generic.IReadOnlyList<string!>! Pools, System.Collections.Generic.IReadOnlyList<string!>! OtherPools, int JobsPerHost, int JobsPerWorkflow, System.Action<Elsa.Actors.Durable.JobQueueState>! QueueChanged, System.Func<Elsa.Actors.Durable.JobOffer!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>? Offer = null) -> void
+Elsa.Workflows.Engine.Durable.JobWorkerSettings.HostStopping.get -> System.Threading.CancellationToken
+Elsa.Workflows.Engine.Durable.JobWorkerSettings.HostStopping.init -> void
+Elsa.Workflows.Engine.Durable.JobWorkerSettings.JobWorkerSettings(Elsa.Workflows.Engine.Durable.IJobHandlers! Handlers, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.BoundScope!>! Tenants, System.Collections.Generic.IReadOnlyList<string!>! Pools, System.Collections.Generic.IReadOnlyList<string!>! OtherPools, int JobsPerHost, int JobsPerWorkflow, System.Action<Elsa.Actors.Durable.JobQueueState>! QueueChanged, System.TimeSpan StopGrace, System.Func<Elsa.Actors.Durable.JobOffer!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>? Offer = null, System.Threading.CancellationToken HostStopping = default(System.Threading.CancellationToken)) -> void
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.JobsPerHost.get -> int
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.JobsPerHost.init -> void
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.JobsPerWorkflow.get -> int
@@ -224,6 +226,8 @@ Elsa.Workflows.Engine.Durable.JobWorkerSettings.Pools.get -> System.Collections.
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.Pools.init -> void
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.QueueChanged.get -> System.Action<Elsa.Actors.Durable.JobQueueState>!
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.QueueChanged.init -> void
+Elsa.Workflows.Engine.Durable.JobWorkerSettings.StopGrace.get -> System.TimeSpan
+Elsa.Workflows.Engine.Durable.JobWorkerSettings.StopGrace.init -> void
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.Tenants.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.BoundScope!>!
 Elsa.Workflows.Engine.Durable.JobWorkerSettings.Tenants.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob

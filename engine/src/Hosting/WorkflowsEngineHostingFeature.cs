@@ -347,6 +347,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             return new EngineShellRuntime(storage, sp.GetRequiredService<EngineServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, sp.GetRequiredService<EngineJobs>(),
+            JobStopGrace(sp.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout), sp.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? default,
             sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>, sp.GetService<EngineEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
         services.AddSingleton<IJobRunner, EngineJobRunner>();
@@ -459,4 +460,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
     private bool ServesRequestEndpoints(IServiceProvider services) =>
         AllowsRequestEndpoints && services.GetRequiredService<IServiceProviderIsService>()
             .IsService(typeof(IRuntimePreparedRequestAdapter));
+
+    // A third for requests that wait for an answer, a third for jobs, and the rest to save and hand over the workflows.
+    private static TimeSpan JobStopGrace(TimeSpan shutdownTimeout) =>
+        shutdownTimeout == Timeout.InfiniteTimeSpan ? shutdownTimeout : shutdownTimeout / 3;
 }
