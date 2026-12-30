@@ -21,6 +21,7 @@ internal sealed class DeletionWriter(ActorDb db, DbContext engine, RootRetiremen
     private static readonly TimeSpan RetiredRowWindow = TimeSpan.FromDays(7);
 
     private readonly WorkerRoot _root = deletion.Root;
+    private readonly Message _command = WithoutParkFacts(deletion.Decision.Operator);
 
     /// <summary>False when the workflow is no longer what the command was decided on, or still has work. The caller then rolls back.</summary>
     internal static async Task<bool> TrySaveAsync(ActorDb db, RootRetirement deletion, CancellationToken token)
@@ -59,13 +60,11 @@ internal sealed class DeletionWriter(ActorDb db, DbContext engine, RootRetiremen
 
     private async Task<bool> TrySaveAsync(CancellationToken token)
     {
-        if (await HeldWorkflow.HoldAsync(db, engine, _root, token) is not { } workflow || workflow.Row.Revision != deletion.Current.Revision ||
+        if (await HeldWorkflow.HoldAsync(db, engine, _root, token) is not { } workflow || workflow.Row.Revision != deletion.Decision.Revision ||
             !await HasEndedItsWorkAsync(workflow.Row, token)) return false;
         var row = workflow.Row;
         var inbox = new WorkflowInbox(db, engine, row);
-        var command = deletion.Command;
-        var commandsOnly = row.Status == (int)InstanceStatus.Running && (row.Suspended || deletion.WithheldInputs);
-        if (await inbox.SettleDueAsync(_root.Reference, [command.InboxKey], [command], null, commandsOnly, token) is null) return false;
+        if (await inbox.SettleDueAsync(_root.Reference, [_command.InboxKey], [_command], null, deletion.Decision.CommandsOnly, token) is null) return false;
         End(row);
         if (!await workflow.TrySaveAsync(token) || !await ClearInboxAsync(row, inbox, token)) return false;
 
@@ -85,7 +84,7 @@ internal sealed class DeletionWriter(ActorDb db, DbContext engine, RootRetiremen
     private void End(StoredActor row)
     {
         if (row.TerminalAt is not null) return;
-        if (row.ParkAt is null || deletion.Command.Operator?.RootThenDelete == true) row.Status = (int)InstanceStatus.Cancelled;
+        if (row.ParkAt is null || _command.Operator!.RootThenDelete) row.Status = (int)InstanceStatus.Cancelled;
         (row.TerminalRevision, row.TerminalAt) = (row.Revision + 1, db.FencedAt);
         (row.ParkAt, row.ParkRevision, row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null, null, null);
     }
@@ -93,9 +92,9 @@ internal sealed class DeletionWriter(ActorDb db, DbContext engine, RootRetiremen
     /// <summary>Clears what a parked workflow kept and what any other sent to itself. False when it still has other work.</summary>
     private async Task<bool> ClearInboxAsync(StoredActor row, WorkflowInbox inbox, CancellationToken token)
     {
-        if (deletion.Command.Operator?.RootParkMark is not null)
+        if (_command.Operator!.RootParkMark is not null)
         {
-            await WorkflowInbox.DiscardAsync(inbox.Kept, db.FencedAt + deletion.Command.Operator.RootParkWindow!.Value, token);
+            await WorkflowInbox.DiscardAsync(inbox.Kept, db.FencedAt + _command.Operator.RootParkWindow!.Value, token);
             if (!await KeptPublication.AbandonAsync(db, engine, row, token)) return false;
         }
         else await inbox.DeleteOwnAsync(token);

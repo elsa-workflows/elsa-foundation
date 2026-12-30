@@ -251,7 +251,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         "TargetMismatch" => "target",
         "Parked" => "parked",
         "ResolutionOpen" => "resolution open",
-        "ParkOutstanding" => "park outstanding",
+        "WorkOutstanding" => "work outstanding",
         _ => "missing"
     };
 }

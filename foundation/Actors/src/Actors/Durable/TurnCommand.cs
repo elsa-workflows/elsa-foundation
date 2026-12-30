@@ -60,28 +60,85 @@ internal sealed class ApplyOperatorCommand(Message @operator) : TurnCommand
     public override Message Operator { get; } = @operator;
 }
 
-/// <summary>Refuses one message without a turn, for example the start of a workflow that no host can run.</summary>
-internal sealed class RefuseInput(Message refused) : TurnCommand
+/// <summary>Settles messages for which the actor runs no turn, so the actor itself does not change.</summary>
+internal abstract class SettlementCommand : TurnCommand
 {
-    public Message Refused { get; } = refused;
-}
+    private protected SettlementCommand() { }
 
-/// <summary>Deletes an ended actor: its row, its waits and its history. An operator's Terminate that also deletes ends the actor first.</summary>
-/// <param name="operator">The operator's message that asked for it. Null on a host whose store does not check operator messages.</param>
-internal sealed class DeleteActor(Message? @operator) : TurnCommand
-{
-    public override Message? Operator { get; } = @operator;
+    /// <summary>
+    /// Whether <paramref name="turn"/> settles the messages of this command and does nothing else. A store refuses any other turn,
+    /// because it settles the messages alone.
+    /// </summary>
+    public bool Covers(TurnCommit turn) => Settles([.. turn.Done, .. turn.Consumed]) &&
+        turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+        turn == new TurnCommit(turn.Instance, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held)
+            { Command = this };
+
+    private protected abstract bool Settles(IReadOnlyList<InboxKey> messages);
 }
 
 /// <summary>
-/// Settles messages for which the actor runs no turn, so its state stays as it is. Mostly they arrived after the actor ended.
-/// A message that no longer applies to a running actor is settled the same way: the deadline of a job that has finished, or an
-/// operator's command that names a state the actor is not in.
+/// Settles messages that no longer matter to the actor, because they arrived after it ended. The in-memory store also settles
+/// messages that no longer apply to a running actor this way.
 /// </summary>
-/// <param name="operator">The operator's message among them whose caller waits for an answer, if there is one.</param>
-internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
+/// <param name="operator">The operator's message whose caller waits for an answer, if it is that one that is settled.</param>
+internal sealed class SettleWithoutTurn(Message? @operator) : SettlementCommand
 {
     public override Message? Operator { get; } = @operator;
+
+    private protected override bool Settles(IReadOnlyList<InboxKey> messages) =>
+        messages.Count > 0 && (Operator is null || messages.SequenceEqual([Operator.InboxKey]));
+}
+
+/// <summary>Refuses one message, for example the start of a workflow that no host can run.</summary>
+internal sealed class RefuseInput(Message refused) : SettlementCommand
+{
+    public Message Refused { get; } = refused;
+
+    private protected override bool Settles(IReadOnlyList<InboxKey> messages) => messages.SequenceEqual([Refused.InboxKey]);
+}
+
+/// <summary>
+/// Ends a background job of a running actor whose deadline has passed: a result that says so takes the place of the job's ticket and
+/// its deadline. The actor's state stays as it is, because the actor takes the result in a turn of its own.
+/// </summary>
+/// <param name="revision">The revision at which the actor waited for the job.</param>
+internal sealed class TimeOutJob(JobRegistration job, long deadline, long revision) : TurnCommand
+{
+    public JobRegistration Job { get; } = job;
+    public long Deadline { get; } = deadline;
+    public long Revision { get; } = revision;
+
+    /// <summary>
+    /// Whether <paramref name="turn"/> replaces the ticket and the deadline by the result and does nothing else. A store refuses any
+    /// other turn, because it writes only the new revision of the actor's row.
+    /// </summary>
+    public bool Covers(TurnCommit turn) =>
+        turn.Expected == Revision && turn.Row?.Revision == Revision + 1 && turn.Consumed.Count == 2 && turn.Done.Count == 0 &&
+        turn.Sent is [var result] && result == RootJobTicket.TimedOut(turn.Instance, Job) &&
+        turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+        turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held)
+            { Command = this };
+}
+
+/// <summary>
+/// Deletes an ended or a parked actor: its row, its waits and its history. An operator's Terminate that also deletes ends the
+/// actor first.
+/// </summary>
+/// <param name="operator">The operator's message that asked for it.</param>
+internal sealed class DeleteActor(Message @operator, long revision) : OperatorDecision(@operator, revision)
+{
+    /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
+    public bool CommandsOnly { get; init; }
+
+    // Ending and deleting an actor may keep the note that its caller got no response. A response is not kept.
+    public override bool Covers(TurnCommit turn) => base.Covers(turn) && turn.Subscribed.Count == 0 && turn.Row is { Retired: true } &&
+        (turn.FoundationRetainedResponse is null || Operator.Operator?.RootThenDelete == true && !turn.FoundationRetainedResponse.Present);
+
+    private protected override TurnCommit Written(TurnCommit turn) => base.Written(turn) with
+    {
+        Unsubscribe = true, Delete = true, FoundationRetainedResponse = turn.FoundationRetainedResponse
+    };
 }
 
 /// <summary>
@@ -180,7 +237,7 @@ internal sealed class EndParkedActor(Message @operator, long revision) : Operato
     };
 }
 
-/// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
+/// <summary>Refuses an operator's command and records why. The actor goes on as it was.</summary>
 internal sealed class RefuseOperatorCommand(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
     /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
@@ -215,10 +272,4 @@ internal sealed class FailPublishedEvent(PublicationAttempt attempt, bool isLast
 {
     public PublicationAttempt Attempt { get; } = attempt;
     public bool IsLast { get; } = isLast;
-}
-
-/// <summary>Saves the result of a background job that ended while its actor is parked. The actor itself does not change.</summary>
-internal sealed class SaveParkedJobResult(ParkedRootJobCompletion result) : TurnCommand
-{
-    public ParkedRootJobCompletion Result { get; } = result;
 }

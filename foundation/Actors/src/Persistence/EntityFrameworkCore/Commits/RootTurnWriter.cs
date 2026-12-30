@@ -82,16 +82,14 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheck
             throw new StoreException(Failure.Definite, RootContentFailure);
     }
 
-    /// <summary>A turn for a background job takes its result, or its deadline together with its ticket.</summary>
+    /// <summary>A turn for a background job takes its result.</summary>
     private async Task<bool> SettleJobAsync(WorkflowInbox inbox, CancellationToken token)
     {
-        // The deadline can only end a job that has no result once it has passed.
-        if (turn is { Inputs: [{ Due: { } deadline }, _], JobCompletion: null } && deadline > db.FencedAt) return false;
-        var ids = turn.Inputs.Select(input => StoredJobId(input.InboxKey)).ToArray();
-        var rows = await inbox.Messages.Where(row => row.InboxScope == RootTimedJobScope && ids.Contains(row.Id) && !row.Done)
-            .OrderBy(row => row.Seq).ToListAsync(token);
-        if (!rows.Select(row => DecodeRootTimedRow(WorkflowInbox.ToEngine(row))).SequenceEqual(turn.Inputs)) return false;
-        rows.ForEach(row => WorkflowInbox.Settle(engine, row));
+        var result = turn.Inputs.Single();
+        var id = StoredJobId(result.InboxKey);
+        if (await inbox.Messages.SingleOrDefaultAsync(row => row.InboxScope == RootTimedJobScope && row.Id == id && !row.Done, token) is not { } stored ||
+            DecodeRootTimedRow(WorkflowInbox.ToEngine(stored)) != result) return false;
+        WorkflowInbox.Settle(engine, stored);
         return true;
     }
 

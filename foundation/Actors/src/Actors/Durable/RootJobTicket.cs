@@ -2,9 +2,6 @@ using Elsa.Actors.Storage;
 
 namespace Elsa.Actors.Durable;
 
-internal sealed record RootJobCompletion(Message Original, Message Result, long? PublishedAt = null);
-internal sealed record ParkedRootJobCompletion(long Revision, RootJobCompletion Completion);
-
 /// <summary>Checks the private job envelopes against the exact generated root and job generation.</summary>
 internal static class RootJobTicket
 {
@@ -36,6 +33,10 @@ internal static class RootJobTicket
             { FoundationJobResult = true, JobGeneration = generation }).WithInboxScope(address.Scope);
     }
 
+    /// <summary>The recorded result of a job whose deadline has passed.</summary>
+    internal static Message TimedOut(string actor, JobRegistration job) =>
+        RecordedResult(actor, job.Key, job.Generation, Json.Write(new JobFinished(job.Key, null, JobResultEncoding.DeadlineError)));
+
     internal static bool IsRecordedResult(Message message, InstanceRow row) =>
         message is { FoundationJobResult: true, Kind: Kinds.JobFinished, Payload: not null } &&
         message.Read<JobFinished>() is { Key.Length: > 0 } result && JobRegistry.Generation(row, result.Key) == message.JobGeneration &&
@@ -58,15 +59,4 @@ internal static class RootJobTicket
         deadline.WithoutTicketAuthority() == Deadline(actor, job);
 
     internal static bool IsTimedSend(Message message) => message.Kind is Kinds.Job or Kinds.JobDeadline or Kinds.JobFinished;
-
-    internal static bool IsCompletion(Delivery delivery, InstanceRow row, bool timed = false) =>
-        delivery is { Durable: true, IsWorkerJobCompletion: true, Original: { } original } &&
-        Read(original, row.Id, row.Model, timed) is { } ticket &&
-        JobRegistry.Generation(row, ticket.Key) == original.JobGeneration &&
-        MatchesCompletion(original, delivery.Message, ticket.Key);
-
-    internal static bool MatchesCompletion(Message original, Message completion, string key) =>
-        completion.Kind == Kinds.JobFinished && completion.Payload is not null &&
-        completion.WithoutTicketAuthority() == (original with { Kind = Kinds.JobFinished, Payload = completion.Payload }).WithoutTicketAuthority() &&
-        completion.Read<JobFinished>() is { Key: var completed } && completed == key;
 }

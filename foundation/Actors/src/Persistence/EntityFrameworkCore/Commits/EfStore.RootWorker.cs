@@ -114,10 +114,8 @@ internal sealed partial class EfStore
     internal RootHeaders WorkerHeaders(OwnerBinding owner) => new(owner, _rootChildReference, _rootChildMessageHandle);
 
     private bool AuthoredWithholding(WorkerRoot root, RootImage current) =>
-        AuthoredWithholding(new(new(root.Reference), current.Model, root.Tenant, (Contract.ActorStatus)current.Status,
-            current.Fault, null, current.TerminalAt, current.TypeData, current.Labels));
-
-    private bool AuthoredWithholding(Contract.ActorHeader header) => _owner?.AuthoredWithholds?.Invoke(header) == true;
+        _owner?.AuthoredWithholds?.Invoke(new(new(root.Reference), current.Model, root.Tenant, (Contract.ActorStatus)current.Status,
+            current.Fault, null, current.TerminalAt, current.TypeData, current.Labels)) == true;
 
     // Every lookup is bounded by the requested actor IDs and input keys. The host retains no index of the partition's birth history.
     private async Task<WorkerRoots> ResolveWorkerRootsAsync(IEnumerable<string> actors, IEnumerable<InboxKey> inputs,
@@ -215,15 +213,6 @@ internal sealed partial class EfStore
                 return true;
             }
         }
-    }
-
-    /// <summary>The messages that an ended workflow still receives. <paramref name="SettledJobs"/> ended with it.</summary>
-    internal sealed record TerminalRootInputs(WorkerRoot Root, IReadOnlyList<InboxKey> Keys, FoundationSelfIssuer? Issue,
-        Message? HeldOperator, string[] SettledJobs, Func<string, CreationAddress, string>? ChildReference,
-        Func<string, string>? ChildHandle) : QualifiedRootCheckpoint(0)
-    {
-        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
-            EndedWorkflowWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
@@ -538,27 +527,6 @@ internal sealed partial class EfStore
             keys.GroupBy(k => k.Scope).All(group => group.SequenceEqual(expected.Where(key => key.Scope == group.Key)));
     }
 
-    private async Task<PreparedRoot> PrepareSettlementWithoutTurnAsync(WorkerRoot root, TurnCommit turn, SettleWithoutTurn command, CancellationToken cancellationToken)
-    {
-        var held = command.Operator;
-        if (held is not null && (held.Operator?.RootHeldReply != true || held.Target.Id != root.Actor ||
-            held.TargetCreation != 1 || turn.Done is not [var key] || key != held.InboxKey || turn.Consumed.Count != 0))
-            throw RootShape();
-        var settlement = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
-            turn.Unsubscribed, null, Held: turn.Held) { Command = command };
-        if (turn != settlement || turn.Done.Count + turn.Consumed.Count == 0 || turn.Sent.Count != 0 ||
-            turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
-            !InputsMatch(root, turn)) throw RootShape();
-        if (turn.Done is [var refused] && turn.Consumed.Count == 0 && OperatorEnvelope.IsOccurrence(refused) &&
-            await PrepareLiveCompoundRefusalAsync(root, refused, held, cancellationToken) is { } liveRefusal)
-            return new(null, liveRefusal);
-        // A job that was running when its root ended (a Terminate or a Faulted end settled it) finishes where nothing waits
-        // for it: its ticket and deadline rows left with the end, so the job's own input settles nothing.
-        var settled = turn.Consumed.Where(IsRootJobInput).Select(StoredJobId).ToArray();
-        return new(null, new TerminalRootInputs(root, [.. turn.Done, .. turn.Consumed.Where(key => !IsRootJobInput(key))], RootSelfIssuer,
-            WithoutParkFacts(held), settled, _rootChildReference, _rootChildMessageHandle));
-    }
-
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, ActorDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
@@ -567,10 +535,8 @@ internal sealed partial class EfStore
             throw RootShape();
         switch (turn.Command)
         {
-            case SaveParkedJobResult save: return PrepareParkedJobResult(root, turn, save);
-            case RefuseInput refuse: return PrepareRootRefusal(root, turn, refuse);
-            case DeleteActor delete: return await PrepareRootRetirementAsync(root, turn, delete, cancellationToken);
-            case SettleWithoutTurn settle: return await PrepareSettlementWithoutTurnAsync(root, turn, settle, cancellationToken);
+            case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
+            case SettlementCommand settlement: return PrepareSettlement(root, turn, settlement);
             // The park of an actor that was started in memory is written together with that start, before this method is reached.
             case ParkActor { InMemoryStart: null } park:
                 return turn.Expected is null
@@ -642,7 +608,6 @@ internal sealed partial class EfStore
                     ? (terminated || (cancelled || timedFault || row.Status == InstanceStatus.Finished) && asked is null)
                     : (terminated || cancelled))
                 ? cascade : null,
-            FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             Contributions = turn.Contributions,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
@@ -747,14 +712,14 @@ internal sealed partial class EfStore
                 !turn.Consumed.Any(IsRootJobInput);
             if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
                 recalls is not null && !cancelled && row.Status != InstanceStatus.Finished && !recallsAtFaultedEnd ||
-                row.Jobs is not null || turn.FoundationRootJobCompletion is not null) throw RootShape();
+                row.Jobs is not null) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                 row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
                 jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth),
                 childEffects, row.Parent);
         }
         RequireRootTimedIssuance(turn, row);
-        ValidateRootJobChange(current, row, turn.Sent, turn.FoundationRootJobCompletion);
+        ValidateRootJobChange(current, row, turn.Sent);
         return WithSends(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
             row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
             jobState: jobState, terminalGrowth: header.TerminalGrowth), wires);

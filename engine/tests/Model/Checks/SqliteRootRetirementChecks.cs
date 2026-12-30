@@ -125,14 +125,14 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == jobRoot.Actor.Id && row.Kind == Kinds.Terminate && row.Done, token))
                 await Task.Delay(25, token);
             var runningJob = await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token);
-            Require(runningJob is { Revision: 2, Status: InstanceStatus.Running, Jobs: not null, TerminalRevision: null } &&
+            Require(runningJob is { Revision: 3, Status: InstanceStatus.Running, Jobs: not null, TerminalRevision: null } &&
                 await db.Messages.CountAsync(row => row.Target == jobRoot.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token) == 2,
-                "the compound refusal settles on the exact running checkpoint and keeps its job pair");
+                "the running workflow refuses to end and be deleted once, and keeps its job pair");
             await executor.JobEntered.Task.WaitAsync(token);
             Require(await ingress.SendAsync(scope, jobTarget, "stop-job", ActorCore.Kinds.Terminate,
                 Json.Write(new ActorCore.OperatorCommand(jobSelection)), cancellationToken: token) is
                 { Outcome: ActorCore.AdmissionOutcome.Accepted }, "a plain Terminate can follow the settled refusal");
-            await WaitForRootAsync(reader, scope.Tenant, racesJob, 3, token);
+            await WaitForRootAsync(reader, scope.Tenant, racesJob, 4, token);
             Require(await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token) is { Status: InstanceStatus.Cancelled, Jobs: null } &&
                 !await db.Messages.AnyAsync(row => row.Target == jobRoot.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token),
                 "the next command ends the actor and settles the retained job");

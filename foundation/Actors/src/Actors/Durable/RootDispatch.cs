@@ -106,16 +106,19 @@ internal sealed partial class ActorAdapter
             Journal = reason.Entry(command.Message.Id),
             Command = new RefuseOperatorCommand(command.Message, row.Revision)
             {
-                CommandsOnly = row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true)
+                CommandsOnly = TakesOnlyCommands(row)
             }
         };
         refused.ReplyTo(command, new CreationResult(row.Id, reason switch
         {
-            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "ParkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
+            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "WorkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
             OperatorRefusal.Protected => "Protected", OperatorRefusal.Unavailable => "ProtectionUnavailable", _ => "Parked"
         }, command.Message.TargetCreation, row.Creation), creationRefusal: true);
         return refused;
     }
+
+    private bool TakesOnlyCommands(InstanceRow row) =>
+        row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true);
 
     private TurnOutcome? CommandOnParkedRoot(TurnInput input) =>
         roots is not null && input.Row is { Status: InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader.Terminal: null } row &&
@@ -172,7 +175,7 @@ internal sealed partial class ActorAdapter
                 var deleted = new TurnOutcome(row.Id)
                 {
                     Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [command],
-                    Journal = """["delete"]""", Delete = true, Unsubscribe = true
+                    Journal = """["delete"]""", Delete = true, Unsubscribe = true, Command = new DeleteActor(control, facts.Revision)
                 };
                 deleted.ReplyTo(command, "deleted");
                 return deleted;
@@ -213,7 +216,8 @@ internal sealed partial class ActorAdapter
             var deleted = new TurnOutcome(row.Id)
             {
                 Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [command],
-                Journal = """["delete"]""", Delete = true, Unsubscribe = true
+                Journal = """["delete"]""", Delete = true, Unsubscribe = true,
+                Command = new DeleteActor(command.Message, command.Message.Operator!.RootParkFacts!.Revision)
             };
             deleted.ReplyTo(command, "deleted");
             return deleted;
@@ -337,14 +341,15 @@ internal sealed partial class ActorAdapter
         if (input.Taken is not [{ Durable: true, Message: { Operator: { } command } message }] ||
             message.Kind != Elsa.Actors.Durable.Kinds.Delete && !command.RootThenDelete) return null;
         var row = input.Row;
+        // One commit can't end children and jobs and delete the workflow too, and a parent still waits for its running child.
+        // Such a workflow records the refusal and goes on.
+        if (row is { Status: InstanceStatus.Running })
+            return command.RootThenDelete && row is { Children: null, Jobs: null, Parent: null }
+                ? null : RefuseCommand(row, input.Taken[0], OperatorRefusal.Outstanding);
         if (row is not { Creation: 1, Retired: false, Children: null, Jobs: null, FoundationDispatchHeader: { } header } ||
-            row.Parent is not null && (roots?.SupportsChildren != true || row.Status == Elsa.Actors.Durable.InstanceStatus.Running) ||
-            RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation ||
-            (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal is null || header.Terminal != command.QualifiedTerminal))
-            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        if (row.Status == Elsa.Actors.Durable.InstanceStatus.Running)
-            return command.RootThenDelete ? null : Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        if (header.Terminal is null)
+            row.Parent is not null && roots?.SupportsChildren != true ||
+            RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation || header.Terminal is null ||
+            (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal != command.QualifiedTerminal))
             return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
 
         var current = RootHeader(row);
@@ -356,7 +361,7 @@ internal sealed partial class ActorAdapter
         var outcome = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
         {
             Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status,
-            Consumed = [.. input.Taken], Journal = """["delete"]""", Delete = true, Unsubscribe = true
+            Consumed = [.. input.Taken], Journal = """["delete"]""", Delete = true, Unsubscribe = true, Command = new DeleteActor(message, row.Revision)
         };
         if (externalGuard is { HasExternalDeletionGuard: true })
             outcome.PrepareCommand = async cancellationToken =>
@@ -391,7 +396,7 @@ internal sealed partial class ActorAdapter
         if (auxiliaryActor is not null && input.Taken is [{ Durable: true, Message: var message }] &&
             (input.Row is null && message is { InboxScope: 0, Start: not null, FoundationRootBinding: not null } ||
                 RefusesAuxiliaryInput(input.Row, input.Taken[0])))
-            refused.FoundationRootRefusedInput = message;
+            refused.Command = new RefuseInput(message);
         return refused;
     }
 
@@ -407,9 +412,8 @@ internal sealed partial class ActorAdapter
         if (input.Row is not null && input.Taken is [var command] && command.Durable && IsRootControl(command.Message) &&
             command.Message.Target.Id == input.Actor) return null;
 
-        if (rootJobHandle is not null && input.Row is { } bound && input.Taken is [var job] &&
-            (Elsa.Actors.Durable.RootJobTicket.IsCompletion(job, bound) ||
-                rootTimedJobSettlement && job.Durable && Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound))) return null;
+        if (rootJobHandle is not null && rootTimedJobSettlement && input.Row is { } bound && input.Taken is [{ Durable: true } job] &&
+            Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound)) return null;
 
         foreach (var delivery in input.Taken)
         {
@@ -526,7 +530,7 @@ internal sealed partial class ActorAdapter
             previous is not null && !outcome.OpensPark &&
             outcome.Consumed is [{ Durable: true, Message: var result }] &&
             Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(result, previous) &&
-            result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: "timeout", Result: null };
+            result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: JobResultEncoding.DeadlineError, Result: null };
         var terminated = previous is not null && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled } &&
             (input.Kind == Elsa.Actors.Durable.Kinds.Terminate && IsRootControl(input) ||
                 roots?.SupportsChildren == true && input.FoundationRootChildInput);
@@ -589,37 +593,14 @@ internal sealed partial class ActorAdapter
                 outcome.Consumed.Where(delivery => delivery.Durable).Select(delivery => delivery.Message), next.Id, next.Creation)
             .SequenceEqual(outcome.FoundationCascade?.Entries.Children ?? []);
 
-    private bool CanSettleParkedTimedJob(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery) =>
-        roots is not null && rootTimedJobSettlement && IsRootParked(row) &&
-        row is { Creation: 1, FoundationDispatchHeader: not null } &&
-        Elsa.Actors.Durable.RootJobTicket.IsCompletion(delivery, row, timed: true);
-
-    private Elsa.Actors.Durable.TurnOutcome SettleParkedTimedJob(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery)
+    private TurnOutcome? TimeOutRootJob(TurnInput input)
     {
-        var original = delivery.Original!;
-        var ticket = original.Read<Elsa.Actors.Durable.JobTicket>();
-        return new(input.Actor)
-        {
-            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Actors.Storage.InboxKey.Issued(ticket.Timer!)],
-            FoundationParkedJob = new(row.Revision,
-                new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt))
-        };
-    }
-
-    private Elsa.Actors.Durable.TurnOutcome? SettleRootTimedJob(Elsa.Actors.Durable.TurnInput input)
-    {
-        if (!rootTimedJobSettlement || input.Row is not { Status: Elsa.Actors.Durable.InstanceStatus.Running, Creation: 1 } row ||
-            input.Taken is not [{ Durable: true } item]) return null;
-        if (Elsa.Actors.Durable.RootJobTicket.IsCompletion(item, row, timed: true))
-        {
-            var original = item.Original!;
-            return SettleJob(input, row, item.Message.Read<Elsa.Actors.Durable.JobFinished>(), original.JobGeneration,
-                original.Read<Elsa.Actors.Durable.JobTicket>().Timer, cancel: false, root: true);
-        }
-        if (item.Message is { Kind: Elsa.Actors.Durable.Kinds.JobDeadline, Due: { } due } deadline &&
-            deadline.Read<Elsa.Actors.Durable.JobDeadline>() is { Key: var key } && Elsa.Actors.Durable.JobRegistry.Generation(row, key) is { } generation &&
-            deadline.WithoutTicketAuthority() == Elsa.Actors.Durable.RootJobTicket.Deadline(row.Id, key, generation, due))
-            return SettleJob(input, row, new Elsa.Actors.Durable.JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
-        return null;
+        if (!rootTimedJobSettlement || input.Row is not { Status: InstanceStatus.Running, Creation: 1 } row ||
+            input.Taken is not [{ Durable: true, Message: { Kind: Kinds.JobDeadline, Due: { } due } deadline }] ||
+            deadline.Read<JobDeadline>().Key is not { } key || JobRegistry.Generation(row, key) is not { } generation ||
+            deadline.WithoutTicketAuthority() != RootJobTicket.Deadline(row.Id, key, generation, due)) return null;
+        var timedOut = SettleJob(input, row, new JobFinished(key, null, JobResultEncoding.DeadlineError), generation, null, cancel: true);
+        timedOut.Command = new TimeOutJob(new(key, generation), due, row.Revision);
+        return timedOut;
     }
 }
