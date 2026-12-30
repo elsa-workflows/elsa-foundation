@@ -218,7 +218,7 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
 
             value = null;
             context.Error(ValueOutsideContract,
-                $"Input '{property}' is the literal '{literal}', which is not true or false.",
+                $"Input '{property}' is a fixed value that is not true or false.",
                 $"Set '{property}' to true or false before converting.",
                 property);
             return null;

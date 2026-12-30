@@ -1492,5 +1492,19 @@
       "ConnectionStrings:Elsa"
     ],
     "persistenceOverridden": true
+  },
+  "suspectedSecrets": {
+    "findings": [
+      {
+        "definitionId": "session-cleanup",
+        "name": "Session cleanup",
+        "version": 1,
+        "sourceVersionId": "session-cleanup-v1",
+        "field": "SessionToken",
+        "path": "$.variables[1]",
+        "kind": "named-value"
+      }
+    ],
+    "note": "Fields that appear to hold a secret, found by name and by format. A finding can be a false alarm, and no findings does not prove that the export holds no secret: review scripts, URLs and request bodies by hand too. A file under inputFindings that is not valid JSON or holds no workflow definition was not searched. The migrated folder is not redacted."
   }
 }

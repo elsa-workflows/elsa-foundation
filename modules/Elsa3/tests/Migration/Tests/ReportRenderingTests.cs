@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Elsa3.Migration.Tooling.Report;
+using Elsa3.Migration.Tooling.SuspectedSecrets;
 using Elsa3.Models;
 using Json.Schema;
 using static Elsa3.Migration.Tests.ReportBuilderTests;
@@ -36,6 +37,32 @@ public sealed class ReportRenderingTests
             with["computedTargets"]!.AsArray().Select(target => $"{(string?)target!["definitionId"]}/{(string?)target["nodeId"]}"));
         Assert.Equal("starts a workflow chosen at run time; the export cannot show which", (string?)with["computedTargets"]![0]!["note"]);
         AssertValid(json);
+    }
+
+    [Fact]
+    public void Suspected_secrets_are_written_in_order_beside_the_findings_and_change_neither_the_bucket_nor_the_exit_code()
+    {
+        static ReportSuspectedSecret Secret(string definitionId, string path) =>
+            new(definitionId, definitionId, 1, definitionId + "-v1", "Acme.Call", "n1", "password", path, SuspectedSecretKinds.NamedValue);
+        var report = ReportBuilder.Build(Input([Definition("a")]) with { SuspectedSecrets = [Secret("b", "$.x"), Secret("a", "$.y"), Secret("a", "$.x"), Secret("a", "$.x")] });
+
+        Assert.Equal([("a", "$.x"), ("a", "$.y"), ("b", "$.x")], report.SuspectedSecrets.Findings.Select(secret => (secret.DefinitionId, secret.Path)));
+        Assert.Equal((0, ReportBuilder.ConvertAsIs), (report.ExitCode, Assert.Single(report.Definitions).Bucket));
+        Assert.Contains("no findings does not prove", report.SuspectedSecrets.Note, StringComparison.Ordinal);
+        AssertValid(ReportJson.Serialize(report));
+    }
+
+    [Fact]
+    public void Elsa_4s_own_message_is_withheld_only_on_a_definition_with_a_suspected_secret()
+    {
+        const string message = "Unknown tag 'madeUpSentinel'.";
+        var finding = Finding("ELSA4-PUBLISH", FindingSeverity.Error, FindingStage.Publish) with { Message = message, Elsa4Message = true };
+        var report = ReportBuilder.Build(Input([Definition("clean", findings: [finding]), Definition("suspect", findings: [finding])]) with
+        {
+            SuspectedSecrets = [new("suspect", "suspect", 1, "suspect-v1", "Acme.Call", "n1", "text", "$.root.text", SuspectedSecretKinds.NamedValue)]
+        });
+
+        Assert.Equal([message, ReportBuilder.WithheldText], report.Definitions.Select(definition => Assert.Single(definition.Findings).Message));
     }
 
     [Fact]

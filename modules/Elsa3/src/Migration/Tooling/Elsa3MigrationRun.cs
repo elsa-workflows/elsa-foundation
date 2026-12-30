@@ -20,7 +20,8 @@ namespace Elsa3.Migration.Tooling;
 /// <param name="ExitCode">0 or 1 with a report, 2 when refused.</param>
 /// <param name="OutputPath">The output folder as it was given.</param>
 /// <param name="Refusal">The refusal, on exit 2.</param>
-internal sealed record MigrationRunResult(int ExitCode, string OutputPath, MigrationRefusal? Refusal);
+/// <param name="SuspectedSecrets">How many findings the report lists under <c>suspectedSecrets</c>.</param>
+internal sealed record MigrationRunResult(int ExitCode, string OutputPath, MigrationRefusal? Refusal, int SuspectedSecrets = 0);
 
 /// <summary>
 /// The migration pipeline the CLI calls in process (spec 1237 T008, T018): validate the request and read the export before
@@ -82,7 +83,7 @@ internal static class Elsa3MigrationRun
                         "The output could not be written into the --out folder; its previous content was put back or kept in the staging folder."));
                 }
 
-                return new MigrationRunResult(report.ExitCode, request.OutputPath, null);
+                return new MigrationRunResult(report.ExitCode, request.OutputPath, null, report.SuspectedSecrets.Findings.Count);
             }
         }
     }
@@ -128,6 +129,7 @@ internal static class Elsa3MigrationRun
             facts.PersistenceOverridden)
         {
             ComputedTargets = MissingTargetDetector.ComputedTargets(converted),
+            SuspectedSecrets = export.SuspectedSecrets,
             SourceHttpTimeout = request.SourceHttpTimeout,
             AlsoAsWorkflow = request.AlsoAsWorkflow
         });
