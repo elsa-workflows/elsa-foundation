@@ -4,30 +4,30 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Map the outputs of the two producer suites and the stored-contract check to [the evidence model](data-model.md). Record input validation cases in `tools/ci/test_backend_coverage.py`.
+- [X] T001 Map the outputs of the two producer suites and the stored-contract check to [the evidence model](data-model.md). Record input validation cases in `tools/ci/test_backend_coverage.py`.
 
 ## Phase 2: Foundations
 
-- [ ] T002 Implement revision selection, input validation and independent tree enumeration in `tools/ci/backend_coverage.py`. Reject ambiguous invocations.
+- [X] T002 Implement revision selection, input validation and independent tree enumeration in `tools/ci/backend_coverage.py`. Reject ambiguous invocations.
 
 ## Phase 3: User Story 1 - Find untouched problems
 
-- [ ] T003 [US1] Add two-revision fixtures with legacy and new violations, missing roots, test-only paths, orphan projects and generated sources in `tools/ci/test_backend_coverage.py` (FR-001–002).
-- [ ] T004 [US1] Implement both review modes and stable reporting in `tools/ci/backend_coverage.py`. Compare inventory with solution membership and `tools/ci/test_tiers.py` without limiting coverage to either list.
+- [X] T003 [US1] Add two-revision fixtures with legacy and new violations, missing roots, test-only paths, orphan projects and generated sources in `tools/ci/test_backend_coverage.py` (FR-001–002).
+- [X] T004 [US1] Implement both review modes and stable reporting in `tools/ci/backend_coverage.py`. Compare inventory with solution membership and `tools/ci/test_tiers.py` without limiting coverage to either list.
 
 **Independent check** Seed one old and one new violation in different projects. Run both review modes on the same revision. The seeded change lists one new problem and the full review lists both. Repeated runs with identical inputs produce the same findings in the same order.
 
 ## Phase 4: User Story 2 - Account for moves and removals
 
-- [ ] T005 [US2] Test a move, split, removal, changed provider, grouped removals, retained tests, retired behavior and missing proof in `tools/ci/test_backend_coverage.py` (FR-003–004).
-- [ ] T006 [US2] Reconcile predecessors and grouped removal evidence by behavior, list uncovered cases and exempt retained tests from individual records in `tools/ci/backend_coverage.py`. Never infer test equivalence from matching source.
+- [X] T005 [US2] Test a move, split, removal, changed provider, grouped removals, retained tests, retired behavior and missing proof in `tools/ci/test_backend_coverage.py` (FR-003–004).
+- [X] T006 [US2] Reconcile predecessors and grouped removal evidence by behavior, list uncovered cases and exempt retained tests from individual records in `tools/ci/backend_coverage.py`. Never infer test equivalence from matching source.
 
 **Independent check** Move one project, remove another and compare two tests with identical bodies but different inputs. Verify two removals with one record. Drop one listed case or provider risk and require failure. Keep another test without a record.
 
 ## Phase 5: User Story 3 - Judge readiness from evidence
 
-- [ ] T007 [US3] Add stale, skipped, unavailable, failed and complete examples for required evidence in `tools/ci/test_backend_coverage.py` (FR-005–006).
-- [ ] T008 [US3] Aggregate results in `tools/ci/backend_coverage.py`. Keep human decisions explicit. Report unresolved owners and separate tool completeness from release readiness.
+- [X] T007 [US3] Add stale, skipped, unavailable, failed and complete examples for required evidence in `tools/ci/test_backend_coverage.py` (FR-005–006).
+- [X] T008 [US3] Aggregate results in `tools/ci/backend_coverage.py`. Keep human decisions explicit. Report unresolved owners and separate tool completeness from release readiness.
 - [ ] T009 [US3] Write a reproducible walkthrough in `docs/contributing/backend-conventions.md` and link it from `docs/contributing/review-checklist.md`. Include one affected client and Studio journey example.
 
 **Independent check** Review a mixed inventory of fixed, justified, open, stale and unchecked findings. A contributor can follow the walkthrough from a finding to its proof and reproduce the outcome without a private inventory or a running release environment.
