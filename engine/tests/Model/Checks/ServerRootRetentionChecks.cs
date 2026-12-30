@@ -46,7 +46,9 @@ internal static class ServerRootRetentionChecks
         var policies = new RootRetention(new DeliveryStore(Open), PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
-        await using var owner = await OwnAsync();
+        var host = await HostAsync();
+        await host.HeartbeatAsync(Defaults.Lease, stop);
+        await using var owner = await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         var expired = await EndAsync(blue, "expired");
         var otherTenant = await EndAsync(red, "expired");
         var running = await StartAsync(blue, "running", Wait);
@@ -174,16 +176,16 @@ internal static class ServerRootRetentionChecks
             return run;
         }
 
-        async Task<OwnerActivation> OwnAsync()
+        async Task<OwnerHost> HostAsync()
         {
             var store = Store();
-            var host = new OwnerHost([new OwnerDriver("retention-owner", 0, store.WorkerStore, await ProductStore.BindOwnerAsync(store, actor, stop), new DriverOptions { Partitions = 1 })]);
-            await host.HeartbeatAsync(Defaults.Lease, stop);
-            return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
+            return new([new OwnerDriver("retention-owner", 0, store.WorkerStore, await ProductStore.BindOwnerAsync(store, actor, stop), new DriverOptions { Partitions = 1 })]);
         }
 
         async Task NextAsync()
         {
+            // The whole check can take longer than one lease.
+            await host.HeartbeatAsync(Defaults.Lease, stop);
             await owner.WokenAsync(null, stop);
             await owner.RunAsync(stop);
         }
