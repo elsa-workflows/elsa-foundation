@@ -1,0 +1,104 @@
+# Sign in to an Azure database without a password
+
+A host can sign in to Azure Database for PostgreSQL and to Azure SQL with a managed identity or, on AKS, a workload identity. The connection string then holds no secret. This covers every Elsa store, the workflow engine, the database locks, and the host's own stores: cluster membership, Data Protection keys and sign-in tokens.
+
+Signing in is all that this replaces. The keys that sign tokens and encrypt stored secrets are still settings of the host.
+
+## Give the pod its identity
+
+On AKS, [workload identity](https://learn.microsoft.com/azure/aks/workload-identity-overview) puts the identity in the pod's environment: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_FEDERATED_TOKEN_FILE`. For a user-assigned managed identity elsewhere, set `AZURE_CLIENT_ID` to its client id.
+
+Use two identities, each with its own Kubernetes service account:
+
+| Identity | Used by | May do |
+|---|---|---|
+| `elsa-migrator` | The job that applies migrations | Create and change tables |
+| `elsa-app` | The hosts, with the [`Validate` policy](../foundation/Persistence/src/EntityFrameworkCore/README.md#choosing-the-policy-operator-setting) | Read and write rows |
+
+## PostgreSQL
+
+1. Turn it on in the host, `Elsa.Foundation.Host` or `Elsa.Workbench.Host`, and leave the password out of every connection string. The user name is the name of the identity.
+
+   ```json
+   "ConnectionStrings": { "Elsa": "Host=<server>.postgres.database.azure.com;Database=elsa;Username=elsa-app;SslMode=VerifyFull" },
+   "Elsa": { "Persistence": { "AzureIdentity": { "Enabled": true } } }
+   ```
+
+   Set the environment variable `AZURE_TOKEN_CREDENTIALS` to `WorkloadIdentityCredential` or `ManagedIdentityCredential`. The host then tries only that one, and a wrong setup fails at once with a clear error.
+
+2. Create the roles as the Microsoft Entra administrator of the server, in the database `postgres`:
+
+   ```sql
+   SELECT * FROM pgaadauth_create_principal('elsa-migrator', false, false);
+   SELECT * FROM pgaadauth_create_principal('elsa-app', false, false);
+   ```
+
+3. Create the database, and give the roles their rights in it before the first migration:
+
+   ```sql
+   GRANT CREATE, USAGE ON SCHEMA public TO "elsa-migrator";
+   GRANT CREATE ON DATABASE elsa TO "elsa-migrator";
+   GRANT USAGE ON SCHEMA public TO "elsa-app";
+   ```
+
+   Then as `elsa-migrator`, so that they hold for every table it creates later:
+
+   ```sql
+   ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "elsa-app";
+   ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO "elsa-app";
+   ALTER DEFAULT PRIVILEGES GRANT USAGE ON SCHEMAS TO "elsa-app";
+   ```
+
+A connection string with a password, or with a `Passfile`, still signs in with that. So one host can use both.
+
+### Applying migrations
+
+`dotnet elsa persistence apply` reads only the connection string. Get a token as `elsa-migrator` just before you run it, and pass it as the password:
+
+```bash
+token=$(az account get-access-token --resource-type oss-rdbms --query accessToken --output tsv)
+export ELSA_EF_CONNECTION="Host=<server>.postgres.database.azure.com;Database=elsa;Username=elsa-migrator;Password=$token;SslMode=VerifyFull"
+dotnet elsa persistence apply --host "<host directory>" --all --provider PostgreSql --connection-env ELSA_EF_CONNECTION
+```
+
+Run it a second time with `--modules Engine` instead of `--all`, which leaves the engine out.
+
+### When a token expires
+
+PostgreSQL checks the token when a connection opens. A connection that is open stays usable, and each new one gets a token that is still valid. When Azure can't give a token, new connections fail as they do when the database is away: a request gets a 503, and the background work tries again until tokens are back. A wrong identity looks the same, so read the first error in the log.
+
+## Azure SQL
+
+There is nothing to turn on. The connection string selects the identity, and the driver renews its tokens:
+
+```text
+Server=<server>.database.windows.net;Database=elsa;Authentication=Active Directory Workload Identity;User ID=<client id>
+```
+
+Use `Active Directory Managed Identity` outside AKS. Leave `User ID` out for a system-assigned identity.
+
+Create the users as the Microsoft Entra administrator, in Elsa's database:
+
+```sql
+CREATE USER [elsa-migrator] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_ddladmin ADD MEMBER [elsa-migrator];
+ALTER ROLE db_datareader ADD MEMBER [elsa-migrator];
+ALTER ROLE db_datawriter ADD MEMBER [elsa-migrator];
+
+CREATE USER [elsa-app] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_datareader ADD MEMBER [elsa-app];
+ALTER ROLE db_datawriter ADD MEMBER [elsa-app];
+GRANT VIEW DEFINITION TO [elsa-app]; -- the engine checks its indexes at start
+```
+
+The database needs the [two settings of any SQL Server database](sql-server-and-mysql.md#sql-server).
+
+## In your own app or host
+
+Add the package `Elsa.Persistence.AzureIdentity`. For Azure SQL that is all. For PostgreSQL, also register it:
+
+```csharp
+builder.Services.AddAzureDatabaseIdentity();
+```
+
+It takes any `TokenCredential` from `Azure.Identity`. Without one it uses `DefaultAzureCredential`. Another cloud's short-lived passwords work the same way: register your own [`IPostgreSqlDataSources`](../foundation/Persistence/src/Core/README.md#postgresql-connections-without-a-password).

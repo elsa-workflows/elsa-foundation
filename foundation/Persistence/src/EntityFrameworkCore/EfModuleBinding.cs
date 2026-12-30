@@ -1,4 +1,5 @@
 using System.Reflection;
+using Elsa.Persistence.Core.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -72,7 +73,8 @@ public sealed record EfModuleBinding(
                 DefaultSqliteConnectionString),
             HistoryTableName,
             MigrationsAssembly,
-            EfSchema.Resolve(services, Owner, provider, schema));
+            EfSchema.Resolve(services, Owner, provider, schema),
+            services.GetService<IPostgreSqlDataSources>());
         // Null means plaintext with the default threshold, and binding nothing then keeps a host that configures
         // nothing byte-identical to what it was: no extension, so no second model to cache.
         if (EfPayloadCompressionSettings.Resolve(services, Owner) is { } compression)

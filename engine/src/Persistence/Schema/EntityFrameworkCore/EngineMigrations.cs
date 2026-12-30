@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,8 +12,9 @@ public static class EngineMigrations
     /// Where the tables go, or null for the schema where the connection finds a table without one: the first of its search path on PostgreSQL,
     /// the default schema of its user on SQL Server. The engine names no schema, so it finds its tables only there.
     /// </param>
+    /// <param name="dataSources">Where a PostgreSQL connection comes from when its string holds no password, or null for the string alone.</param>
     public static async Task ApplyAsync(string provider, string connectionString, EfMigrateOptions options, string? schema = null,
-        CancellationToken cancellationToken = default)
+        IPostgreSqlDataSources? dataSources = null, CancellationToken cancellationToken = default)
     {
         await using var context = EfRelationalProviderBinding.Select<Func<EngineDbContext>>(provider, EngineEfModule.ModuleName,
             sqlite: () => new EngineSqliteDbContext(Bind<EngineSqliteDbContext>()),
@@ -26,7 +28,7 @@ public static class EngineMigrations
         {
             var builder = new DbContextOptionsBuilder<TContext>();
             EfRelationalProviderBinding.UseMigrationsFrom(builder, provider, connectionString, EngineEfModule.HistoryTableName,
-                typeof(TContext).Assembly, schema);
+                typeof(TContext).Assembly, schema, dataSources);
             return builder.Options;
         }
     }

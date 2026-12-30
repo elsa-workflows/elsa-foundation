@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.PostgreSql;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving;
@@ -32,6 +33,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     private string? _database;
     private string? _connectionString;
     private string? _schema;
+    private IPostgreSqlDataSources? _dataSources;
     private IEngineStore Store => _store ?? throw new InvalidOperationException("The shell has not selected an engine store yet.");
     private ITransactionSharingEngineStore SharingStore => Store as ITransactionSharingEngineStore ??
         throw new InvalidOperationException("Atomic admission requires an engine store that supports it.");
@@ -59,12 +61,12 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
             if (!string.IsNullOrWhiteSpace(sqlitePath))
                 throw new InvalidOperationException($"Leave SqlitePath empty for the {database} engine.");
             (storage._database, storage._connectionString) = (database, connectionString);
-            storage.Select(new ServerEngineStoreProvider(database, Migrate));
+            storage.Select(new ServerEngineStoreProvider(database, Migrate, () => storage._dataSources));
         }
         return storage;
 
         Task Migrate(string connection, CancellationToken token) =>
-            EngineMigrations.ApplyAsync(database, connection, storage.MigrateOptions, storage._schema, token);
+            EngineMigrations.ApplyAsync(database, connection, storage.MigrateOptions, storage._schema, storage._dataSources, token);
     }
 
     /// <summary>The name of the built-in store that <paramref name="provider"/> selects, by a name that every EF module accepts, or null.</summary>
@@ -175,6 +177,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
         if (store.ConnectionString is null)
         {
             _schema = EfSchema.Resolve(runtime.ServiceProvider, EngineEfModule.ModuleName, _database!, schema: null);
+            _dataSources = runtime.ServiceProvider.GetService<IPostgreSqlDataSources>();
             store.UseConnection(OwnConnectionString(runtime.ServiceProvider) ?? pins?.SharedConnectionString(_database!) ??
                 throw new InvalidOperationException($"Set ConnectionString for the {_database} engine, or put the Runtime store on {_database} " +
                     "so the engine shares its connection."));

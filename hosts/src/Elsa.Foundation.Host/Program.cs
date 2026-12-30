@@ -9,6 +9,7 @@ using Elsa.Foundation.Hosting;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.EntityFrameworkCore.Extensions;
+using Elsa.Persistence.AzureIdentity;
 using Nuplane.Admin;
 using Nuplane.Loading;
 using Nuplane.Reconciliation;
@@ -40,6 +41,10 @@ var configuration = builder.Configuration;
 var shellAuthenticationEnabled = configuration.GetValue<bool>("Elsa:Authentication:Enabled");
 if (configuration.GetValue<bool>("Elsa:Identity:OpenIddict:EntityFrameworkCore:Enabled"))
     builder.Services.AddOpenIddictEntityFrameworkCoreStore(configuration);
+
+// Databases that sign in with an Azure identity instead of a password. The host's own stores need it before any package loads.
+if (configuration.GetValue<bool>("Elsa:Persistence:AzureIdentity:Enabled"))
+    builder.Services.AddAzureDatabaseIdentity();
 
 var studioOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 if (studioOrigins.Length > 0)

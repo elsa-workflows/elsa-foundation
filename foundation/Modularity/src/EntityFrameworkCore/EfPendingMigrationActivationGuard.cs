@@ -1,10 +1,12 @@
 using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.Core.Models;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
 using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 
 namespace Elsa.Modularity.EntityFrameworkCore;
@@ -253,7 +255,7 @@ internal sealed class EfPendingMigrationActivationGuard(IServiceProvider service
         }
     }
 
-    private static DbContext CreateContext(
+    private DbContext CreateContext(
         EfModuleDescriptor descriptor,
         Type contextType,
         string provider,
@@ -267,7 +269,8 @@ internal sealed class EfPendingMigrationActivationGuard(IServiceProvider service
             connection,
             descriptor.HistoryTableName,
             descriptor.Assembly,
-            schema);
+            schema,
+            services.GetService<IPostgreSqlDataSources>());
         return (DbContext)Activator.CreateInstance(contextType, builder.Options)!;
     }
 

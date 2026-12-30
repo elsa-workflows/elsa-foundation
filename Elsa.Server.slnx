@@ -257,6 +257,7 @@
   </Folder>
   <Folder Name="/foundation/Persistence/" />
   <Folder Name="/foundation/Persistence/src/">
+    <Project Path="foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj" />
     <Project Path="foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
     <Project Path="foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <Project Path="foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj" />

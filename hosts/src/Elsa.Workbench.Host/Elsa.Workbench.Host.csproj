@@ -76,6 +76,8 @@
 		<ProjectReference Include="../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
 		<!-- Cluster membership, selected from host configuration on the host container (spec 183, FR-024). -->
 		<ProjectReference Include="../../../foundation/Cluster/src/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj" />
+		<!-- Signs in to a database with an Azure identity, for the host's own stores and the shells. -->
+		<ProjectReference Include="../../../foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj" />
 		<!-- Data Protection and its opt-in EF key store, composed from host configuration on the host container (#2191). -->
 		<ProjectReference Include="../../../foundation/DataProtection/src/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />

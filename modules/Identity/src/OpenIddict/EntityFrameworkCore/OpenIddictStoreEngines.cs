@@ -1,4 +1,5 @@
 using Elsa.Foundation.Identity.OpenIddict;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines;
@@ -97,7 +98,8 @@ internal static class OpenIddictStoreEngines
                 connectionString,
                 EfMigrationsHistory.TableName(Module),
                 typeof(OpenIddictIdentityDbContext).Assembly,
-                OpenIddictIdentityDbContext.Schema);
+                OpenIddictIdentityDbContext.Schema,
+                serviceProvider.GetService<IPostgreSqlDataSources>());
         });
 
     private static OpenIddictIdentityDbContext SelectContext(IServiceProvider services)

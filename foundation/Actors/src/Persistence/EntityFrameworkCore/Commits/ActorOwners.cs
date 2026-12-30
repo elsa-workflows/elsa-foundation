@@ -72,7 +72,7 @@ public static class ActorOwners
         // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
         // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or another.
         IWakeSignal? wake = !settings.ProtectsRootStarts ? null : relay as NodeSignals
-            ?? (IWakeSignal)new PostgresWakeSignal(settings.WakeConnection!, partitions, RecordLoopError);
+            ?? (IWakeSignal)new PostgresWakeSignal(create, partitions, RecordLoopError);
         var runtime = new RuntimeNode(node, watched, partitions, settings.Loops, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: settings.OnFault)
         {
