@@ -107,22 +107,6 @@ internal sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider
         }
     }
 
-    public ValueTask ActivateAsync(
-        string activationId,
-        string? replacedActivationId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
-        if (replacedActivationId is not null)
-            ArgumentException.ThrowIfNullOrWhiteSpace(replacedActivationId);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-            Switch(activationId, replacedActivationId);
-
-        return ValueTask.CompletedTask;
-    }
-
     object IInMemoryActivationProjection.SyncRoot => _syncRoot;
 
     WorkflowActivationProjectionState IInMemoryActivationProjection.State(string activationId) => _activations.Find(activationId);
@@ -130,11 +114,7 @@ internal sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider
     void IInMemoryActivationProjection.CheckSwitch(string activationId, string? replacedActivationId) =>
         _activations.NeedsSwitch(activationId, replacedActivationId, ProjectionName);
 
-    void IInMemoryActivationProjection.Delete(string activationId) => Delete(activationId);
-
-    void IInMemoryActivationProjection.Switch(string activationId, string? replacedActivationId) => Switch(activationId, replacedActivationId);
-
-    private void Switch(string activationId, string? replacedActivationId)
+    void IInMemoryActivationProjection.Switch(string activationId, string? replacedActivationId)
     {
         if (!_activations.Activate(activationId, replacedActivationId, ProjectionName))
             return;
@@ -154,7 +134,7 @@ internal sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider
             SetRowsActive(replacedActivationId!, false);
     }
 
-    private void Delete(string activationId)
+    void IInMemoryActivationProjection.Delete(string activationId)
     {
         RemoveByActivation(activationId);
         _activations.Remove(activationId);
@@ -171,17 +151,6 @@ internal sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider
         {
             return ValueTask.FromResult(_activations.Find(activationId));
         }
-    }
-
-    public ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-            Delete(activationId);
-
-        return ValueTask.CompletedTask;
     }
 
     public ValueTask<RecurringTriggerSchedule?> FindAsync(string scheduleId, CancellationToken cancellationToken = default)

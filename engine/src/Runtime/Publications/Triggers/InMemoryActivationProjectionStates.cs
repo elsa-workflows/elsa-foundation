@@ -22,14 +22,14 @@ internal sealed class InMemoryActivationProjectionStates
     {
         if (Find(activationId) is WorkflowActivationProjectionState.Active or WorkflowActivationProjectionState.Replaced)
             throw new InvalidOperationException(
-                $"Activation '{activationId}' cannot be prepared again: its {projection} projection serves or has served, and is still stored. Delete it (DeleteByActivationAsync) first.");
+                $"Activation '{activationId}' cannot be prepared again: its {projection} projection serves or has served, and is still stored.");
 
         _prepared.Add(activationId);
     }
 
     /// <summary>
-    /// Switches <paramref name="activationId"/> on and <paramref name="replacedActivationId"/> off, with the rules of the
-    /// projection stores' <c>ActivateAsync</c> (<see cref="NeedsSwitch"/>).
+    /// Switches <paramref name="activationId"/> on and <paramref name="replacedActivationId"/> off, when
+    /// <see cref="NeedsSwitch"/> allows it.
     /// </summary>
     /// <returns><see langword="true"/> when the store must switch its rows.</returns>
     public bool Activate(string activationId, string? replacedActivationId, string projection)

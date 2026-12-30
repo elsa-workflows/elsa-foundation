@@ -34,7 +34,6 @@ internal static class TriggerConflictSupport
             ActivationId = activationId,
             SlotId = WorkflowActivationSlotIdentity.Create(definitionId, slotName)
         }]);
-        await triggerStore.ActivateAsync(activationId, replacedActivationId: null);
         extractor.ClaimsExclusiveTrigger = true;
     }
 

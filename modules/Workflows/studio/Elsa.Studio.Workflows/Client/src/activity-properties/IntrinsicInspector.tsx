@@ -3,12 +3,11 @@ import { useId } from "react";
 import { argumentNameKeys, isPlainRecord, readArgumentType, readStringField } from "../workflow-model/workflowProperties";
 import { getLiteralEditorValue, readWrappedInput, withExpression, writeInputValue } from "./activityProperties";
 import type { StudioActivityInputDescriptor } from "@elsa-workflows/studio-sdk";
-import type { ActivityAuthoringIntrinsic, VisibleVariableView } from "../workflow-model/workflowTypes";
-import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDesignApi";
+import type { ActivityAuthoringIntrinsic } from "../workflow-model/workflowTypes";
 import { ActivityPropertiesPanel, type ActivityPropertiesPanelProps } from "./ActivityPropertiesPanel";
 import { readIntrinsicVariable, writeIntrinsicVariable } from "../workflow-model/intrinsicActivities";
-import { makeVariableReference } from "../variables/scopedVariables";
-import { selectedOptionKey, VariableTargetSelect } from "../variables/variableTargetPicker";
+import { makeVariableReference, referencedVariableKey, variableKey } from "../variables/scopedVariables";
+import { VariablePicker } from "../variables/VariablePicker";
 
 export type IntrinsicInspectorProps = ActivityPropertiesPanelProps & {
   intrinsic: ActivityAuthoringIntrinsic;
@@ -27,12 +26,12 @@ export function IntrinsicInspector({ intrinsic, ...panelProps }: IntrinsicInspec
   const { activity, descriptor, visibleVariables, scopeStatus, scopeRetry, onChange, workflowState, readOnly } = panelProps;
   const outputInput = intrinsic.outputNameInputKey ? descriptor?.inputs.find(input => input.referenceKey === intrinsic.outputNameInputKey) : undefined;
   const variableInputKey = intrinsic.variableInputKey?.trim() || null;
-  const selectedTarget = selectedOptionKey(readIntrinsicVariable(activity));
+  const selectedTarget = referencedVariableKey(readIntrinsicVariable(activity));
   const outputName = outputInput ? getLiteralEditorValue(activity, outputInput) : null;
   const selectedOutput = Array.isArray(workflowState?.outputs) ? workflowState.outputs.find(item => isPlainRecord(item) && readStringField(item, argumentNameKeys) === outputName) : null;
   const outputType = isPlainRecord(selectedOutput) ? readArgumentType(selectedOutput) : null;
   const targetType = variableInputKey && scopeStatus === "ready"
-    ? visibleVariables.find(variable => selectedOptionKey(makeVariableReference(variable.referenceKey, variable.scopeId)) === selectedTarget)?.type
+    ? visibleVariables.find(variable => variableKey(variable.referenceKey, variable.scopeId) === selectedTarget)?.type
     : outputType;
 
   // The variable target is authored separately from the runtime inputs, so drop its pseudo-input from the
@@ -57,61 +56,23 @@ export function IntrinsicInspector({ intrinsic, ...panelProps }: IntrinsicInspec
   return (
     <div className="wf-intrinsic-inspector">
       {variableInputKey ? (
-        <IntrinsicVariablePicker
-          input={variableInput}
-          visibleVariables={visibleVariables}
-          status={scopeStatus}
-          retry={scopeRetry}
-          selected={selectedTarget}
-          disabled={readOnly}
-          onSelect={selection =>
-            onChange(writeIntrinsicVariable(activity, selection ? makeVariableReference(selection.referenceKey, selection.scopeId) : null))
-          }
-        />
+        <div className="wf-property-row wf-intrinsic-variable">
+          {variableInput?.description ? <p>{variableInput.description}</p> : null}
+          <VariablePicker
+            label={variableInput?.displayName || variableInput?.name || "Variable"}
+            variables={visibleVariables}
+            status={scopeStatus}
+            retry={scopeRetry}
+            selected={selectedTarget}
+            clearLabel="No variable"
+            disabled={readOnly}
+            onSelect={variable => onChange(writeIntrinsicVariable(activity, variable && makeVariableReference(variable.referenceKey, variable.scopeId)))}
+          />
+        </div>
       ) : null}
       {outputInput ? <WorkflowOutputPicker input={outputInput} outputs={workflowState?.outputs} value={getLiteralEditorValue(activity, outputInput)} disabled={readOnly}
         onSelect={name => onChange(writeInputValue(activity, outputInput, withExpression(readWrappedInput(activity, outputInput), "Literal", name)))} /> : null}
       <ActivityPropertiesPanel {...panelProps} descriptor={visibleDescriptor} />
-    </div>
-  );
-}
-
-function IntrinsicVariablePicker({
-  input,
-  visibleVariables,
-  status,
-  retry,
-  selected,
-  disabled,
-  onSelect
-}: {
-  input: StudioActivityInputDescriptor | null;
-  visibleVariables: VisibleVariableView[];
-  status: ScopedVariableAnalysisStatus;
-  retry?: () => void;
-  selected: string;
-  disabled?: boolean;
-  onSelect(selection: { referenceKey: string; scopeId: string } | null): void;
-}) {
-  const labelId = useId();
-  const label = input?.displayName || input?.name || "Variable";
-  const description = input?.description;
-
-  return (
-    <div className="wf-property-row wf-intrinsic-variable">
-      <div className="wf-property-row-header">
-        <label id={labelId}>{label}</label>
-      </div>
-      {description ? <p>{description}</p> : null}
-      <VariableTargetSelect
-        ariaLabelledBy={labelId}
-        visibleVariables={visibleVariables}
-        status={status}
-        retry={retry}
-        selected={selected}
-        disabled={disabled}
-        onSelect={onSelect}
-      />
     </div>
   );
 }

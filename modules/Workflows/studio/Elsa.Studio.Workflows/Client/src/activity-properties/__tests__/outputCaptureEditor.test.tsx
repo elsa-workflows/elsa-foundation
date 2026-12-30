@@ -9,6 +9,7 @@ import { InspectorPanel } from "./InspectorPanel";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
 import { chooseFieldAction } from "../../__tests__/fieldMenu";
 import { fieldMenuTrigger } from "../FieldMenu";
+import { chosenVariable, offeredVariables, pickVariable } from "../../variables/__tests__/pickVariable";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -38,11 +39,6 @@ function render(ui: React.ReactElement) {
   flushSync(() => root.render(ui));
   active = { root, container };
   return container;
-}
-
-function change(el: HTMLSelectElement, value: string) {
-  el.value = value;
-  flushSync(() => el.dispatchEvent(new Event("change", { bubbles: true })));
 }
 
 function click(el: Element) {
@@ -104,10 +100,6 @@ function panel(node: ActivityNode, onChange: ReturnType<typeof vi.fn>, overrides
   );
 }
 
-function outputSelect(container: HTMLElement) {
-  return container.querySelector<HTMLSelectElement>(".wf-outputs .wf-output-row .wf-variable-picker select")!;
-}
-
 describe("ActivityOutputsPanel capture editor", () => {
   it("can hide its section heading when it is presented inside an Inspector tab", () => {
     const container = render(
@@ -150,15 +142,14 @@ describe("ActivityOutputsPanel capture editor", () => {
     expect(container.textContent).not.toContain("Hidden");
 
     // v1 offers workflow-scope variables only — the container-scoped "Row" is filtered out.
-    const options = [...outputSelect(container).options].map(option => option.textContent);
-    expect(options).toEqual(["Select a variable…", "Line · workflow"]);
+    expect(offeredVariables(container).map(option => option.textContent)).toEqual(["Line"]);
   });
 
   it("writes a workflow-scope capture onto the node when a variable is selected", () => {
     const onChange = vi.fn();
     const container = render(panel(readLineNode, onChange));
 
-    change(outputSelect(container), "workflow::line");
+    pickVariable(container, "Line");
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       nodeId: "read-1",
@@ -183,9 +174,8 @@ describe("ActivityOutputsPanel capture editor", () => {
     const overrides = { selectedDescriptor: outputDescriptor, scopedVariableAnalysis };
     const container = render(panel(node, onChange, overrides));
 
-    const select = outputSelect(container);
-    expect(select.value).toBe("workflow::line");
-    change(select, "workflow::other");
+    expect(chosenVariable(container)).toBe("Line");
+    pickVariable(container, "Other");
 
     const written = onChange.mock.calls[0][0] as ActivityNode;
     expect(written.sum).toEqual({ target: { referenceKey: "other", declaringScopeId: "workflow" } });
@@ -196,7 +186,7 @@ describe("ActivityOutputsPanel capture editor", () => {
     }]);
 
     flushSync(() => active!.root.render(panel(written, onChange, overrides)));
-    change(outputSelect(container), "");
+    pickVariable(container, "Not captured");
     const cleared = onChange.mock.calls[1][0] as ActivityNode;
     expect(cleared).not.toHaveProperty("Sum");
     expect(cleared).not.toHaveProperty("sum");
@@ -211,13 +201,13 @@ describe("ActivityOutputsPanel capture editor", () => {
     const overrides = { selectedDescriptor: outputDescriptor };
     const container = render(panel(node, onChange, overrides));
 
-    change(outputSelect(container), "workflow::line");
+    pickVariable(container, "Line");
     const written = onChange.mock.calls[0][0] as ActivityNode;
     expect(written.sum).toEqual({ target: { referenceKey: "line", declaringScopeId: "workflow" } });
     expect(written.Sum).toBe("keep me");
 
     flushSync(() => active!.root.render(panel(written, onChange, overrides)));
-    change(outputSelect(container), "");
+    pickVariable(container, "Not captured");
     const cleared = onChange.mock.calls[1][0] as ActivityNode;
     expect(cleared).not.toHaveProperty("sum");
     expect(cleared.Sum).toBe("keep me");
@@ -228,9 +218,9 @@ describe("ActivityOutputsPanel capture editor", () => {
     const node: ActivityNode = { ...readLineNode, Result: { target: { referenceKey: "line", declaringScopeId: "workflow" } } };
     const container = render(panel(node, onChange));
 
-    expect(outputSelect(container).value).toBe("workflow::line");
+    expect(chosenVariable(container)).toBe("Line");
 
-    change(outputSelect(container), "");
+    pickVariable(container, "Not captured");
     const written = onChange.mock.calls[0][0] as ActivityNode;
     expect("Result" in written).toBe(false);
   });

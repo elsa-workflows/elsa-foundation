@@ -5,6 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Services.Recovery;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -134,7 +135,7 @@ internal static class RuntimeRecurringTriggerScheduleProviderSmoke
             var activationSchedule = Schedule("artifact-activation", "node", now, "activation", "slot");
             await store.PrepareActivationAsync("activation", [activationSchedule]);
             Assert.False((await store.FindAsync(activationSchedule.ScheduleId))!.IsActive);
-            await store.ActivateAsync("activation", null);
+            await ProjectionSteps.SwitchAsync(store, scope, "activation");
             Assert.True((await store.FindAsync(activationSchedule.ScheduleId))!.IsActive);
 
             for (var index = 0; index < 257; index++)

@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests;
 
 /// <summary>
 /// Runs <see cref="ProjectionSwitchContract"/> on PostgreSQL, including the scenarios in which another writer commits
-/// inside a projection switch's read committed transaction (#2265). Each scenario gets its own persistence scope.
+/// while the activation switch's transaction is open (#2265). Each scenario gets its own persistence scope.
 /// </summary>
 [Collection(RuntimeBookmarksPostgreSqlFixture.CollectionName)]
 public sealed class RuntimeProjectionSwitchPostgreSqlTests(RuntimeBookmarksPostgreSqlFixture fixture)

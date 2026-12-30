@@ -120,7 +120,7 @@ const deferredHeavySurfaces = [
 
 const excludedFromDefinitionsLanding = deferredHeavySurfaces.filter(name => name !== "WorkflowDefinitions");
 const deferredInspectorSharedChunks = ["conversionSettings"];
-const variableTargetPickerMarker = "Loading visible variables… The current target is preserved.";
+const variablePickerMarker = "Loading visible variables… The current variable is preserved.";
 const testDriveSetupMarker = "The workflow changed. Refresh the setup to test the latest version.";
 const testDriveControlsMarker = "The Test Run could not be stopped.";
 const testDriveHttpActionMarker = "The prepared HTTP action did not contain a safe server-relative URL.";
@@ -244,11 +244,11 @@ const [authenticatedLandingJavaScript, workflowEditorJavaScript] = await Promise
   readAssetText(authenticatedLandingJavaScriptFiles),
   readAssetText(workflowEditorJavaScriptFiles)
 ]);
-if (!workflowEditorJavaScript.includes(variableTargetPickerMarker)) {
-  throw new Error("The Workflow Editor closure is missing the variable-target picker.");
+if (!workflowEditorJavaScript.includes(variablePickerMarker)) {
+  throw new Error("The Workflow Editor closure is missing the variable picker.");
 }
-if (authenticatedLandingJavaScript.includes(variableTargetPickerMarker)) {
-  throw new Error("The variable-target picker leaked into an eager Workflows landing closure.");
+if (authenticatedLandingJavaScript.includes(variablePickerMarker)) {
+  throw new Error("The variable picker leaked into an eager Workflows landing closure.");
 }
 if (authenticatedLandingJavaScript.includes(testDriveSetupMarker)) {
   throw new Error("The Test Drive setup panel leaked into an eager Workflows landing closure.");

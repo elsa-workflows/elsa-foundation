@@ -1,4 +1,4 @@
-import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioCombobox, StudioField } from "@elsa-workflows/studio-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   readActivityInputOptionsProvider,
@@ -39,8 +39,16 @@ export const builtInPropertyEditors: StudioActivityPropertyEditorContribution[] 
     supportsValidationReporting: true,
     // Collection-scoped: owns the whole collection as a checklist when the input declares an option
     // source (so an enum/provider collection prevents duplicates instead of repeating dropdowns).
-    supports: (descriptor, context) => isCollectionScope(context) && !hasUiHint(descriptor, "dropdown") && (hasUiHint(descriptor, "checklist") || hasOptionSource(descriptor)),
+    supports: (descriptor, context) => isCollectionScope(context) && !hasUiHint(descriptor, "dropdown") && !hasUiHint(descriptor, "combobox") && (hasUiHint(descriptor, "checklist") || hasOptionSource(descriptor)),
     component: MultiSelectEditor
+  },
+  {
+    id: "studio.property.combobox",
+    presentsField: true,
+    order: 95,
+    supportsValidationReporting: true,
+    supports: (descriptor, context) => isElementScope(context) && hasUiHint(descriptor, "combobox"),
+    component: ComboboxEditor
   },
   {
     id: "studio.property.dropdown",
@@ -471,6 +479,18 @@ function DropdownEditor({ descriptor, value, disabled, onChange }: StudioActivit
   );
 }
 
+function ComboboxEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
+  return <StudioCombobox
+    label={accessibleName(descriptor)}
+    value={value == null ? "" : String(value)}
+    options={getOptions(descriptor).map(option => ({ label: option.label, value: String(option.value) }))}
+    disabled={disabled}
+    placeholder={stringValue(descriptor.defaultValue)}
+    spellCheck={false}
+    onChange={onChange}
+  />;
+}
+
 function getOptions(descriptor: StudioActivityInputDescriptor): Array<{ label: string; value: unknown }> {
   const specs = descriptor.uiSpecifications ?? {};
   const options = readOptionList(specs.options) ?? readOptionList(specs.items) ?? readOptionList(specs.values);
@@ -544,8 +564,7 @@ function isTimeSpanDescriptor(descriptor: StudioActivityInputDescriptor) {
   return timeSpanTypeNames.has(descriptor.typeName.trim().toLowerCase());
 }
 
-// A descriptor is enum-like when the backend flags it as one. #924 will report enum members via
-// uiSpecifications; until then honour an explicit `enum` marker or an `enum` ui hint. Keyed off
+// A descriptor is enum-like when the backend flags it with an `enum` marker or an `enum` ui hint. Keyed off
 // descriptor metadata only — never off the activity type — so no activity-specific hacks leak in.
 function isEnumDescriptor(descriptor: StudioActivityInputDescriptor) {
   if (hasUiHint(descriptor, "enum")) return true;

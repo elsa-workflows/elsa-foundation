@@ -1,4 +1,4 @@
-import { StudioLoadingStatus, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioCombobox, StudioLoadingStatus, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { StudioHttpError, type StudioActivityDefinitionImplementationEditorContribution, type StudioActivityDefinitionImplementationState, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -6,7 +6,6 @@ import type { ActivityOutcomeContract, ActivityProviderAuthoringCapability, Crea
 import type { ActivityCatalogItem, ActivityNode } from "../workflow-model/workflowTypes";
 import { createActivityDefinition, useActivityAuthoringCapabilities, useWorkflowActivities } from "./activityDesignApi";
 import { observeActivityDefinitions } from "./activityDefinitionObservability";
-import { EditableCombobox } from "../shared/EditableCombobox";
 import { deriveActivityCategorySuggestions } from "./activityCategories";
 import { createActivityNode } from "../workflow-model/workflowAdapter";
 import { canonicalizeStateForWire } from "../workflow-model/activityInputWire";
@@ -119,9 +118,7 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
   };
 
   return <StudioDialog open title="New activity definition" size="wide" dismissDisabled={submitting} onClose={onClose}
-    initialFocusRef={displayNameRef} onEscapeKeyDown={event => {
-      if (event.target instanceof HTMLElement && event.target.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
-    }}
+    initialFocusRef={displayNameRef}
     footer={<StudioDialogFooter confirmType="button" onCancel={onClose} cancelDisabled={submitting} confirmLabel={submitting ? "Creating…" : "Create"}
       confirmDisabled={!canSubmit} onConfirm={() => void submit()} />}
   >
@@ -251,11 +248,11 @@ export function ActivityCategoryCombobox({ value, suggestions, onChange }: {
   suggestions: string[];
   onChange(value: string): void;
 }) {
-  return <EditableCombobox
+  return <StudioCombobox
     label="Category"
     name="category"
     value={value}
-    suggestions={suggestions}
+    options={suggestions.map(suggestion => ({ value: suggestion }))}
     onChange={onChange}
     placeholder="e.g. Custom"
   />;
