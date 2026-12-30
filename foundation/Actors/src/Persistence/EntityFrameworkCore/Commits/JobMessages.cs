@@ -25,6 +25,18 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
             ? DecodeRootTimedRow(WorkflowInbox.ToEngine(row)) : null;
     }
 
+    /// <summary>
+    /// Marks the ticket of a job and its deadline for deletion and returns the ticket. Null when the job has ended. The commit can have
+    /// stored the job's result before it calls this.
+    /// </summary>
+    internal async Task<Message?> TakeTicketAsync(JobRegistration job, CancellationToken token)
+    {
+        var rows = await Pending.Where(row => row.JobGeneration == job.Generation && row.Kind != Kinds.JobFinished).ToListAsync(token);
+        if (rows.Count != 2 || rows.Find(row => row.Kind == Kinds.Job) is not { } ticket) return null;
+        engine.RemoveRange(rows);
+        return DecodeRootTimedRow(WorkflowInbox.ToEngine(ticket));
+    }
+
     /// <summary>Ends a job: its result takes the place of its ticket and its deadline.</summary>
     internal async Task ReplaceTicketAsync(JobRegistration job, string result, CancellationToken token)
     {

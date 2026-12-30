@@ -149,7 +149,6 @@ public sealed record TurnCommit(
 
     internal FoundationHeaderChange? Header { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
-    internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }
     internal IReadOnlyList<InboxKey>? FoundationReleasedHolds { get; init; }

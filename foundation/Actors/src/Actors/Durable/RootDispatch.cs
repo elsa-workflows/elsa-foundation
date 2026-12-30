@@ -606,10 +606,12 @@ internal sealed partial class ActorAdapter
         return new(input.Actor)
         {
             Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Actors.Storage.InboxKey.Issued(ticket.Timer!)],
-            Command = new SaveParkedJobResult(new(row.Revision,
-                new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt)))
+            Command = new SaveParkedJobResult(CompletionOf(delivery), row.Revision)
         };
     }
+
+    private static RootJobCompletion CompletionOf(Delivery delivery) =>
+        new((delivery.Original! with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt);
 
     private Elsa.Actors.Durable.TurnOutcome? SettleRootTimedJob(Elsa.Actors.Durable.TurnInput input)
     {
@@ -618,13 +620,19 @@ internal sealed partial class ActorAdapter
         if (Elsa.Actors.Durable.RootJobTicket.IsCompletion(item, row, timed: true))
         {
             var original = item.Original!;
-            return SettleJob(input, row, item.Message.Read<Elsa.Actors.Durable.JobFinished>(), original.JobGeneration,
-                original.Read<Elsa.Actors.Durable.JobTicket>().Timer, cancel: false, root: true);
+            var ticket = original.Read<JobTicket>();
+            var ended = SettleJob(input, row, item.Message.Read<JobFinished>(), original.JobGeneration, ticket.Timer, cancel: false, root: true);
+            ended.Command = new RecordJobResult(new(ticket.Key, original.JobGeneration), ticket.Deadline!.Value, CompletionOf(item), row.Revision);
+            return ended;
         }
         if (item.Message is { Kind: Elsa.Actors.Durable.Kinds.JobDeadline, Due: { } due } deadline &&
             deadline.Read<Elsa.Actors.Durable.JobDeadline>() is { Key: var key } && Elsa.Actors.Durable.JobRegistry.Generation(row, key) is { } generation &&
             deadline.WithoutTicketAuthority() == Elsa.Actors.Durable.RootJobTicket.Deadline(row.Id, key, generation, due))
-            return SettleJob(input, row, new Elsa.Actors.Durable.JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
+        {
+            var timedOut = SettleJob(input, row, new JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
+            timedOut.Command = new RecordJobResult(new(key, generation), due, completion: null, row.Revision);
+            return timedOut;
+        }
         return null;
     }
 }

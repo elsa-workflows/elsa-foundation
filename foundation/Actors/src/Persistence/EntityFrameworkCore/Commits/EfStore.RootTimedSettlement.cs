@@ -52,67 +52,41 @@ internal sealed partial class EfStore
         RootImage current, PartitionFence fence, Message[] wires, ActorDb? pinnedScope, CancellationToken token)
     {
         if (turn.Done.Count != 0 || turn.Command?.Operator is not null ||
-            row.Suspended || current.Suspended || turn.Consumed.Count is < 1 or > 2 ||
-            turn.Consumed.Distinct().Count() != turn.Consumed.Count) throw RootShape();
+            row.Suspended || current.Suspended || turn.Consumed is not [var consumed]) throw RootShape();
         var jobs = JobRegistry.Read(current.Jobs);
         if (jobs.Count == 0) throw RootShape();
-        var ids = turn.Consumed.Select(StoredJobId).ToArray();
+        var id = StoredJobId(consumed);
         await using var owned = pinnedScope is null ? create() : null;
         var db = pinnedScope ?? owned!;
-        var rows = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor && message.Partition == root.Partition &&
-            message.InboxScope == RootTimedJobScope && !message.Done && ids.Contains(message.Id)).OrderBy(message => message.Seq).ToListAsync(token);
-        var inputs = rows.Select(DecodeRootTimedRow).ToArray();
-        if (!SameInputs(inputs, turn.Consumed)) return null;
-
-        var completion = turn.FoundationRootJobCompletion;
-        if (inputs is [var recorded])
+        if (await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Target == root.Actor && message.Partition == root.Partition &&
+            message.InboxScope == RootTimedJobScope && !message.Done && message.Id == id, token) is not { } stored) return null;
+        var recorded = DecodeRootTimedRow(stored);
+        if (recorded.InboxKey != consumed || !recorded.FoundationJobResult || !jobs.Remove(new(recorded.Read<JobFinished>().Key, recorded.JobGeneration)))
+            throw RootShape();
+        var survivors = JobRegistry.Write(jobs);
+        if (turn.FoundationCascade is { } cascade)
         {
-            if (!recorded.FoundationJobResult || recorded.Read<JobFinished>() is not { } result || completion is not null ||
-                !jobs.Remove(new(result.Key, recorded.JobGeneration))) throw RootShape();
-            var survivors = JobRegistry.Write(jobs);
-            if (turn.FoundationCascade is { } cascade)
-            {
-                // An end settles the jobs that remain. A step's Cancel also ends the children that remain, a set the caller has
-                // checked against the stored registry.
-                var settles = row.Status == InstanceStatus.Cancelled ||
-                    row.Status is InstanceStatus.Finished or InstanceStatus.Faulted && cascade.Entries is { Children.IsEmpty: true, Jobs.IsEmpty: false };
-                if (!settles || cascade.Input is not null || !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
-                    row.NextJobGeneration != current.NextJobGeneration) throw RootShape();
-            }
-            else if (turn.Sent.Count != 0)
-            {
-                // A result frees only the registration it names. Survivors keep their original tickets.
-                RequireRootTimedIssuance(turn, row);
-                ValidateRootJobChange(current with { Jobs = survivors }, row, turn.Sent, null);
-            }
-            else if (row.Jobs != survivors || wires.Length != 0 || row.NextJobGeneration != current.NextJobGeneration ||
-                survivors is not null && row.Status != InstanceStatus.Running)
-                throw RootShape();
+            // An end settles the jobs that remain. A step's Cancel also ends the children that remain, a set the caller has
+            // checked against the stored registry.
+            var settles = row.Status == InstanceStatus.Cancelled ||
+                row.Status is InstanceStatus.Finished or InstanceStatus.Faulted && cascade.Entries is { Children.IsEmpty: true, Jobs.IsEmpty: false };
+            if (!settles || cascade.Input is not null || !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
+                row.NextJobGeneration != current.NextJobGeneration) throw RootShape();
         }
-        else
+        else if (turn.Sent.Count != 0)
         {
-            if (turn.FoundationCascade is not null || inputs is not [var deadline, var original] ||
-                RootJobTicket.Read(original, row.Id, row.Model, timed: true) is not { } ticket ||
-                !jobs.Contains(new(ticket.Key, original.JobGeneration)) || deadline != RootJobTicket.Deadline(row.Id, ticket) ||
-                row.Status != InstanceStatus.Running || state != current.State || row.StateVersion != current.StateVersion ||
-                row.Jobs != current.Jobs || row.NextJobGeneration != current.NextJobGeneration || turn.Header is not null || turn.Journal is not null ||
-                turn.FoundationSelfRecalls is not null ||
-                turn.Sent is not [var emitted]) throw RootShape();
-            var payload = Json.Write(new JobFinished(ticket.Key, null, "timeout"));
-            if (completion is not null)
-            {
-                if (completion is not { Original.HasIssuedTicket: true, Result.HasIssuedTicket: true, PublishedAt: >= 0 } ||
-                    completion.PublishedAt >= ticket.Deadline || completion.Original.WithoutTicketAuthority() != original ||
-                    !RootJobTicket.MatchesCompletion(completion.Original, completion.Result, ticket.Key)) throw RootShape();
-                payload = completion.Result.Payload!;
-            }
-            if (emitted != RootJobTicket.RecordedResult(row.Id, ticket.Key, original.JobGeneration, payload)) throw RootShape();
+            // A result frees only the registration it names. Survivors keep their original tickets.
+            RequireRootTimedIssuance(turn, row);
+            ValidateRootJobChange(current with { Jobs = survivors }, row, turn.Sent);
         }
+        else if (row.Jobs != survivors || wires.Length != 0 || row.NextJobGeneration != current.NextJobGeneration ||
+            survivors is not null && row.Status != InstanceStatus.Running)
+            throw RootShape();
 
         var header = row.FoundationDispatchHeader!.Header;
-        var prepared = PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state, row.StateVersion,
+        var prepared = PrepareRootTurn(root.Tenant, root.Reference, current, [recorded], fence, row.Status, state, row.StateVersion,
             header.TypeData, header.Labels, turn.Journal, recalls: turn.FoundationSelfRecalls?.Select(key => key.Id).ToArray(),
-            jobState: new(row.Jobs, row.NextJobGeneration), jobCompletion: completion, timedJob: true);
+            jobState: new(row.Jobs, row.NextJobGeneration), timedJob: true);
         return prepared with { JournalTurn = prepared.JournalTurn! with { Sent = wires } };
     }
 }

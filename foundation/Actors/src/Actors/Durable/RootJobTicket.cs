@@ -2,8 +2,8 @@ using Elsa.Actors.Storage;
 
 namespace Elsa.Actors.Durable;
 
-internal sealed record RootJobCompletion(Message Original, Message Result, long? PublishedAt = null);
-internal sealed record ParkedRootJobCompletion(long Revision, RootJobCompletion Completion);
+/// <summary>A background job that its worker finished at <paramref name="EndedAt"/>, in database time: the job's ticket and the result.</summary>
+internal sealed record RootJobCompletion(Message Ticket, Message Result, long EndedAt);
 
 /// <summary>Checks the private job envelopes against the exact generated root and job generation.</summary>
 internal static class RootJobTicket
@@ -65,7 +65,7 @@ internal static class RootJobTicket
         JobRegistry.Generation(row, ticket.Key) == original.JobGeneration &&
         MatchesCompletion(original, delivery.Message, ticket.Key);
 
-    internal static bool MatchesCompletion(Message original, Message completion, string key) =>
+    private static bool MatchesCompletion(Message original, Message completion, string key) =>
         completion.Kind == Kinds.JobFinished && completion.Payload is not null &&
         completion.WithoutTicketAuthority() == (original with { Kind = Kinds.JobFinished, Payload = completion.Payload }).WithoutTicketAuthority() &&
         completion.Read<JobFinished>() is { Key: var completed } && completed == key;
