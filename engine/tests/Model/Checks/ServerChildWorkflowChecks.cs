@@ -195,7 +195,10 @@ internal static class ServerChildWorkflowChecks
                 Json.Write(new ActorCore.OperatorCommand(endedParent.Selection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the deletion of a parent whose last child ended after it is admitted");
             while (!await db.Messages.AnyAsync(message => message.Target == afterCancel.Actor.Id && message.Kind == ActorCore.Kinds.Delete && message.Done, token))
+            {
+                if (successor.LastError is { } failure) throw new InvalidOperationException("The owner failed.", failure);
                 await Task.Delay(15, token);
+            }
             Check(await nextFoundation.GetAsync(scope, cancelParent, token) is null, "the owner knows that the last child has ended, and deletes the parent");
 
             await CheckParkedAttachedTerminationAsync("authored", fromParent: true);

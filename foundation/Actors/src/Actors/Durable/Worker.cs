@@ -38,7 +38,7 @@ internal sealed record WorkerOptions
     /// <summary>
     /// How many idle instances that have ended are kept in memory, per Worker, within <see cref="MaxInstances"/>. An
     /// instance counts once its last commit has landed and nothing waits on it (no input, no caller). Above it
-    /// the ones that ended longest ago are dropped. An ended instance's row is final, so keeping it only answers a message
+    /// the ones that ended longest ago are dropped. An ended instance takes no more turns, so keeping it only answers a message
     /// that comes shortly after the end (a late input, a duplicate start, a job or publication settling its last step)
     /// without a read. This bound is what keeps a host's memory flat whatever the number of runs.
     /// </summary>
@@ -3854,7 +3854,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     unit.OpensPark && unit.Expected is null && unit.FoundationRootChildSends is { Count: > 0 })
                     committed.Loaded = false;
             }
-            // With their final notices the store also forgets the children of an ended actor, and that writes no new revision.
+            // When the store settles a child's final notice, it also removes that child from the row of its ended parent, without a
+            // new revision. The row in memory may be out of date now, so read it again before the next message.
             else if (committed.Row is { Status: not InstanceStatus.Running, Children: not null }) committed.Loaded = false;
             if (unit.Delete && unit.Row is not { Retired: true } || committed.Unwritten && !unit.InMemory && unit.Row is null)
                 (committed.Row, committed.AbsentAt) = (null, _store.HasActorAliases ? _aliasBirths : 0);
