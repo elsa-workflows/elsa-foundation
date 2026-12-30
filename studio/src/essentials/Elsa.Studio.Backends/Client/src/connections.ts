@@ -124,15 +124,9 @@ export class BackendConnections {
       this.personal = validatePersonalProfiles(value.profiles);
       this.revision = value.revision;
     } else {
-      try {
-        const document = await this.hostContext.http.getJson<{revision:string;value:{profiles:unknown}}>(this.config.profileApiPath,{signal:this.abort.signal});
-        this.personal = validatePersonalProfiles(document.value.profiles);
-        this.revision = document.revision;
-      } catch (error) {
-        if (!(error instanceof StudioHttpError && error.status === 404)) throw error;
-        this.personal = [];
-        this.revision = undefined;
-      }
+      const document = await this.hostContext.http.getJson<{revision:string;value:{profiles:unknown}} | null>(this.config.profileApiPath,{signal:this.abort.signal});
+      this.personal = document ? validatePersonalProfiles(document.value.profiles) : [];
+      this.revision = document?.revision;
     }
     const configured = new Set(this.configured.map(item => item.id));
     this.personal = this.personal.filter(item => !configured.has(item.id));

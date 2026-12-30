@@ -47,6 +47,13 @@ describe("canvas editor saved preference", () => {
     expect(await createCanvasEditorPreferences(disconnected).load()).toBe("online-B");
   });
 
+  it("keeps the device's choice while the server has none stored", async () => {
+    await createCanvasEditorPreferences(api()).save("offline-A");
+    const empty = api();
+    empty.backend.http.getJson = vi.fn().mockResolvedValue(null);
+    expect(await createCanvasEditorPreferences(empty).load()).toBe("offline-A");
+  });
+
   it.each(["", "x".repeat(129), "a/b", "with space", "é", "line\n"])("refuses invalid id %j before any write", async id => {
     const current = api();
     await expect(createCanvasEditorPreferences(current).save(id)).rejects.toThrow("Invalid");

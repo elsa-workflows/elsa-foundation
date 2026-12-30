@@ -12,10 +12,10 @@ interface HiddenStartersDocument { revision: string; value: { hidden: string[] }
 const headers = () => ({ "X-Elsa-Studio-Host-Id": getStudioRuntime()?.hostId ?? "default" });
 const signedIn = () => Boolean(getStudioRuntime()?.identity?.subject);
 
-/** The stored choice, or null when nobody has made one yet. */
+/** The stored choice, or null when nobody has made one yet, or when the server keeps no preferences (404). */
 async function readDocument(context: StudioEndpointContext) {
   try {
-    return await context.http.getJson<HiddenStartersDocument>(route, { headers: headers() });
+    return await context.http.getJson<HiddenStartersDocument | null>(route, { headers: headers() });
   } catch (error) {
     if (error instanceof StudioHttpError && error.status === 404) return null;
     throw error;
