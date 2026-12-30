@@ -100,11 +100,11 @@ public sealed class RetryAfterUpgradeTests
     }
 
     /// <summary>
-    /// A saved run holds the names of the engine's node types, and a step that can be retried holds a hash that covers them and the kinds of binding.
-    /// After 4.0, renaming a node type ends the runs that are in flight, and renaming a kind of binding refuses their retries.
+    /// A saved run holds the names of the engine's node types, and a step that can be retried holds a hash that covers them, the kinds of binding and the values below.
+    /// After 4.0, renaming a node type ends the runs that are in flight, and renaming anything else refuses their retries.
     /// </summary>
     [Fact]
-    public void The_type_names_in_a_saved_run_are_fixed()
+    public void The_names_in_a_saved_run_are_fixed()
     {
         string[] Names(Type kind) => typeof(ActivityBase).Assembly.GetTypes()
             .Where(type => !type.IsAbstract && type.IsAssignableTo(kind))
@@ -115,6 +115,10 @@ public sealed class RetryAfterUpgradeTests
         Assert.Equal("RegisteredLeaf", typeof(RegisteredLeaf).Name);
         Assert.Equal(["ConvertedBinding", "ExpressionBinding", "HostExpressionBinding", "InstanceBinding", "LiteralBinding", "ResultBinding",
             "SegmentedResultBinding", "VariableBinding"], Names(typeof(Binding)));
+        Assert.Equal(["NumberToText", "Collection", "Canonical", "Json", "JsonText", "Number"], Enum.GetNames<ConversionKind>());
+        Assert.Equal(["Any", "Object", "Array", "Scalar"], Enum.GetNames<JsonShape>());
+        Assert.Equal(["Id", "CorrelationId"], Enum.GetNames<InstanceField>());
+        Assert.Equal(["Fault", "ContinueWithIncidents"], Enum.GetNames<IncidentStrategy>());
     }
 
     // The workflow was published with 1.0.0. The upgrade brought 1.1.0, which gained an outcome.

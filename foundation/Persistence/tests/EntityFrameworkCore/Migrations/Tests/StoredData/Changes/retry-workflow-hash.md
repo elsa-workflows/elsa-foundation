@@ -9,4 +9,5 @@ run grew with the size of the workflow. The description was only compared, so it
 A run of an earlier preview with a step that can be retried, such as Bulk Dispatch Workflows with "Retry failed items", keeps
 running but refuses the retry. A run that has already accepted a retry, or that saved an unfinished evaluation of its inputs,
 can't continue at all. Start with an empty database: nothing converts these runs, because no database of an earlier preview is
-in real use. `RetryAfterUpgradeTests` and `WorkflowDescriptionTests` pin the hash, so that later builds accept the retries.
+in real use. `WorkflowDescriptionTests` pins the description and `RetryAfterUpgradeTests` the hash of one, so that later builds
+accept the retries.
