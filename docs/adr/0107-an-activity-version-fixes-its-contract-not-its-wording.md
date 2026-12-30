@@ -34,6 +34,9 @@ An activity version consists of a contract and a presentation.
 A reusable activity from a file names the versions of the activities it uses. Another version there is the same contract when
 the host moves both to the same installed version (ADR 0101 section 1) and the stored one is not older than the file asks.
 
+The names that a map input refuses as credentials when a workflow is saved or published, such as `Authorization`, are kept
+with the presentation. No run depends on them, and a name can be added without a new version number.
+
 An editor hint of `password` also makes the value of an input a secret. That fact is part of the contract.
 
 ### Hosts of two builds on one database

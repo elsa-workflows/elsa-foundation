@@ -141,6 +141,18 @@ is accepted, and so does a `Secret` binding with no payload (publication refuses
 `CredentialLiteralFinding`: path `{NodeId}/inputs/{ReferenceKey}`, a message that starts with the rule id and names
 the input and the activity node, and never the bound value.
 
+An input that holds a map can declare the keys that carry a credential
+(`[ActivityInput(CredentialKeys = [...])]`, `InputDefinition.CredentialKeys`), as the request headers of
+`SendHttpRequest` do. Every other key is free. The rule refuses a declared key, whatever its value, in a fixed map
+(also when Studio stored it as JSON text) and in the text of an expression that writes the key out:
+`"Authorization"`, `{ Authorization: … }` or `headers.Authorization = …`. The message names the keys and points to the
+activity's connection. Not found when the workflow is saved or published, but refused by `SendHttpRequest` when it runs:
+
+- a key that an expression puts together, or takes from shorthand (`{ Authorization }`);
+- a map that comes from a variable, an input or a result, also when the default of that variable holds the credential.
+
+A credential in the URL, the body or another header is not recognized at all.
+
 The rule runs only in the application layer, never in a persistence store, at five integration points that cover
 FR-008's seven definition entry points and the Elsa 3 collection import, admitted in slice 6's review:
 
@@ -158,7 +170,7 @@ The Design API callers, the exporter and the importer take the rule's contract, 
 refusal and holds no rule of its own. The Elsa 3 importer reads the findings for every node it maps, nested ones
 included, and throws one refusal holding all of them; the exporter reads the findings and skips the item. The
 reconciler gets the rule through `DraftValidationGate`, with every other draft validator.
-Publication applies the predicate itself, because it already holds each input's declaration. Draft save blocking on this rule is the one deliberate exception to "draft save records validation
+Publication calls `CredentialLiteralFinding.Find`, as the default validator does, because it already holds each input's declaration. Draft save blocking on this rule is the one deliberate exception to "draft save records validation
 errors without blocking": the exception is the Design API's admission, and `DraftValidating` stays non-blocking for
 every validator, this one included.
 

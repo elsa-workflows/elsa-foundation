@@ -72,7 +72,7 @@ faults as `invalid_input`. Teams attachments require `Content type` `html` and a
   `error.message`, truncated. The raw body, `innerError`, tokens and client secrets never appear.
 - `InvalidAuthenticationToken` and `invalid_grant` throw `ConnectionUnavailableException`
   (`ConnectionUnavailable`) so the connection can be re-authorized. A 401 retries once when the
-  bound scheme has refreshable state (the same seam as `SendHttpRequest`).
+  bound scheme has refreshable state.
 - `Authorization_RequestDenied` and `ErrorAccessDenied` (HTTP 403) name the activity's required
   scope in the fault message.
 - HTTP 429 and 503 honour `Retry-After` for 3 attempts on every method. HTTP 504 is retried

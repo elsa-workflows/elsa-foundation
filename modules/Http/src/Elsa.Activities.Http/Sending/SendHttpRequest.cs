@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Headers;
@@ -52,8 +53,9 @@ public sealed class SendHttpRequest(
     private const int DefaultTimeoutMilliseconds = 60_000;
     private const int MaxResponseBytes = 256 * 1_024;
     private const string IdempotencyKeyHeader = "Idempotency-Key";
+    // The definition is refused when it sets one of these. The run refuses them too, for a header map made while it runs.
     private static readonly HashSet<string> CredentialHeaders =
-        new(["authorization", "proxy-authorization", "cookie", "x-api-key"], StringComparer.OrdinalIgnoreCase);
+        new(typeof(SendHttpRequest).GetProperty(nameof(RequestHeaders))!.GetCustomAttribute<ActivityInputAttribute>()!.CredentialKeys!, StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> ReturnedCredentials =
         new(["set-cookie", "set-cookie2", "authorization", "proxy-authorization", "x-api-key"], StringComparer.OrdinalIgnoreCase);
     private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
@@ -91,7 +93,7 @@ public sealed class SendHttpRequest(
     /// as in Elsa 3, one string; several values of one header are sent as the platform sends them (comma-separated). A
     /// credential header is refused: bind <see cref="Connection"/>.
     /// </summary>
-    [ActivityInput(Key = nameof(RequestHeaders), Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(RequestHeaders), Tier = InputTier.Optional, CredentialKeys = ["Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key"])]
     [JsonConverter(typeof(HttpHeaderValuesJsonConverter))]
     public IDictionary<string, string[]>? RequestHeaders { get; set; }
 

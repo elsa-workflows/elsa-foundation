@@ -42,6 +42,7 @@ internal static class RegisteredActivityCatalogModel
             Category = null,
             Order = 0,
             Tier = null,
+            CredentialKeys = null,
             UIHint = null,
             Options = [],
             OptionsProvider = null,
@@ -65,7 +66,10 @@ internal static class RegisteredActivityCatalogModel
             input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint ?? (input.ConnectionType is null ? null : "connection-picker"),
             UISpecifications: ui, IsRequired: input.Required, DefaultValue: input.DefaultValue, DefaultSyntax: input.DefaultSyntax,
             IsSensitive: input.IsSensitive || input.IsCredential ? true : null, IsCredential: input.IsCredential ? true : null,
-            Tier: input.Tier?.ToString().ToLowerInvariant(), ConnectionType: input.ConnectionType);
+            Tier: input.Tier?.ToString().ToLowerInvariant(), ConnectionType: input.ConnectionType)
+        {
+            CredentialKeys = input.CredentialKeys
+        };
     }
 
     private static OutputDefinition Output(ActivityOutputDescriptor output) => new(
