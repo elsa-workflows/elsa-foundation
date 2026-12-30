@@ -407,7 +407,6 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
         var hasher = new DefaultActivityDefinitionHasher();
         await new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            hasher,
             new HandlingPublisher<ActivityVersionsReconciling>(new CollectActivityVersions(
                 stores,
                 new ActivityDefinitionFactory(identities),

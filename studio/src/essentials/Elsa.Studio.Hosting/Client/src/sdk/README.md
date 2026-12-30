@@ -87,13 +87,10 @@ export function register(api: ElsaStudioModuleApi) {
 
 Then declare `[Activity(Icon = "ext:slack")]` on the activity. An unknown, invalid or
 failed value uses the semantic type/category fallback (or placeholder) and never crashes the
-palette or canvas. `Icon` is presentation only: the `elsa.activity-icon` facet is excluded
-from the descriptor hash, so adding or changing it does not throw
-`ActivityVersionHashMismatchException`.
+palette or canvas. `Icon` is presentation only: changing it needs no new
+activity version, and the catalog takes the icon of the newest build when a host starts.
 
-Existing persisted versions retain their icon facets during duplicate reconciliation.
-Changing the attribute alone does not refresh an already stored version's icon metadata;
-a newly contributed version carries the declaration. Older entries without metadata use
+Older entries without metadata use
 the semantic type/category fallback. No workflow or executable identity changes for icons.
 
 ### Module navigation icons

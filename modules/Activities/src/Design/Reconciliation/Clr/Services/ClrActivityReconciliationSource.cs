@@ -19,6 +19,6 @@ public sealed class ClrActivityReconciliationSource(
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(activityRegistry.All
             .Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
-            .Select(registration => RegisteredActivityCatalogModel.From(registration.Descriptor)).ToArray());
+            .Select(RegisteredActivityCatalogModel.From).ToArray());
     }
 }

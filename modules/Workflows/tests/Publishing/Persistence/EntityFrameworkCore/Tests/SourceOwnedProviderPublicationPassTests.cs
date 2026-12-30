@@ -345,7 +345,6 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
         var hasher = new DefaultActivityDefinitionHasher();
         return new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            hasher,
             new HandlingPublisher<ActivityVersionsReconciling>(new CollectActivityVersions(
                 stores,
                 new ActivityDefinitionFactory(identities),

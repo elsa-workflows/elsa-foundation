@@ -28,19 +28,20 @@ Activities Design contracts.
 
 ## Persistence semantics
 
-The model retains exact identity material through deterministic hashes where provider collation could
-collapse distinct values, uses optimistic concurrency tokens, and commits operation markers with
-their mutations. Activity definition version `Hash` and `InputsSource` are write-once after insert;
-the single sanctioned exception is `IRefreshActivityDefinitionVersionCommand`, which compare-and-swaps
-those columns on the expected previous hash, stamps a new `ConcurrencyToken` and `LastModifiedAt`,
-and treats a row already at the incoming hash as success. Reads and list operations use bounded pages with deterministic ordering. JSON
-conversion failures cross the adapter boundary as `DesignPersistenceException` serialization failures;
-provider failures retain cancellation, concurrency, and domain-conflict contracts. `EfDesignAtomicWrite`
-accepts a transaction factory and `EfActivityManagementProjectionWriter.WriteInCurrentTransactionAsync`
-writes into the caller's transaction, so a cross-module owner such as `EfSharedTransaction` can include
-Activities Design writes in its unit. A management projection whose head names an existing but not yet
-published version carries the head id without a head reference; a head naming no version
-of that definition in that tenant still fails closed.
+The model retains exact identity material through deterministic hashes where provider collation
+could collapse distinct values, uses optimistic concurrency tokens, and commits operation markers
+with their mutations. The content of an activity definition version is write-once after insert,
+except its inputs, outputs and design facets: `IRefreshActivityDefinitionVersionCommand` replaces
+them when another build shows the same contract differently, unless another host changed the row
+since it was read. Reads and list operations use bounded pages with deterministic ordering. JSON
+conversion failures cross the adapter boundary as `DesignPersistenceException` serialization
+failures; provider failures retain cancellation, concurrency, and domain-conflict contracts.
+`EfDesignAtomicWrite` accepts a transaction factory and
+`EfActivityManagementProjectionWriter.WriteInCurrentTransactionAsync` writes into the caller's
+transaction, so a cross-module owner such as `EfSharedTransaction` can include Activities Design
+writes in its unit. A management projection whose head names an existing but not yet published
+version carries the head id without a head reference; a head naming no version of that definition in
+that tenant still fails closed.
 
 ## Registration
 

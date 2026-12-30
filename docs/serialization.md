@@ -208,7 +208,7 @@ the stored forms are recorded in files, and tests compare the product with them:
 | Recorded | Where | Command that records the new form |
 |---|---|---|
 | The JSON of every stored document: member names, kinds of values, enum values, type aliases, the enum columns, and the names and prefixes the engine stores | [`StoredData/Contracts`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/Contracts) | `ELSA_UPDATE_STORED_DATA_CONTRACTS=1 dotnet test foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests --filter StoredDataContractTests` |
-| Type keys, inputs, outputs, outcomes and structures of the activities | [`activity-contract-surface.baseline.json`](../modules/Activities/tests/Design/Tests/Contracts/activity-contract-surface.baseline.json) | `ELSA_UPDATE_ACTIVITY_CONTRACT_BASELINE=1 dotnet test modules/Activities/tests/Design/Tests --filter ActivityContractSurfaceSnapshotTests` |
+| Type keys, versions, inputs, outputs, outcomes, structures and contract hashes of the activities | [`activity-contract-surface.baseline.json`](../modules/Activities/tests/Design/Tests/Contracts/activity-contract-surface.baseline.json) | `ELSA_UPDATE_ACTIVITY_CONTRACT_BASELINE=1 dotnet test modules/Activities/tests/Design/Tests --filter ActivityContractSurfaceSnapshotTests` |
 | Hashes | [`HashVectors`](../foundation/Serialization/tests/HashVectors/README.md) | change the generator and run it |
 | Compiled executables | [`CompilerGoldens`](../modules/Workflows/tests/Publishing/Api/Tests/Fixtures/CompilerGoldens) | `UPDATE_COMPILER_GOLDENS=1 dotnet test modules/Workflows/tests/Publishing/Api/Tests --filter WorkflowExecutableCompilerGoldenTests` |
 
@@ -256,7 +256,7 @@ The tests don't see everything:
 - whether a member can be null, and which enum values are keys of a dictionary;
 - a new document in the engine's own tables, which have no declared columns. Add it to `EngineDocuments.cs` by hand;
 - a text constant that a store writes and that `EngineDocuments.cs` doesn't list, such as the name of a job;
-- an existing activity that gets another required input.
+- an existing activity that gets another required input, unless it has its own `[Version]`.
 
 ### How to change a persisted runtime state record
 

@@ -57,3 +57,4 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0103 | [Modules use vertical slices and the engine uses ports and adapters](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md) | Accepted |
 | 0104 | [The constitution states the activity catalog and draft rules the code follows](0104-the-constitution-states-the-activity-catalog-and-draft-rules-the-code-follows.md) | Accepted |
 | 0105 | [Actor Foundation is independent of the Workflow Engine](0105-actor-foundation-is-independent-of-the-workflow-engine.md) | Accepted |
+| 0107 | [An activity version fixes its contract, not its wording](0107-an-activity-version-fixes-its-contract-not-its-wording.md) | Proposed |

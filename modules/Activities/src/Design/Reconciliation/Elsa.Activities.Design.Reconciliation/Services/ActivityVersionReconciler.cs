@@ -26,20 +26,19 @@ namespace Elsa.Activities.Design.Reconciliation.Services;
 /// 1. Find the parent definition by its surrogate Id or by the natural key
 ///    <c>(SourceKind, SourceId, ActivityTypeKey)</c>.
 /// 2. If no parent exists, persist a fresh Definition + Version with immutable provenance.
-///    The version carries a hash of its content.
+///    The version carries a hash of its contract.
 ///    A parent that is edited in Studio on this host takes no version from a source: the candidate is refused and recorded.
 /// 3. If the parent exists but the specific Version number does not, append the Version
 ///    with immutable provenance and its hash.
-/// 4. If <c>(DefinitionId, Version)</c> is already persisted, compute the incoming hash
-///    and compare to the persisted one:
-///    - Hash difference that is only input presentation (<c>Tier</c>, display label or help text)
-///      → refresh the stored version in place so the catalog picks up the new disclosure group or UI wording.
-///    - Any other hash difference → <see cref="ActivityVersionHashMismatchException"/> (the source
-///      is broken — same logical identity, different content).
-///    - Hashes match → honor <see cref="DuplicateHandling"/>; refresh changed palette hints when skipping.
+/// 4. If <c>(DefinitionId, Version)</c> is already persisted, compare the hashes, which cover the contract:
+///    - Hashes differ → <see cref="ActivityVersionHashMismatchException"/> (the source is broken — same logical
+///      identity, different contract).
+///    - Hashes match, but the labels, hints or options differ → store the incoming ones, unless they come from an older
+///      build. During a rolling upgrade, and after a rollback, the catalog keeps the wording of the newest build.
+///    - Otherwise → honor <see cref="DuplicateHandling"/>.
 ///
 /// A version is stored with the activity versions this host has installed (<see cref="ActivityPins"/>), and with the hash
-/// of the content as its source wrote it, so unchanged source content stays unchanged when a host is upgraded.
+/// of the contract as its source wrote it, so an unchanged source stays unchanged when a host is upgraded.
 ///
 /// No per-pass mutating state is carried by any entity in this domain. Source disappearance
 /// is intentionally not tracked. Versions are never deleted.
@@ -54,7 +53,6 @@ namespace Elsa.Activities.Design.Reconciliation.Services;
 /// </summary>
 public sealed class ActivityVersionReconciler(
     ILogger<ActivityVersionReconciler> logger,
-    IActivityDefinitionHasher hasher,
     IInlineEventPublisher eventPublisher,
     IOptions<ActivityVersionReconcilerOptions> options,
     IActivityDefinitionStore definitionStore,
@@ -249,38 +247,7 @@ public sealed class ActivityVersionReconciler(
 
         // (DefinitionId, Version) is already persisted — Model X duplicate path.
         if (!string.Equals(existingVersion.Hash, incomingHash, StringComparison.Ordinal))
-        {
-            if (IsBuildMetadataOnlyDuplicate(existingVersion, incomingVersion))
-            {
-                LogSkipBuildMetadataOnlyDuplicate(definition.Id, definition.ActivityTypeKey, existingVersion.Version, incomingVersion.Version);
-                return;
-            }
-
-            if (IsInputPresentationOnlyChange(definition, existingVersion, incomingVersion))
-            {
-                var expectedOldHash = existingVersion.Hash;
-                var refresh = ActivityDefinitionVersion.From(incomingVersion, definition.Id);
-                refresh.Id = existingVersion.Id;
-                refresh.TenantId = existingVersion.TenantId;
-                refresh.Definition = definition;
-                await refreshVersionCommand.RefreshAsync(
-                    CreateOperationKey("refresh", incomingVersion),
-                    refresh,
-                    expectedOldHash,
-                    cancellationToken);
-                existingVersion.Inputs = incomingVersion.Inputs.ToArray();
-                existingVersion.Hash = incomingHash;
-                existingVersion.LastModifiedAt = refresh.LastModifiedAt;
-                await RefreshPaletteHintsIfChangedAsync(definition, existingVersion, incomingVersion, cancellationToken);
-                if (sourceVersionPublisher is not null)
-                {
-                    existingVersion.Definition ??= definition;
-                    await PublishSourceVersionAsync(sourceVersionPublisher, pass, definition, existingVersion, cancellationToken);
-                }
-                return;
-            }
-
-            // Same identity, different content — the source is broken. Throw loudly.
+            // Same identity, different contract — the source is broken. Throw loudly.
             throw new ActivityVersionHashMismatchException(
                 definitionId: definition.Id,
                 activityTypeKey: definition.ActivityTypeKey,
@@ -289,11 +256,9 @@ public sealed class ActivityVersionReconciler(
                 persistedHash: existingVersion.Hash,
                 incomingHash: incomingHash
             );
-        }
 
-        // Hash matches → genuine duplicate.
-        HandleHashMatchedDuplicate(definition, incomingVersion.Version);
-        await RefreshPaletteHintsIfChangedAsync(definition, existingVersion, incomingVersion, cancellationToken);
+        if (!await RefreshPresentationAsync(existingVersion, incomingVersion, cancellationToken))
+            HandleHashMatchedDuplicate(definition, incomingVersion.Version);
         if (sourceVersionPublisher is not null)
         {
             existingVersion.Definition ??= definition;
@@ -311,28 +276,17 @@ public sealed class ActivityVersionReconciler(
         return resolution.Json;
     }
 
-    private async Task RefreshPaletteHintsIfChangedAsync(
-        ActivityDefinition definition,
-        ActivityDefinitionVersion existingVersion,
+    /// <summary>Stores the incoming presentation, unless it is the stored one or comes from an older build, and says whether it did.</summary>
+    private async Task<bool> RefreshPresentationAsync(
+        ActivityDefinitionVersion storedVersion,
         IActivityDefinitionVersion incomingVersion,
         CancellationToken cancellationToken)
     {
-        var incomingPalette = incomingVersion.DesignFacets.Where(facet => facet.Kind == "elsa.activity-palette").ToArray();
-        var existingPalette = existingVersion.DesignFacets.Where(facet => facet.Kind == "elsa.activity-palette").ToArray();
-        if (!Elsa.Serialization.Core.JsonCanonicalForm.Equals(
-                JsonSerializer.SerializeToElement(incomingPalette, Elsa.Serialization.Core.JsonBaseline.Options),
-                JsonSerializer.SerializeToElement(existingPalette, Elsa.Serialization.Core.JsonBaseline.Options)))
-        {
-            var refresh = ActivityDefinitionVersion.From(existingVersion);
-            refresh.TenantId = existingVersion.TenantId;
-            refresh.Definition = definition;
-            refresh.DesignFacets = existingVersion.DesignFacets.Where(facet => facet.Kind != "elsa.activity-palette").Concat(incomingPalette).ToArray();
-            await refreshVersionCommand.RefreshPaletteHintsAsync(
-                CreateOperationKey("refresh-palette", incomingVersion), refresh, existingVersion.DesignFacetsSource, cancellationToken);
-            existingVersion.DesignFacets = refresh.DesignFacets;
-            existingVersion.DesignFacetsSource = refresh.DesignFacetsSource;
-            existingVersion.LastModifiedAt = refresh.LastModifiedAt;
-        }
+        // A host that starts at the same time can write first. Its build then decides again who is the newest.
+        while (ActivityVersionPresentation.Replaces(incomingVersion, storedVersion))
+            if (await refreshVersionCommand.ExecuteAsync(storedVersion, incomingVersion, cancellationToken))
+                return true;
+        return false;
     }
 
     /// <summary>
@@ -470,94 +424,6 @@ public sealed class ActivityVersionReconciler(
             logger.LogInformation(
                 "Reconciliation: skipping hash-matched duplicate. Definition '{key}' (id = '{id}'), version {v}.",
                 activityTypeKey, definitionId, version);
-    }
-
-    private bool IsBuildMetadataOnlyDuplicate(
-        IActivityDefinitionVersion existingVersion,
-        IActivityDefinitionVersion incomingVersion)
-    {
-        if (string.Equals(existingVersion.Version, incomingVersion.Version, StringComparison.Ordinal))
-            return false;
-
-        // "Is the ONLY difference the version's build metadata?" To answer that, hash the INCOMING
-        // definition + version content with the version's build metadata neutralised by rebasing onto
-        // the persisted version string. Hashing the incoming projection (not the persisted definition)
-        // is what makes this blind to build metadata alone: any genuine definition-level change
-        // (Description/Category/DisplayName) or version-level change flows into the hash and fails the
-        // match, so the caller falls through to ActivityVersionHashMismatchException.
-        var incomingDefinition = incomingVersion.Definition;
-        var incomingRebasedToPersistedVersion = new ActivityDefinitionVersionModel(
-            Id: incomingVersion.Id,
-            Version: existingVersion.Version,
-            DefinitionId: incomingVersion.DefinitionId,
-            ProviderKey: incomingVersion.ProviderKey,
-            ProviderSchemaVersion: incomingVersion.ProviderSchemaVersion,
-            ConsumerKey: incomingVersion.ConsumerKey,
-            ConsumerSchemaVersion: incomingVersion.ConsumerSchemaVersion,
-            DescriptorPayload: incomingVersion.DescriptorPayload,
-            SourceKind: incomingVersion.SourceKind,
-            SourceId: incomingVersion.SourceId,
-            Definition: incomingDefinition,
-            Inputs: incomingVersion.Inputs,
-            Outputs: incomingVersion.Outputs,
-            DesignFacets: incomingVersion.DesignFacets,
-            ExecutionType: incomingVersion.ExecutionType,
-            Hash: string.Empty);
-
-        var compatibilityHash = hasher.Hash(incomingDefinition, incomingRebasedToPersistedVersion);
-        return string.Equals(existingVersion.Hash, compatibilityHash, StringComparison.Ordinal);
-    }
-
-    private bool IsInputPresentationOnlyChange(
-        ActivityDefinition definition,
-        IActivityDefinitionVersion existingVersion,
-        IActivityDefinitionVersion incomingVersion)
-    {
-        var existingStripped = WithStrippedInputPresentation(existingVersion, definition);
-        var incomingStripped = WithStrippedInputPresentation(incomingVersion, incomingVersion.Definition);
-        // The refresh keeps the stored activity versions, so the source may not ask for later ones.
-        return string.Equals(
-                hasher.Hash(definition, existingStripped),
-                hasher.Hash(incomingVersion.Definition, incomingStripped),
-                StringComparison.Ordinal)
-            && ActivityPins.AreMetBy(incomingVersion.DescriptorPayload, existingVersion.DescriptorPayload);
-    }
-
-    /// <summary>The stored version holds the activity versions of the host that stored it, so both sides move to the installed ones.</summary>
-    private ActivityDefinitionVersionModel WithStrippedInputPresentation(
-        IActivityDefinitionVersion version,
-        IActivityDefinition definition) =>
-        new(
-            Id: version.Id,
-            Version: version.Version,
-            DefinitionId: version.DefinitionId,
-            ProviderKey: version.ProviderKey,
-            ProviderSchemaVersion: version.ProviderSchemaVersion,
-            ConsumerKey: version.ConsumerKey,
-            ConsumerSchemaVersion: version.ConsumerSchemaVersion,
-            DescriptorPayload: ActivityPins.MoveToInstalled(version.DescriptorPayload, activityRegistry).Json,
-            SourceKind: version.SourceKind,
-            SourceId: version.SourceId,
-            Definition: definition,
-            Inputs: version.Inputs.Select(input => input with { Tier = null, DisplayName = string.Empty, Description = null }).ToArray(),
-            Outputs: version.Outputs,
-            DesignFacets: version.DesignFacets,
-            ExecutionType: version.ExecutionType,
-            Hash: string.Empty);
-
-    private void LogSkipBuildMetadataOnlyDuplicate(
-        string definitionId,
-        string activityTypeKey,
-        string persistedVersion,
-        string incomingVersion)
-    {
-        if (logger.IsEnabled(LogLevel.Information))
-            logger.LogInformation(
-                "Reconciliation: skipping build-metadata-only duplicate. Definition '{key}' (id = '{id}'), persisted version {persistedVersion}, incoming version {incomingVersion}.",
-                activityTypeKey,
-                definitionId,
-                persistedVersion,
-                incomingVersion);
     }
 
     /// <summary>

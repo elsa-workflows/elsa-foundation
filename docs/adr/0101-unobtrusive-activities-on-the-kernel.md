@@ -247,7 +247,7 @@ public IEnumerable<ActivityRegistration> Activities() => operations.Select(opera
   connections and fault codes. A test runs each rule against both. A resumed activity gets the inputs of its first call.
 - Inputs have the built-in types or `Any`. Another .NET type, a converter on a property and children need a class.
 - A source reads what the host already has, never the network, and its activities stay the same while the host runs. Every
-  service scope that resolves the registry reads it, so it keeps what it parsed. An activity whose descriptor changed needs a new version.
+  service scope that resolves the registry reads it, so it keeps what it parsed. An activity whose contract changed needs a new version.
 
 **Availability (absorbs #6757).** A registration can say that its activity does not run on this host, with a
 reason an author can act on:

@@ -249,7 +249,7 @@ public interface IActivityRegistry
 /// </summary>
 /// <remarks>
 /// A source reads what the host already has, never the network: a workflow must also load while a remote server is down. Its
-/// activities stay the same while the host runs, and one whose descriptor changed needs a new version.
+/// activities stay the same while the host runs, and one whose contract changed needs a new version.
 /// </remarks>
 public interface IActivitySource
 {

@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:18e85f1f3a2df10b8c550047a8c47617075a51b7f0687a99b3db88b11f82592f",
-    "artifactId": "artifact-18e85f1f3a2d",
+    "artifactHash": "sha256:2ef3ed1fdda2d635c9ff8144ae247881aed95111ed1dbda132ac41b375811933",
+    "artifactId": "artifact-2ef3ed1fdda2",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -38,7 +38,7 @@
                     "defaultSyntax": null,
                     "defaultValue": null,
                     "description": null,
-                    "displayName": "Text",
+                    "displayName": null,
                     "isCredential": false,
                     "isNullable": true,
                     "isSensitive": false,
@@ -60,11 +60,11 @@
                 "outcomes": [],
                 "outputs": [],
                 "presentation": {
-                  "category": "Tests",
+                  "category": null,
                   "description": null,
                   "icon": null,
                   "isDiscoverable": true,
-                  "name": "Test Write Line Activity",
+                  "name": "Test.WriteLine",
                   "palette": null
                 },
                 "result": {
@@ -124,11 +124,11 @@
         "outcomes": [],
         "outputs": [],
         "presentation": {
-          "category": "Tests",
+          "category": null,
           "description": null,
           "icon": null,
           "isDiscoverable": true,
-          "name": "Pinned Sequence",
+          "name": "Sample.Sequence",
           "palette": null
         },
         "result": {
@@ -142,7 +142,7 @@
             "childProperty": null,
             "collectionProperty": null,
             "conditionProperty": null,
-            "displayName": "Activities",
+            "displayName": "Sequence.Activities",
             "itemIdProperty": null,
             "key": "Sequence.Activities",
             "labelProperty": null,

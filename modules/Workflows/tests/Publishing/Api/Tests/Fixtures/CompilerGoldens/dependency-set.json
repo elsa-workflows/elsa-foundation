@@ -18,8 +18,8 @@
     }
   ],
   "identity": {
-    "artifactHash": "sha256:7367758520bd664f9810ab44d922ea7e9bbb4eab444bb789ca73ae71025117cd",
-    "artifactId": "artifact-7367758520bd",
+    "artifactHash": "sha256:0b669ea8e5bf94e4cf2921a2ca0f51e0b8bc861aa41195663b82ac43f1cbe8c4",
+    "artifactId": "artifact-0b669ea8e5bf",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -53,7 +53,7 @@
                     "defaultSyntax": null,
                     "defaultValue": null,
                     "description": null,
-                    "displayName": "Text",
+                    "displayName": null,
                     "isCredential": false,
                     "isNullable": true,
                     "isSensitive": false,
@@ -75,11 +75,11 @@
                 "outcomes": [],
                 "outputs": [],
                 "presentation": {
-                  "category": "Tests",
+                  "category": null,
                   "description": null,
                   "icon": null,
                   "isDiscoverable": true,
-                  "name": "Test Write Line Activity",
+                  "name": "Test.WriteLine",
                   "palette": null
                 },
                 "result": {
@@ -142,7 +142,7 @@
                     "defaultSyntax": null,
                     "defaultValue": null,
                     "description": null,
-                    "displayName": "Text",
+                    "displayName": null,
                     "isCredential": false,
                     "isNullable": true,
                     "isSensitive": false,
@@ -164,11 +164,11 @@
                 "outcomes": [],
                 "outputs": [],
                 "presentation": {
-                  "category": "Tests",
+                  "category": null,
                   "description": null,
                   "icon": null,
                   "isDiscoverable": true,
-                  "name": "Test Write Line Activity",
+                  "name": "Test.WriteLine",
                   "palette": null
                 },
                 "result": {
@@ -228,11 +228,11 @@
         "outcomes": [],
         "outputs": [],
         "presentation": {
-          "category": "Tests",
+          "category": null,
           "description": null,
           "icon": null,
           "isDiscoverable": true,
-          "name": "Pinned Sequence",
+          "name": "Sample.Sequence",
           "palette": null
         },
         "result": {
@@ -246,7 +246,7 @@
             "childProperty": null,
             "collectionProperty": null,
             "conditionProperty": null,
-            "displayName": "Activities",
+            "displayName": "Sequence.Activities",
             "itemIdProperty": null,
             "key": "Sequence.Activities",
             "labelProperty": null,

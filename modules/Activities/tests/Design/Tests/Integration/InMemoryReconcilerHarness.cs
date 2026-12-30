@@ -63,7 +63,6 @@ internal static class InMemoryReconcilerHarness
 
         return new ActivityVersionReconciler(
             logger ?? NullLogger<ActivityVersionReconciler>.Instance,
-            hasher,
             publisher,
             Options.Create(new ActivityVersionReconcilerOptions { DuplicateHandling = duplicateHandling }),
             definitionStore,
@@ -82,6 +81,9 @@ internal static class InMemoryReconcilerHarness
         public List<ActivityDefinition> Definitions { get; } = [];
         public List<ActivityDefinitionVersion> Versions { get; } = [];
         public List<ActivityDefinitionAuthoringState> Authoring { get; } = [];
+
+        /// <summary>What another host writes to the row just before the next refresh of it.</summary>
+        public IActivityDefinitionVersion? WrittenByAnotherHost { get; set; }
     }
 
     public sealed class InMemorySource(string sourceId, string sourceKind, params ActivityVersionReconciliationModel[] models) : IActivityReconciliationSource
@@ -136,49 +138,23 @@ internal static class InMemoryReconcilerHarness
         }
     }
 
-    internal static IRefreshActivityDefinitionVersionCommand RefreshCommand(CatalogStore store) =>
-        new InMemoryRefreshVersionCommand(store);
-
     private sealed class InMemoryRefreshVersionCommand(CatalogStore store) : IRefreshActivityDefinitionVersionCommand
     {
-        public Task RefreshPaletteHintsAsync(DesignOperationKey operationKey, ActivityDefinitionVersion version,
-            string? expectedOldFacetsSource, CancellationToken cancellationToken = default)
+        public Task<bool> ExecuteAsync(ActivityDefinitionVersion stored, IActivityDefinitionVersion incoming, CancellationToken cancellationToken = default)
         {
-            var persisted = store.Versions.Single(item => item.Id == version.Id);
-            persisted.DesignFacets = version.DesignFacets;
-            persisted.LastModifiedAt = DateTimeOffset.UtcNow;
-            version.LastModifiedAt = persisted.LastModifiedAt;
-            return Task.CompletedTask;
+            if (store.WrittenByAnotherHost is { } other)
+            {
+                store.WrittenByAnotherHost = null;
+                Write(stored, other);
+                return Task.FromResult(false);
+            }
+
+            Write(stored, incoming);
+            return Task.FromResult(true);
         }
 
-        public Task RefreshAsync(
-            DesignOperationKey operationKey,
-            ActivityDefinitionVersion version,
-            string? expectedOldHash,
-            CancellationToken cancellationToken = default)
-        {
-            var persisted = store.Versions.Single(item => item.Id == version.Id);
-            switch (ActivityDefinitionVersionRefresh.Classify(persisted.Hash, expectedOldHash, version.Hash))
-            {
-                case ActivityDefinitionVersionRefresh.Outcome.Write:
-                    persisted.Inputs = version.Inputs;
-                    persisted.Hash = version.Hash;
-                    persisted.LastModifiedAt = DateTimeOffset.UtcNow;
-                    version.LastModifiedAt = persisted.LastModifiedAt;
-                    return Task.CompletedTask;
-                case ActivityDefinitionVersionRefresh.Outcome.AlreadyWritten:
-                    version.LastModifiedAt = persisted.LastModifiedAt;
-                    return Task.CompletedTask;
-                default:
-                    throw new ActivityVersionHashMismatchException(
-                        definitionId: version.DefinitionId,
-                        activityTypeKey: version.Definition?.ActivityTypeKey ?? version.DefinitionId,
-                        persistedVersion: persisted.Version,
-                        incomingVersion: version.Version,
-                        persistedHash: persisted.Hash,
-                        incomingHash: version.Hash ?? string.Empty);
-            }
-        }
+        private static void Write(ActivityDefinitionVersion stored, IActivityDefinitionVersion version) =>
+            (stored.Inputs, stored.Outputs, stored.DesignFacets) = (version.Inputs, version.Outputs, version.DesignFacets);
     }
 
     private sealed class InMemoryActivityDefinitionStore(List<ActivityDefinition> items) : IActivityDefinitionStore

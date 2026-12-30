@@ -149,7 +149,6 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
         services.AddSingleton<IPersistenceAccessContextBinder>(access);
         services.AddSingleton<IActivityVersionReconciler>(new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            new DefaultActivityDefinitionHasher(),
             new DirectPublisher(incoming),
             Options.Create(new ActivityVersionReconcilerOptions()),
             stores,
@@ -194,7 +193,6 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
         services.AddSingleton<IActivitySourceVersionPublisher>(publisher);
         services.AddSingleton<IActivityVersionReconciler>(new ActivityVersionReconciler(
             NullLogger<ActivityVersionReconciler>.Instance,
-            new DefaultActivityDefinitionHasher(),
             new DirectPublisher(incoming),
             Options.Create(new ActivityVersionReconcilerOptions()),
             stores,
