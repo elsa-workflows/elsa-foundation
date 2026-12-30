@@ -41,7 +41,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
 
         public Store(string provider, Func<string, CancellationToken, Task> migrate, Func<IPostgreSqlDataSources?>? dataSources, EngineStoreHost host) =>
             (_provider, _migrate, _dataSources, _host, _pressure) =
-                (provider, migrate, dataSources, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond, selectGroup: host.SelectGroup));
+                (provider, migrate, dataSources, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond, selectGroup: host.SelectGroup, groups: host.Groups));
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
@@ -67,7 +67,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The engine store has no connection string."), token);
             await using var db = OpenDatabase();
-            await db.PrepareMigratedStoreAsync(Defaults.ServerPartitions, token, _host.GroupOwners.Count);
+            await db.PrepareMigratedStoreAsync(Defaults.ServerPartitions, token, _host.Groups.Select(group => group.Number).DefaultIfEmpty().Max());
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
@@ -137,8 +137,8 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };
             for (var index = 1; index < settings.InlineStarts.CommitOwners; index++) Add($"{_host.Node}-local-{index}");
-            for (var group = 1; group <= _host.GroupOwners.Count; group++)
-                for (var index = 1; index <= _host.GroupOwners[group - 1]; index++) Add(ActorOwners.NodeOfGroup(group, $"{_host.Node}-local-{index}"));
+            foreach (var group in _host.Groups)
+                for (var index = 1; index <= group.Owners; index++) Add(ActorOwners.NodeOfGroup(group.Number, $"{_host.Node}-local-{index}"));
             return new LocalOwners(owners, workers, settings);
 
             void Add(string node) => owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));

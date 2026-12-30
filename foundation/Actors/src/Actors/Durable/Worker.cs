@@ -3310,7 +3310,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private void Apply(TurnOutcome unit, Queue<long>? seqs, bool handOver, CancellationToken cancellationToken, ReplyRelease release, IReadOnlySet<int>? fenced = null,
         long handOverDue = long.MaxValue)
     {
-        EngineMetrics.Outcomes.Landed(unit);
+        EngineMetrics.Outcomes.Landed(unit, _options.WorkloadClassOf?.Invoke(unit.Instance));
         TaskCompletionSource<InlineRootResult>? inlineReceipt = null;
         if (!unit.InMemory && (unit.Slot?.Row?.FoundationInlineBirth is not null ||
             unit.Row?.FoundationInlineBirth is not null ||

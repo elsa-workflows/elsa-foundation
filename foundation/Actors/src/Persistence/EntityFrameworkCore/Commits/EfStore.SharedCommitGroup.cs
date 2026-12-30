@@ -1,6 +1,6 @@
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-// Group commit of the shared first-turn steps of the local owners of one database (#6350 item 3, CommitGroup.cs). The
+// Group commit of the shared first-turn steps of the local owners of the same partitions (#6350 item 3, CommitGroup.cs). The
 // steps of several owners become one commit under one Runtime protection of the publications their starts name.
 internal sealed partial class EfStore
 {

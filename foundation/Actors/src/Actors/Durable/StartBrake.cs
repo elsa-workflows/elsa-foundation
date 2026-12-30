@@ -39,7 +39,8 @@ namespace Elsa.Actors.Durable;
 /// The caller decides which starts these apply to: only those that somebody outside the engine asks for.
 /// </para>
 /// </summary>
-internal sealed class StartBrake(TimeProvider clock)
+/// <param name="groups">The partition groups that the metrics and the log give a name.</param>
+internal sealed class StartBrake(TimeProvider clock, IReadOnlyList<PartitionGroup>? groups = null)
 {
     private sealed class Owner(string node)
     {
@@ -89,9 +90,9 @@ internal sealed class StartBrake(TimeProvider clock)
     internal void LogTo(ILogger logger) => Changed = (group, behind, wait) =>
     {
         if (group > 0 && behind)
-            logger.LogWarning("A new workflow of partition group {Group} would wait {Wait} on this host before it begins. Until the host has " +
-                "caught up, new starts for that group are refused as NodeBusy. Other starts are not held back.", group, wait);
-        else if (group > 0) logger.LogInformation("This host has caught up with partition group {Group}. It takes new starts for it again.", group);
+            logger.LogWarning("A new workflow of class {WorkloadClass} would wait {Wait} on this host before it begins. Until the host has " +
+                "caught up, new starts of that class are refused as NodeBusy. Other starts are not held back.", NameOf(group), wait);
+        else if (group > 0) logger.LogInformation("This host has caught up with class {WorkloadClass}. It takes new starts of it again.", NameOf(group));
         else if (behind)
             logger.LogWarning("A new workflow would wait {Wait} on this host before it begins. Until the host has caught up, new starts for it " +
                 "are refused as NodeBusy. Timers, schedules, events and running workflows are not held back.", wait);
@@ -236,14 +237,23 @@ internal sealed class StartBrake(TimeProvider clock)
     /// <summary>The refusal of a start that would wait too long. Its caller may try again in a second.</summary>
     /// <param name="at">Where it was refused, for the metric: on arrival, or once it had a partition.</param>
     /// <param name="group">The group that it was for.</param>
-    private static RootAdmissionRefused Refused(string at, int group)
+    private RootAdmissionRefused Refused(string at, int group)
     {
         EngineMetrics.Add(Refusals, 1, [new("at", at), .. Of(group)]);
         return new(Contract.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>What tells the metrics of a group apart. Those of the ordinary partitions have no such tag.</summary>
-    private static KeyValuePair<string, object?>[] Of(int group) => group == 0 ? [] : [new("group", group)];
+    private KeyValuePair<string, object?>[] Of(int group) => NameOf(group) is { } name ? [new(EngineMetrics.WorkloadClass, name)] : [];
+
+    internal bool NamesGroups => groups is { Count: > 0 };
+
+    /// <summary>The name of <paramref name="group"/>, or null for the ordinary partitions. A host that takes over a group which it doesn't know has only its number.</summary>
+    internal string? NameOf(int group) => group == 0 ? null : NameOfGroup(group);
+
+    // Apart, because the search allocates, also when nothing calls it, and a host without groups asks at every start.
+    private string NameOfGroup(int group) =>
+        groups?.FirstOrDefault(known => known.Number == group)?.Name ?? FormattableString.Invariant($"group-{group}");
 
     /// <summary>Says again whether the host is behind with <paramref name="group"/>, after a change to what waits for its owners or to their pace.</summary>
     private void Judge(int group)

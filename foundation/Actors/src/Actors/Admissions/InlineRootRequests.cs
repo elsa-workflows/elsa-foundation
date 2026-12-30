@@ -17,7 +17,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     /// <summary>How many local owners of the ordinary partitions attach to this edge. Committed starts rotate over them.</summary>
     public int CommitOwners { get; init; } = 1;
     /// <summary>
-    /// Whether the attached owners share their committed first turns: under load, the first turns that several owners
+    /// Whether the attached owners of the same partitions share their committed first turns: under load, the first turns that several owners
     /// commit at the same time go in one transaction (group commit). On by default; it applies only with
     /// <see cref="AtomicPrimaryProtection"/> and more than one owner.
     /// </summary>
@@ -41,12 +41,19 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     public Action<ActorCore.StartSpec>? OnUnsavedFault { get; init; }
 
     private readonly object _gate = new();
-    private CommitGroup? _commitGroup;
     private readonly ActorCore.BoundScope? _additionalScope;
     private sealed record Owner(IInlineRootStore Store, InlineStartOwner Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
+    /// <summary>The owners of one partition group, or of the ordinary partitions. A group that is busy holds back no commit of another.</summary>
+    private sealed class OwnerGroup
+    {
+        internal List<Owner> Owners { get; } = [];
+        internal CommitGroup? Commits { get; set; }
+        internal int NextCommitOwner { get; set; }
+    }
+
     private readonly List<Owner> _owners = [];
-    private readonly List<Owner>[] _ownersOfGroup = [.. Enumerable.Range(0, PartitionGroups.Most + 1).Select(_ => new List<Owner>())];
-    private int _nextCommitOwner;
+    private readonly OwnerGroup[] _groups = [.. Enumerable.Range(0, PartitionGroups.Most + 1).Select(_ => new OwnerGroup())];
+    private RootAdmissionPressure? _pressure;   // every owner of the host shares it
     private bool _closed;
     private int _pendingSettlements;
     private TaskCompletionSource? _settlementsDrained;
@@ -64,44 +71,46 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         _additionalScope = additionalScope;
     }
 
-    internal Task PrepareAsync(IInlineRootStore store, CancellationToken token)
+    /// <param name="group">The partition group of the owner that uses <paramref name="store"/>.</param>
+    /// <param name="owners">How many owners this host runs for that group.</param>
+    internal Task PrepareAsync(IInlineRootStore store, int group, int owners, CancellationToken token)
     {
         if (store.AdmissionPressure is null) throw new InvalidOperationException("Inline starts require the host's admission pressure.");
         return store.EnableInlineRootsAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (ActorCore.History)spec.History), material),
             protect, DeduplicationWindow, token, _additionalScope, AtomicPrimaryProtection,
-            AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
+            AtomicPrimaryProtection is not null && owners > 1 ? SharedCommitGroup(group) : null);
     }
 
-    private CommitGroup SharedCommitGroup()
+    private CommitGroup SharedCommitGroup(int group)
     {
         // Without group commit every step finds a free place, so it commits at once and alone; the diagnostics still count.
-        lock (_gate) return _commitGroup ??= new(GroupCommitStarts, GroupCommit ? GroupCommitInFlight : int.MaxValue);
+        lock (_gate) return _groups[group].Commits ??= new(GroupCommitStarts, GroupCommit ? GroupCommitInFlight : int.MaxValue);
     }
 
     /// <summary>
-    /// Diagnostics of the owners' group commit: group commits of two or more first-turn steps, the steps they took,
+    /// Diagnostics of the ordinary owners' group commit: group commits of two or more first-turn steps, the steps they took,
     /// and steps committed alone. Zero with one owner.
     /// </summary>
     public (long Groups, long GroupedSteps, long AloneSteps) GroupCommitCounts
     {
-        get { lock (_gate) return _commitGroup?.Counts ?? default; }
+        get { lock (_gate) return _groups[0].Commits?.Counts ?? default; }
     }
 
     /// <summary>
-    /// Diagnostics of the owners' first-turn commits: landed commits by their starts (buckets 1, 2, 3-4, 5-8, 9-16,
+    /// Diagnostics of the ordinary owners' first-turn commits: landed commits by their starts (buckets 1, 2, 3-4, 5-8, 9-16,
     /// 17-32, 33-64, 65+) and merged writes by their steps (index 1 holds 2 steps, ..., 8 holds 9 or more).
     /// </summary>
     public (long[] StartsPerCommit, long[] StepsPerGroup) GroupCommitSizes
     {
-        get { lock (_gate) return _commitGroup?.Sizes ?? (new long[8], new long[9]); }
+        get { lock (_gate) return _groups[0].Commits?.Sizes ?? (new long[8], new long[9]); }
     }
 
-    /// <summary>Diagnostics: the first-turn steps waiting for the group commit in flight.</summary>
+    /// <summary>Diagnostics: the first-turn steps of the ordinary owners that wait for the group commit in flight.</summary>
     public int GroupCommitWaiting
     {
-        get { lock (_gate) return _commitGroup?.Waiting ?? 0; }
+        get { lock (_gate) return _groups[0].Commits?.Waiting ?? 0; }
     }
 
     /// <summary>Diagnostics: how many attached owners hold a partition, and so can take a start. Owners take partitions over time.</summary>
@@ -120,11 +129,12 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     {
         lock (_gate)
         {
-            if (_closed || worker.Group == 0 && _ownersOfGroup[0].Count >= CommitOwners || _owners.Exists(owner => owner.Worker.SameWorkerAs(worker)))
+            if (_closed || worker.Group == 0 && _groups[0].Owners.Count >= CommitOwners || _owners.Exists(owner => owner.Worker.SameWorkerAs(worker)))
                 throw new InvalidOperationException("The local start edge received an unexpected owner attachment.");
             var owner = new Owner(store, worker, wake, replies);
             _owners.Add(owner);
-            _ownersOfGroup[worker.Group].Add(owner);
+            _groups[worker.Group].Owners.Add(owner);
+            _pressure = store.AdmissionPressure;
         }
     }
 
@@ -135,7 +145,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         {
             _closed = true;
             _owners.Clear();
-            foreach (var owners in _ownersOfGroup) owners.Clear();
+            foreach (var group in _groups) group.Owners.Clear();
         }
     }
 
@@ -215,7 +225,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         string? commitReceipt = null)
     {
         HeldRootRequests? replies;
-        lock (_gate) replies = _ownersOfGroup[0].FirstOrDefault()?.Replies;
+        lock (_gate) replies = _groups[0].Owners.FirstOrDefault()?.Replies;
         var offer = new InlineOffer(new(InlineStartDisposition.Unavailable));
         if (selectedScope is not { } held || replies is null)
         {
@@ -316,17 +326,18 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
         if (start.Type != actorType || InlineStartRules.CreateInlineSpec(operationId, start) is not { } trusted || !validate(start, material))
             return new(new(InlineStartDisposition.Refused));
+        // Only a run that is saved with its first turn goes to a group. Others, such as test runs, stay with the ordinary owners.
+        // The host's rule runs outside the gate, because every other start waits for that.
+        var group = _groups[commitReceipt is not null && Volatile.Read(ref _pressure) is { } pressure ? pressure.GroupOf(selectedScope.Tenant, trusted) : 0];
         lock (_gate)
         {
-            if (token.IsCancellationRequested || _owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
-            // A run that is saved from its first turn on stays in the group that its start selects. One that may never be saved needs no partition.
-            var group = commitReceipt is not null ? _owners[0].Store.AdmissionPressure!.GroupOf(selectedScope.Tenant, trusted) : 0;
-            var owners = _ownersOfGroup[group];
+            if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
+            var owners = group.Owners;
             if (owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
             if (commitReceipt is not null && owners.Count > 1)
             {
-                var startAt = _nextCommitOwner % owners.Count;
-                _nextCommitOwner = startAt + 1;
+                var startAt = group.NextCommitOwner % owners.Count;
+                group.NextCommitOwner = startAt + 1;
                 for (var offset = 0; offset < owners.Count; offset++)
                 {
                     var outcome = OfferTo(owners[(startAt + offset) % owners.Count]);

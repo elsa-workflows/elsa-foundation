@@ -30,7 +30,9 @@ internal static class ServerPartitionGroupChecks
         Check(await ServerDatabase.IsEmptyAsync(db, token), "the check has an empty database");
         await ProductStore.PrepareAsync(Open, token, Ordinary);
         // This host starts workflows and runs none.
-        var pressure = RootAdmissionPressure.CreateDefault(selectGroup: (_, start, _) => start.Definition == BatchParent ? 1 : 0);
+        var usesGroup = true;
+        var pressure = RootAdmissionPressure.CreateDefault(selectGroup: (_, start) => usesGroup && start.Definition == BatchParent ? 1 : 0,
+            groups: [new(1, "batch", Owners: 1)]);
         var ingress = await ServerHosting.OpenFoundationAsync(Open, actor.Type,
             ServerHosting.CreateRequests(Open, "edge", actor.Type, deduplicationWindow: null, pressure), cancellationToken: token);
         var tenant = ContractScopes.Bind("partition-groups");
@@ -68,6 +70,12 @@ internal static class ServerPartitionGroupChecks
         await using var restarted = await StartOwnerAsync("restarted");
         await StartBothAsync();
         await WaitAsync("hosts that no longer know the group finish what is left in it", AllEndedAsync);
+
+        var first = await SendAsync("repeated", BatchParent);
+        usesGroup = false;
+        var again = await SendAsync("repeated", BatchParent);
+        Check(first.Outcome == ActorCore.AdmissionOutcome.Accepted && again.Outcome == ActorCore.AdmissionOutcome.Duplicate && again.Actor == first.Actor,
+            "a start that is repeated after the host changed its rule is the start from before");
         Check(early.Errors + later.Errors + restarted.Errors == 0, "no owner reported an error");
         return 0;
 
@@ -85,11 +93,13 @@ internal static class ServerPartitionGroupChecks
         {
             for (var index = 0; index < starts; index++)
             {
-                var admission = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(actor.Type, TypeData: parent)), "start-" + started++,
-                    ActorCore.Kinds.Start, cancellationToken: token);
+                var admission = await SendAsync("start-" + started++, parent);
                 if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException($"Expected a start to be accepted, got {admission}.");
             }
         }
+
+        ValueTask<ActorCore.Admission> SendAsync(string key, string parent) =>
+            ingress.SendAsync(tenant, new ActorCore.Target.Start(new(actor.Type, TypeData: parent)), key, ActorCore.Kinds.Start, cancellationToken: token);
 
         Task<bool> AllEndedAsync() => Task.FromResult(actor.Ended.Count == started);
 

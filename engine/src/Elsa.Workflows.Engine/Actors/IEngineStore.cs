@@ -1,5 +1,6 @@
 using Elsa.Actors.Admissions;
 using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
 using JobWorkerSettings = Elsa.Workflows.Engine.Durable.JobWorkerSettings;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
@@ -38,12 +39,12 @@ public sealed record EngineStoreHost(string Node, string ActorType, string Sched
     int TenantRequestsPerSecond)
 {
     /// <summary>
-    /// How many owners this host runs for each partition group, beside its ordinary owners. The first number is for group 1. A store of
-    /// several hosts gets the partitions of these groups when it is prepared.
+    /// The partition groups that this host serves beside the ordinary partitions. A store of several hosts gets their partitions when it is
+    /// prepared; a store of one host ignores groups.
     /// </summary>
-    public IReadOnlyList<int> GroupOwners { get; init; } = [];
+    public IReadOnlyList<PartitionGroup> Groups { get; init; } = [];
 
-    /// <summary>Says in which partition group a start runs. Without it every start goes to the ordinary partitions.</summary>
+    /// <summary>Says in which of the <see cref="Groups"/> a start runs. Without it every start goes to the ordinary partitions.</summary>
     public SelectStartGroup? SelectGroup { get; init; }
 
     internal void RequireOwner(EngineOwnerSettings settings)

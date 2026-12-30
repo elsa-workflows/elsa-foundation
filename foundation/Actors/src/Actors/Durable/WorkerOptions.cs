@@ -112,6 +112,8 @@ internal sealed record WorkerOptions
     /// nor throw.
     /// </summary>
     internal Action<TimeSpan, int>? OnWorked { get; init; }
+    /// <summary>The workload class of an instance, for the metrics, or null for ordinary work. Unset on a host without classes.</summary>
+    internal Func<string, string?>? WorkloadClassOf { get; init; }
     /// <summary>Called at the start of each drain round, outside its retry; for fault witnesses.</summary>
     internal Action? BeforeDrainRound { get; init; }
     /// <summary>Called where a drain round judges the heartbeat answer, inside its retry; for transient-error witnesses.</summary>

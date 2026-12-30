@@ -267,11 +267,14 @@ qualified here. Proxies and multi-host connection strings require separate verif
 ## Partition groups
 
 A database may have up to four groups of 64 extra partitions behind the ordinary ones (`PartitionGroups`). A group is meant for one
-workload class: a kind of work, such as batches, that gets hosts of its own so that other work never waits for it. Nothing
-creates a group yet.
+workload class: a kind of work, such as batches, that gets owners of its own so that other work never waits for it. No host
+setting creates a group yet.
 
 - **The address of existing work never changes.** Events, schedules and names that a caller chose are hashed over the ordinary
   partitions, whose number is in the reference issuer's row. So a group only adds rows, at the end, and no start goes there by hash.
+- **A start goes to a group because the host says so.** A start asks `SelectStartGroup` before it gets its partition, and
+  everything that it starts itself follows it. A run that may never be saved needs no partition and stays with the ordinary owners.
+  An occurrence of a schedule stays in the ordinary partitions, because its address follows from its name.
 - **The name of a node tells which group it serves**: it ends with `-group-1` to `-group-4`. Every host can read that from the node
   records that it reads anyway. The nodes of a group share only its partitions, and the other nodes share the ordinary ones.
 - **Work in a group is never left behind.** When a group has had no live node for one lease, the ordinary nodes share its

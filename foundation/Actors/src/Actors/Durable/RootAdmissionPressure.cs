@@ -20,11 +20,17 @@ public enum RootAdmissionKind
 }
 
 /// <summary>
-/// Says in which partition group (<see cref="PartitionGroups"/>) a start runs, with everything that it starts itself. 0 is the ordinary
-/// partitions. The database must have the group, and the answer for one start must not change while it is admitted.
+/// Says in which partition group (<see cref="PartitionGroup"/>) a start runs, with everything that it starts itself: 0 for the ordinary
+/// partitions, or the number of a group that the host knows.
 /// </summary>
+/// <remarks>
+/// It is asked before any work in the database, on the caller's thread, and sometimes more than once. So it answers quickly, from memory,
+/// and the same for the same start. It is not asked for a child, which follows its parent, nor for an occurrence of a schedule and a run
+/// that may never be saved, which stay in the ordinary partitions. It can't tell from <see cref="StartSpec.Ephemeral"/> whether the run is saved:
+/// a first turn that runs in memory before it is saved carries that mark too.
+/// </remarks>
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
-public delegate int SelectStartGroup(string tenant, StartSpec start, RootAdmissionKind kind);
+public delegate int SelectStartGroup(string tenant, StartSpec start);
 
 /// <summary>
 /// What one host admits. The owners of a host share one instance, so a tenant gets the same rate however many owners run,
@@ -47,6 +53,7 @@ public sealed class RootAdmissionPressure
     private readonly TimeProvider _time;
     private readonly Rate _ordinaryRate;
     private readonly Rate _operatorRate;
+    private readonly IReadOnlyList<PartitionGroup> _groups;
     private HashSet<int> _full = [];
     private Func<CancellationToken, Task>? _coldRead;
     private long _lastColdRead;
@@ -59,13 +66,17 @@ public sealed class RootAdmissionPressure
 
     /// <param name="tenantRequestsPerSecond">Also the burst: after a quiet second a tenant may send this many at once.</param>
     /// <param name="selectGroup">Without it every start goes to the ordinary partitions.</param>
+    /// <param name="groups">The partition groups that this host knows. <paramref name="selectGroup"/> can only answer one of these.</param>
     public static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond, TimeProvider? timeProvider = null,
-        SelectStartGroup? selectGroup = null) => new(
+        SelectStartGroup? selectGroup = null, IReadOnlyList<PartitionGroup>? groups = null) => new(
         new(10_000, 8_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
-        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider) { SelectGroup = selectGroup };
+        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider, groups)
+    {
+        SelectGroup = selectGroup
+    };
 
     internal RootAdmissionPressure(BacklogOptions backlog, int ordinaryCapacity, int operatorCapacity,
-        Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null)
+        Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null, IReadOnlyList<PartitionGroup>? groups = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ordinaryCapacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(operatorCapacity);
@@ -80,7 +91,8 @@ public sealed class RootAdmissionPressure
         _ordinary = new(ordinaryCapacity, ordinaryCapacity);
         _operators = new(operatorCapacity, operatorCapacity);
         _time = timeProvider ?? TimeProvider.System;
-        Brake = new(_time);
+        _groups = groups ?? [];
+        Brake = new(_time, _groups);
         _ordinaryRate = ordinaryRate;
         _operatorRate = operatorRate;
     }
@@ -137,14 +149,26 @@ public sealed class RootAdmissionPressure
 
     /// <summary>Begins a start that is due for something that was stored earlier.</summary>
     public Attempt BeginTriggeredStart(string tenant, StartSpec start) =>
-        Begin(tenant, RootAdmissionKind.TriggeredStart, GroupOf(tenant, start, RootAdmissionKind.TriggeredStart));
+        Begin(tenant, RootAdmissionKind.TriggeredStart, GroupOf(tenant, start));
 
-    internal int GroupOf(string tenant, StartSpec start, RootAdmissionKind kind = RootAdmissionKind.Start) => SelectGroup?.Invoke(tenant, start, kind) ?? 0;
+    /// <summary>The partition group in which <paramref name="start"/> runs when it is admitted now.</summary>
+    internal int GroupOf(string tenant, StartSpec start)
+    {
+        var group = SelectGroup?.Invoke(tenant, start) ?? 0;
+        // Nothing would ever run a start in a group that the database doesn't have.
+        return group == 0 || Find(group) is not null ? group
+            : throw new InvalidOperationException($"The host places a start in partition group {group}, which is not one of its groups.");
+    }
+
+    /// <summary>How many owners this host runs for <paramref name="group"/>.</summary>
+    internal int OwnersOf(int group) => Find(group)?.Owners ?? 0;
+
+    private PartitionGroup? Find(int group) => _groups.FirstOrDefault(known => known.Number == group);
 
     /// <summary>
     /// Refuses a start that a caller outside the engine asks for, before any work in the database, when its tenant has used up its rate or
-    /// when every owner of its partition group is on a host that is behind. That also refuses a caller that repeats a start which was accepted: it gets its first
-    /// answer once there is room again.
+    /// when every owner of its partition group is on a host that is behind. That also refuses a caller that repeats a start which was
+    /// accepted: it gets its first answer once there is room again.
     /// </summary>
     public void RequireRoomForStart(string tenant, StartSpec start) => RequireRoomForStart(tenant, GroupOf(tenant, start));
 
