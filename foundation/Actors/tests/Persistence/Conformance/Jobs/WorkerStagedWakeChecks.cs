@@ -22,7 +22,7 @@ public static partial class WorkerStagedWakeChecks
         var store = new Store();
         var actor = new Actor();
         var errors = new ConcurrentQueue<Exception>();
-        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var pickup = CheckJobWorkers.For(Tenant, actor, (_, _) => ValueTask.FromResult(true));
         var loop = pickup.RunAsync(store, adapter, store.AcceptAsync, TailScope + 1, _ => true, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromSeconds(3), stop.Token);

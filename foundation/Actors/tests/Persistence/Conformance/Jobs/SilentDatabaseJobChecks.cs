@@ -21,7 +21,7 @@ public static partial class WorkerStagedWakeChecks
             finally { stopped.TrySetResult(); }
             return null;
         });
-        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
         var loop = CheckJobWorkers.For(Tenant, actor, (_, _) => ValueTask.FromResult(true), SilentStore.Lease).RunAsync(silent, adapter, store.AcceptAsync,
             TailScope + 1, _ => true, () => stop.IsCancellationRequested, _ => { }, TimeSpan.FromMinutes(1), stop.Token);
         try
@@ -48,7 +48,7 @@ public static partial class WorkerStagedWakeChecks
         database.OnlyBrokenPartition = onlyBrokenPartition;
         database.LastPartition = partitions - 1;
         var actor = new Actor((_, _) => throw new InvalidOperationException("No job can start."));
-        var adapter = new ActorAdapter(new Headers(), actor, new Store().WorkerIssuer, key => key, rootTimedJobClock: _ => ValueTask.FromResult(0L));
+        var adapter = new ActorAdapter(new Headers(), actor, new Store().WorkerIssuer, key => key);
         var loop = CheckJobWorkers.For(Tenant, actor, (_, _) => ValueTask.FromResult(true), TimeSpan.FromSeconds(1)).RunAsync(unreachable, adapter,
             (_, _, _) => throw new InvalidOperationException("No result was read."), partitions, _ => true, () => stop.IsCancellationRequested, _ => { },
             TimeSpan.FromMilliseconds(50), stop.Token);

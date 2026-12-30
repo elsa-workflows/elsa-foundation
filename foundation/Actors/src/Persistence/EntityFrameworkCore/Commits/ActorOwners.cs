@@ -46,7 +46,6 @@ public static class ActorOwners
         var watchdog = new Watchdog(Defaults.Lease, settings.EndProcess);
         var watched = watchdog.Watch(store);
         var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
-            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync,
             rootHeldReplies: true, auxiliaryActor: settings.AuxiliaryActor,
             local: settings.Held is not null ? (settings.Held.Pending, node) : null,
             supported: settings.Mappings.Select(m => m.Rule).ToArray());
@@ -201,7 +200,7 @@ public static class ActorOwners
         };
         var adapter = new ActorAdapter(
             store.WorkerHeaders(Bind(store, actor, auxiliaryActor, mappings)), actor, store.RootSelfIssuer,
-            rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
+            rootJobHandle: store.RootJobHandle, rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
             local: requests is null ? null : (requests.Pending, node),
             supported: mappings.Select(m => m.Rule).ToArray());
         var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);

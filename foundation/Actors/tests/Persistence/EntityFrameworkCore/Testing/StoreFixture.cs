@@ -32,7 +32,7 @@ public static class StoreFixture
         {
             var scope = store.BindOwner(ContributionMapping.Bind(workflow, schedule, mappings));
             var adapter = new ActorAdapter(store.WorkerHeaders(scope), workflow, store.RootSelfIssuer, store.RootJobHandle,
-                store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, schedule, supported: mappings.Select(m => m.Rule).ToArray());
+                rootHeldReplies: true, schedule, supported: mappings.Select(m => m.Rule).ToArray());
             // Nothing here renews the lease, so it must outlast a case on a slow machine.
             return new Worker("owner", 0, store, adapter, new WorkerOptions { Lease = TimeSpan.FromHours(1) });
         }
