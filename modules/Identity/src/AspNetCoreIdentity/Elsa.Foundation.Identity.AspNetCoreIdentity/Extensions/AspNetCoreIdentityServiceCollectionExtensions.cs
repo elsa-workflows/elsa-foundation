@@ -5,6 +5,7 @@ using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
+using Elsa.Foundation.Identity.AspNetCoreIdentity.PasswordSignIn;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 using Elsa.Persistence.Core.Extensions;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Extensions;
 
@@ -38,7 +40,8 @@ public static class AspNetCoreIdentityServiceCollectionExtensions
         if (configure is not null)
             services.Configure(configure);
 
-        services.AddOptions<AspNetCoreIdentityOptions>();
+        services.AddOptions<AspNetCoreIdentityOptions>().Validate(options => options.MinimumPasswordLength is >= 6 and <= 128,
+            "The minimum password length must be from 6 to 128.");
         services.AddOptions<LoginPageOptions>().Configure<IConfiguration>((options, configuration) =>
             configuration.GetSection("Identity:Login").Bind(options));
         services.AddHttpContextAccessor();
@@ -68,6 +71,9 @@ public static class AspNetCoreIdentityServiceCollectionExtensions
             services.AddSingleton<UnknownRoleGrantReporter>();
             services.AddHostedService(sp => sp.GetRequiredService<UnknownRoleGrantReporter>());
             services.AddSingleton<IShellInitializer>(sp => sp.GetRequiredService<UnknownRoleGrantReporter>());
+            services.AddHostedService<PasswordSignInOffReporter>();
+            // In a shell after the seeders, because a connection isn't ready until the roles it gives exist.
+            services.AddShellInitializer<PasswordSignInOffReporter>(LifecyclePhase.Start, 0);
         }
 
         return services;
@@ -90,15 +96,13 @@ public static class AspNetCoreIdentityServiceCollectionExtensions
         services.EnsureReplacementContract<ICanonicalUserSignInService, AspNetCoreIdentityCanonicalSignInService>();
 
         var builder = services
-            .AddIdentityCore<AspNetCoreIdentityUser>(options =>
-            {
-                options.User.RequireUniqueEmail = false;
-                options.Password.RequiredLength = 6;
-            })
+            .AddIdentityCore<AspNetCoreIdentityUser>(options => options.User.RequireUniqueEmail = false)
             .AddRoles<IdentityRole>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
+        services.AddOptions<IdentityOptions>().Configure<IOptions<AspNetCoreIdentityOptions>>((identity, options) =>
+            identity.Password.RequiredLength = options.Value.MinimumPasswordLength);
         services.AddScoped<IUserClaimsPrincipalFactory<AspNetCoreIdentityUser>, AspNetCoreIdentityUserClaimsPrincipalFactory>();
 
         services
