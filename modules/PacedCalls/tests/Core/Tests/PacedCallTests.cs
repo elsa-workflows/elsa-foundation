@@ -99,6 +99,15 @@ public sealed class PacedCallTests
     }
 
     [Fact]
+    public void The_text_for_logs_leaves_out_what_was_sent_and_received()
+    {
+        var call = NewCall() with { Request = "secret request", Response = "secret response" };
+
+        Assert.DoesNotContain("secret", call.ToString());
+        Assert.DoesNotContain("secret", CallResult.Accepted("secret response").ToString());
+    }
+
+    [Fact]
     public void Only_the_last_attempt_can_settle_a_call()
     {
         var first = Start(NewCall());

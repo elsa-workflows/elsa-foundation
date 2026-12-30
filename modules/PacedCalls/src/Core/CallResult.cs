@@ -6,6 +6,9 @@ public sealed record CallResult(CallResultKind Kind, string? Response, string? R
     /// <summary>Whether the endpoint gave a final answer, which also shows that it is up.</summary>
     public bool IsAnswer => Kind is CallResultKind.Accepted or CallResultKind.Rejected;
 
+    /// <summary>For logs, so without the response.</summary>
+    public override string ToString() => Reason is null ? $"{Kind}" : $"{Kind}: {Reason}";
+
     public static CallResult Accepted(string? response) => new(CallResultKind.Accepted, response, null);
     public static CallResult Rejected(string reason, string? response = null) => new(CallResultKind.Rejected, response, reason);
     public static CallResult Unavailable(string reason) => new(CallResultKind.Unavailable, null, reason);

@@ -66,6 +66,20 @@ public sealed class GradualPacingRuleTests
     }
 
     [Fact]
+    public void Test_calls_keep_the_minimum_interval_too()
+    {
+        var endpoint = _endpoint with { MinInterval = TimeSpan.FromMinutes(1), FailuresBeforeClosing = 1 };
+        var gate = _rule.TryStart(OpenGate(), 0, endpoint, Now)!;
+        gate = _rule.Settle(gate, Unavailable, false, endpoint, Now);
+        Assert.Null(_rule.TryStart(gate, 0, endpoint, Now.AddSeconds(59)));
+
+        gate = _rule.TryStart(gate, 0, endpoint, Now.AddMinutes(1))!;
+        gate = _rule.Settle(gate, Unavailable, true, endpoint, Now.AddMinutes(1));
+        Assert.Null(_rule.TryStart(gate, 0, endpoint, Now.AddSeconds(119)));
+        Assert.NotNull(_rule.TryStart(gate, 0, endpoint, Now.AddMinutes(2)));
+    }
+
+    [Fact]
     public void A_closed_gate_admits_one_test_call_after_the_test_delay()
     {
         var gate = ClosedGate();

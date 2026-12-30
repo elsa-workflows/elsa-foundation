@@ -194,6 +194,19 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
     }
 
     [SkippableFact]
+    public async Task A_call_that_may_have_arrived_is_not_sent_again_once_the_endpoint_no_longer_recognizes_repeats()
+    {
+        var store = Store();
+        await AddAsync(1);
+        var recognizing = _endpoint with { RecognizesRepeats = true };
+        await store.SettleAsync((await store.StartNextAsync(recognizing))!, CallResult.Unknown("timed out"), recognizing);
+
+        Assert.Null(await store.StartNextAsync(_endpoint));
+        Assert.Equal(1, await store.CleanUpAsync(_endpoint));
+        Assert.Equal(PacedCallOutcome.Unknown, (await store.FindAsync("call-0"))!.Outcome);
+    }
+
+    [SkippableFact]
     public async Task Tenants_have_their_own_calls_and_limits()
     {
         var endpoint = _endpoint with { MaxParallelCalls = 1 };

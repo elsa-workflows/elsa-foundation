@@ -71,9 +71,17 @@ public sealed record PacedCall
             : failed.GiveUp($"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
     }
 
-    public bool IsTooOld(PacedEndpoint endpoint, DateTimeOffset now) => now >= CreatedAt + endpoint.MaxAge;
+    /// <summary>Ends a call that may not be sent anymore, because it waited too long or because it may have arrived already.</summary>
+    public PacedCall StopWaiting(PacedEndpoint endpoint, DateTimeOffset now) => IsTooOld(endpoint, now)
+        ? GiveUpOnAge(endpoint)
+        : GiveUp($"An earlier attempt may have arrived, and '{Endpoint}' doesn't recognize repeats. The last attempt: {Reason}");
 
-    public PacedCall GiveUpOnAge(PacedEndpoint endpoint) =>
+    /// <summary>For logs, so without the request and the response.</summary>
+    public override string ToString() => $"Call {Id} to {Endpoint}: {Outcome?.ToString() ?? Status.ToString()}, attempt {Attempt}";
+
+    private bool IsTooOld(PacedEndpoint endpoint, DateTimeOffset now) => now >= CreatedAt + endpoint.MaxAge;
+
+    private PacedCall GiveUpOnAge(PacedEndpoint endpoint) =>
         GiveUp($"Gave up after waiting {endpoint.MaxAge} for '{Endpoint}'. The last attempt: {Reason ?? "none was made"}");
 
     private PacedCall GiveUp(string reason) =>
@@ -97,7 +105,7 @@ public enum PacedCallOutcome
     /// <summary>The endpoint did what was asked.</summary>
     Accepted,
 
-    /// <summary>The endpoint refused the call.</summary>
+    /// <summary>The endpoint refused the call. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
     Rejected,
 
     /// <summary>The call ran out of attempts or time. The endpoint certainly did nothing with it.</summary>

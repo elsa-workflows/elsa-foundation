@@ -49,11 +49,12 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
                 return started;
             }, cancellationToken);
 
-            // A call that is too old is left to the clean-up, so it isn't sent after all.
+            // The clean-up ends the calls that may not be sent anymore.
             IQueryable<PacedCall> Due(DateTimeOffset now)
             {
                 var oldest = now - endpoint.MaxAge;
-                return Calls(db, endpoint).Where(call => call.Status == PacedCallStatus.Waiting && call.DueAt <= now && call.CreatedAt > oldest);
+                return Calls(db, endpoint).Where(call => call.Status == PacedCallStatus.Waiting && call.DueAt <= now &&
+                    call.CreatedAt > oldest && (endpoint.RecognizesRepeats || !call.MayHaveArrived));
             }
         }, cancellationToken);
 
@@ -76,7 +77,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
                 foreach (var call in overdue)
                     Update(db, call, call.Status == PacedCallStatus.UnderWay
                         ? call.Settle(CallResult.Unknown("The host stopped before it could report a result."), endpoint, retries, now)
-                        : call.GiveUpOnAge(endpoint));
+                        : call.StopWaiting(endpoint, now));
                 return overdue.Count;
             }, cancellationToken);
 
@@ -85,7 +86,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
                 var oldest = now - endpoint.MaxAge;
                 return Calls(db, endpoint).Where(call =>
                     call.Status == PacedCallStatus.UnderWay && call.SlotUntil <= now ||
-                    call.Status == PacedCallStatus.Waiting && call.CreatedAt <= oldest);
+                    call.Status == PacedCallStatus.Waiting && (call.CreatedAt <= oldest || !endpoint.RecognizesRepeats && call.MayHaveArrived));
             }
         }, cancellationToken);
 
@@ -104,7 +105,8 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
 
         var result = await step(gate, await EfDatabaseClock.NowAsync(db, cancellationToken));
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // A start that commits while the host shuts down would leave a call that looks sent.
+        await transaction.CommitAsync(CancellationToken.None);
         return result;
     }
 

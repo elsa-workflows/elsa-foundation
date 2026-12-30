@@ -70,12 +70,10 @@ Elsa.PacedCalls.Core.PacedCall.Endpoint.init -> void
 Elsa.PacedCalls.Core.PacedCall.Equals(Elsa.PacedCalls.Core.PacedCall? other) -> bool
 Elsa.PacedCalls.Core.PacedCall.FailedAttempts.get -> int
 Elsa.PacedCalls.Core.PacedCall.FailedAttempts.init -> void
-Elsa.PacedCalls.Core.PacedCall.GiveUpOnAge(Elsa.PacedCalls.Core.PacedEndpoint! endpoint) -> Elsa.PacedCalls.Core.PacedCall!
 Elsa.PacedCalls.Core.PacedCall.Id.get -> string!
 Elsa.PacedCalls.Core.PacedCall.Id.init -> void
 Elsa.PacedCalls.Core.PacedCall.IsTest.get -> bool
 Elsa.PacedCalls.Core.PacedCall.IsTest.init -> void
-Elsa.PacedCalls.Core.PacedCall.IsTooOld(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> bool
 Elsa.PacedCalls.Core.PacedCall.MayHaveArrived.get -> bool
 Elsa.PacedCalls.Core.PacedCall.MayHaveArrived.init -> void
 Elsa.PacedCalls.Core.PacedCall.Outcome.get -> Elsa.PacedCalls.Core.PacedCallOutcome?
@@ -93,6 +91,7 @@ Elsa.PacedCalls.Core.PacedCall.SlotUntil.init -> void
 Elsa.PacedCalls.Core.PacedCall.Start(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, bool isTest, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
 Elsa.PacedCalls.Core.PacedCall.Status.get -> Elsa.PacedCalls.Core.PacedCallStatus
 Elsa.PacedCalls.Core.PacedCall.Status.init -> void
+Elsa.PacedCalls.Core.PacedCall.StopWaiting(Elsa.PacedCalls.Core.PacedEndpoint! endpoint, System.DateTimeOffset now) -> Elsa.PacedCalls.Core.PacedCall!
 Elsa.PacedCalls.Core.PacedCallOutcome
 Elsa.PacedCalls.Core.PacedCallOutcome.Accepted = 0 -> Elsa.PacedCalls.Core.PacedCallOutcome
 Elsa.PacedCalls.Core.PacedCallOutcome.GaveUp = 2 -> Elsa.PacedCalls.Core.PacedCallOutcome

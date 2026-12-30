@@ -13,15 +13,16 @@ internal sealed class GradualPacingRule : IPacingRule
         return now < gate.NextStartAt || callsUnderWay >= limit ? null : gate with { NextStartAt = now + endpoint.MinInterval };
     }
 
-    public EndpointGate Settle(EndpointGate gate, CallResult result, bool isTest, PacedEndpoint endpoint, DateTimeOffset now) =>
-        (gate.IsClosed, isTest, result.IsAnswer) switch
+    public EndpointGate Settle(EndpointGate gate, CallResult result, bool isTest, PacedEndpoint endpoint, DateTimeOffset now)
+    {
+        return (gate.IsClosed, isTest, result.IsAnswer) switch
         {
             // The call left before the gate closed, so it says nothing about the endpoint as it is now.
             (true, false, _) => gate,
             (true, true, true) => gate with { ClosedAt = null, FailedTests = 0, FailuresInARow = 0, ParallelCalls = 1 },
             (true, true, false) => gate with
             {
-                FailedTests = gate.FailedTests + 1, NextStartAt = now + endpoint.TestDelay.Delay(gate.FailedTests + 1)
+                FailedTests = gate.FailedTests + 1, NextStartAt = NextTest(gate.FailedTests + 1)
             },
             (false, _, true) => gate with
             {
@@ -31,7 +32,15 @@ internal sealed class GradualPacingRule : IPacingRule
                 gate with { FailuresInARow = gate.FailuresInARow + 1 },
             (false, _, false) => gate with
             {
-                FailuresInARow = gate.FailuresInARow + 1, ClosedAt = now, NextStartAt = now + endpoint.TestDelay.Delay(0)
+                FailuresInARow = gate.FailuresInARow + 1, ClosedAt = now, NextStartAt = NextTest(0)
             }
         };
+
+        // The minimum interval holds for test calls too.
+        DateTimeOffset NextTest(int failedTests)
+        {
+            var next = now + endpoint.TestDelay.Delay(failedTests);
+            return next > gate.NextStartAt ? next : gate.NextStartAt;
+        }
+    }
 }

@@ -1,8 +1,8 @@
 namespace Elsa.PacedCalls.Core;
 
 /// <summary>
-/// Keeps the calls and their gates for all hosts. Every method is one atomic step, and steps for the same endpoint happen
-/// one after the other, whichever host asks. Times come from one shared clock, not from the hosts.
+/// Keeps the calls and their gates for all hosts. Every method is one atomic step. Starting, settling and cleaning up
+/// happen one after the other for the same endpoint, whichever host asks. Times come from one shared clock, not from the hosts.
 /// </summary>
 public interface IPacedCallStore
 {
@@ -21,8 +21,8 @@ public interface IPacedCallStore
     Task<bool> SettleAsync(PacedCall started, CallResult result, PacedEndpoint endpoint, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Frees the places of calls whose host stopped halfway, and gives up on calls that waited longer than
-    /// <see cref="PacedEndpoint.MaxAge"/>. Returns how many calls changed.
+    /// Frees the places of calls whose host stopped halfway, and ends waiting calls that may not be sent anymore: they
+    /// waited longer than <see cref="PacedEndpoint.MaxAge"/>, or may have arrived at an endpoint that doesn't recognize repeats. Returns how many calls changed.
     /// </summary>
     Task<int> CleanUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default);
 
