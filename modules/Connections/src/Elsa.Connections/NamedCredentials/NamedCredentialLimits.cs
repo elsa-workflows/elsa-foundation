@@ -25,7 +25,7 @@ internal sealed class NamedCredentialLimits(IConfiguration configuration)
             return $"Named credential '{credentialName}' is not available to this tenant.";
 
         if (!new AllowedHostsPolicy(AllowedHostsPolicy.FixedKind, allowedHosts).Covers(destinations.Hosts))
-            return $"Named credential '{credentialName}' may not be sent to every host of this connection: {string.Join(", ", destinations.Hosts.Hosts)}.";
+            return $"Named credential '{credentialName}' may not be sent to every host of this connection: {string.Join(", ", destinations.Hosts.Hosts.Distinct(StringComparer.OrdinalIgnoreCase))}.";
 
         if (destinations.AllowInsecureHttp && !(bool.TryParse(section[NamedCredentialOptionKeys.AllowInsecureHttp], out var allowed) && allowed))
             return $"Named credential '{credentialName}' may be sent over HTTPS only, and this connection allows HTTP.";

@@ -17,7 +17,8 @@ registers as `IAuthenticationSchemeProvider` and `IHttpRequestAuthenticator`.
 - Configurable `authorizationUrl`, `tokenUrl`, `scopesUrl`, and `scopes`
 - BYO client id (setting) and client secret (connection secret field or named credential). The `AllowedHosts` of a
   named credential must list the host of `tokenUrl`, which gets the client secret, and the hosts of
-  the API, which get the access token
+  the API, which get the access token. These limits don't cover an access token that is already stored: see
+  [named credentials](../../../../Connections/src/Core/EXTENSION_POINTS.md)
 
 Grants and PKCE secrets are created in the store named by `Elsa:Secrets:DefaultWritableStoreName`
 (default `encrypted`). That store must be registered and writable (`RequiresWritableStore`). A

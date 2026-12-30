@@ -38,7 +38,9 @@ database connection string, or `RuntimeConnectionToken`.
   The settings of the host limit every kind: `AllowedHosts` (required) lists where the credential may be sent,
   `AllowInsecureHttp` allows plain HTTP, and `Tenants` lists who may use it (all tenants when it is absent).
   A connection that reaches any other host, or belongs to another tenant, is refused when it is saved and when it is used.
-  An access token that an `oauth2` connection already stored stays in use until it expires.
+  These limits don't cover an access token that an `oauth2` connection has already stored: it stays in use after the
+  settings change, and someone who manages connections can still send it to another host. Don't use a named credential
+  as an OAuth2 client secret in a host whose tenants you don't trust.
 - `IConnectionGrantWriter`: compare-and-swap write of OAuth grant material on the expected secret
   version. The distributed lock is an optimization only.
 
