@@ -223,9 +223,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     public bool NeedsLoad => _memory.RetryAliases || _memory.Slots.Values.Any(s => !s.Loaded ||
         !Loaded(s) && s.Inbox.Exists(i => !i.Taken && (i.Message.Due is not { } due || due <= Now)));
-    public bool NeedsFlush => _memory.CommitQueue.Count > 0 || _memory.Items.Values.Any(Unmarked) || NextTrial().Count > 0 || Outgrown().Any();
+    public bool NeedsFlush => _memory.CommitQueue.Count > 0 || _memory.Deliveries.All.Any(Unmarked) || NextTrial().Count > 0 || Outgrown().Any();
     public IEnumerable<string> Trial => TrialItems.Select(i => i.Message.Id);
-    public bool NeedsMeet => _memory.Meets.Exists(i => !i.Taken && (i.Message.HasFencedEventStep || !Awaits(i)));
+    public bool NeedsMeet => _memory.Deliveries.AnyMeet(i => !i.Taken && (i.Message.HasFencedEventStep || !Awaits(i)));
     public IEnumerable<string> Ready => ReadyForTurns(default).Select(turn => turn.Id);
 
     private IEnumerable<(string Id, InstanceRow? Row, List<Delivery> Inbox)> ReadyForTurns(CancellationToken cancellationToken) =>
@@ -270,7 +270,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     // What is in memory, for tests of invariant 9.
     public IEnumerable<(string Id, InstanceRow? Row, string? State, bool Busy)> Instances =>
         _memory.Slots.Where(s => Loaded(s.Value)).Select(s => (s.Key, s.Value.Row, s.Value.State is null ? null : Json.Write(s.Value.State), s.Value.Busy));
-    public IEnumerable<(InboxKey Id, bool Durable, bool Taken, InstanceRef Target)> Messages => _memory.Items.Values.Select(i => (i.Message.InboxKey, i.Durable, i.Taken, i.Message.Target));
+    public IEnumerable<(InboxKey Id, bool Durable, bool Taken, InstanceRef Target)> Messages => _memory.Deliveries.All.Select(i => (i.Message.InboxKey, i.Durable, i.Taken, i.Message.Target));
 
     /// <summary>Test observation of a completed job result, after it has been placed in the instance inbox.</summary>
     public bool JobResultReady(string instance, string key, long creation = 0)
@@ -286,7 +286,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// it does not establish that a model consumed the result or committed a logical job outcome.
     /// </summary>
     public Task? JobCompletion(string instance, string key, long creation = 0) =>
-        _memory.Items.GetValueOrDefault(InboxKey.Ticket(instance, key, creation,
+        _memory.Deliveries.ById.GetValueOrDefault(InboxKey.Ticket(instance, key, creation,
             DiagnosticJobGeneration(_memory.Slots.GetValueOrDefault(instance)?.CurrentRow, key, creation))) is { } ticket
             && ticket.Message.Target.Id == instance && ticket.Key == key ? ticket.JobDriver : null;
 
@@ -302,7 +302,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     internal void Cancelling(InboxKey ticket)
     {
         _memory.Cancelling.Add(ticket);
-        if (_memory.Items.TryGetValue(ticket, out var held))
+        if (_memory.Deliveries.ById.TryGetValue(ticket, out var held))
         {
             // Serialize this exact cancellation with admission on the queued driver's executing thread.
             if (held.Key is not null && _memory.Slots.TryGetValue(Canonical(held.Message.Target.Id), out var slot))
@@ -346,7 +346,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 foreach (var id in _reservations)
                 {
                     worker._memory.Cancelling.Remove(id);
-                    if (!worker._memory.Items.TryGetValue(id, out var item)) continue;
+                    if (!worker._memory.Deliveries.ById.TryGetValue(id, out var item)) continue;
                     if (restartJobs && item.Key is not null && item.Message.Kind == Kinds.Job)
                     {
                         // Deadline/stand-down invalidation retains the foundation's fresh-driver retry contract.
@@ -355,7 +355,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                         var replacement = new Delivery(item.Message, item.Seq) { Key = item.Key, Ticket = true,
                             Durable = item.Durable, Marked = item.Marked, ObservedOrder = item.ObservedOrder, ObservedAt = item.ObservedAt,
                             DeferredJobTrial = item.DeferredJobTrial, DeferredTrialObserved = item.DeferredTrialObserved };
-                        worker._memory.Items[id] = replacement;
+                        worker._memory.Deliveries.Hold(replacement);
                         slot.Inbox.Remove(item);
                         worker.Insert(slot, replacement);
                     }
@@ -494,7 +494,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // A cancelled store or model continuation can finish off the owner thread. It only signals a rescan;
         // the next healthy owner pass decides which tickets are still present and eligible.
         if (Volatile.Read(ref _memory.JobsDeferredByCancellation) != 0 && Interlocked.Exchange(ref _memory.JobsDeferredByCancellation, 0) != 0)
-            foreach (var ticket in _memory.Items.Values.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
+            foreach (var ticket in _memory.Deliveries.All.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
         var receivedBeforePass = _lastReceivedJob;
         var busy = NeedsLoad || NeedsMeet || NeedsFlush || ReadyForTurns(cancellationToken).Any();
         await LoadAsync(lookups, cancellationToken);
@@ -527,7 +527,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         Evict();
         if (busy || turns > 0 || results > 0 || WaitingWorkerResults > 0 || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         var now = Now;
-        var next = _memory.Items.Values.Where(i => !i.Taken && i.Message.Due is { } due && due > now).Select(i => i.Message.Due!.Value - now)
+        var next = _memory.Deliveries.All.Where(i => !i.Taken && i.Message.Due is { } due && due > now).Select(i => i.Message.Due!.Value - now)
             .Concat(_memory.Slots.Values.Where(s => s.Unwritten && s.Until > now).Select(s => s.Until - now)).DefaultIfEmpty(long.MaxValue).Min();
         if (_backlog is not null) next = Math.Min(next, _backlog.NextDelay(Fences, _options.Monotonic()));
         var caller = Callers.Select(to => ReplyTo.Parse(to).Deadline - now).DefaultIfEmpty(long.MaxValue).Min();
@@ -1015,7 +1015,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         foreach (var (_, slot) in _memory.Slots.Where(s => handedOver(s.Key) && s.Value.Unwritten && (!s.Value.Busy || s.Value.Driving)).ToList())
         {
             // A suspended turn may be mutating its live object. Fence its eventual result and write only the
-            // previous sealed row; its taken volatile inputs are still in _memory.Items and Promote writes them too.
+            // previous sealed row; its taken volatile inputs are still held (_memory.Deliveries) and Promote writes them too.
             if (slot.Busy) { slot.TurnFence++; slot.UndoTurn?.Invoke(); slot.Driving = false; slot.EnteredTurn = null; }
             slot.Busy = true;
             var unit = Bound(_type.Write(slot.Row!, null, slot.Pending), slot);
@@ -1221,14 +1221,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private bool Quiet(Func<string, bool> handedOver) =>
         !_memory.Flushing && !_memory.Poll.InFlight && !_memory.Loading && !_memory.Meeting && _memory.CommitQueue.Count == 0
         && !_memory.Slots.Any(s => handedOver(s.Key) && (s.Value.Busy || s.Value.Unwritten))
-        && !_memory.Items.Values.Any(i => handedOver(i.Message.Target.Id) && (i.Taken || i.JobDriver is { IsCompleted: false }))
+        && !_memory.Deliveries.All.Any(i => handedOver(i.Message.Target.Id) && (i.Taken || i.JobDriver is { IsCompleted: false }))
         && !TrialItems.Any(i => handedOver(i.Message.Target.Id));
 
     // The memory of the partitions handed over goes, as Reset drops all of it: their callers are told, their messages
     // and instances forgotten. Under _turnSync.
     private void Drop(Func<string, bool> handedOver, List<PartitionFence> leaving)
     {
-        var items = _memory.Items.Values.Where(i => handedOver(i.Message.Target.Id)).ToList();
+        var items = _memory.Deliveries.All.Where(i => handedOver(i.Message.Target.Id)).ToList();
         var slots = _memory.Slots.Where(s => handedOver(s.Key)).ToList();
         var gone = leaving.Select(f => f.Partition).ToHashSet();
         // A run that ended Faulted still has its end to tell, so its receipt goes before its caller hears that it was lost.
@@ -1295,9 +1295,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             // above may have called back and reset the worker again, and that reset has then ended what it held.
             var lost = _memory;
             _memory = new(_turnWeights, _options.Flaws);
-            foreach (var item in lost.Items.Values.ToList()) CancelJobDriver(item);
+            foreach (var item in lost.Deliveries.All.ToList()) CancelJobDriver(item);
             // End volatile waits. A durable held operator can still be answered by the next owner.
-            LoseCallers(lost, lost.Slots.Values, lost.Items.Values);
+            LoseCallers(lost, lost.Slots.Values, lost.Deliveries.All);
             KeepPhysicalTrialGuards();
         }
     }
@@ -1349,7 +1349,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         foreach (var row in polled.Messages)
         {
             if (_memory.Poll.HasOutdatedRowsOf(row.Message.Target.Id)) continue;
-            if (!_memory.Items.ContainsKey(row.Message.InboxKey) && !_memory.Poll.IsOutdated(row.Message.InboxKey))
+            if (!_memory.Deliveries.ById.ContainsKey(row.Message.InboxKey) && !_memory.Poll.IsOutdated(row.Message.InboxKey))
             {
                 read++;
                 _options.OnObservedDelivery?.Invoke(row);
@@ -1368,7 +1368,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             lock (_turnSync)
             {
                 sampledFences = Fences;
-                heldHere = _memory.Items.Where(entry => entry.Value.HeldHere).Select(entry => entry.Key).ToHashSet();
+                heldHere = _memory.Deliveries.ById.Where(entry => entry.Value.HeldHere).Select(entry => entry.Key).ToHashSet();
             }
             if ((_store as IFoundationSchedulingStore)?.SampleParkDrains(Node, sampledFences, heldHere.Contains) is { } sample && LeaseUsable() && generation == _generation)
                 ParkDrainMetrics.Record(sample);
@@ -1571,7 +1571,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (message.ReplyTo is not null && (message.Kind == Kinds.JobFinished ||
             message.InboxScope == 0 && message.Kind is Kinds.Job or Kinds.Meet or Kinds.Publish or Kinds.JobDeadline))
             message = message with { ReplyTo = null }; // an outside copy cannot acquire an observer, even if this activation resets
-        if (durable && _memory.Items.TryGetValue(message.InboxKey, out var promoted) && promoted.AwaitPoll)
+        if (durable && _memory.Deliveries.ById.TryGetValue(message.InboxKey, out var promoted) && promoted.AwaitPoll)
         {
             if (promoted.HeldHere && promoted.ReleasedBy is { } expected)
             {
@@ -1600,7 +1600,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             return;
         }
         // The owner skips ids it holds, and (finding F5) ids whose row went out of date while the poll that returned them was in flight.
-        if (!Has(Flaw.PollWithoutSkip) && (_memory.Items.ContainsKey(message.InboxKey) || _memory.Poll.IsOutdated(message.InboxKey))) return;
+        if (!Has(Flaw.PollWithoutSkip) && (_memory.Deliveries.ById.ContainsKey(message.InboxKey) || _memory.Poll.IsOutdated(message.InboxKey))) return;
         _memory.Poll.StopExpecting(message.InboxKey);
         // A recalled message (Recall) whose row a poll brings in before the commit that deletes it lands: taken, never given.
         // A previously marked row is durable evidence of recovery, even when it was marked by this
@@ -1612,13 +1612,13 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             Again = again, RecoveryOrdering = again, Held = persistedHold, ReleasedBy = releasedBy, Taken = _memory.Cancelling.Contains(message.InboxKey),
             ObservedOrder = Interlocked.Increment(ref _observed), ObservedAt = Now
         };
-        _memory.Items[message.InboxKey] = item;
+        _memory.Deliveries.Hold(item);
         if (!item.SuppliedTicket && message.Kind is Kinds.Meet or Kinds.Publish)     // NATIVE N1: a publish ticket is handled like a meet ticket
         {
             item.Ticket = true;
-            _memory.Meets.Add(item);
+            _memory.Deliveries.AddMeet(item);
             if (CanParkOnEventFailure(message) && attempts >= _options.MaxAttempts)
-                _memory.ExhaustedCatchUps.Add(item);
+                _memory.Deliveries.AddExhaustedCatchUp(item);
             return;
         }
         if (!item.SuppliedTicket && message.Kind == Kinds.Job && attempts >= _options.MaxAttempts && Has(Flaw.JobPoisonAsError))
@@ -1634,7 +1634,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             item.Ticket = true;
             var job = message.Read<JobTicket>();
             (item.Key, item.JobDeadline) = (job.Key, job.Deadline);
-            if (job.Deadline is not null) _memory.TimedJobs.Add(item);
+            if (job.Deadline is not null) _memory.Deliveries.AddTimedJob(item);
             item.Taken = _memory.Cancelling.Contains(message.InboxKey);
         }
         if (!_memory.Slots.TryGetValue(Canonical(message.Target.Id), out var slot))
@@ -1688,10 +1688,10 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     private ParkPageCursor? FirstUnheldRecoveryInput(Slot slot) =>
         slot.CurrentRow is { } row && InputOrder.RecoveryRelease(row) is { } release && !Withheld(slot)
-            ? _type.FirstUnheldRecoveryInput(row, release, key => _memory.Items.TryGetValue(key, out var input) && input.Held)
+            ? _type.FirstUnheldRecoveryInput(row, release, key => _memory.Deliveries.ById.TryGetValue(key, out var input) && input.Held)
             : null;
 
-    internal bool RecoveryHandedOff(InboxKey key) => _memory.Items.TryGetValue(key, out var item) && item.HeldHere;
+    internal bool RecoveryHandedOff(InboxKey key) => _memory.Deliveries.ById.TryGetValue(key, out var item) && item.HeldHere;
 
     private bool PoisonInput(Delivery item, Slot slot) => !item.Taken && !DiscardedAt(item, slot) && !InputOrder.WithheldByDrain(item, slot) &&
         item.Attempts >= _options.MaxAttempts &&
@@ -1728,7 +1728,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private List<Delivery> NextTrial()
     {
         if (TrialItems.Count > 0 || Blocked) return [];
-        var suspects = _memory.Items.Values.Where(i => i.Durable && !i.Marked && !i.Taken && i.Suspect)
+        var suspects = _memory.Deliveries.All.Where(i => i.Durable && !i.Marked && !i.Taken && i.Suspect)
             .OrderBy(i => i.ReleasedBy is not null && _memory.Slots.TryGetValue(Canonical(i.Message.Target.Id), out var slot) && InputOrder.CohortInput(i, slot) ? 0 : 1)
             .ThenBy(i => i.Message.DeliveryOrder(i.Seq)).ToList();
         if (CanWithdrawJobTrials && suspects.Exists(i => i.Ticket && i.Key is not null) && TerminatePrecedesJobRetry(Now))
@@ -1822,8 +1822,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             var next = slot.Inbox.Find(item => item.Message.InboxKey == cascade.Control && !item.Taken);
             return next is not null && !Awaits(next) ? [next] : [];
         }
-        if (_memory.ExhaustedCatchUps.Count != 0 && slot.CurrentRow is { Status: InstanceStatus.Running } row &&
-            _memory.ExhaustedCatchUps.Any(ticket => ticket.Message.Target.Id == instance &&
+        if (_memory.Deliveries.ExhaustedCatchUps.Count != 0 && slot.CurrentRow is { Status: InstanceStatus.Running } row &&
+            _memory.Deliveries.ExhaustedCatchUps.Any(ticket => ticket.Message.Target.Id == instance &&
                 OwnsFailedEventStep(row, ticket.Message)))
             return [];
         var due = new List<Delivery>();
@@ -1922,7 +1922,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     // A qualified terminate also frees its ordinary predecessors to run. The dispatcher still selects them first.
     private bool TerminatePrecedesJobRetry(long now, bool forWithdrawal = false)
     {
-        foreach (var delivery in _memory.Items.Values)
+        foreach (var delivery in _memory.Deliveries.All)
         {
             if (!delivery.Durable || delivery.Message.Kind != Kinds.Terminate || delivery.Message.Due > now) continue;
             var instance = Canonical(delivery.Message.Target.Id);
@@ -2065,7 +2065,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             (slot.Row, slot.Loaded, slot.DeferredFresh, slot.Used) = (match.Row, true, false, ++_used);
             PublishJobEligibility(slot);
         }
-        foreach (var ticket in _memory.Items.Values.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
+        foreach (var ticket in _memory.Deliveries.All.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
         Evict();
     }
 
@@ -2508,7 +2508,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         lock (_turnSync)
         {
             if (generation != _generation || !CanStartWork || ticket.Cancel is not null ||
-                _memory.Items.GetValueOrDefault(ticket.Message.InboxKey) != ticket) return;
+                _memory.Deliveries.ById.GetValueOrDefault(ticket.Message.InboxKey) != ticket) return;
             ticket.Cancel = new CancellationTokenSource();
             ticket.JobDriver = exit.Task;
         }
@@ -2635,7 +2635,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private long ReceiveJobPublications(CancellationToken cancellationToken = default)
     {
         foreach (var ticket in TrialItems.Where(ticket => ticket.RetainsTrialGate).ToArray())
-            if (ticket.JobDriver?.IsCompleted != false && _memory.Items.GetValueOrDefault(ticket.Message.InboxKey) != ticket)
+            if (ticket.JobDriver?.IsCompleted != false && _memory.Deliveries.ById.GetValueOrDefault(ticket.Message.InboxKey) != ticket)
                 _gate.Finished(this, ticket);
         DeferPoisonBlockedJobTrials();
         if (_memory.DeferredJobEligibility && _gate.Idle)
@@ -2650,12 +2650,12 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (_memory.JobsWaitingForTerminate && !TerminatePrecedesJobRetry(Now))
         {
             _memory.JobsWaitingForTerminate = false;
-            foreach (var ticket in _memory.Items.Values.Where(i => i.Key is not null).ToList()) StartJob(ticket, cancellationToken);
+            foreach (var ticket in _memory.Deliveries.All.Where(i => i.Key is not null).ToList()) StartJob(ticket, cancellationToken);
         }
         if (_memory.JobsWaitingForTrial && _gate.Idle)
         {
             _memory.JobsWaitingForTrial = false;
-            foreach (var ticket in _memory.Items.Values.Where(i => i.Key is not null).ToList()) StartJob(ticket, cancellationToken);
+            foreach (var ticket in _memory.Deliveries.All.Where(i => i.Key is not null).ToList()) StartJob(ticket, cancellationToken);
         }
         long cutoff;
         do
@@ -2664,7 +2664,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             {
                 var (ticket, slot, attempt, result, at, order, schedulerRejected) = observation;
                 if (ticket.Cancel?.Token != attempt || attempt.IsCancellationRequested ||
-                    _memory.Items.GetValueOrDefault(ticket.Message.InboxKey) != ticket ||
+                    _memory.Deliveries.ById.GetValueOrDefault(ticket.Message.InboxKey) != ticket ||
                     slot.ActiveCreation != (ticket.Message.TargetCreation ?? 0)) continue;
                 if (result is null)
                 {
@@ -2698,7 +2698,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     {
         if (!CanWithdrawJobTrials || TrialItems is not { Count: > 0 } selected) return [];
         var jobs = selected.Where(ticket => !ticket.AbandonedTrial && ticket.IsDurableJobTicket && ticket.Ticket &&
-            ticket.Message.Kind == Kinds.Job && _memory.Items.GetValueOrDefault(ticket.Message.InboxKey) == ticket).ToArray();
+            ticket.Message.Kind == Kinds.Job && _memory.Deliveries.ById.GetValueOrDefault(ticket.Message.InboxKey) == ticket).ToArray();
         var publications = _memory.JobPublications;
         if (jobs.Any(ticket => !ticket.WithdrawingJob && !ticket.JobDeadlineClosed) && TerminatePrecedesJobRetry(now, forWithdrawal: true))
             foreach (var ticket in jobs)
@@ -2720,7 +2720,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     private bool ExpireTimedJobs(out long cutoff)
     {
-        if (_memory.TimedJobs.Count == 0)
+        if (_memory.Deliveries.TimedJobs.Count == 0)
         {
             cutoff = Now;
             return false;
@@ -2733,10 +2733,10 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             var now = Now;
             cutoff = now;
-            foreach (var timed in _memory.TimedJobs.Where(item => item.JobDeadline <= now).ToArray())
+            foreach (var timed in _memory.Deliveries.TimedJobs.Where(item => item.JobDeadline <= now).ToArray())
             {
                 if (timed.WithdrawingJob) continue;
-                _memory.TimedJobs.Remove(timed);
+                _memory.Deliveries.RemoveTimedJob(timed);
                 if (timed.CompletedJob || timed.Taken) continue;
                 if (publications.Any(publication => publication.Ticket == timed && publication.Result is not null))
                 {
@@ -2768,11 +2768,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     {
         if (_memory.Meeting || _memory.Flushing || !LeaseUsable()) return;
         var generation = _generation;
-        var eventStep = _memory.Meets.FirstOrDefault(i => i.Message.HasFencedEventStep && !i.Taken);
+        var eventStep = _memory.Deliveries.RotateNextEventStep();
         if (eventStep is not null)
         {
-            _memory.Meets.Remove(eventStep);
-            _memory.Meets.Add(eventStep);
             _memory.Meeting = _memory.Flushing = true;
             try { await RunFencedEventStepAsync(eventStep, generation, cancellationToken); }
             finally
@@ -2781,7 +2779,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             }
             if (generation != _generation || cancellationToken.IsCancellationRequested) return;
         }
-        var tickets = _memory.Meets.Where(i => !i.Message.HasFencedEventStep && !Awaits(i) && !i.Taken).ToList();
+        var tickets = _memory.Deliveries.Meets.Where(i => !i.Message.HasFencedEventStep && !Awaits(i) && !i.Taken).ToList();
         if (tickets.Count == 0) return;
         _memory.Meeting = true;
         try
@@ -2873,7 +2871,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         else if (outcome == Outcome.Landed)
         {
             ticket.Attempts++;
-            if (CanParkOnEventFailure(ticket.Message) && ticket.Attempts >= _options.MaxAttempts) _memory.ExhaustedCatchUps.Add(ticket);
+            if (CanParkOnEventFailure(ticket.Message) && ticket.Attempts >= _options.MaxAttempts) _memory.Deliveries.AddExhaustedCatchUp(ticket);
             ticket.Taken = false;
             _woken = true;
         }
@@ -2988,8 +2986,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 .Concat(unit.FoundationRecoveryTimers?.Rearms.Select(rearm => rearm.Envelope.InboxKey) ?? [])
                 .Concat(unit.FoundationRecoveryJobs?.DeadlineRearms.Select(rearm => rearm.Envelope.InboxKey) ?? [])).ToHashSet()
             : null;
-        var markable = changing is null ? _memory.Items.Values.AsEnumerable()
-            : _memory.Items.Values.Where(item => !changing.Contains(item.Message.InboxKey));
+        var markable = changing is null ? _memory.Deliveries.All.AsEnumerable()
+            : _memory.Deliveries.All.Where(item => !changing.Contains(item.Message.InboxKey));
         var cascading = units.Where(unit => unit.FoundationCascade is not null).Select(unit => unit.Instance).ToHashSet(StringComparer.Ordinal);
         bool SettlingCascade(Delivery item) => (item.IsJobWork || item.Message.Kind == Kinds.JobDeadline) &&
             cascading.Contains(Canonical(item.Message.Target.Id));
@@ -3147,9 +3145,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // refusal is retried by CommitAsync with its own handover decision, or its tickets are retired by Park.
         foreach (var unit in units)
             foreach (var key in unit.Promoted)
-                if (_memory.Items.TryGetValue(key, out var ticket) && ticket.Key is not null)
+                if (_memory.Deliveries.ById.TryGetValue(key, out var ticket) && ticket.Key is not null)
                     ticket.AwaitingJobMark = !handOver && !Has(Flaw.RunBeforeMark);
-        var turns = _turnCommits.Build(units, PendingPromotion, _memory.Items);
+        var turns = _turnCommits.Build(units, PendingPromotion, _memory.Deliveries.ById);
         List<InboxKey> seen = [.. marks.Select(i => i.Message.InboxKey)], tried = [.. trial.Select(i => i.Message.InboxKey)];
         // A store without owned sets gets only today's positional batch, one partition per batch (a worker of several
         // partitions cannot take on it). With owned sets, one partition held is that same batch, and several are one
@@ -3331,7 +3329,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 }
             }
             foreach (var item in marks.Concat(trial))
-                if (item.Key is not null && _memory.Items.ContainsKey(item.Message.InboxKey)) StartJob(item, cancellationToken);
+                if (item.Key is not null && _memory.Deliveries.ById.ContainsKey(item.Message.InboxKey)) StartJob(item, cancellationToken);
             if (!LeaseUsable()) return Outcome.Lost;
             return Outcome.Landed;
         }
@@ -3369,7 +3367,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     internal Dictionary<InboxKey, Message> CaptureVolatile(string actor)
     {
         lock (_turnSync)
-            return _memory.Items.Values.Where(item => !item.Durable && item.Message.Target.Id == actor)
+            return _memory.Deliveries.All.Where(item => !item.Durable && item.Message.Target.Id == actor)
                 .ToDictionary(item => item.Message.InboxKey, item => item.Original ?? item.Message);
     }
 
@@ -3378,7 +3376,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private void RetireVolatileJobs(TurnOutcome unit)
     {
         if (unit.Row is not { } row) return;
-        var tickets = _memory.Items.Values.Where(i => !i.Durable && i.Key is not null && Canonical(i.Message.Target.Id) == unit.Instance).ToList();
+        var tickets = _memory.Deliveries.All.Where(i => !i.Durable && i.Key is not null && Canonical(i.Message.Target.Id) == unit.Instance).ToList();
         var keys = tickets.Select(i => new JobRegistration(i.Key!, i.Message.JobGeneration)).ToHashSet();
         if (row.Jobs is { } jobs)
         {
@@ -3391,7 +3389,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             if (row.FoundationInlineBirth is not null && (ticket.Original ?? ticket.Message).Read<JobTicket>().Timer is { } timer)
             {
                 var deadline = InboxKey.Issued(timer);
-                if (_memory.Items.InMemoryOnly(deadline)) Cancel(deadline);
+                if (_memory.Deliveries.ById.InMemoryOnly(deadline)) Cancel(deadline);
             }
         }
 
@@ -3436,7 +3434,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (unit.Row is not null) unit.Expected = null;
         if (Has(Flaw.ForgetShortWaits)) return;
         // Public results held by the turn already have their settled row staged above. Legacy jobs retain their F7 ticket.
-        var prior = _memory.Items.Values.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == unit.Instance && !unit.Consumed.Contains(i)
+        var prior = _memory.Deliveries.All.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == unit.Instance && !unit.Consumed.Contains(i)
                      && !unit.Cancelled.Contains(i.Message.InboxKey) && unit.HeldJobResults?.ContainsKey(i) != true)
             .OrderBy(i => i.InboxOrder).ThenByDescending(i => i.CompletedOrder).ToList();
         foreach (var item in prior)
@@ -3449,11 +3447,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// <summary>Decision 4: an instance kept in memory ended there, and its turn leaves nothing that is a row.</summary>
     private bool EndsInMemory(TurnOutcome unit) =>
         unit.Slot is { Unwritten: true } && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
-        && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(_memory.Items.InMemoryOnly);
+        && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(_memory.Deliveries.ById.InMemoryOnly);
 
     private void ForgetInMemory(string instance)
     {
-        foreach (var item in _memory.Items.Values.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == instance).ToList()) Forget(item);   // its timers go, its jobs are cancelled
+        foreach (var item in _memory.Deliveries.All.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == instance).ToList()) Forget(item);   // its timers go, its jobs are cancelled
     }
 
     /// <summary>
@@ -3506,14 +3504,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             // The provider wrote these inputs as part of the ordered Park, without generic sends or handover sequences.
             foreach (var message in unit.Sent)
-                if (_memory.Items.TryGetValue(message.InboxKey, out var local)) Forget(local);
+                if (_memory.Deliveries.ById.TryGetValue(message.InboxKey, out var local)) Forget(local);
             unit.Sent.Clear();
             _memory.Poll.FallBehind();
             _woken = true;
         }
         if (unit.Row is { } ending && unit.FoundationCascade is { Input: null } cascade)
             foreach (var job in cascade.Entries.Jobs)
-                if (_memory.Items.GetValueOrDefault(InboxKey.Ticket(ending.Id, job.Key, ending.Creation, job.Generation)) is { } ticket)
+                if (_memory.Deliveries.ById.GetValueOrDefault(InboxKey.Ticket(ending.Id, job.Key, ending.Creation, job.Generation)) is { } ticket)
                     CancelJobDriver(ticket);
         if (unit.CreationRefused && release is ReplyRelease.WriteFree or ReplyRelease.EphemeralWriteFree)
             _lifecycle?.WriteFreeRefusal(unit.Consumed);
@@ -3619,12 +3617,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             if (unit.HeldJobResults?.GetValueOrDefault(item) is { } result)
             {
                 var ticket = item.Message.InboxKey;
-                _memory.Items.Remove(ticket);
                 _memory.Poll.StopExpecting(ticket);
                 if (item.Durable) _memory.Poll.NoteOutdated(ticket);
                 item.Cancel?.Dispose();
                 (item.Message, item.Original, item.Key, item.Cancel) = (result, null, null, null);
-                _memory.Items.Add(result.InboxKey, item);
+                _memory.Deliveries.Rekey(ticket, result.InboxKey, item);
             }
             Insert(unit.Slot!, item);
         }
@@ -3632,7 +3629,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             _memory.Cancelling.Remove(id);
             _memory.Poll.StopExpecting(id);
-            if (_memory.Items.TryGetValue(id, out var ticket)) Forget(ticket);
+            if (_memory.Deliveries.ById.TryGetValue(id, out var ticket)) Forget(ticket);
             else _memory.Poll.NoteOutdated(id);
         }
         if (unit.FoundationRecoveryPage is { } page)
@@ -3640,7 +3637,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             foreach (var row in page.Writes())
             {
                 var key = row.Cursor.Key;
-                if (_memory.Items.TryGetValue(key, out var cached))
+                if (_memory.Deliveries.ById.TryGetValue(key, out var cached))
                 {
                     if (cached.HeldHere && row is { Reason: null, ReleasedBy: not null } && !page.TerminalInputs &&
                         unit.Row is { Status: InstanceStatus.Running, ParkRecovery: { } drain } running && drain.Restores(row, running.Status))
@@ -3661,7 +3658,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             foreach (var rearm in (unit.FoundationRecoveryTimers?.Rearms ?? []).Concat(unit.FoundationRecoveryJobs?.DeadlineRearms ?? []))
             {
                 var key = rearm.Envelope.InboxKey;
-                if (_memory.Items.TryGetValue(key, out var cached)) Forget(cached);
+                if (_memory.Deliveries.ById.TryGetValue(key, out var cached)) Forget(cached);
                 else _memory.Poll.NoteOutdated(key);
             }
             _woken = true;
@@ -3670,7 +3667,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             foreach (var key in jobs.Pending)
             {
-                if (!_memory.Items.TryGetValue(key, out var waiting) || waiting.Key is not null || waiting.Message.Kind != Kinds.Job ||
+                if (!_memory.Deliveries.ById.TryGetValue(key, out var waiting) || waiting.Key is not null || waiting.Message.Kind != Kinds.Job ||
                     waiting.Attempts >= _options.MaxAttempts || waiting.Taken) continue;
                 var ticket = waiting.Message.Read<JobTicket>();
                 if (waiting.Cancel is { IsCancellationRequested: true } cancelled)
@@ -3679,7 +3676,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     waiting.Cancel = null;
                 }
                 (waiting.Ticket, waiting.Key, waiting.JobDeadline) = (true, ticket.Key, ticket.Deadline);
-                if (ticket.Deadline is not null) _memory.TimedJobs.Add(waiting);
+                if (ticket.Deadline is not null) _memory.Deliveries.AddTimedJob(waiting);
             }
             if (jobs.Writes.Count > 0) _woken = true;
         }
@@ -3825,7 +3822,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             var seq = durable && seqs is not null ? seqs.Dequeue() : long.MaxValue / 2 + ++_local;
             if (unit.Promoted.Contains(message.InboxKey))     // held in memory already; from now on a row, seen at this epoch if handed over
             {
-                if (_memory.Items.TryGetValue(message.InboxKey, out var held))
+                if (_memory.Deliveries.ById.TryGetValue(message.InboxKey, out var held))
                 {
                     held.Seq = seq;
                     // Due after the batch's hand-over bound, the store wrote the row unseen as well (CommitBatch.HandsOver).
@@ -3881,9 +3878,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     private void Forget(Delivery item)
     {
-        _memory.TimedJobs.Remove(item);
         _memory.SchedulerRetries.Remove(item);
-        _memory.Items.Remove(item.Message.InboxKey);
+        _memory.Deliveries.Remove(item);
         if (HasPhysicalTrial(item) && item.JobDriver?.IsCompleted == false) item.RetainsTrialGate = true;
         else _gate.Finished(this, item);
         if (item.Durable) _memory.Poll.NoteOutdated(item.Message.InboxKey);
@@ -3896,8 +3892,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 RefreshPoisonBoundary(slot);
             }
         }
-        _memory.Meets.Remove(item);
-        _memory.ExhaustedCatchUps.Remove(item);
     }
 
     private static void CancelJobDriver(Delivery ticket)
