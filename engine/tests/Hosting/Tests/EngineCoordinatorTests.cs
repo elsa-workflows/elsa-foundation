@@ -751,6 +751,7 @@ public sealed class EngineCoordinatorTests
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
         var published = Assert.Single(await host.References.ListAllAsync());
+        // These sort before the published one, so they fill the first page.
         for (var index = 0; index < RuntimeStorePageRequest.MaximumLimit; index++)
             await host.References.SaveAsync(published with { SourceReferenceId = $"activation-ref:0{index:000}", ActivationId = null });
         host.Clock.AutoAdvanceAmount = TimeSpan.FromMilliseconds(1);
