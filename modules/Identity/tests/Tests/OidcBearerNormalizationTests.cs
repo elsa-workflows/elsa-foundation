@@ -339,7 +339,8 @@ public sealed class OidcBearerNormalizationTests
             new Claim(IdentityClaimTypes.SubjectIssuer, "https://forged.example/"),
             new Claim(IdentityClaimTypes.ExternalSubject, "forged-sub"),
             new Claim(IdentityClaimTypes.TokenSubjectKey, "forged-key"),
-            new Claim(IdentityClaimTypes.SessionId, "forged-session"));
+            new Claim(IdentityClaimTypes.SessionId, "forged-session"),
+            new Claim(IdentityClaimTypes.SessionRole, "admin"));
 
         using var response = await host.SendBearerAsync(token);
 
@@ -611,7 +612,8 @@ public sealed class OidcBearerNormalizationTests
             new Claim(IdentityClaimTypes.SubjectIssuer.ToUpperInvariant(), "https://forged.example/"),
             new Claim(IdentityClaimTypes.ExternalSubject.ToUpperInvariant(), "forged-sub"),
             new Claim(IdentityClaimTypes.TokenSubjectKey.ToUpperInvariant(), "forged-key"),
-            new Claim(IdentityClaimTypes.SessionId.ToUpperInvariant(), "forged-session")
+            new Claim(IdentityClaimTypes.SessionId.ToUpperInvariant(), "forged-session"),
+            new Claim(IdentityClaimTypes.SessionRole.ToUpperInvariant(), "admin")
         ], "validated-token"));
         var context = CreateTokenValidatedContext(unit.Options, original);
 
@@ -1225,6 +1227,7 @@ public sealed class OidcBearerNormalizationTests
             IdentityClaimTypes.ExternalSubject,
             IdentityClaimTypes.TokenSubjectKey,
             IdentityClaimTypes.SessionId,
+            IdentityClaimTypes.SessionRole,
             IdentityClaimTypes.Role,
             IdentityClaimTypes.Permission,
             IdentityClaimTypes.UserId

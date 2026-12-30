@@ -253,6 +253,21 @@ public sealed class DashboardResourceApiTests
     }
 
     [Fact]
+    public async Task A_role_of_the_session_reaches_what_is_shared_with_that_role()
+    {
+        await using var host = await DashboardResourceApiHost.CreateAsync();
+        var question = await host.CreateQuestionAsync();
+        using (var shared = await host.SendAsync(HttpMethod.Put, $"/_elsa/studio/questions/{question.Id}/audience", "owner",
+            new DashboardAudiencePage([new("role", "operators", "viewer")]), question.Revision))
+            shared.EnsureSuccessStatusCode();
+
+        using (var without = await host.SendAsync(HttpMethod.Get, $"/_elsa/studio/questions/{question.Id}", "editor"))
+            Assert.Equal(HttpStatusCode.NotFound, without.StatusCode);
+        using var with = await host.SendAsync(HttpMethod.Get, $"/_elsa/studio/questions/{question.Id}", "editor", fixture: "session-role");
+        Assert.Equal(HttpStatusCode.OK, with.StatusCode);
+    }
+
+    [Fact]
     public async Task Read_only_viewer_cannot_edit_share_or_delete_and_copy_requires_create_permission()
     {
         await using var host = await DashboardResourceApiHost.CreateAsync();
@@ -597,6 +612,7 @@ internal sealed class DashboardAuthenticationFixture(IOptionsMonitor<Authenticat
             new(IdentityClaimTypes.Provider, "fixture"), new(IdentityClaimTypes.Role, "operators")
         };
         if (fixture != "missing-user") claims.Add(new(IdentityClaimTypes.UserId, actor));
+        if (fixture == "session-role") claims.Add(new(IdentityClaimTypes.SessionRole, "operators"));
         if (fixture == "duplicate-user") claims.Add(new(IdentityClaimTypes.UserId, "another"));
         foreach (var permission in fixture switch {
             "coarse-denied" => Array.Empty<string>(),

@@ -191,6 +191,10 @@ public sealed class EfCoreDependencyGuardTests
         AssertReviewedModuleClosure(Adr0095DecisionsEf.ExpectedEfPackagesByProject, "business decisions");
 
     [Fact]
+    public void Every_admitted_paced_calls_project_resolves_only_its_reviewed_EF_closure() =>
+        AssertReviewedModuleClosure(PacedCallsEf.ExpectedEfPackagesByProject, "paced calls");
+
+    [Fact]
     public void Every_admitted_Agent_project_resolves_only_its_reviewed_EF_closure() =>
         AssertReviewedModuleClosure(Spec1179AgentEf.ExpectedEfPackagesByProject, "agent durable journal (#3523)");
 
@@ -810,6 +814,7 @@ public sealed class EfCoreDependencyGuardTests
                     Adr0073ActivitiesDesignEf.IsProjectPath(relativePath) ||
                     Adr0073Elsa3ImportEf.IsProjectPath(relativePath) ||
                     Adr0095DecisionsEf.IsProjectPath(relativePath) ||
+                    PacedCallsEf.IsProjectPath(relativePath) ||
                     Adr0076ActivationGuardEf.IsProjectPath(relativePath) ||
                     Spec183ReadabilityEf.IsProjectPath(relativePath) ||
                     Adr0078ClusterMembershipEf.IsProjectPath(relativePath) ||
@@ -1350,6 +1355,24 @@ public sealed class EfCoreDependencyGuardTests
             ["modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj"] = SqlitePackages(),
             ["modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj"] = SqlitePackages()
         };
+        public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
+    }
+
+    /// <summary>The optional module that paces calls to external endpoints: its store, and the tests of that store on each database.</summary>
+    internal static class PacedCallsEf
+    {
+        private static readonly string[] CorePackages =
+            ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational"];
+
+        public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj"] = CorePackages,
+            ["modules/PacedCalls/tests/Persistence/EntityFrameworkCore/Tests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.Tests.csproj"] =
+                [.. CorePackages, "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
+            ["modules/PacedCalls/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.PacedCalls.Persistence.EntityFrameworkCore.ProviderTests.csproj"] =
+                [.. CorePackages, "Microsoft.EntityFrameworkCore.SqlServer", "MySql.EntityFrameworkCore", "Npgsql.EntityFrameworkCore.PostgreSQL"]
+        };
+
         public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
     }
 

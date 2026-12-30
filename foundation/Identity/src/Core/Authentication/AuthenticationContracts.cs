@@ -205,6 +205,10 @@ public sealed record PrincipalFactoryContext(string TenantId, string UserId, str
     public string? ConnectionMaterialRevision { get; init; }
     public string? ConnectionCredentialBinding { get; init; }
     public string? ConnectionRedirectUri { get; init; }
+    /// <summary>Roles for this session only, besides those saved on the user.</summary>
+    public IReadOnlyCollection<string> SessionRoleIds { get; init; } = [];
+    /// <summary>Ends the session earlier than the lifetime of the host does.</summary>
+    public TimeSpan? MaximumSessionLifetime { get; init; }
 }
 
 public sealed record TokenIssueRequest(string SubjectId, string TenantId, IReadOnlyCollection<string> Scopes)
@@ -223,6 +227,9 @@ public sealed record TokenIssueRequest(string SubjectId, string TenantId, IReadO
 
     /// <summary>Trusted server-issued durable session binding; never accepted from upstream claims.</summary>
     public string? SessionId { get; init; }
+
+    /// <summary>The roles that hold for that session only, see <see cref="IdentityClaimTypes.SessionRole"/>.</summary>
+    public IReadOnlyCollection<string> SessionRoleIds { get; init; } = [];
 }
 
 public sealed record TokenIssueResult(string AccessToken, DateTimeOffset ExpiresAt, string? RefreshToken = null);

@@ -45,6 +45,21 @@ public sealed class AspNetCoreIdentityCurrentSubjectPermissionTests
     }
 
     [Fact]
+    public async Task Roles_of_the_asking_session_count_only_when_the_caller_passes_them()
+    {
+        await using var provider = Provider();
+        await provider.GetRequiredService<IRoleStore>().SaveAsync(new("reviewers", Tenant, "Reviewers", null, new HashSet<string> { Granted }, false));
+        await provider.GetRequiredService<IUserStore>().SaveAsync(new UserRecord("ada", Tenant, "ada", null, "Ada",
+            UserStatus.Active, ResourceOwnership.Foundation, new HashSet<string>(), new HashSet<string>()));
+
+        Assert.Equal(CurrentSubjectPermissionStatus.Granted, (await AuthorizeAsync(provider, "ada", "reviewers")).Status);
+        Assert.Equal(CurrentSubjectPermissionStatus.Denied, (await AuthorizeAsync(provider, "ada")).Status);
+
+        await provider.GetRequiredService<IUserStore>().SetStatusAsync(Tenant, "ada", UserStatus.Disabled);
+        Assert.Equal(CurrentSubjectPermissionStatus.Denied, (await AuthorizeAsync(provider, "ada", "reviewers")).Status);
+    }
+
+    [Fact]
     public async Task Missing_and_foreign_subjects_are_denied()
     {
         await using var provider = Provider();
@@ -102,11 +117,11 @@ public sealed class AspNetCoreIdentityCurrentSubjectPermissionTests
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    private static async Task<CurrentSubjectPermissionResult> AuthorizeAsync(ServiceProvider provider, string subject)
+    private static async Task<CurrentSubjectPermissionResult> AuthorizeAsync(ServiceProvider provider, string subject, params string[] sessionRoles)
     {
         await using var scope = provider.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ICurrentSubjectPermissionAuthorizer>()
-            .AuthorizeAsync(new(Tenant, subject, Granted));
+            .AuthorizeAsync(new(Tenant, subject, Granted) { SessionRoleIds = sessionRoles });
     }
 
     private sealed class EditorialPermissions : IPermissionContributor

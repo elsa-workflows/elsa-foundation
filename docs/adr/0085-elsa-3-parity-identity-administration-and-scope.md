@@ -80,6 +80,12 @@ This supersedes D4's planned recurring mapping for managed external connections.
 direct-bearer normalization bridge is separate. Deployment role boundaries and the administrator's delegation
 permissions constrain provisioning choices.
 
+**Owner amendment, 30 December 2026:** session-only mapping is in. The settings of a host can map a claim value of a
+managed connection to an existing Elsa role. The role holds for that session, which then lasts 30 minutes by default,
+and is never saved on the user. It is off unless configured, and it only counts for connections from the settings of the
+host, because someone who manages connections in Studio could otherwise appoint their own role provider. Recurring
+provider-managed saved memberships stay out.
+
 *Why:* Elsa owns users, role definitions and permissions; integrators can decide initial membership through the
 programmable policy without introducing a second source of ongoing membership authority.
 

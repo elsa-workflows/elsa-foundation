@@ -168,9 +168,13 @@ Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.Deconstruct
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.Equals(Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext? other) -> bool
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.ExternalIdentity.get -> Elsa.Foundation.Identity.Core.Iam.ExternalIdentityKey?
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.ExternalIdentity.init -> void
+Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.MaximumSessionLifetime.get -> System.TimeSpan?
+Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.MaximumSessionLifetime.init -> void
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.PrincipalFactoryContext(string! TenantId, string! UserId, string? Provider = null) -> void
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.Provider.get -> string?
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.Provider.init -> void
+Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.SessionRoleIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.SessionRoleIds.init -> void
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.TenantId.get -> string!
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.TenantId.init -> void
 Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext.UserId.get -> string!
@@ -187,6 +191,8 @@ Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.Scopes.get -> Sys
 Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.Scopes.init -> void
 Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SessionId.get -> string?
 Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SessionId.init -> void
+Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SessionRoleIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SessionRoleIds.init -> void
 Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SubjectId.get -> string!
 Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SubjectId.init -> void
 Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest.SubjectIssuer.get -> string?
@@ -316,6 +322,8 @@ Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.Perm
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.Permission.init -> void
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.Resource.get -> object?
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.Resource.init -> void
+Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.SessionRoleIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.SessionRoleIds.init -> void
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.SubjectId.get -> string!
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.SubjectId.init -> void
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest.TenantId.get -> string!
@@ -999,6 +1007,7 @@ const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.Permission 
 const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.Provider = "elsa.identity.provider" -> string!
 const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.Role = "elsa.identity.role" -> string!
 const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.SessionId = "elsa.identity.session_id" -> string!
+const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.SessionRole = "elsa.identity.session_role" -> string!
 const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.SubjectIssuer = "elsa.identity.subject_issuer" -> string!
 const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.SubjectProvider = "elsa.identity.subject_provider" -> string!
 const Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes.TenantId = "elsa.identity.tenant_id" -> string!

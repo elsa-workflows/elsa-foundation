@@ -39,6 +39,7 @@ internal sealed class AspNetCoreIdentitySubjectAuthorizer(
             nameType: ClaimTypes.Name,
             roleType: ClaimTypes.Role);
         await IdentityClaimsProjector.ApplyUserClaimsAsync(identity, user, roles, memberships, cancellationToken);
+        await IdentityClaimsProjector.AddSessionRolesAsync(identity, user.TenantId, request.SessionRoleIds, roles, cancellationToken);
         var result = await authorization.AuthorizeAsync(
             new PermissionEvaluationContext(new ClaimsPrincipal(identity), request.Permission, request.TenantId, request.Resource),
             cancellationToken);

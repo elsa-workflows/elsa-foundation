@@ -2078,6 +2078,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 new(IdentityClaimTypes.UserId, Request.Headers["X-Fixture-Subject"].ToString()),
                 new(ClaimTypes.NameIdentifier, Request.Headers["X-Fixture-Subject"].ToString()),
                 new(IdentityClaimTypes.Permission, "workflows/runtime:execute"),
+                new(IdentityClaimTypes.SessionRole, FixtureReadAuthorizer.SessionRole),
                 new(IdentityClaimTypes.Normalized, "v1")
             };
             if (Request.Headers.ContainsKey("X-Fixture-Manage")) claims.Add(new(IdentityClaimTypes.Permission, "workflows/runtime:manage"));

@@ -3,6 +3,7 @@ Elsa.Hosting.ElsaMigrationHostExtensions
 Elsa.Persistence.EntityFrameworkCore.EfCommitOutcomeUnknownException
 Elsa.Persistence.EntityFrameworkCore.EfCommitOutcomeUnknownException.EfCommitOutcomeUnknownException(string! message, System.Exception! innerException) -> void
 Elsa.Persistence.EntityFrameworkCore.EfConnectionDefaults
+Elsa.Persistence.EntityFrameworkCore.EfDatabaseClock
 Elsa.Persistence.EntityFrameworkCore.EfDatabaseMigrator
 Elsa.Persistence.EntityFrameworkCore.EfHostConfigurationException
 Elsa.Persistence.EntityFrameworkCore.EfHostConfigurationException.EfHostConfigurationException(string! message, System.Exception? innerException = null) -> void
@@ -835,6 +836,7 @@ override Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.Ge
 static Elsa.Hosting.ElsaMigrationHostExtensions.AddElsaMigrations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Hosting.ElsaMigrationHostExtensions.MigrateElsaAsync(this Microsoft.Extensions.Hosting.IHost! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Elsa.Persistence.EntityFrameworkCore.EfConnectionDefaults.ResolveConnectionString(System.IServiceProvider! services, string! owner, string! provider, string? connectionString, string? connectionName, string! defaultConnectionName = "Elsa", string! defaultSqliteConnectionString = "Data Source=elsa.db") -> string!
+static Elsa.Persistence.EntityFrameworkCore.EfDatabaseClock.NowAsync(Microsoft.EntityFrameworkCore.DbContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
 static Elsa.Persistence.EntityFrameworkCore.EfDatabaseMigrator.ApplyAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! expectedProviderName, Elsa.Persistence.EntityFrameworkCore.EfMigrateOptions! options, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? host = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Elsa.Persistence.EntityFrameworkCore.EfDatabaseMigrator.ApplyAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! expectedProviderName, Elsa.Persistence.EntityFrameworkCore.EfMigratePolicy policy = Elsa.Persistence.EntityFrameworkCore.EfMigratePolicy.AutoMigrate, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Elsa.Persistence.EntityFrameworkCore.EfDatabaseMigrator.ApplyAsync(Microsoft.EntityFrameworkCore.DbContext! context, string! expectedProviderName, Elsa.Persistence.EntityFrameworkCore.EfMigratePolicy policy, Elsa.Persistence.Schema.SchemaFinalization.SchemaFinalizationMember? host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

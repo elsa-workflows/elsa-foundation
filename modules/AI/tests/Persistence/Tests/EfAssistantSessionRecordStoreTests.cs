@@ -397,7 +397,7 @@ public sealed class EfAssistantSessionRecordStoreTests
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("assistant.utc-clock", StringComparison.Ordinal)) Interlocked.Increment(ref _count);
+            if (command.CommandText.Contains("elsa.utc-clock", StringComparison.Ordinal)) Interlocked.Increment(ref _count);
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }

@@ -54,7 +54,10 @@ public sealed record ExternalAuthenticationProvenance(string ConnectionKey, stri
 /// Untrusted/unbound state carries no return URL; normal sign-in failures never redirect.</summary>
 public sealed record ExternalFlowCompleted(string? UserId = null, string? ReturnUrl = null, string? PreviewResultHandle = null,
     ExternalAuthenticationProvenance? Provenance = null, ExternalFlowFailure Failure = ExternalFlowFailure.None,
-    ExternalProtocolFailure ProtocolFailure = ExternalProtocolFailure.None, ExternalAdmissionFailure AdmissionFailure = ExternalAdmissionFailure.None);
+    ExternalProtocolFailure ProtocolFailure = ExternalProtocolFailure.None, ExternalAdmissionFailure AdmissionFailure = ExternalAdmissionFailure.None)
+{
+    public ExternalSessionRoles SessionRoles { get; init; } = ExternalSessionRoles.None;
+}
 
 public sealed record ExternalAuthenticationPreview(string ConnectionKey, string ConnectionRecordId, string MaterialRevision,
     string Issuer, string Subject, ExternalAdmissionKind Admission, string? ExistingUserId, string? UserName, string? DisplayName,
