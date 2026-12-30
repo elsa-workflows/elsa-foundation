@@ -87,6 +87,12 @@ internal static partial class SqliteHostLifetimeChecks
                     .Select(row => row.Header.Ref).SequenceEqual([escaped]) &&
                 (await ListAsync(tenant, unrestricted with { Labels = new Dictionary<string, string> { ["KEY\0"] = "a\0b" } })).Count == 0,
                 "label conjunction and ordinal matching distinguish escaped NUL, literal backslash and case");
+            var counts = (ActorCore.IActorLabelCounts)reads;
+            Require(await counts.CountByLabelAsync(tenant, ActorReadsKind, "group", token) is { Counts: { Count: 1 } groups, Unlabelled.Count: 0 } &&
+                groups["example"] == 3, "a count by label takes every actor of the tenant and none of another");
+            Require(await counts.CountByLabelAsync(tenant, ActorReadsKind, "GROUP", token) is { Counts.Count: 0, Unlabelled: var without } &&
+                without.Select(view => view.Header.Ref).ToHashSet().SetEquals([first, escaped, parked]),
+                "actors without the label are returned instead of counted");
             Require((await ListAsync(tenant, new(Type: ActorReadsKind.ToUpperInvariant()))).Count == 0,
                 "the actor type filter uses ordinal equality");
 

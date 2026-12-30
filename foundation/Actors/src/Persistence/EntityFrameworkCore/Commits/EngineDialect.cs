@@ -281,4 +281,21 @@ internal abstract partial class EngineDialect
     /// </summary>
     internal virtual Expression<Func<ActorListItemEntity, bool>> HasLabel(string label) => run => run.Labels.Contains(label);
 
+    /// <summary>The tenant's listed workflows of one type, each with its value of <paramref name="label"/>, or null when it has no such label.</summary>
+    internal IQueryable<ListedLabel> ListedLabels(DbContext context, string tenant, string type, string label) =>
+        context.Database.SqlQueryRaw<ListedLabel>(Sql($"""
+            SELECT "Reference", {LabelValue} AS "Value" FROM "elsa_engine_actor_list" WHERE "Tenant" = {"{1}"} AND "Type" = {Document("{2}")}
+            """), label, tenant, ToDocument(DurableKeyJson.Write(type)));
+
+    /// <summary>The value in "Labels" of the label that {0} names. Values that differ only in case stay apart.</summary>
+    protected abstract string LabelValue { get; }
+
+    /// <summary>A parameter that holds JSON, as the database compares it with a JSON column.</summary>
+    protected virtual string Document(string parameter) => parameter;
+
+    internal sealed class ListedLabel
+    {
+        public required string Reference { get; init; }
+        public required string? Value { get; init; }
+    }
 }

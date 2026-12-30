@@ -380,6 +380,26 @@ public sealed class EngineRunListTests
         finally { folder.Delete(recursive: true); }
     }
 
+    private sealed class CountingReads(ActorLabelCounts counts) : Reads, IActorLabelCounts
+    {
+        public ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult((scope, type, label) == (Scope, WorkflowActor.ActorType, "executable") ? counts : throw new NotSupportedException());
+    }
+
+    [Fact]
+    public async Task Runs_are_counted_by_the_executable_they_run_with_or_without_a_foundation_that_counts()
+    {
+        var parked = Run("parked", ActorStatus.Faulted, "orders@1", "orders", 1);
+        var other = Run("other", ActorStatus.Finished, "invoices@2", "invoices", 1, 2);
+        var counting = new CountingReads(new(new Dictionary<string, int> { ["orders@1"] = 2, [Native.DetachedRegisteredWork.ModelKey] = 5 }, [parked, other]));
+        var walked = new Reads(parked, other, Run("first", ActorStatus.Running, "orders@1", "orders", 1), Run("second", ActorStatus.Running, "orders@1", "orders", 1));
+
+        foreach (var reads in new[] { counting, walked })
+            Assert.Equal(new Dictionary<string, int> { ["orders@1"] = 3, ["invoices@2"] = 1 },
+                await new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)).CountByExecutableAsync(CancellationToken.None));
+        Assert.Empty(counting.Queries);
+    }
+
     /// <summary>What the check before a version is deleted reads: every run of the workflow that can still go on, on all pages.</summary>
     [Fact]
     public async Task Unfinished_runs_of_one_workflow_name_the_version_they_started_from()

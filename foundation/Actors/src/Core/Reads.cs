@@ -136,6 +136,20 @@ public interface IActorCommittedRetirementReads
     ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Optional count of a tenant's actors by the value of one label, without reading each actor.</summary>
+public interface IActorLabelCounts
+{
+    /// <summary>
+    /// Counts the listed actors of <paramref name="type"/> for each value of <paramref name="label"/>, under the host's bound scope.
+    /// Meant for names and values that are plain text: one with a NUL or an unpaired surrogate may be counted in its stored form.
+    /// </summary>
+    ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default);
+}
+
+/// <param name="Counts">The number of actors for each value of the label.</param>
+/// <param name="Unlabelled">The actors without the label, such as one whose first turn could not be committed.</param>
+public sealed record ActorLabelCounts(IReadOnlyDictionary<string, int> Counts, IReadOnlyList<ActorView> Unlabelled);
+
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>
 public interface IActorSequencedJournalReads
 {

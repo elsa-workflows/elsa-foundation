@@ -32,6 +32,11 @@ internal sealed class PostgreSqlDialect : EngineDialect
         return run => EF.Functions.JsonContains(run.Labels, labels);
     }
 
+    protected override string LabelValue =>
+        """(jsonb_path_query_first("Labels", '$[*] ? (@.Key == $name).Value', jsonb_build_object('name', {0}::text)) #>> '{{}}')""";
+
+    protected override string Document(string parameter) => $"{parameter}::jsonb";
+
     internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
         connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
 

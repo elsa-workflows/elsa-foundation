@@ -14,7 +14,8 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads, Contract.IActorTerminalOutputReads,
     ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
     ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues,
-    ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
+    ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, ActorCore.IActorLabelCounts,
+    IPendingRootStartReads
 {
     ValueTask<IReadOnlyList<PendingRootStartHeader>> IPendingRootStartReads.ReadPendingStartsAsync(ActorCore.BoundScope scope,
         string? after, int limit, CancellationToken token) =>
@@ -146,6 +147,10 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
     public ValueTask<ActorCore.Page<ActorCore.ActorView>> ListAsync(ActorCore.BoundScope scope, ActorCore.ActorQuery query,
         ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
         reads.ListAsync(scope, query, from, cancellationToken);
+
+    public ValueTask<ActorCore.ActorLabelCounts> CountByLabelAsync(ActorCore.BoundScope scope, string type, string label,
+        CancellationToken cancellationToken = default) =>
+        reads.CountByLabelAsync(scope, type, label, cancellationToken);
 
     public ValueTask<ActorCore.Page<ActorCore.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>

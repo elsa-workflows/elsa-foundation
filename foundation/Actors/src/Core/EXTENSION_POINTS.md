@@ -67,6 +67,13 @@ of an actor known to have existed.
 ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
 ```
 
+[`IActorLabelCounts`](Reads.cs) *(Core — Elsa.Actors.Core)*. Count a tenant's actors by the value of a label
+without reading each actor. Actors without the label are returned.
+
+```csharp
+ValueTask<ActorLabelCounts> CountByLabelAsync(BoundScope scope, string type, string label, CancellationToken cancellationToken = default);
+```
+
 [`IActorSequencedJournalReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Supply sequence bounds and
 retained journal entries together for readers that need a stable snapshot.
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
 
 namespace Elsa.Workflows.Engine.Serving;
 
@@ -31,7 +32,7 @@ public sealed class EngineRuns
     internal ValueTask<IActorReads> OpenReadsAsync(CancellationToken token) => _reads(token);
 
     /// <summary>Reads the committed workflow run with this exact reference. A non-workflow actor still occupies the reference.</summary>
-    public async ValueTask<(bool Missing, (ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)? Run)> GetAsync(ActorRef actor,
+    public async ValueTask<(bool Missing, (ActorView View, WorkflowRunHeader Run)? Run)> GetAsync(ActorRef actor,
         CancellationToken cancellationToken = default)
     {
         var reads = await _reads(cancellationToken);
@@ -39,7 +40,7 @@ public sealed class EngineRuns
         if (view is null)
             return (true, null);
         if (view.Header.Ref != actor || view.Header.Tenant != Tenant.Tenant ||
-            Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(view.Header) is not { Model: not Elsa.Workflows.Engine.Model.DetachedRegisteredWork.ModelKey } run)
+            WorkflowActor.DescribeRun(view.Header) is not { Model: not DetachedRegisteredWork.ModelKey } run)
             return (false, null);
         return (false, (view, run));
     }
@@ -156,25 +157,59 @@ public sealed class EngineRuns
     /// The workflow runs of the host's tenant, one page after another until the last, filtered by definition when one is
     /// given. Each is the actor's view and what its header says about the run.
     /// </summary>
-    public IAsyncEnumerable<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)> ListAsync(string? definition,
-        CancellationToken cancellationToken = default) => ListAsync(definition, isolated: false, cancellationToken);
+    public IAsyncEnumerable<(ActorView View, WorkflowRunHeader Run)> ListAsync(string? definition,
+        CancellationToken cancellationToken = default) => ListAsync(ByDefinition(definition), isolated: false, cancellationToken);
 
-    internal IAsyncEnumerable<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)> ListTestRunsAsync(string? definition,
-        CancellationToken cancellationToken) => ListAsync(definition, isolated: true, cancellationToken);
+    /// <summary>The same runs, only those of one definition that run one executable now.</summary>
+    internal IAsyncEnumerable<(ActorView View, WorkflowRunHeader Run)> ListAsync(string definition, string executable,
+        CancellationToken cancellationToken) => ListAsync(new ActorQuery(Labels: new Dictionary<string, string>
+        {
+            [WorkflowActor.DefinitionLabel] = definition,
+            [WorkflowActor.ExecutableLabel] = executable
+        }), isolated: false, cancellationToken);
 
-    private async IAsyncEnumerable<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)> ListAsync(string? definition, bool isolated,
+    internal IAsyncEnumerable<(ActorView View, WorkflowRunHeader Run)> ListTestRunsAsync(
+        CancellationToken cancellationToken) => ListAsync(new ActorQuery(), isolated: true, cancellationToken);
+
+    /// <summary>How many workflow runs of the host's tenant each executable has. A run counts for the executable it runs now.</summary>
+    internal async ValueTask<IReadOnlyDictionary<string, int>> CountByExecutableAsync(CancellationToken cancellationToken)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (await _reads(cancellationToken) is not IActorLabelCounts labels)
+        {
+            await foreach (var (_, run) in ListAsync(definition: null, cancellationToken)) Add(run.Workflow, 1);
+            return counts;
+        }
+
+        var labelled = await labels.CountByLabelAsync(Tenant, WorkflowActor.ActorType,
+            WorkflowActor.ExecutableLabel, cancellationToken);
+        foreach (var (executable, count) in labelled.Counts)
+            if (executable != DetachedRegisteredWork.ModelKey) Add(executable, count);
+        foreach (var view in labelled.Unlabelled)
+            if (Project(view, isolated: false) is { Run: var run }) Add(run.Workflow, 1);
+        return counts;
+
+        void Add(string executable, int count) => counts[executable] = counts.GetValueOrDefault(executable) + count;
+    }
+
+    private async IAsyncEnumerable<(ActorView View, WorkflowRunHeader Run)> ListAsync(ActorQuery query, bool isolated,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var candidate in ListCandidatesAsync(definition, isolated, cancellationToken))
+        await foreach (var candidate in ListCandidatesAsync(query, isolated, cancellationToken))
             if (candidate is { } run)
                 yield return run;
     }
 
     // A bounded consumer must account for each row in the physical scan, including rows it cannot project.
-    internal async IAsyncEnumerable<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)?> ListCandidatesAsync(
-        string? definition, bool isolated, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    internal IAsyncEnumerable<(ActorView View, WorkflowRunHeader Run)?> ListCandidatesAsync(
+        string? definition, bool isolated, CancellationToken cancellationToken) => ListCandidatesAsync(ByDefinition(definition), isolated, cancellationToken);
+
+    private static ActorQuery ByDefinition(string? definition) => new(Labels: definition is null ? null
+        : new Dictionary<string, string> { [WorkflowActor.DefinitionLabel] = definition });
+
+    private async IAsyncEnumerable<(ActorView View, WorkflowRunHeader Run)?> ListCandidatesAsync(
+        ActorQuery query, bool isolated, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var query = new ActorQuery(Labels: definition is null ? null : new Dictionary<string, string> { ["definition"] = definition });
         PageToken? from = null;
         do
         {
@@ -185,18 +220,18 @@ public sealed class EngineRuns
     }
 
     /// <summary>Reads one page of the tenant's published runs in the query's order. A row that is not such a run is null.</summary>
-    internal ValueTask<Page<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)?>> ReadPageAsync(ActorQuery query, PageToken? from,
+    internal ValueTask<Page<(ActorView View, WorkflowRunHeader Run)?>> ReadPageAsync(ActorQuery query, PageToken? from,
         CancellationToken cancellationToken) => ReadPageAsync(query, from, isolated: false, cancellationToken);
 
-    private async ValueTask<Page<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)?>> ReadPageAsync(ActorQuery query, PageToken? from,
+    private async ValueTask<Page<(ActorView View, WorkflowRunHeader Run)?>> ReadPageAsync(ActorQuery query, PageToken? from,
         bool isolated, CancellationToken cancellationToken)
     {
         var reads = await _reads(cancellationToken);
-        var page = await reads.ListAsync(Tenant, query with { Type = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType }, from, cancellationToken);
-        return new(page.Items.Select(Project).ToArray(), page.Next, page.AsOf);
-
-        (ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)? Project(ActorView view) =>
-            view.Header.Tenant == Tenant.Tenant && Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(view.Header) is { Model: not Elsa.Workflows.Engine.Model.DetachedRegisteredWork.ModelKey } run &&
-                (run.TestStart is not null) == isolated ? (view, run) : null;
+        var page = await reads.ListAsync(Tenant, query with { Type = WorkflowActor.ActorType }, from, cancellationToken);
+        return new(page.Items.Select(view => Project(view, isolated)).ToArray(), page.Next, page.AsOf);
     }
+
+    private (ActorView View, WorkflowRunHeader Run)? Project(ActorView view, bool isolated) =>
+        view.Header.Tenant == Tenant.Tenant && WorkflowActor.DescribeRun(view.Header) is { Model: not DetachedRegisteredWork.ModelKey } run &&
+            (run.TestStart is not null) == isolated ? (view, run) : null;
 }

@@ -121,6 +121,12 @@ internal sealed class MySqlDialect : EngineDialect
         return run => Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings.JsonContains(run.Labels, labels);
     }
 
+    // MySQL finds the path of the label's name, $[n].Key, and the value is next to it.
+    protected override string LabelValue =>
+        """JSON_UNQUOTE(JSON_EXTRACT("Labels", REPLACE(JSON_UNQUOTE(JSON_SEARCH("Labels", 'one', {0}, NULL, '$[*].Key')), '.Key', '.Value')))""";
+
+    protected override string Document(string parameter) => $"CAST({parameter} AS JSON)";
+
     internal override string WorkerAssignmentIndexes => """
         SELECT INDEX_NAME AS `Name`, MAX(NON_UNIQUE) = 0 AS `Unique`,
             GROUP_CONCAT(COALESCE(COLUMN_NAME, EXPRESSION), IF(SUB_PART IS NULL, '', CONCAT('(', SUB_PART, ')')),

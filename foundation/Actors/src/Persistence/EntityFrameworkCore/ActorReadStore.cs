@@ -47,6 +47,12 @@ internal sealed class ActorReadStore(Func<CancellationToken,Task<StoreSnapshot>>
         return await new ActorListReader(snapshot, tenant, keys).ReadPageAsync(query, after, limit, token);
     }
 
+    public async Task<RootLabelCounts> CountByLabelAsync(string tenant, string type, string label, CancellationToken token)
+    {
+        await using var snapshot = await open(token);
+        return await new ActorListReader(snapshot, tenant, keys).CountByLabelAsync(type, label, token);
+    }
+
     public async Task<RootJournalPage> ReadJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token)
     {
         await using var snapshot = await open(token);

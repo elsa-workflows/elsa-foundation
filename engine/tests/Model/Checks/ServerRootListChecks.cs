@@ -89,16 +89,17 @@ internal static class ServerRootListChecks
         var neighbor = new ActorRef(await ServerMultiRootClient.CallSecondaryAsync(ct, "operator-start"));
         var unusual = await Start(blue, "odd-labels");
         var completed = await Start(blue, "completed", "terminal");
+        var recased = await Start(blue, "recased", "Terminal");
         Check((await api.ListAsync(blue, query, cancellationToken: ct)).Items.Count == 0 &&
             await api.GetAsync(blue, unusual, ct) is null, "admitted creators do not project uncommitted actors");
         var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, TestWf.Sequence("approval-flow",
             Wf.SetCorrelationId("list-correlation", CorrelationId), DirectApprovalWorkflow.Approval("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
-            .Add(Wf.Workflow("terminal", TestWf.Node<Gate>("approval")));
+            .Add(Wf.Workflow("terminal", TestWf.Node<Gate>("approval"))).Add(Wf.Workflow("Terminal", TestWf.Node<Gate>("approval")));
         var prepared = await ServerNativeRootOwner.PrepareAsync(store, "root-list", 0, registry, 16, ct);
         await using (var owner = await prepared.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a fresh partition owner."))
         {
-            while (await api.GetAsync(blue, completed, ct) is null || await store.ReadFirstRootAsync(ServerMultiRootClient.Secondary, neighbor.Id, ct) is null) await Pump(owner);
+            while (await api.GetAsync(blue, completed, ct) is null || await api.GetAsync(blue, recased, ct) is null || await store.ReadFirstRootAsync(ServerMultiRootClient.Secondary, neighbor.Id, ct) is null) await Pump(owner);
             await Send(blue, completed, "finish", NativeKinds.Resume, Gate.Open("approval", "done"));
             PageToken? beforeSuspend = null;
             while (await api.TailAsync(blue, approvals[0], beforeSuspend, ct) is { Next: { } nextPage })
@@ -136,6 +137,14 @@ internal static class ServerRootListChecks
             SELECT "DefinitionKey" IS NULL AND "CorrelationKey" IS NULL AS "Value" FROM "elsa_engine_actor_list"
             WHERE "Tenant" = {blue.Tenant} AND "Reference" = {unusual.Id}
             """).SingleAsync(ct), "a turn that removes the definition and correlation labels also clears their search keys");
+        var definitions = await api.CountByLabelAsync(blue, Actor.ActorType, "definition", ct);
+        Check(definitions.Counts.Count == 3 && definitions.Counts[DirectApprovalWorkflow.Definition] == approvals.Count &&
+            definitions.Counts["terminal"] == 1 && definitions.Counts["Terminal"] == 1,
+            "the tenant's actors are counted by the exact value of a label");
+        Check(definitions.Unlabelled is [var without] && without.Header.Ref == unusual && without.Header.Labels.Count == odd.Count,
+            "an actor without the label is returned instead of counted");
+        Check(await api.CountByLabelAsync(blue, Actor.ActorType.ToUpperInvariant(), "definition", ct) is { Counts.Count: 0, Unlabelled.Count: 0 },
+            "a count by label only takes actors of the exact type");
         foreach (var label in odd)
         {
             var asked = new ActorQuery(Labels: new Dictionary<string, string> { [label.Key] = label.Value });
