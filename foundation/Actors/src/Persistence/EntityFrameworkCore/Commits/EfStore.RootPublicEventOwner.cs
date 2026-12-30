@@ -73,6 +73,7 @@ internal sealed partial class EfStore
         private async Task<bool> DeliverAsync(ActorDb db, DbContext engine, RootPublicEventTicket ticket, long deadline, CancellationToken token)
         {
             await RequireWindowAsync();
+            // An initial ticket still carries the event. There is no dispatch until its first page commits.
             var complete = ticket.Initial ? db.KeepAuthored(engine, ticket.Info) : await db.DeliverPageAsync(engine, ticket.Info, token);
             if (!(complete ? await ticket.SettleAsync(engine, Fence.Epoch, token) : await ticket.RequeueAsync(db, engine, Fence.Epoch, token))) return false;
             await RequireWindowAsync();

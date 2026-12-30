@@ -19,6 +19,10 @@ public static class EventWaits
             .AnyAsync(row => row.Reference == wait.Reference && row.Key == key && row.Wait == wait.Wait && row.Event == digest, token);
     }
 
+    /// <summary>
+    /// Holds the first waits for this key, excluding those an operator resumed without the event.
+    /// Their actors stay as they are until the transaction ends.
+    /// </summary>
     /// <param name="after">The wait to begin after, or null.</param>
     public static async Task<IReadOnlyList<EventWait>> HoldAsync(ActorDb db, DbContext engine, string tenant, string key, string eventId,
         (string Instance, string Wait)? after, int limit, CancellationToken token)

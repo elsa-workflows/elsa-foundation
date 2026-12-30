@@ -41,6 +41,7 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
         await dialect.RequireSafeConnectionAsync(this, token);
         await EfStore.RequireStoreVersionsAsync(this, token);
         await using var engine = dialect.Open(this);
+        // One host prepares at a time. The next one then has to see what the previous one wrote.
         await dialect.Hold<TMarker>(engine, "\"Id\" = {0}", StoreVersionEntity.MarkerId).AsNoTracking().SingleAsync(token);
         await EfStore.RequireWorkerIndexesAsync(this, token);
         var create = await StoreIssuer.InstallIfEmptyAsync(this, engine, partitions, token);
@@ -80,7 +81,7 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
     public DbSet<SubscriptionEntity> Subscriptions => Set<SubscriptionEntity>();
     public DbSet<JournalEntity> Journal => Set<JournalEntity>();
 
-    // The EF migrations create the tables, from the model of DbContext. This one says how the store's own statements and queries see them.
+    // EF migrations create the tables from the host's model. This model describes how the store's own queries and statements see them.
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<StoreVersionEntity>().ToTable(StoreVersionEntity.Table);

@@ -2,8 +2,10 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
 namespace Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 
+/// <summary>An operator command, kept to recognise a duplicate.</summary>
 internal sealed class OperatorReceiptEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
@@ -12,6 +14,7 @@ internal sealed class OperatorReceiptEntity
     public long Until { get; set; }
 }
 
+/// <summary>An event that a parked actor did not take.</summary>
 internal sealed class ParkSkippedEventEntity
 {
     [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
@@ -20,6 +23,7 @@ internal sealed class ParkSkippedEventEntity
     [MaxLength(KeyLength.Digest)] public string Event { get; set; } = "";
 }
 
+/// <summary>How long a tenant keeps ended actors.</summary>
 internal sealed class RetentionPolicyEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
@@ -31,6 +35,7 @@ internal sealed class RetentionPolicyEntity
     public byte[] Authentication { get; set; } = [];
 }
 
+/// <summary>One background job: queued, assigned to a worker for a limited time, or finished with a receipt kept until it expires.</summary>
 internal sealed class WorkerAssignmentEntity
 {
     internal const string DefaultPool = "default";
@@ -63,6 +68,7 @@ internal sealed class WorkerAssignmentEntity
     public string? PendingResult { get; set; }
 }
 
+/// <summary>The current state of one actor.</summary>
 internal sealed class InstanceEntity
 {
     [MaxLength(KeyLength.Actor)] public string Id { get; set; } = "";
@@ -101,6 +107,7 @@ internal sealed class InstanceEntity
     public long? ParkCleared { get; set; }
 }
 
+/// <summary>What one revision of an actor recorded.</summary>
 internal sealed class JournalEntryEntity
 {
     public int Partition { get; set; }
@@ -115,6 +122,7 @@ internal sealed class JournalEntryEntity
     public long? RecordedAt { get; set; }
 }
 
+/// <summary>A message waiting for an actor, or kept until a duplicate can no longer arrive.</summary>
 internal sealed class MessageEntity
 {
     public long InboxScope { get; set; }
@@ -138,11 +146,16 @@ internal sealed class MessageEntity
     public short? KeptBy { get; set; }
 }
 
+/// <summary>
+/// A lock on names that need not be rows, on a database that has no such lock for one transaction. Names share a row by their hash, and a
+/// transaction adds the rows that it is the first to need.
+/// </summary>
 internal sealed class NameLockEntity
 {
     public int Id { get; set; }
 }
 
+/// <summary>A running node and its lease.</summary>
 internal sealed class NodeEntity
 {
     [MaxLength(KeyLength.Name)] public string Id { get; set; } = "";
@@ -156,6 +169,11 @@ internal sealed class NodeEntity
     public int LagMs { get; set; }
 }
 
+/// <summary>
+/// What one node tells another, on a database that can't notify its clients: that a partition has new messages, or the answer to a caller that
+/// waits. The other node deletes it when it reads it, and the owners that stay delete those for a node that is gone. It is a hint, so
+/// nothing is lost when a node never reads it.
+/// </summary>
 internal sealed class NodeSignalEntity
 {
     public long Id { get; set; }
@@ -164,6 +182,7 @@ internal sealed class NodeSignalEntity
     public string? Reply { get; set; }
 }
 
+/// <summary>One share of the actors, with the node that owns it and the number that rejects writes by a previous owner.</summary>
 internal sealed class PartitionEntity
 {
     public int Id { get; set; }
@@ -174,6 +193,7 @@ internal sealed class PartitionEntity
     public int Backlog { get; set; }
 }
 
+/// <summary>An actor waiting for an event key.</summary>
 internal sealed class SubscriptionEntity
 {
     [MaxLength(KeyLength.EventKey)] public string Key { get; set; } = "";
@@ -189,6 +209,7 @@ internal sealed class SubscriptionEntity
     public long? CatchThrough { get; set; }
 }
 
+/// <summary>How far ending an actor's children has progressed.</summary>
 internal sealed class ChildCascadeEntity
 {
     public string? Jobs { get; set; }
@@ -198,6 +219,7 @@ internal sealed class ChildCascadeEntity
     public string Children { get; set; } = "";
 }
 
+/// <summary>A message sent directly to an actor, kept to recognise a duplicate.</summary>
 internal sealed class DirectReceiptEntity
 {
     [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
@@ -205,6 +227,10 @@ internal sealed class DirectReceiptEntity
     public long Until { get; set; }
 }
 
+/// <summary>
+/// The top-level actor that last started with an exclusive key. It holds the key until it has ended. The row then stays, and the next
+/// start with the key takes it over.
+/// </summary>
 internal sealed class ExclusiveStartEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
@@ -212,6 +238,7 @@ internal sealed class ExclusiveStartEntity
     [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
 }
 
+/// <summary>The single row that holds the key for signing actor references.</summary>
 internal sealed class ReferenceIssuerEntity
 {
     public bool Singleton { get; set; }
@@ -219,6 +246,7 @@ internal sealed class ReferenceIssuerEntity
     public int PartitionCount { get; set; }
 }
 
+/// <summary>The start of one top-level or child actor. Its reference never changes.</summary>
 internal sealed class RootBirthEntity
 {
     [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
@@ -232,6 +260,7 @@ internal sealed class RootBirthEntity
     [MaxLength(KeyLength.Name)] public string? Executable { get; set; }
 }
 
+/// <summary>The answer given to a start, so that a repeated start gets the same answer.</summary>
 internal sealed class StartReceiptEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
@@ -240,6 +269,7 @@ internal sealed class StartReceiptEntity
     public long Until { get; set; }
 }
 
+/// <summary>The row the actor list shows.</summary>
 internal sealed class ActorListItemEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";

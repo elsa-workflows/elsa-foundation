@@ -17,6 +17,7 @@ public static class ContributionTurns
     public static TurnCommit WithForeignRule<T>(TurnCommit turn, string actorType, T data) where T : notnull
     {
         var buffer = new TurnContributions.Builder();
+        // Form a valid buffer for another declaration to exercise the provider's independent rejection.
         var foreign = new ContributionRules(actorType, [typeof(T)], ContributionRule.For<T>(item => item));
         buffer.Add(foreign, data);
         return turn with { Contributions = buffer.Seal(turn.Row!) };

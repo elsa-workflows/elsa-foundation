@@ -10,6 +10,7 @@ internal sealed partial class DeliveryTransaction(StoreTransaction store) : IDel
 
     public Task<ActorIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(store.Issuer);
 
+    /// <summary>Puts a message in an inbox, together with what else changed in the transaction.</summary>
     public Task EnqueueAsync(InboxRow row, CancellationToken token) => store.Db.DeliverAsync(store.Engine, [row], token);
 
     private Task DeliverAsync(IEnumerable<InboxRow> messages, CancellationToken token) =>

@@ -1,20 +1,19 @@
-using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
-using Elsa.Actors.Core;
 using Elsa.Actors.Admissions;
+using Elsa.Actors.Core;
 using Elsa.Actors.Durable;
-using Elsa.Actors.Storage;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Actors.Storage;
 using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
-using System.Text.RegularExpressions;
 using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceEntity;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
 internal readonly record struct ActorListKeys(byte[]? First, byte[]? Second);
-internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Func<KeyValuePair<string,string>,ActorListKeys>? keys = null)
+
+/// <summary>Reads the list of a tenant's actors.</summary>
+internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Func<KeyValuePair<string, string>, ActorListKeys>? keys = null)
 {
-    private readonly ListDialect dialect = ListDialect.For(snapshot.Engine);
     private IQueryable<ActorListItemEntity> Listed => snapshot.Engine.Set<ActorListItemEntity>().Where(run => run.Tenant == tenant);
 
     internal async Task<RootListItem?> ReadAsync(string reference, CancellationToken token) =>
@@ -35,7 +34,7 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Fun
         if (to is not null) runs = runs.Where(run => run.SortAt <= to);
         if (query.Status is { } status) runs = runs.Where(run => run.Status == (int)status);
         if (query.Parked is { } parked) runs = runs.Where(run => run.ParkAt != null == parked);
-        if (query.Type is { } name) runs = runs.Where(dialect.HasType(name));
+        if (query.Type is { } name) runs = runs.Where(snapshot.Dialect.HasType(name));
         foreach (var label in query.Labels ?? new Dictionary<string, string>())
         {
             // The key only lets an index find the runs. The label itself is always compared too.
@@ -45,7 +44,7 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Fun
                 if (item.First is { } first) runs = runs.Where(run => run.DefinitionKey == first);
                 if (item.Second is { } second) runs = runs.Where(run => run.CorrelationKey == second);
             }
-            runs = runs.Where(dialect.HasLabel(DurableKeyJson.Write(label)));
+            runs = runs.Where(snapshot.Dialect.HasLabel(DurableKeyJson.Write(label)));
         }
         return runs;
     }
@@ -97,58 +96,5 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant, Fun
         return new(run.Reference, header.Model, status, run.EndedAt, run.TerminalRevision, header.TypeData,
             header.Labels.ToDictionary(StringComparer.Ordinal), run.ParkAt, run.ParkFault is null ? null : DurableKeyJson.Read<string>(run.ParkFault))
             { ParkRevision = run.ParkRevision, ParkResolution = run.ParkResolution, ParentReference = parent, SortAt = run.SortAt };
-    }
-}
-
-internal class ListDialect
-{
-    internal static ListDialect For(DbContext db) => db.Database.ProviderName switch
-    {
-        "Npgsql.EntityFrameworkCore.PostgreSQL" => new PostgreSql(),
-        "MySql.EntityFrameworkCore" => new MySql(),
-        "Microsoft.EntityFrameworkCore.Sqlite" or "Microsoft.EntityFrameworkCore.SqlServer" => new ListDialect(),
-        _ => throw new NotSupportedException(db.Database.ProviderName)
-    };
-    internal virtual string ToDocument(string json) => json;
-
-    /// <summary>Whether a listed workflow has the type <paramref name="name"/>.</summary>
-    internal virtual Expression<Func<ActorListItemEntity, bool>> HasType(string name)
-    {
-        var type = ToDocument(DurableKeyJson.Write(name));
-        return run => run.Type == type;
-    }
-
-    /// <summary>
-    /// Whether a listed workflow has a label. <paramref name="label"/> is the label as the list keeps it. No other text in the list contains it,
-    /// because a quote within a label is escaped.
-    /// </summary>
-    internal virtual Expression<Func<ActorListItemEntity, bool>> HasLabel(string label) => run => run.Labels.Contains(label);
-    private sealed class PostgreSql : ListDialect
-    {
-    internal override string ToDocument(string json) => EscapedCharacter.Replace(json, match => match.Value switch
-    {
-        """\u0000""" => """\\u0000""",
-        """\\""" => """\\\\""",
-        _ => match.Value
-    });
-
-    private static readonly Regex EscapedCharacter = new("""\\(?:u0000|.)""", RegexOptions.CultureInvariant);
-
-    internal override Expression<Func<ActorListItemEntity, bool>> HasLabel(string label)
-    {
-        var labels = "[" + ToDocument(label) + "]";
-        return run => EF.Functions.JsonContains(run.Labels, labels);
-    }
-    }
-    private sealed class MySql : ListDialect
-    {
-    internal override Expression<Func<ActorListItemEntity, bool>> HasType(string name) => run => run.Type == name;
-
-    // MySQL writes JSON in its own way, so the text of a label is not in the list.
-    internal override Expression<Func<ActorListItemEntity, bool>> HasLabel(string label)
-    {
-        var labels = "[" + label + "]";
-        return run => ActorMappings.JsonContains(run.Labels, labels);
-    }
     }
 }

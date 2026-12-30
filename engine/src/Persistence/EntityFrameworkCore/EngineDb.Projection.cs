@@ -10,6 +10,7 @@ public partial class EngineDb
     protected override Task StageChildrenAsync(DbContext context, string tenant, string parent, IEnumerable<string> children,
         CancellationToken token) => ScheduleLineage.StageChildrenAsync(context, tenant, parent, children, token);
 
+    // Playback uses internal actor IDs. The provider deletes the corresponding journal entries next.
     protected override async Task DeleteJournalProjectionAsync(DbContext context, string[] ids, CancellationToken token)
     {
         await JournalProjectionRows<PlaybackScopeEntity>(context, ids).ExecuteDeleteAsync(token);

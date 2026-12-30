@@ -160,6 +160,7 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     }
 
     // The decoders still read the rows of ActorDb.
+    // The decoders still read the rows of ActorDb.
     internal static MessageEntity ToEngine(StoredMessage row) => new()
     {
         Id = row.Id, InboxScope = row.InboxScope, JobGeneration = row.JobGeneration, EventMatch = row.EventMatch, Seq = row.Seq,

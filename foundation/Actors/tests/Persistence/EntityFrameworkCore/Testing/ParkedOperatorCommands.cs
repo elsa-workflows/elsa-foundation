@@ -50,14 +50,16 @@ public static class ParkedOperatorCommands
 
     public enum Kind { Start, Continue, Apply, Settle, Delete, Park, Recover, Refuse, EndPark }
 
+    /// <summary>A kind of turn that no store handles.</summary>
     private sealed class UnknownCommand : TurnCommand;
 
     public static async ValueTask<Committed> CheckAndCommitAsync(StoreProbe store, CommitBatch batch, List<Kind> refused, CancellationToken token)
     {
         foreach (var turn in batch.Turns)
         {
-            // Every turn goes without its command first, and as a kind the store does not know. Also try a
-            // neighboring command where one exists, including the park of a start held in memory.
+            // Every turn goes without its command first, and as a kind the store does not know. Then as the kind next to
+            // its own: a park as the park of a start in memory, which is written with that start and not here, a start
+            // as a later turn and the reverse, and an operator's command as a turn that no operator asked for.
             List<(TurnCommand? Command, string Described)> wrong =
                 [(null, "without its command"), (new UnknownCommand(), "as a kind the store does not know")];
             switch (turn.Command)
@@ -79,6 +81,7 @@ public static class ParkedOperatorCommands
                 }
                 catch (StoreShapeRefusal) { }
             }
+            // Reached only when the store refused every wrong form of this turn.
             refused.Add(turn.Command switch
             {
                 StartActor => Kind.Start,

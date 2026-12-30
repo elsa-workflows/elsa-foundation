@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
+/// <summary>Binds the workflow rows each actor declares before the store accepts a turn.</summary>
 internal static class WorkflowContributionMappings
 {
     internal static readonly ContributionMapping[] Mappings =

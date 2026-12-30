@@ -1,4 +1,5 @@
 using Elsa.Actors.Core;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Kinds = Elsa.Actors.Durable.Kinds;
@@ -103,7 +104,7 @@ public static class ActorBirths
     internal static void AddReceipt(DbContext engine, string tenant, string operation, string reference, long until) =>
         engine.Add(new StartReceiptEntity { Tenant = tenant, Operation = operation, Reference = reference, Until = until });
 
-    internal static async Task<bool> TryClaimReceiptAsync(ActorRowLocks dialect, DbContext engine,
+    internal static async Task<bool> TryClaimReceiptAsync(EngineDialect dialect, DbContext engine,
         string tenant, string operation, string reference, long now, long until, CancellationToken token)
     {
         var receipt = await dialect.Hold<StartReceiptEntity>(engine, "\"Tenant\" = {0} AND \"Operation\" = {1}", tenant, operation)

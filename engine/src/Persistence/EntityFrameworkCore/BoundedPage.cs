@@ -4,7 +4,10 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public partial class EngineDb
 {
-    /// <summary>The rows that fit, and whether these are all rows of the query, which is certain only when nobody can change them meanwhile.</summary>
+    /// <summary>
+    /// Reads as many of the first rows of a query as fit together, and always the first.
+    /// Whether these are all the rows is certain only when nobody can change them meanwhile.
+    /// </summary>
     internal static async Task<(List<T> Rows, bool Complete)> ReadPageAsync<T>(IQueryable<SizedRow<T>> ordered, int maxRows, long maxBytes, CancellationToken token)
     {
         var page = await MeasurePageAsync(ordered.Select(row => row.Bytes), maxRows, maxBytes, token);

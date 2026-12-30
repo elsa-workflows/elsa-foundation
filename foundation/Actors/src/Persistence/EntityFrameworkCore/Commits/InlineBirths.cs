@@ -13,7 +13,7 @@ internal static class InlineBirths
         long now, long until, CancellationToken token)
     {
         if (now >= prepared.Deadline || !await db.RemovePreparationAsync(engine, prepared, token)) return false;
-        if (!await ActorBirths.TryClaimReceiptAsync(ActorRowLocks.For(engine), engine, prepared.Tenant, prepared.Operation, prepared.Reference, now, until, token))
+        if (!await ActorBirths.TryClaimReceiptAsync(EngineDialect.For(db), engine, prepared.Tenant, prepared.Operation, prepared.Reference, now, until, token))
             return false;
 
         AddBirth(engine, prepared, executable);

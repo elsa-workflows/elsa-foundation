@@ -24,6 +24,8 @@ public abstract class JobHost(JobOwner owner) : IAsyncDisposable
     public abstract Task RunUntilAsync(Func<Task<bool>> done);
     public abstract Task RunAsync();
 
+    /// <summary>Has the owner accept the result of a job. Null stands for the result that the worker saved.</summary>
+    /// <param name="receiptRetention">How long the store remembers that it accepted the result.</param>
     internal async Task<WorkerResultDisposition> AcceptAsync(WorkerJobGrant grant, JobFinished? result = null, TimeSpan? receiptRetention = null)
     {
         await RunAsync();

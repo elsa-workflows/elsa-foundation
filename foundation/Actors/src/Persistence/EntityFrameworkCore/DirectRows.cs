@@ -6,6 +6,7 @@ using Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Actors.Admissions.RootAdmissionWire;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
+/// <summary>Reads the inbox rows back of messages that arrive from outside an actor, except its first message and operator commands.</summary>
 internal static class DirectRows
 {
     internal static Message Decode(Commits.ActorDb db, Commits.MessageEntity row, string reference)

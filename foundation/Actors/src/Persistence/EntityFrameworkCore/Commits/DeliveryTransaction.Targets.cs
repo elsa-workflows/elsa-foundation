@@ -11,6 +11,7 @@ internal sealed class TargetTransaction(StoreTransaction store) : IMessageTransa
 
     public Task<ActorIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(store.Issuer);
 
+    /// <summary>Writes inbox rows and any other staged changes in the caller's transaction.</summary>
     internal static Task SendAsync(ActorDb db, DbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         db.InboxWrites.UnionWith(messages.Select(message => message.Partition));

@@ -85,6 +85,7 @@ public sealed class JournalProjection
         _second.Write(command, dialect, second);
     }
 
+    /// <summary>Stages facts at the provider's journal positions before adding any projection statements.</summary>
     internal (IReadOnlyList<object?[]> First, IReadOnlyList<object?[]> Second) Stage(IEnumerable<JournalAppend> journal)
     {
         List<object?[]> first = [], second = [];

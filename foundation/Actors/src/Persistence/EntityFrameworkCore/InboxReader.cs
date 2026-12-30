@@ -9,6 +9,7 @@ using System.Linq.Expressions;
 using Db = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.ActorMappings;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
+/// <summary>Reads which messages an actor has, for an operator who inspects it. Their content stays in the store.</summary>
 internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotActor workflow, string reference)
 {
     // A header holds names of limited length. A longer one is damaged, and is not read.

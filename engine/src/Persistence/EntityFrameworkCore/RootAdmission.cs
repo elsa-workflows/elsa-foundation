@@ -13,8 +13,9 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null,
     OwnerWake? wake = null)
 {
-    // Work that nobody waits for gives up soon instead of holding what others need.
     private readonly ActorInbox _inbox = new(create, deduplicationWindow, pressure, wake);
+
+    // Work that nobody waits for gives up soon instead of holding what others need.
     private readonly DeliveryStore _background = new(() =>
     {
         var db = create();

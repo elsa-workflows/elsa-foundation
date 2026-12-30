@@ -1,14 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
 namespace Elsa.Actors.Persistence.Schema.EntityFrameworkCore;
 
+/// <summary>The rows for owning actors, delivering their messages and committing their turns.</summary>
 public static class ActorMappings
 {
     /// <summary>Registers byte length for each provider to translate.</summary>
     public static DbFunctionBuilder MapByteCount(ModelBuilder modelBuilder) => modelBuilder.HasDbFunction(() => ByteCount(""));
 
-    /// <summary>Counts the bytes of a stored string in a query against this model.</summary>
+    /// <summary>In a query, how many bytes <paramref name="text"/> takes in UTF-8.</summary>
     public static int ByteCount(string text) => throw new NotSupportedException("Only a query can count the bytes of a stored text.");
 
     /// <summary>Whether a JSON document contains another one.</summary>

@@ -28,6 +28,7 @@ public static class ParkedOperatorRows
     public static bool NamesParkToClear(MessageEntity row, string reference) =>
         Decode(row, reference).Operator is { RootParkClear: true, RootParkMark: not null };
 
+    // Keeps one more arrival on a parked root under each id. They are copies of an arrival that it keeps, or of the first message in "from".
     // The full mapping supplies the generated sequence and kept flag. The worker's message view omits the flag.
     public static async Task CopyKeptAsync(ActorDb db, string actor, IReadOnlyList<string> ids,
         Func<string?, int, (string? Start, string? Payload)>? change = null, bool useAnyOrdinary = false)

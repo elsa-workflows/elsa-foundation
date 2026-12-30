@@ -12,6 +12,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 
 
 
+/// <summary>A start that is reserved and waits for its executable to be protected.</summary>
 internal sealed class PreparedStartEntity
 {
     [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
@@ -25,6 +26,7 @@ internal sealed class PreparedStartEntity
     public long? FirstRevision { get; set; }
 }
 
+/// <summary>The answer given to a request to wait for a group of prepared starts.</summary>
 internal sealed class PreparedWaitReceiptEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
@@ -34,6 +36,7 @@ internal sealed class PreparedWaitReceiptEntity
     public int Count { get; set; }
 }
 
+/// <summary>The response an actor captured for the caller that is waiting for it.</summary>
 internal sealed class RootResponseEntity
 {
     [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
