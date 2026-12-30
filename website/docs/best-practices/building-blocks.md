@@ -101,7 +101,7 @@ Code that receives a message from outside and sends it as an event in Elsa. An e
 - **Ask for it when:** another system sends news about a case that is already open.
 - **Add to your request:** the name of the event, the reference of the case, its data, and how to recognise a repeat.
 - **How you use it:** wait with **[Event](../reference/activities/primitives/event.md)**. The source itself is not in the diagram.
-- **Know this:** Elsa does not keep an event if no case waits for it. See [Ask, tell and listen](ask-tell-listen.md).
+- **Know this:** Elsa does not keep an event if no case waits for it. See [Communicate with others outside the process](communicate-with-others.md).
 
 ## Start rule
 

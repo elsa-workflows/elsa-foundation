@@ -52,7 +52,7 @@ flowchart LR
 ## Rules
 
 1. **The process does not know that HTTP started it.** It has declared inputs and outcomes. The endpoint uses that contract and nothing behind it. See [Split a large process](../best-practices/split-a-process.md) and [Keep the contracts a workflow depends on stable](keep-contracts-stable.md).
-2. **Decide when the caller gets the answer.** If the work is short and never waits, answer when done. For everything else, accept and continue. Start the process. Answer 202 with a reference. Report the result later. See [Ask, tell and listen](../best-practices/ask-tell-listen.md).
+2. **Decide when the caller gets the answer.** If the work is short and never waits, answer when done. For everything else, accept and continue. Start the process. Answer 202 with a reference. Report the result later. See [Communicate with others outside the process](../best-practices/communicate-with-others.md).
 3. **The workflow writes business answers. The endpoint answers for failures.** The workflow writes "Accepted", "not valid" and "rejected". It does not write "The workflow faulted". See [Separate refusals, exceptions and failures](../best-practices/refusals-exceptions-failures.md).
 4. **One way in per workflow.** If a workflow must run on a schedule and on a request, it has no trigger in its diagram. It declares inputs. Each way in is a standalone trigger that fills them. If a process answers when done, it is a reusable activity. Each way in has its own thin workflow that uses it.
 5. **Set access on the way in. Do not draw it in the workflow.** See [Control who may start, act, see and change](control-access.md).

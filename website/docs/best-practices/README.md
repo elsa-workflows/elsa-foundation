@@ -4,6 +4,8 @@ This guide helps you design business processes that coordinate systems, people a
 
 The guide is for the person who designs the process together with the business. You do not have to be a programmer. The [glossary](../glossary.md) explains the words.
 
+One word is on almost every page: a **case** is one piece of work that the process carries out. Examples are one order, one repair and one permit request.
+
 ## Find your page
 
 | You ask | Go to |
@@ -16,7 +18,7 @@ The guide is for the person who designs the process together with the business. 
 | Our diagram is too large, or we have a copy per product. | [Split a large process](split-a-process.md) |
 | The diagram is full of conditions. | [Keep decision rules out of the flow](keep-rules-out-of-the-flow.md) |
 | A person must decide. | [Give work to people](give-work-to-people.md) |
-| We need something from another party. | [Ask, tell and listen](ask-tell-listen.md) |
+| We need an answer from somebody outside the process. | [Communicate with others outside the process](communicate-with-others.md) |
 | What if nobody answers? | [Wait with a deadline](wait-with-a-deadline.md) |
 | Which check goes first? What can run side by side? | [Choose the order and parallel work](order-and-parallel-work.md) |
 | We have ten thousand items to process. | [Process many items](process-many-items.md) |
@@ -61,7 +63,7 @@ These principles are our choice. The pages give the reasons and the evidence.
 **Coordinate people, systems and time**
 
 7. [Give work to people](give-work-to-people.md)
-8. [Ask, tell and listen](ask-tell-listen.md)
+8. [Communicate with others outside the process](communicate-with-others.md)
 9. [Wait with a deadline](wait-with-a-deadline.md)
 10. [Choose the order and parallel work](order-and-parallel-work.md)
 11. [Process many items](process-many-items.md)

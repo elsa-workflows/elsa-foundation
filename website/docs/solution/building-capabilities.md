@@ -77,9 +77,9 @@ Guide: [Make the diagram readable](../best-practices/make-it-readable.md)
 | A check that runs your diagram rules over the exported definitions, in the delivery pipeline | Check in the pipeline | Diagrams grow far above 50 elements, and nobody looks at them before a review |
 | A short list of agreed terms and step names for the domain, in the folder of the process | Agreement | The same step has three different names in three diagrams |
 
-### Ask, tell and listen
+### Communicate with others outside the process
 
-Guide: [Ask, tell and listen](../best-practices/ask-tell-listen.md)
+Guide: [Communicate with others outside the process](../best-practices/communicate-with-others.md)
 
 | Part | Kind | You need it when |
 |---|---|---|

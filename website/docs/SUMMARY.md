@@ -50,7 +50,7 @@
   * [Split a large process](best-practices/split-a-process.md)
   * [Keep decision rules out of the flow](best-practices/keep-rules-out-of-the-flow.md)
   * [Give work to people](best-practices/give-work-to-people.md)
-  * [Ask, tell and listen](best-practices/ask-tell-listen.md)
+  * [Communicate with others outside the process](best-practices/communicate-with-others.md)
   * [Wait with a deadline](best-practices/wait-with-a-deadline.md)
   * [Choose the order and parallel work](best-practices/order-and-parallel-work.md)
   * [Process many items](best-practices/process-many-items.md)

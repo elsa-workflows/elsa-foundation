@@ -10,6 +10,10 @@ A kind of step in the toolbox, built in code. Examples are **Send HTTP Request**
 
 Anything that a workflow needs and that its diagram does not show. Examples are an activity, a connection, a host function, a script library, a pick list, a permission and a setting. See [Catalogue of building blocks](best-practices/building-blocks.md).
 
+## Case
+
+One piece of business work that a process carries out, such as one order, one repair or one permit request. In Elsa 4, a run carries out the case. One case can have more than one run.
+
 ## Connection
 
 The named address and credentials of another system. The host keeps the connection. A step selects the connection by its name. The step never holds the address or the credentials.

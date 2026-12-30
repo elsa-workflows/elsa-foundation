@@ -16,7 +16,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 
 | Capability | Pages that rest on it |
 |---|---|
-| Compensation Scope, Compensate, Confirm | `stay-consistent.md`, `protect-an-item.md`, `refusals-exceptions-failures.md`, `ask-tell-listen.md`, `solution/operate-and-recover.md`, `evidence-and-measures.md` |
+| Compensation Scope, Compensate, Confirm | `stay-consistent.md`, `protect-an-item.md`, `refusals-exceptions-failures.md`, `communicate-with-others.md`, `solution/operate-and-recover.md`, `evidence-and-measures.md` |
 | An input of Create User Task that comes from the data of the run | `give-work-to-people.md`, `set-the-boundaries.md` |
 | A scope activity with child activities that has a connection or credential input | `protect-an-item.md`, `refusals-exceptions-failures.md` |
 | Evaluate Decision inputs from a variable, a step result or an expression | `keep-rules-out-of-the-flow.md`, `solution/caller-identity.md` |
@@ -45,7 +45,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | A setting in Studio for "the first path wins" or "N of M paths". The engine has both | A reusable activity with a **Complete** on each path. The first one ends it. "N of M" has no form | `wait-with-a-deadline.md`, `order-and-parallel-work.md` |
 | A business calendar (working days, holidays) for Delay and for deadlines | Periods in working days are named settings that the platform team converts | `wait-with-a-deadline.md` |
 | A due date, timeout and escalation on Create User Task | A deadline path next to the task | `give-work-to-people.md`, `wait-with-a-deadline.md` |
-| To keep an event that arrives before its wait exists | Start the wait before you ask. Make it possible to ask for the answer again. Recover through the deadline path | `ask-tell-listen.md` |
+| To keep an event that arrives before its wait exists | Start the wait before you ask. Make it possible to ask for the answer again. Recover through the deadline path | `communicate-with-others.md` |
 
 ## 4. Operating and changing
 
@@ -76,14 +76,14 @@ The pages give these statements as fact. The maintainers read them from the sour
 |---|---|
 | The host checks a policy of the form `Elsa.Permission:` in host code against the permissions of the caller | `solution/control-access.md` |
 | A role can hold a permission that the platform team registers for the business | `solution/control-access.md` |
-| An event with a correlation id resumes only the run that waits with the same id | `ask-tell-listen.md` |
+| An event with a correlation id resumes only the run that waits with the same id | `communicate-with-others.md` |
 | When you publish an earlier saved version again, it becomes the current version again | `change-with-open-cases.md` |
 | The reserve-and-release pattern with a first step that only holds the undo | `protect-an-item.md` |
 | The deadline as a race: an Event and a Delay on two paths of a reusable activity, each with a Complete. An engine check shows it for a Complete and an Event wait, not for a Delay | `wait-with-a-deadline.md` |
 | The host withdraws an open user task when the other path of a race wins | `wait-with-a-deadline.md`, `cancel-and-change.md` |
 | Delay with a duration from an input or a setting. `engine/src/Serving/README.md` and `solution/testing.md` say that only a fixed duration works. The activity itself has no such limit. The guide assumes a fixed duration | `prove-with-scenarios.md`, `wait-with-a-deadline.md`, `solution/test-and-mock.md` |
 | The outer workflow that undoes the work of an inner workflow, step by step | `stay-consistent.md` |
-| The outer workflow that always reports its result | `ask-tell-listen.md` |
+| The outer workflow that always reports its result | `communicate-with-others.md` |
 
 ## 7. Evidence and contracts
 

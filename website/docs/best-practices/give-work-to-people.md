@@ -54,7 +54,7 @@ flowchart LR
 
 Use it where a rule cannot decide, or where somebody must carry the responsibility.
 
-Do not use it when the person takes the initiative. Somebody who sees a payment on the bank account does not complete a task. The process listens for that message. See [Ask, tell and listen](ask-tell-listen.md).
+Do not use it when the person takes the initiative. Somebody who sees a payment on the bank account does not complete a task. The process listens for that message. See [Communicate with others outside the process](communicate-with-others.md).
 
 ## Common mistakes
 
