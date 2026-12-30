@@ -197,7 +197,9 @@ public static class HostPreparationExtensions
     /// that database is away or its schema is behind, the host stays up, is not ready, and tries again.
     /// </summary>
     /// <remarks>
-    /// It takes <see cref="FoundationShellHostingExtensions.AddFoundationShellHosting"/> to start them. Each service must be safe to start again after its start failed.
+    /// It takes <see cref="FoundationShellHostingExtensions.AddFoundationShellHosting"/> to start them. Each service must be
+    /// safe to start again after its start failed. Prepare a key ring in a database after <c>AddAuthentication</c> and every
+    /// other call that adds Data Protection: each registers a loader that would read the database as the host starts.
     /// </remarks>
     public static IServiceCollection AddHostPreparation(this IServiceCollection services, Action<IServiceCollection> add)
     {

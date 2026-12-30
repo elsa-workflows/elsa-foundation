@@ -88,6 +88,7 @@ public sealed class FoundationHostClusterBootTests(FoundationHostFeed feed) : Fo
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Feed.Directory, Clustered(Newer), EntityFrameworkCoreFeature));
 
         Assert.Contains("exited with code", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Refusing to join as a live duplicate", failure.Message, StringComparison.Ordinal);
         Assert.True(first.IsRunning);
     }
 

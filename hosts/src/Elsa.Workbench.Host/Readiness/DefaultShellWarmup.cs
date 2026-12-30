@@ -15,8 +15,9 @@ public sealed class DefaultShellWarmup(
     TimeProvider timeProvider,
     ILogger<DefaultShellWarmup> logger) : IHostedService
 {
-    /// <summary>The wait after a failed attempt. This host is for development, so it doesn't back off as the Foundation Host does.</summary>
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+    /// <summary>The wait after the first failed attempt. It doubles after each one, up to <see cref="LongestRetryDelay"/>.</summary>
+    private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LongestRetryDelay = TimeSpan.FromMinutes(1);
 
     private readonly object _syncRoot = new();
     private CancellationTokenSource? _stopping;
@@ -104,9 +105,12 @@ public sealed class DefaultShellWarmup(
                 return;
 
             // Whoever waits for this host to get ready sends no request, so nothing else would activate the shell.
+            var delay = FirstRetryDelay;
             while (!await TryWarmAsync(value, cancellationToken))
             {
-                await Task.Delay(RetryDelay, timeProvider, cancellationToken);
+                logger.LogInformation("Preparing default shell {ShellName} again in {Delay}", value.DefaultShellName, delay);
+                await Task.Delay(delay, timeProvider, cancellationToken);
+                delay = delay * 2 < LongestRetryDelay ? delay * 2 : LongestRetryDelay;
                 readinessState.Retry();
             }
         }
@@ -171,7 +175,7 @@ public sealed class DefaultShellWarmup(
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             readinessState.MarkFailed("shell_activation_failed");
-            logger.LogError(exception, "Default shell preparation failed; trying again in {Delay}", RetryDelay);
+            logger.LogError(exception, "Default shell preparation failed");
             return false;
         }
         finally

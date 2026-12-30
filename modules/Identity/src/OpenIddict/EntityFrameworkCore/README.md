@@ -2,7 +2,7 @@
 
 The token store for Elsa's OpenIddict feature (`FoundationIdentityOpenIddict`). OpenIddict keeps every access token, refresh token and authorization as a row, so a host that issues tokens needs a store. This package uses OpenIddict's own EF Core model in a companion `OpenIddictIdentityDbContext`, with migrations for SQLite, SQL Server and PostgreSQL. MySQL is refused, because its provider cannot run OpenIddict's token prune.
 
-The store is host-owned, not a shell feature. Compose it once on the host's root container, before CShells; CShells copies the registrations into every shell, so all shells read one store:
+The store is host-owned, not a shell feature. Compose it once on the host's root container; CShells copies the registrations into every shell, so all shells read one store:
 
 ```csharp
 builder.Services.AddOpenIddictEntityFrameworkCoreStore(builder.Configuration);
