@@ -41,6 +41,10 @@ public sealed class CredentialLiteralEndpointTests
     [Theory]
     [InlineData(MapKey, "Object", """{"\ud800":"value"}""")]
     [InlineData(CredentialKey, "Secret", """{"name":"\ud800"}""")]
+    [InlineData(CredentialKey, "Literal", """
+        "\ud800"
+        """)]
+    [InlineData(CredentialKey, "JavaScript", """{"language":"JavaScript","capabilityProfile":"","source":"\ud800"}""")]
     public async Task Unreadable_text_in_the_request_itself_is_answered_with_400_and_no_command_runs(string inputKey, string expressionType, string value)
     {
         await using var host = await AuthorizationHost.StartAsync();
