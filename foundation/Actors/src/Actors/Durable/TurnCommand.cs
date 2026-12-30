@@ -115,7 +115,7 @@ internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
     /// </summary>
     public bool Covers(TurnCommit turn) => KeepsWhatAParkCan && Takes(turn.Done) &&
         // An actor that ended can have failed too, but it never parks: no operator's command could settle what it kept.
-        turn.Row is { Status: InstanceStatus.Faulted, FoundationDispatchHeader: { Terminal: null, RefreshTerminal: false } } &&
+        turn.Row is { Status: InstanceStatus.Faulted, FoundationDispatchHeader: { Terminal: null } } &&
         turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
         turn.Journal is null == (Reason == ParkKeepReason.Arrived) && turn == Written(turn);
 
