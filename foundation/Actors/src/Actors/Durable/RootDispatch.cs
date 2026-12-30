@@ -498,7 +498,7 @@ internal sealed partial class ActorAdapter
 
     private void RequireRootOutcome(Elsa.Actors.Durable.TurnOutcome outcome, Elsa.Actors.Durable.InstanceRow? previous, Elsa.Actors.Durable.Message input)
     {
-        var inline = roots!.SupportsInlineStarts == true &&
+        var inline = roots!.SupportsInlineStarts &&
             (input.Start?.FoundationInlineTenant is not null || previous?.FoundationInlineBirth is not null);
         if (inline && outcome.Row is null && !outcome.Durable &&
             outcome.Status is Elsa.Actors.Durable.InstanceStatus.Finished or Elsa.Actors.Durable.InstanceStatus.Faulted or Elsa.Actors.Durable.InstanceStatus.Cancelled)
@@ -510,7 +510,7 @@ internal sealed partial class ActorAdapter
             outcome.Sent.RemoveAll(IsAuthoredPublication);
         }
 
-        if (roots!.SupportsChildren == true && outcome.Sent.Any(IsChildEffect))
+        if (roots!.SupportsChildren && outcome.Sent.Any(IsChildEffect))
         {
             // The qualified writer commits these rows. Their recipients obtain the stored envelope through polling.
             outcome.FoundationRootChildSends = outcome.Sent.Where(IsChildEffect).ToArray();
@@ -518,7 +518,7 @@ internal sealed partial class ActorAdapter
             if (outcome.Row is { } childRow) outcome.Row = childRow with { CustomHandles = null };
         }
 
-        var childCascade = roots!.SupportsChildren == true &&
+        var childCascade = roots!.SupportsChildren &&
             outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled, Jobs: null, Children: null } &&
             outcome.FoundationCascade is { Entries.Children.IsEmpty: false, Input: null };
         var workerCascade = !outcome.OpensPark &&
@@ -537,7 +537,7 @@ internal sealed partial class ActorAdapter
             result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: JobResultEncoding.DeadlineError, Result: null };
         var terminated = previous is not null && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled } &&
             (input.Kind == Elsa.Actors.Durable.Kinds.Terminate && IsRootControl(input) ||
-                roots!.SupportsChildren == true && input.FoundationRootChildInput);
+                roots!.SupportsChildren && input.FoundationRootChildInput);
         // A model's Faulted end is committed, as the in-memory reference does: its held callers are answered with that end (ReplySender.Release).
         var faulted = !outcome.OpensPark && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Faulted };
         // The model's own Cancelled end, a step's Cancel (#6739), is committed as a Terminate is.

@@ -170,12 +170,6 @@ public static partial class WorkerStagedWakeChecks
 
     private sealed class Headers : IRootDispatchHeaders
     {
-        public bool RequiresCommittedTerminal => false;
-        public bool KeepsParkInputs => false;
-        public bool KeepsParkArrivals => false;
-        public bool KeepsPrivateParkInputs => false;
-        public bool RecoversPark => false;
-        public bool RefusesParkedOperators => false;
         public (string Tenant, string Reference) Creator(Message creator) => throw Unexpected();
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw Unexpected();
     }

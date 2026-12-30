@@ -232,14 +232,6 @@ public static class InlineMemoryChecks
 
     private sealed record InlineHeaders(Func<StartSpec, object, bool>? ValidateInlineMaterial = null) : IRootDispatchHeaders
     {
-        public bool RequiresCommittedTerminal => false;
-        public bool KeepsParkInputs => false;
-        public bool KeepsParkArrivals => false;
-        public bool KeepsPrivateParkInputs => false;
-        public bool RecoversPark => false;
-        public bool TakesLiveEventWaits => true;
-        public bool RefusesParkedOperators => false;
-
         public (string Tenant, string Reference) Creator(Message creator) => creator.FoundationRootBinding is { } binding
             ? (binding.Tenant, binding.Reference) : throw new InvalidOperationException("Missing qualified creator.");
         public FoundationDispatchHeader Checkpoint(InstanceRow row) =>
