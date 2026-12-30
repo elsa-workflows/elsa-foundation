@@ -104,7 +104,6 @@ internal interface ITurnServices
 internal sealed class Delivery(Message message, long seq)
 {
     public Message Message { get; internal set; } = message;
-    internal RootCreatorWitness? RootCreator { get; init; }
     internal string? ReplyTenant;
     internal LiveReplyRoute? ReplyRoute => Message.ReplyTo is { } address ? new(address, ReplyTenant) : null;
     internal object? StarterAmbient;    // belongs to this local creator; never written
@@ -252,6 +251,8 @@ internal sealed class TurnOutcome(string instance)
     internal Slot? Slot;
     /// <summary>What the commit does, when the owner has decided that. Otherwise it follows from the rest of the outcome.</summary>
     internal TurnCommand? Command;
+    /// <summary>Whether this turn takes a command that the actor takes although it takes no other message now.</summary>
+    internal bool CommandsOnly;
     internal bool RestrictsJobEntry;
     internal bool FoundationWithholds;
     internal FoundationHeaderChange? Header;
@@ -261,11 +262,9 @@ internal sealed class TurnOutcome(string instance)
     internal bool ClearsPrivateTimersOnEnd;
     internal ParkKeepReason? FoundationKeep;
     internal ParkPageClear? FoundationParkClear;
-    internal ParkedRootJobCompletion? FoundationParkedJob;
     internal ParkRecoveryPage? FoundationRecoveryPage;
     internal ParkRetryOpen? FoundationRetry;
     internal ParkTimerOpen? FoundationRecoveryTimers;
-    internal OperatorRefusal? OperatorRefusal;
     internal Func<CancellationToken, ValueTask<TurnOutcome>>? PrepareCommand;
     internal ParkJobOpen? FoundationRecoveryJobs;
     internal IReadOnlyList<ParkSubscriptionRecipe>? FoundationRecoverySubscriptions;
@@ -286,7 +285,6 @@ internal sealed class TurnOutcome(string instance)
     public long Revision;
     public List<(string Channel, object? Item)> Emitted = [];
     internal bool CreationRefused;
-    internal Message? FoundationRootRefusedInput;
     public List<RequestReply> Replied = [];
 
     internal static TurnOutcome Refuse(string actor, InstanceRow? row, IReadOnlyList<Delivery> taken, string reason, string? owningOperation = null)

@@ -19,8 +19,8 @@ import dts from "vite-plugin-dts";
  * are untouched.
  *
  * `@codemirror/*` and `@uiw/*` are real runtime dependencies installed by consumers,
- * and `react` / `react/jsx-runtime` are peer-provided, so all are externalized rather
- * than bundled.
+ * `@elsa-workflows/studio-sdk` is published next to this package, and `react` /
+ * `react/jsx-runtime` are peer-provided, so all are externalized rather than bundled.
  */
 export default defineConfig({
   plugins: [releaseInventory("npm"),
@@ -44,7 +44,7 @@ export default defineConfig({
       fileName: () => "index.js"
     },
     rollupOptions: {
-      external: ["react", "react/jsx-runtime", /^@codemirror\//, /^@uiw\//]
+      external: ["react", "react/jsx-runtime", "@elsa-workflows/studio-sdk", /^@codemirror\//, /^@uiw\//]
     }
   }
 });

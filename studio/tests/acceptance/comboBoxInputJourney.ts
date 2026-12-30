@@ -3,7 +3,7 @@ import type { Capture } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 import { openInspector, saveWorkflow } from "../workflowEditor";
 
-/** An author picks a common content type or types another one, and both survive reopening the workflow. */
+/** An author picks a common content type or status code or types another one and writes a body of several lines, and all of it survives reopening the workflow. */
 export async function comboBoxInputJourney(page: Page, info: TestInfo, capture: Capture, registerDefinition: (id: string) => void) {
   const backend = process.env.ELSA_WORKBENCH_URL!;
   async function api<T>(path: string, data?: unknown): Promise<T> {
@@ -56,6 +56,24 @@ export async function comboBoxInputJourney(page: Page, info: TestInfo, capture: 
   await openActivity("answer");
   await expect(field).toHaveValue("application/vnd.acme+json");
   await capture(page, info, "content-type-other-value");
+
+  const status = page.getByRole("combobox", { name: "Status code", exact: false });
+  const codes = page.getByRole("listbox", { name: /^Status code suggestions$/i });
+  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(status).toHaveValue("200");
+  await status.click();
+  await capture(page, info, "status-code-list");
+  await codes.getByRole("option", { name: "404 Not Found", exact: true }).click();
+  await expect(status).toHaveValue("404");
+  await status.fill("teapot");
+  await expect(page.getByText("Enter a valid whole number.", { exact: true })).toBeVisible();
+  await status.fill("418");
+  await body.fill("I'm a teapot.\nShort and stout.");
+  await saveWorkflow(page);
+  await openActivity("answer");
+  await expect(status).toHaveValue("418");
+  await expect(body).toHaveValue("I'm a teapot.\nShort and stout.");
+  await capture(page, info, "status-code-and-body");
 
   await openActivity("request");
   await page.getByText("More options", { exact: true }).click();

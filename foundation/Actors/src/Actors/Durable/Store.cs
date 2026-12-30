@@ -60,15 +60,16 @@ public sealed record Stored(Message Message, long Seq, long Seen, int Attempts, 
     internal ParkRelease? ReleasedBy { get; init; }
     internal int PayloadLength { get; init; }
     internal string? ReplyTenant { get; init; }
-    internal RootCreatorWitness? RootCreator { get; init; }
 }
 
-// A provider can carry exact creator evidence from its poll to its own first-checkpoint writer.
-internal abstract record RootCreatorWitness(Message Envelope);
-internal sealed record InlineRootCreatorWitness(object Issuer, Message Creator, Func<TimeSpan> LeaseRemaining)
-    : RootCreatorWitness(Creator);
-internal sealed record InlineParkInput(Message Envelope, bool Failed);
-internal sealed record InlineParkWitness(InstanceRow? Checkpoint, IReadOnlyList<InlineParkInput> Inputs);
+/// <summary>A start that its owner took in memory, and how long the owner may still commit it.</summary>
+internal sealed record InMemoryStart(Message Creator, Func<TimeSpan> LeaseRemaining);
+
+/// <summary>What an actor that was started in memory keeps when it fails.</summary>
+/// <param name="Before">The actor as its last turn left it. Null when it failed on its start.</param>
+/// <param name="Inputs">The messages on which it failed and the ones that waited, in the order in which they arrived.</param>
+internal sealed record InMemoryPark(InstanceRow? Before, IReadOnlyList<InMemoryParkInput> Inputs);
+internal sealed record InMemoryParkInput(Message Envelope, bool Failed);
 
 /// <summary>A wait of an instance; or, with <c>Start</c> and no instance, a definition that starts an instance for every event of the key.</summary>
 [Experimental("ELSAEXP001")]
@@ -148,8 +149,6 @@ public sealed record TurnCommit(
     internal TurnCommand? Command { get; init; }
 
     internal FoundationHeaderChange? Header { get; init; }
-    internal RootCreatorWitness? RootCreator { get; init; }
-    internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }
     internal IReadOnlyList<InboxKey>? FoundationReleasedHolds { get; init; }

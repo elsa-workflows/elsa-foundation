@@ -9,18 +9,20 @@ function rootIcon(kind: CreateWorkflowKind) {
 }
 
 // Radio-group variant used inside the Create Workflow dialog (one root activity is selected).
-export function WorkflowRootRadioCards({ catalog, value, onChange, availabilityKnown = true }: {
+export function WorkflowRootRadioCards({ catalog, value, onChange, availabilityKnown = true, kinds }: {
   catalog: ActivityCatalogItem[];
   value: string | null;
   onChange(value: string): void;
   availabilityKnown?: boolean;
+  /** Offers only these containers. */
+  kinds?: readonly CreateWorkflowKind[];
 }) {
   const available = catalog.filter(activity => activity.available !== false && activity.authoringTemplate);
   const selected = getCreateRootActivity(value, catalog);
   const selectedKind = selected ? getCompositionKind(selected) : "";
   const activityByKind = new Map<CreateWorkflowKind, ActivityCatalogItem>();
 
-  const choiceOptions: StudioChoiceCardOption<CreateWorkflowKind>[] = createWorkflowRootOptions.map(option => {
+  const choiceOptions: StudioChoiceCardOption<CreateWorkflowKind>[] = createWorkflowRootOptions.filter(option => kinds?.includes(option.value) ?? true).map(option => {
     const activity = findCompositionActivity(available, option.value);
     if (activity) activityByKind.set(option.value, activity);
     const reason = availabilityKnown ? getRootAvailabilityReason(catalog, option.value, option.label) : undefined;

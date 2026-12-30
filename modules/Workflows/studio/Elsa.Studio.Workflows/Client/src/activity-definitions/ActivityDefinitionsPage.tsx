@@ -1,7 +1,7 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
-import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyComponent, preloadWhenIdle, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Database } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
@@ -32,13 +32,14 @@ import { WorkflowListIdentifiers } from "../shared/WorkflowListIdentifiers";
 import { workflowPermissions } from "../shared/workflowPermissions";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications } from "../shared/notifications";
+import { ActivityGraphImplementationEditor, ActivityGraphPublicInterfaceEditor } from "./graph/activityGraphContribution";
 import "./activityDefinitions.css";
 import "./activityDefinitionCollection.css";
 import "../shared/cleanListTables.css";
 
-const ActivityDefinitionWorkbench = lazy(() => import("./ActivityDefinitionWorkbench").then(module => ({ default: module.ActivityDefinitionWorkbench })));
-const ActivityDefinitionCreateDialog = lazy(() => import("./ActivityDefinitionCreateDialog").then(module => ({ default: module.ActivityDefinitionCreateDialog })));
-const ActivityDefinitionDraftEditor = lazy(() => import("./ActivityDefinitionDraftEditor").then(module => ({ default: module.ActivityDefinitionDraftEditor })));
+const ActivityDefinitionWorkbench = lazyComponent(() => import("./ActivityDefinitionWorkbench").then(module => ({ default: module.ActivityDefinitionWorkbench })));
+const ActivityDefinitionCreateDialog = lazyComponent(() => import("./ActivityDefinitionCreateDialog").then(module => ({ default: module.ActivityDefinitionCreateDialog })));
+const ActivityDefinitionDraftEditor = lazyComponent(() => import("./ActivityDefinitionDraftEditor").then(module => ({ default: module.ActivityDefinitionDraftEditor })));
 
 type PageSize = 10 | 25 | 50;
 type RouteState = {
@@ -112,6 +113,9 @@ export function ActivityDefinitionsPage({
   const whenActive = useStudioWorkspaceWhenActive();
   const navigateToStudioPath = (path: string) => whenActive(() => navigateToStudioPathNow(path));
   const navigationBlockedRef = useRef(false);
+  useEffect(() => preloadWhenIdle(
+    ActivityDefinitionCreateDialog, ActivityDefinitionWorkbench, ActivityDefinitionDraftEditor, ActivityGraphImplementationEditor, ActivityGraphPublicInterfaceEditor
+  ), []);
   const routeCollectionContextRef = useRef(readActivityHistoryMetadata()?.collection ?? null);
   const queryClient = useQueryClient();
   const restoredHistoryContext = readActivityHistoryMetadata()?.collection;

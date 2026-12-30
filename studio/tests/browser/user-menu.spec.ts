@@ -115,6 +115,7 @@ async function readShellGeometry(page: Page) {
         assistant: describe(".topbar-actions .assistant-launcher"),
         github: describe('.topbar-actions a[aria-label="GitHub"]'),
         documentation: describe('.topbar-actions a[aria-label="Documentation"]'),
+        appearance: describe('.topbar-actions [aria-label="Appearance"]'),
         account: describe(".topbar-actions .user-menu-button")
       }
     };
@@ -143,7 +144,7 @@ async function expectNoSeriousAxeViolations(page: Page) {
   const violations = await page.evaluate(async () => {
     const result = await (window as Window & {
       axe: { run: (context: object, options: object) => Promise<{ violations: Array<{ id: string; impact: string | null; help: string; nodes: unknown[] }> }> };
-    }).axe.run({ include: [[".user-menu"], [".user-menu-content"]] }, { resultTypes: ["violations"] });
+    }).axe.run({ include: [[".user-menu"], [".shell-menu-content"]] }, { resultTypes: ["violations"] });
     return result.violations.filter(violation => violation.impact === "critical" || violation.impact === "serious");
   });
   await test.info().attach("axe-critical-serious.json", { body: JSON.stringify(violations, null, 2), contentType: "application/json" });
@@ -173,7 +174,7 @@ test.describe("shell user menu", () => {
     await expect(page.getByRole("menu")).toBeVisible();
     // The open menu hides the rest of the page from assistive tech, trigger included, so read it by class.
     await expect(page.locator(".user-menu-button:visible")).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("menuitemradio", { name: "System" })).toBeFocused();
+    await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -261,7 +262,7 @@ test.describe("shell user menu", () => {
         frameScrollAfterEscape: before.frame.scrollLeft,
         contentLeftAfterEscape: before.content.left
       });
-      await launcher.focus();
+      await page.getByRole("button", { name: "Appearance", exact: true }).focus();
       await page.keyboard.press("Tab");
       await expect(account(page, displayName)).toBeFocused();
     });
@@ -294,15 +295,15 @@ test.describe("shell user menu", () => {
     expect(state.logoutCalls).toEqual([`/_elsa/identity/logout/${provider}`]);
   });
 
-  test("reaches Sign out by scrolling on a phone in landscape", async ({ page }) => {
+  test("reaches the last theme by scrolling on a phone in landscape", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 260 });
     await openShell(page);
-    await account(page).click();
-    const signOut = page.getByRole("menuitem", { name: "Sign out", exact: true });
-    await expect(signOut).not.toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    const last = page.getByRole("menuitemradio").last();
+    await expect(last).not.toBeInViewport({ ratio: 1 });
     await page.getByRole("menu").hover();
-    await page.mouse.wheel(0, 400);
-    await expect(signOut).toBeInViewport({ ratio: 1 });
+    await page.mouse.wheel(0, 600);
+    await expect(last).toBeInViewport({ ratio: 1 });
   });
 
   test("fits a dense assistant status summary into a 320px top bar as an icon", async ({ page }) => {
@@ -324,17 +325,21 @@ test.describe("shell user menu", () => {
     expectHeaderToFit(await readShellGeometry(page), 1440);
   });
 
-  test("switches the appearance at 320px when sign-in is off", async ({ page }) => {
+  test("switches the mode and the theme at 320px when sign-in is off", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
     await openShell(page, { authEnabled: false, assistant: true });
     expectHeaderToFit(await readShellGeometry(page), 320);
+    await expect(page.locator(".user-menu-button")).toHaveCount(0);
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
-    await expect(page.getByRole("menuitem")).toHaveCount(0);
     for (const [name, appearance] of [["Dark", "dark"], ["High contrast", "high-contrast"], ["Light", "light"]]) {
       await page.getByRole("menuitemradio", { name }).click();
       await expect(page.getByRole("menuitemradio", { name })).toBeChecked();
       await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", appearance);
     }
+    await page.getByRole("group", { name: "Theme" }).getByRole("menuitemradio", { name: "Yellow" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-studio-theme", "rose yellow");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Appearance", exact: true })).toBeFocused();
   });
 
   test("signs out through the provider and lands on the backend sign-in page", async ({ page }) => {

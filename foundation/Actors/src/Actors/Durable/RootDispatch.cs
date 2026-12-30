@@ -97,98 +97,112 @@ internal sealed partial class ActorAdapter
     }
 
     // The command is settled at the next revision, and the history says why it was refused. Nothing else of the actor changes.
-    private static TurnOutcome RefuseCommand(InstanceRow row, Delivery command, OperatorRefusal reason)
+    internal TurnOutcome RefuseCommand(InstanceRow row, Delivery command, OperatorRefusal reason)
     {
         var revision = checked(row.Revision + 1);
         var refused = new TurnOutcome(row.Id)
         {
             Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [command],
-            OperatorRefusal = reason, Journal = reason.Entry(command.Message.Id)
+            Journal = reason.Entry(command.Message.Id),
+            Command = new RefuseOperatorCommand(command.Message, row.Revision)
+            {
+                CommandsOnly = TakesOnlyCommands(row)
+            }
         };
         refused.ReplyTo(command, new CreationResult(row.Id, reason switch
         {
-            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "ParkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
+            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "WorkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
             OperatorRefusal.Protected => "Protected", OperatorRefusal.Unavailable => "ProtectionUnavailable", _ => "Parked"
         }, command.Message.TargetCreation, row.Creation), creationRefusal: true);
         return refused;
     }
 
+    private bool TakesOnlyCommands(InstanceRow row) =>
+        row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true);
+
+    /// <summary>Whether the actor takes <paramref name="message"/>, an operator's command or its parent's Terminate, while it takes nothing but commands.</summary>
+    internal bool TakesAsOnlyCommand(InstanceRow row, Message message) =>
+        (IsRootControl(message) || message is { FoundationRootChildInput: true, Kind: Kinds.Terminate }) && TakesOnlyCommands(row);
+
+    private TurnOutcome? CommandOnParkedRoot(TurnInput input) =>
+        roots is not null && input.Row is { Status: InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader.Terminal: null } row &&
+        input.Taken is [{ Durable: true, Message: var control } command] && control.Target.Id == row.Id &&
+        (IsRootControl(control) || roots.SupportsChildren && control is { Kind: Kinds.Terminate, Operator.RootParkMark: not null } && MatchesRootChildInput(row, control))
+            ? DecideOnParkedRoot(row, command, input.Services.Now) : null;
+
     // What an operator's command does to a failed workflow. A Terminate or Delete that names its park ends the workflow when one commit can
     // clear everything that the workflow keeps. Otherwise it clears the first page and answers "started", and each reminder to itself clears
     // the next one. Any other command is refused, and the workflow stays as it is.
-    private Elsa.Actors.Durable.TurnOutcome? RefuseOnParkedRoot(Elsa.Actors.Durable.TurnInput input)
+    internal TurnOutcome DecideOnParkedRoot(InstanceRow row, Delivery command, long now)
     {
-        if (roots is null || input.Row is not
-            { Status: Elsa.Actors.Durable.InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader: { Terminal: null } header } row ||
-            input.Taken is not [{ Durable: true, Message: var control } refused] ||
-            !(IsRootControl(control) || roots.SupportsChildren && control is
-                { Kind: Elsa.Actors.Durable.Kinds.Terminate, Operator.RootParkMark: not null } && MatchesRootChildInput(row, control)) ||
-            control.Target.Id != row.Id) return null;
+        var control = command.Message;
         var revision = checked(row.Revision + 1);
         var (mark, facts, clear) = (control.Operator!.RootParkMark, control.Operator.RootParkFacts, control.Operator.RootParkClear);
-        var deletes = control.Kind == Elsa.Actors.Durable.Kinds.Delete || control.Operator.RootThenDelete;
-        OperatorRefusal? reason = control.Kind is not (Elsa.Actors.Durable.Kinds.Terminate or Elsa.Actors.Durable.Kinds.Delete) || mark is null || facts is null ? OperatorRefusal.Parked
+        var deletes = control.Kind == Kinds.Delete || control.Operator.RootThenDelete;
+        OperatorRefusal? reason = control.Kind is not (Kinds.Terminate or Kinds.Delete) || mark is null || facts is null ? OperatorRefusal.Parked
             : clear ? facts.Clearing != control.Id || facts.Mark != mark ? OperatorRefusal.Selection : null
             : facts.Clearing is not null ? OperatorRefusal.Clearing : facts.Mark != mark ? OperatorRefusal.Selection
             : facts.Outstanding || deletes && (facts.Residue || roots.SupportsChildren && row.Parent is not null) ? OperatorRefusal.Outstanding : null;
         // S5b-3b: a Delete runs ProtectsDeletion at its Open, as the in-memory OpenParkDelete does. A protected root, or one
         // whose protection cannot be read, is refused with its Park and kept rows as they are. A single page is its own Open.
-        if (reason is null && !clear && control.Kind == Elsa.Actors.Durable.Kinds.Delete)
-            reason = DeletionRefusal(RootHeader(row), row.State, input.Services.Now) switch
+        if (reason is null && !clear && control.Kind == Kinds.Delete)
+            reason = DeletionRefusal(RootHeader(row), row.State, now) switch
             {
                 null => null, "Protected" => OperatorRefusal.Protected, _ => OperatorRefusal.Unavailable
             };
         if (reason is null && !facts!.Page.Fits)
         {
-            var page = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
+            var page = new TurnOutcome(row.Id)
             {
-                Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [refused],
-                Journal = clear ? null : Elsa.Actors.Durable.Json.Write(new { Outcome = "clearing", Operation = control.Id, Cleared = facts.Page.Rows })
+                Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [command],
+                Journal = clear ? null : Json.Write(new { Outcome = "clearing", Operation = control.Id, Cleared = facts.Page.Rows }),
+                Command = new EndParkedActor(control, facts.Revision) { Page = facts.Page.Rows }
             };
-            page.ReplyTo(refused, "started");
+            page.ReplyTo(command, "started");
             return page;
         }
         if (reason is null)
         {
             var cleared = facts!.Cleared + facts.Page.Rows;
-            if (control.Kind == Elsa.Actors.Durable.Kinds.Delete) return DeleteParkedRoot(input, row, refused, cleared, clear);
+            if (control.Kind == Kinds.Delete) return DeleteParkedRoot(row, command, cleared, clear, now);
             var ended = row with
             {
-                Status = Elsa.Actors.Durable.InstanceStatus.Cancelled, Suspended = false, Revision = revision,
-                FoundationDispatchHeader = header with { RefreshTerminal = true }
+                Status = InstanceStatus.Cancelled, Suspended = false, Revision = revision,
+                FoundationDispatchHeader = row.FoundationDispatchHeader! with { RefreshTerminal = true }
             };
             // S5b-3a: a Terminate-then-delete retires the ended root in the same commit, unless the row is protected then;
             // a protected row is terminated and kept, as the in-memory drain's Complete does.
-            var kept = control.Operator.RootThenDelete && DeletionRefusal(RootHeader(ended), row.State, input.Services.Now) is not null;
+            var kept = control.Operator.RootThenDelete && DeletionRefusal(RootHeader(ended), row.State, now) is not null;
             if (control.Operator.RootThenDelete && !kept)
             {
-                var marker = Elsa.Actors.Durable.CreationProtocol.Retire(row with { Status = Elsa.Actors.Durable.InstanceStatus.Cancelled });
-                var deleted = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
+                var marker = CreationProtocol.Retire(row with { Status = InstanceStatus.Cancelled });
+                var deleted = new TurnOutcome(row.Id)
                 {
-                    Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [refused],
-                    Journal = """["delete"]""", Delete = true, Unsubscribe = true
+                    Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [command],
+                    Journal = """["delete"]""", Delete = true, Unsubscribe = true, Command = new DeleteActor(control, facts.Revision)
                 };
-                deleted.ReplyTo(refused, "deleted");
+                deleted.ReplyTo(command, "deleted");
                 return deleted;
             }
-            var terminated = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
+            var terminated = new TurnOutcome(row.Id)
             {
-                Expected = row.Revision, Row = ended, Revision = revision, Status = ended.Status, Consumed = [refused], Unsubscribe = true,
-                Journal = kept ? Elsa.Actors.Durable.Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = control.Id, Cleared = cleared })
-                    : Elsa.Actors.Durable.Json.Write(new { Outcome = "terminated", Operation = control.Id, Cleared = cleared })
+                Expected = row.Revision, Row = ended, Revision = revision, Status = ended.Status, Consumed = [command], Unsubscribe = true,
+                Journal = kept ? Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = control.Id, Cleared = cleared })
+                    : Json.Write(new { Outcome = "terminated", Operation = control.Id, Cleared = cleared }),
+                Command = new EndParkedActor(control, facts.Revision)
             };
             if (roots.SupportsChildren && ended.Parent is not null)
             {
                 if (row.Children is not null || row.Jobs is not null)
-                    Elsa.Actors.Durable.CascadeProtocol.Open(terminated, Elsa.Actors.Durable.CascadeRegistry.From(row));
-                terminated.Sent.Add(Elsa.Actors.Durable.FoundationChildNotice.Create(ended, null, final: true));
+                    CascadeProtocol.Open(terminated, CascadeRegistry.From(row));
+                terminated.Sent.Add(FoundationChildNotice.Create(ended, null, final: true));
                 RequireRootOutcome(terminated, row, control);
                 terminated.ClearsPrivateTimersOnEnd = issueSelf is not null;
             }
-            terminated.ReplyTo(refused, kept ? "terminated and kept" : "terminated");
+            terminated.ReplyTo(command, kept ? "terminated and kept" : "terminated");
             return terminated;
         }
-        return RefuseCommand(row, refused, reason.Value);
+        return RefuseCommand(row, command, reason.Value);
     }
 
     // S5b-3b: a Delete of a parked root has no end of its own (observability, "Delete during a drain"). The commit that
@@ -196,36 +210,45 @@ internal sealed partial class ActorAdapter
     // clearing runs ProtectsDeletion once more, as the in-memory Complete does. Protection that appeared during the clearing
     // resolves the Park as a discard would (DT-4, the end state only): Faulted under a new terminal mark, journalled as
     // protected. An answer that cannot be read neither deletes nor discards: the control is refused as "unavailable", the
-    // clearing stays open, and the store inserts the next control, due after a capped backoff.
-    private Elsa.Actors.Durable.TurnOutcome DeleteParkedRoot(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery command, long cleared,
-        bool completes)
+    // clearing stays open, and the store inserts the next control, due after a delay that doubles.
+    private TurnOutcome DeleteParkedRoot(InstanceRow row, Delivery command, long cleared, bool completes, long now)
     {
-        var protection = completes ? DeletionRefusal(RootHeader(row), row.State, input.Services.Now) : null;
+        var protection = completes ? DeletionRefusal(RootHeader(row), row.State, now) : null;
         if (protection is null)
         {
-            var marker = Elsa.Actors.Durable.CreationProtocol.Retire(row);
-            var deleted = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
+            var marker = CreationProtocol.Retire(row);
+            var deleted = new TurnOutcome(row.Id)
             {
                 Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status, Consumed = [command],
-                Journal = """["delete"]""", Delete = true, Unsubscribe = true
+                Journal = """["delete"]""", Delete = true, Unsubscribe = true,
+                Command = new DeleteActor(command.Message, command.Message.Operator!.RootParkFacts!.Revision)
             };
             deleted.ReplyTo(command, "deleted");
             return deleted;
         }
-        if (protection != "Protected")
-        {
-            var refused = RefuseCommand(row, command, OperatorRefusal.Unavailable);
-            if (command.Message.Operator!.RootParkFacts is { StopsForUnreadableProtection: true } facts)
-                refused.Journal = FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared);
-            return refused;
-        }
+        if (protection != "Protected") return RefuseUnreadableProtection(row, command);
         var revision = checked(row.Revision + 1);
-        return new TurnOutcome(input.Actor)
+        return new TurnOutcome(row.Id)
         {
             Expected = row.Revision, Revision = revision, Status = row.Status, Consumed = [command], Unsubscribe = true,
             Row = row with { Revision = revision, FoundationDispatchHeader = row.FoundationDispatchHeader! with { RefreshTerminal = true } },
-            Journal = Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Message.Id, Cleared = cleared })
+            Journal = Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Message.Id, Cleared = cleared }),
+            Command = new EndParkedActor(command.Message, command.Message.Operator!.RootParkFacts!.Revision) { StaysFailed = true }
         };
+    }
+
+    // The clearing stays open and the store sends its last page again, until that has failed too often.
+    internal TurnOutcome RefuseUnreadableProtection(InstanceRow row, Delivery command)
+    {
+        var facts = command.Message.Operator!.RootParkFacts!;
+        var stops = facts.StopsForUnreadableProtection;
+        var refused = RefuseCommand(row, command, OperatorRefusal.Unavailable);
+        if (stops) refused.Journal = FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared);
+        refused.Command = new RefuseOperatorCommand(command.Message, facts.Revision)
+        {
+            StopsClearing = stops, RetryDelay = stops ? null : facts.ProtectionRetryDelay
+        };
+        return refused;
     }
 
     // An ended root settles a command which names its old Park without a journal entry. A recovered root must
@@ -322,14 +345,15 @@ internal sealed partial class ActorAdapter
         if (input.Taken is not [{ Durable: true, Message: { Operator: { } command } message }] ||
             message.Kind != Elsa.Actors.Durable.Kinds.Delete && !command.RootThenDelete) return null;
         var row = input.Row;
+        // One commit can't end children and jobs and delete the workflow too, and a parent still waits for its running child.
+        // Such a workflow records the refusal and goes on.
+        if (row is { Status: InstanceStatus.Running })
+            return command.RootThenDelete && row is { Children: null, Jobs: null, Parent: null }
+                ? null : RefuseCommand(row, input.Taken[0], OperatorRefusal.Outstanding);
         if (row is not { Creation: 1, Retired: false, Children: null, Jobs: null, FoundationDispatchHeader: { } header } ||
-            row.Parent is not null && (roots?.SupportsChildren != true || row.Status == Elsa.Actors.Durable.InstanceStatus.Running) ||
-            RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation ||
-            (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal is null || header.Terminal != command.QualifiedTerminal))
-            return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        if (row.Status == Elsa.Actors.Durable.InstanceStatus.Running)
-            return command.RootThenDelete ? null : Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        if (header.Terminal is null)
+            row.Parent is not null && roots?.SupportsChildren != true ||
+            RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation || header.Terminal is null ||
+            (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal != command.QualifiedTerminal))
             return Elsa.Actors.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
 
         var current = RootHeader(row);
@@ -341,7 +365,7 @@ internal sealed partial class ActorAdapter
         var outcome = new Elsa.Actors.Durable.TurnOutcome(input.Actor)
         {
             Row = marker, Expected = row.Revision, Revision = marker.Revision, Status = marker.Status,
-            Consumed = [.. input.Taken], Journal = """["delete"]""", Delete = true, Unsubscribe = true
+            Consumed = [.. input.Taken], Journal = """["delete"]""", Delete = true, Unsubscribe = true, Command = new DeleteActor(message, row.Revision)
         };
         if (externalGuard is { HasExternalDeletionGuard: true })
             outcome.PrepareCommand = async cancellationToken =>
@@ -376,7 +400,7 @@ internal sealed partial class ActorAdapter
         if (auxiliaryActor is not null && input.Taken is [{ Durable: true, Message: var message }] &&
             (input.Row is null && message is { InboxScope: 0, Start: not null, FoundationRootBinding: not null } ||
                 RefusesAuxiliaryInput(input.Row, input.Taken[0])))
-            refused.FoundationRootRefusedInput = message;
+            refused.Command = new RefuseInput(message);
         return refused;
     }
 
@@ -392,9 +416,8 @@ internal sealed partial class ActorAdapter
         if (input.Row is not null && input.Taken is [var command] && command.Durable && IsRootControl(command.Message) &&
             command.Message.Target.Id == input.Actor) return null;
 
-        if (rootJobHandle is not null && input.Row is { } bound && input.Taken is [var job] &&
-            (Elsa.Actors.Durable.RootJobTicket.IsCompletion(job, bound) ||
-                rootTimedJobSettlement && job.Durable && Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound))) return null;
+        if (rootJobHandle is not null && rootTimedJobSettlement && input.Row is { } bound && input.Taken is [{ Durable: true } job] &&
+            Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound)) return null;
 
         foreach (var delivery in input.Taken)
         {
@@ -511,7 +534,7 @@ internal sealed partial class ActorAdapter
             previous is not null && !outcome.OpensPark &&
             outcome.Consumed is [{ Durable: true, Message: var result }] &&
             Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(result, previous) &&
-            result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: "timeout", Result: null };
+            result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: JobResultEncoding.DeadlineError, Result: null };
         var terminated = previous is not null && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled } &&
             (input.Kind == Elsa.Actors.Durable.Kinds.Terminate && IsRootControl(input) ||
                 roots?.SupportsChildren == true && input.FoundationRootChildInput);
@@ -547,6 +570,7 @@ internal sealed partial class ActorAdapter
             outcome.FoundationCascade is not null && !settlesJobs && !childCascade || outcome.InMemory && !inline)
             throw new NotSupportedException("This provider supports checkpoint, journal and terminal cleanup for ordinary roots.");
         if (outcome.CancelledRows.Any()) outcome.FoundationSelfRecalls = outcome.CancelledRows.ToHashSet();
+        outcome.CommandsOnly = previous is not null && TakesAsOnlyCommand(previous, input);
 
         static bool IsAuthoredPublication(Elsa.Actors.Durable.Message message) => message.FoundationPublish?.Authored is not null;
 
@@ -574,37 +598,14 @@ internal sealed partial class ActorAdapter
                 outcome.Consumed.Where(delivery => delivery.Durable).Select(delivery => delivery.Message), next.Id, next.Creation)
             .SequenceEqual(outcome.FoundationCascade?.Entries.Children ?? []);
 
-    private bool CanSettleParkedTimedJob(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery) =>
-        roots is not null && rootTimedJobSettlement && IsRootParked(row) &&
-        row is { Creation: 1, FoundationDispatchHeader: not null } &&
-        Elsa.Actors.Durable.RootJobTicket.IsCompletion(delivery, row, timed: true);
-
-    private Elsa.Actors.Durable.TurnOutcome SettleParkedTimedJob(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery)
+    private TurnOutcome? TimeOutRootJob(TurnInput input)
     {
-        var original = delivery.Original!;
-        var ticket = original.Read<Elsa.Actors.Durable.JobTicket>();
-        return new(input.Actor)
-        {
-            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Actors.Storage.InboxKey.Issued(ticket.Timer!)],
-            FoundationParkedJob = new(row.Revision,
-                new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt))
-        };
-    }
-
-    private Elsa.Actors.Durable.TurnOutcome? SettleRootTimedJob(Elsa.Actors.Durable.TurnInput input)
-    {
-        if (!rootTimedJobSettlement || input.Row is not { Status: Elsa.Actors.Durable.InstanceStatus.Running, Creation: 1 } row ||
-            input.Taken is not [{ Durable: true } item]) return null;
-        if (Elsa.Actors.Durable.RootJobTicket.IsCompletion(item, row, timed: true))
-        {
-            var original = item.Original!;
-            return SettleJob(input, row, item.Message.Read<Elsa.Actors.Durable.JobFinished>(), original.JobGeneration,
-                original.Read<Elsa.Actors.Durable.JobTicket>().Timer, cancel: false, root: true);
-        }
-        if (item.Message is { Kind: Elsa.Actors.Durable.Kinds.JobDeadline, Due: { } due } deadline &&
-            deadline.Read<Elsa.Actors.Durable.JobDeadline>() is { Key: var key } && Elsa.Actors.Durable.JobRegistry.Generation(row, key) is { } generation &&
-            deadline.WithoutTicketAuthority() == Elsa.Actors.Durable.RootJobTicket.Deadline(row.Id, key, generation, due))
-            return SettleJob(input, row, new Elsa.Actors.Durable.JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
-        return null;
+        if (!rootTimedJobSettlement || input.Row is not { Status: InstanceStatus.Running, Creation: 1 } row ||
+            input.Taken is not [{ Durable: true, Message: { Kind: Kinds.JobDeadline, Due: { } due } deadline }] ||
+            deadline.Read<JobDeadline>().Key is not { } key || JobRegistry.Generation(row, key) is not { } generation ||
+            deadline.WithoutTicketAuthority() != RootJobTicket.Deadline(row.Id, key, generation, due)) return null;
+        var timedOut = SettleJob(input, row, new JobFinished(key, null, JobResultEncoding.DeadlineError), generation, null, cancel: true);
+        timedOut.Command = new TimeOutJob(new(key, generation), due, row.Revision);
+        return timedOut;
     }
 }

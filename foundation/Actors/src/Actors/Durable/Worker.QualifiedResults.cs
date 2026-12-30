@@ -99,7 +99,7 @@ internal sealed partial class Worker
     /// <returns>Whether the owner may take the next result in the same pass.</returns>
     private async Task<bool> TryAcceptWorkerResultAsync(CancellationToken cancellationToken)
     {
-        if (_memory.Polling || _memory.CommitQueue.Count != 0 || _memory.Flushing) return false;
+        if (_memory.Poll.InFlight || _memory.CommitQueue.Count != 0 || _memory.Flushing) return false;
         WorkerResultRequest request;
         PartitionFence fence;
         long generation;
@@ -182,12 +182,12 @@ internal sealed partial class Worker
         var actor = result.Target.Id;
         var job = result.Read<JobFinished>();
         var deadline = RootJobTicket.Deadline(actor, job.Key, result.JobGeneration, due);
-        if (_memory.Items.TryGetValue(deadline.InboxKey, out var timer) && timer.Message.WithoutTicketAuthority() == deadline)
+        if (_memory.Deliveries.ById.TryGetValue(deadline.InboxKey, out var timer) && timer.Message.WithoutTicketAuthority() == deadline)
             Forget(timer);
         var ticket = InboxKey.Ticket(actor, job.Key, result.TargetCreation!.Value, result.JobGeneration);
-        _memory.Behind.Remove(deadline.InboxKey);
-        _memory.Behind.Remove(ticket);
-        if (_memory.Items.TryGetValue(ticket, out var original) && original.Message is { Kind: Kinds.Job } message &&
+        _memory.Poll.StopExpecting(deadline.InboxKey);
+        _memory.Poll.StopExpecting(ticket);
+        if (_memory.Deliveries.ById.TryGetValue(ticket, out var original) && original.Message is { Kind: Kinds.Job } message &&
             message.Target == result.Target && message.TargetCreation == result.TargetCreation && message.JobGeneration == result.JobGeneration &&
             message.Read<JobTicket>() is { } admitted && admitted.Key == job.Key && admitted.Deadline == due && admitted.Timer == deadline.Id)
             Forget(original);

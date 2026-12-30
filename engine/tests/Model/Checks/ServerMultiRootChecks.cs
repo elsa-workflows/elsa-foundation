@@ -89,7 +89,9 @@ internal static class ServerMultiRootChecks
         async Task Drive(long a, long b, bool together = false)
         {
             await owner.WokenAsync(null, stop);
-            for (var pass = 0; pass < 8; pass++)
+            // A slow server needs more passes, so this waits for a time and not for a number of them.
+            for (var started = System.Diagnostics.Stopwatch.GetTimestamp(); System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20);
+                await Task.Delay(20, stop))
             {
                 var prior = turns.Count;
                 await owner.RunAsync(stop);
@@ -109,7 +111,7 @@ internal static class ServerMultiRootChecks
                 var input = (await ingress.ReadPendingDirectAsync(tenants[i], actors[i].Id, stop)).Single();
                 var row = (await store.LoadAsync([image.Actor.Id], stop)).Single() with
                     { Revision = image.Revision + 1, Status = i == 1 ? InstanceStatus.Finished : InstanceStatus.Running };
-                batch.Add(TestTurns.Continue(new(row.Id, row, image.Revision, [], [input.InboxKey], [], [], [], """["probe"]""", Unsubscribe: i == 1)));
+                batch.Add(TestTurns.Continue(new(row.Id, row, image.Revision, [], [input.InboxKey], [], [], [], """["probe"]""", Unsubscribe: i == 1), input));
             }
             await using var db = open();
             var stale = batch[1] with { Row = batch[1].Row! with { Revision = 2 }, Expected = 1 };

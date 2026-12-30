@@ -30,12 +30,12 @@ Without a resolver or a secret mask, the step faults with `hosted.secret-unavail
   default.
 - **Classifies.** A success returns the value. A failure returns the Secrets failure code by name, one mapping arm per
   member, retryable only for `StoreUnavailable`; every other code is permanent. The default resolver reports
-  `StoreUnavailable` only for an outage of the payload store or the secret repository (a timeout, I/O or socket
+  `StoreUnavailable` only for an outage of the payload store or the secret record store (a timeout, I/O or socket
   failure; a database failure the provider calls transient, in SQLSTATE class `08`, or carrying a timeout, I/O or
   operating system error; SQLite's busy or locked database), and
   `CorruptState` for what will not clear on its own: a store that returns no payload, any other database failure, a row it cannot serve, a store the
   host does not register, a payload that does not decrypt. A name the name validator refuses is `NotFound`, without a
-  repository read. The full table is in spec 188's `contracts/runtime-secret-resolution.md`. A failed result without a
+  record store read. The full table is in spec 188's `contracts/runtime-secret-resolution.md`. A failed result without a
   code or with a value that has no arm (undefined, or a member added later), a success without a value, and no result
   at all are reported as `CorruptState`, permanent. The engine puts the code's name in the fault. The compiler
   does not catch a member added later, the mapping test does.

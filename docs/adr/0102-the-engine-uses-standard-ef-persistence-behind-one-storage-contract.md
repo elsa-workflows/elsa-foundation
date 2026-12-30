@@ -103,10 +103,25 @@ Rules for the contract:
 Business rules stay above the contract, in C#, once. A provider only guarantees atomicity, uniqueness, ordering and the ownership check.
 
 For a commit, the owner of the actor decides what a turn does and tells the store with a command (`TurnCommand`). The store locks the actor's row,
-checks that the row still has the revision on which the owner decided and that the operator's message is still the next one due, and writes. It does
-not make the decision again. `RecoverParkedActor` works this way. The other commands follow one at a time
-([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). A business rule that would cost the owner another round trip stays in the
-store and is listed here.
+checks that the row still has the revision on which the owner decided and that the messages of the turn are still the next ones due, and
+writes. It compares an operator's message with the stored one too. It does not make the decision again. `ContinueActor` and every `OperatorDecision` work this way, and so does `ParkActor` for an actor that is
+stored: the messages it keeps must be unchanged and not settled yet. A `SettlementCommand` leaves the actor as it is. The store checks that the messages are unchanged, and that the actor is
+still in the state in which they can be settled. `TimeOutJob` puts a result in the place of a background job's ticket and
+deadline, and does not read the actor's state. Only the store knows the database's time in the transaction, so it decides that the deadline has passed. `StartActor` writes a
+new actor and settles the message that started it, if that message is unchanged. A `ParkActor` of a first turn does the same, and keeps the
+message. `StoreInMemoryActor` writes an actor that ran in memory until now. Nothing about it is stored, so the store has no row or message to compare.
+
+A rule that needs the database's time, an answer from the host, or another round trip stays in the store. These are the rules of a commit that stay there:
+
+- A start in memory is recorded before the host protects its executable, and the commit takes that record away. Nothing of the start is stored when the
+  host does not protect it, when the record or the owner's lease has run out in database time, or when the operation was started before.
+- When an actor that ran in memory failed, the database's time says which of its messages are due. Those are kept for a recovery, and the later ones stay
+  in its inbox. The message that it failed on must be due.
+- A start that must be stored together with its first turn shares its transaction with the protection of its executable, and needs no record before. The
+  owner's command says which turns can. The store refuses the start when the host has not configured that.
+- The host protects the executables of new children before the commit.
+- An ended workflow is deleted only when it has no job or child left. A child that ended gets no more messages. An ended workflow still ends its
+  children page by page, and the store finds the next page.
 
 ### 2. All tables in EF, with normal migrations
 

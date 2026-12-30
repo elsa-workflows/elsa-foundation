@@ -111,7 +111,7 @@ internal sealed partial class EfStore
         {
             FirstRootCheckpoint first => first.ChildEffects,
             RootTurnCheckpoint turn => turn.ChildEffects,
-            RootParkOpening park => park.ChildEffects,
+            RootPark park => park.ChildEffects,
             _ => null
         }).OfType<RootChildEffects>().Where(children => children.PendingBirths is not null).ToArray();
         return ProtectRootChildEffectsAsync(prepared, token);
@@ -144,19 +144,12 @@ internal sealed partial class EfStore
     private static PreparedRoot WithRootChildEffects(PreparedRoot prepared, RootChildEffects? children, string? parent)
     {
         if (children is null) return prepared;
-        return prepared.Checkpoint switch
+        var first = (FirstRootCheckpoint)prepared.Checkpoint;
+        return prepared with
         {
-            FirstRootCheckpoint first => prepared with
-            {
-                Checkpoint = first with { Row = first.Row with { Parent = parent, Children = children.Children }, ChildEffects = children }
-            },
-            RootTurnCheckpoint subsequent => prepared with { Checkpoint = subsequent with { ChildEffects = children } },
-            _ => throw RootShape()
+            Checkpoint = first with { Row = first.Row with { Parent = parent, Children = children.Children }, ChildEffects = children }
         };
     }
-
-    private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.OccurrenceScope &&
-        key.Id.StartsWith(root.Reference + "/child/", StringComparison.Ordinal);
 
     internal static string ChildOccurrence(string reference, string id) =>
         reference + "/child/" + FoundationRootCreator.OperationDigest(id);

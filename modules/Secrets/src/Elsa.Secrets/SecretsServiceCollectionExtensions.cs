@@ -66,14 +66,12 @@ public static class SecretsServiceCollectionExtensions
         services.TryAddSingleton<ISecretNameValidator, DefaultSecretNameValidator>();
         services.TryAddSingleton<ISecretKeyRing, DefaultSecretKeyRing>();
         services.TryAddSingleton<ISecretValueProtector, DefaultSecretValueProtector>();
-        services.TryAddSingleton<ISecretRepository, InMemorySecretRepository>();
+        services.TryAddSingleton<ISecretRecordStore, InMemorySecretRecordStore>();
         services.TryAddSingleton<ISecretAuditSink>(sp =>
             new LoggingSecretAuditSink((sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<LoggingSecretAuditSink>()));
-        services.TryAddSingleton<SecretLifecyclePolicy>();
-        services.TryAddSingleton<SecretModelMapper>();
         services.AddHttpContextAccessor();
         services.TryAddSingleton<NormalizedPrincipalValidator>();
-        // The operations consume the host-selected repository, which is scoped for durable providers.
+        // The operations consume the host-selected record store, which is scoped for durable providers.
         // Keeping them scoped prevents one request from capturing another request's access context.
         services.TryAddScoped<SecretAuditTrail>();
         services.TryAddScoped<SecretEditor>();

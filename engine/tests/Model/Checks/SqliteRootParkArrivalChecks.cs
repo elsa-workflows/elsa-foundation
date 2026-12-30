@@ -39,7 +39,7 @@ internal static partial class SqliteHostLifetimeChecks
             await store.PrepareOwnerAsync(token);
             var reads = store.OpenRootReads(cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
-            var adapter = store.Adapter(store.BindWorkerNode(executor.Withholds), executor, useChildHandles: false, contributions: false);
+            var adapter = store.Adapter(store.BindWorkerNode(), executor, useChildHandles: false, contributions: false);
             if (authored)
             {
                 await CheckWithheldArrivalAsync();

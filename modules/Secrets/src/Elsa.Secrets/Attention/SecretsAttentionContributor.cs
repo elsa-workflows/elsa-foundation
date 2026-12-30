@@ -8,7 +8,7 @@ using Elsa.Secrets.Core.Persistence;
 namespace Elsa.Secrets.Attention;
 
 internal sealed class SecretsAttentionContributor(
-    ISecretRepository repository,
+    ISecretRecordStore recordStore,
     TimeProvider? timeProvider = null) : IAttentionContributor
 {
     private const int MaximumItems = 5;
@@ -41,9 +41,9 @@ internal sealed class SecretsAttentionContributor(
         context.Budget.ConsumeDownstreamCall();
         // Deleted secrets raise no condition, and a name that is deleted and reused leaves one behind each time, so
         // they stay out of the bounded query rather than make the contributor unavailable over rows it ignores.
-        var page = await repository.ListPageAsync(
+        var page = await recordStore.ListPageAsync(
             context.Query.TenantId,
-            new SecretRepositoryListRequest(excludedStatus: SecretStatus.Deleted, take: SecretRepositoryListRequest.MaximumTake),
+            new SecretRecordStoreListRequest(excludedStatus: SecretStatus.Deleted, take: SecretRecordStoreListRequest.MaximumTake),
             cancellationToken);
         var secrets = page.Items;
         if (page.TotalCount > secrets.Count)

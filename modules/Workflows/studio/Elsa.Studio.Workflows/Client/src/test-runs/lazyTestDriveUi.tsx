@@ -1,9 +1,10 @@
 import React, { Suspense, type ComponentProps } from "react";
+import { lazyComponent } from "@elsa-workflows/studio-sdk";
 
-const WorkflowTestDrivePanel = React.lazy(() =>
+export const WorkflowTestDrivePanel = lazyComponent(() =>
   import("./WorkflowTestDrivePanel").then(module => ({ default: module.WorkflowTestDrivePanel })));
 
-const WorkflowTestRunControls = React.lazy(() =>
+export const WorkflowTestRunControls = lazyComponent(() =>
   import("./WorkflowTestRunControls").then(module => ({ default: module.WorkflowTestRunControls })));
 
 export function LazyWorkflowTestDrivePanel(props: ComponentProps<typeof WorkflowTestDrivePanel>) {

@@ -291,8 +291,12 @@ def run_select(args: argparse.Namespace,
 CI = ".github/workflows/ci.yml"
 MERGING = "docs/contributing/merging.md"
 DOCS_ANCHOR = "merging.md#ci-tiers"
-SKILLS = [".claude/skills/elsa-auto-review-merge/SKILL.md", ".claude/skills/elsa-quality-fix/SKILL.md",
-          ".claude/skills/speckit-implement/SKILL.md", ".claude/skills/elsa-add-unit-tests/SKILL.md"]
+TIER_POINTERS = [
+    ".claude/skills/elsa-auto-review-merge/SKILL.md",
+    ".claude/skills/elsa-quality-fix/SKILL.md",
+    ".claude/skills/elsa-add-unit-tests/SKILL.md",
+    "docs/contributing/task-paths.md",
+]
 DISPATCH = "gh workflow run ci.yml --ref <branch> -f tier=full"
 # Spec 1251: the local affected-tests command, its documentation section, and what must point at it.
 LOCAL_COMMAND = "tools/ci/local_tests.py"
@@ -403,7 +407,7 @@ def check_workflows(ci: str) -> list[str]:
 
 
 def check_docs(read: Callable[[str], str | None]) -> list[str]:
-    """The CI tiers section exists, the PR-driving skills link to it, and its literals match the workflows."""
+    """The CI tiers section exists, the feature guide and PR skills link to it, and its literals match the workflows."""
     problems = []
     merging = read(MERGING) or ""
     section = merging.split("## CI tiers", 1)[1].split("\n## ", 1)[0] if "## CI tiers" in merging else None
@@ -413,10 +417,10 @@ def check_docs(read: Callable[[str], str | None]) -> list[str]:
         for literal in (DISPATCH, "PR tier", "full tier", "gh pr ready", "draft", MANIFEST):
             if literal.lower() not in section.lower():
                 problems.append(f"{MERGING}#ci-tiers does not mention `{literal}`")
-    for skill in SKILLS:
-        text = read(skill)
+    for path in TIER_POINTERS:
+        text = read(path)
         if text is None or DOCS_ANCHOR not in text:
-            problems.append(f"{skill}: no link to docs/contributing/{DOCS_ANCHOR}")
+            problems.append(f"{path}: no link to docs/contributing/{DOCS_ANCHOR}")
     if "## Local affected tests" not in merging:
         problems.append(f"{MERGING}: no `## Local affected tests` section")
     elif LOCAL_COMMAND not in merging.split("## Local affected tests", 1)[1].split("\n## ", 1)[0]:
@@ -680,14 +684,15 @@ def self_test() -> int:
                  f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Local affected tests\n\nRun `python {LOCAL_COMMAND}`.\n\n"
                  "## Review and merge\n",
         CI: "      tier:\n        description: Which tier\n        type: choice\n        options: [full, pr, all]\n",
-        **{skill: f"See [CI tiers](../../../docs/contributing/{DOCS_ANCHOR})." for skill in SKILLS},
+        **{path: f"See [CI tiers]({DOCS_ANCHOR})." for path in TIER_POINTERS},
     }
     local_pointer = f" Run `python {LOCAL_COMMAND}` ([local affected tests](docs/contributing/{LOCAL_ANCHOR}))."
     for pointer in LOCAL_POINTERS:
         docs[pointer] = docs.get(pointer, "") + local_pointer
     check("docs: the real shape passes", not check_docs(docs.get))
-    check("docs: a missing skill link fails",
-          bool(check_docs(lambda p: "no link" if p == SKILLS[1] else docs.get(p))))
+    for pointer in TIER_POINTERS:
+        check(f"docs: a missing CI tiers link in {pointer} fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(DOCS_ANCHOR, "merging.md") if p == gone else docs.get(p))))
     check("docs: a renamed dispatch option fails",
           bool(check_docs(lambda p: docs[CI].replace("[full, pr, all]", "[everything, pr]") if p == CI else docs.get(p))))
     check("docs: a missing section fails", bool(check_docs(lambda p: "# Merging\n" if p == MERGING else docs.get(p))))

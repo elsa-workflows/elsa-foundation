@@ -43,11 +43,4 @@ public static class StartLabels
     /// <summary>The executable label of a start, which its birth row records.</summary>
     public static string? Executable(StartSpec? spec) =>
         spec?.Labels is { } labels ? Decode(labels).GetValueOrDefault(ExecutableLabel) : null;
-
-    /// <summary>Whether a header's labels are exactly the ones the start gave it.</summary>
-    internal static bool Match(IReadOnlyDictionary<string, string> header, string? labels)
-    {
-        var expected = Decode(labels);
-        return header.Count == expected.Count && expected.All(pair => header.TryGetValue(pair.Key, out var value) && value == pair.Value);
-    }
 }

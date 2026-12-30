@@ -22,14 +22,16 @@ public sealed class StudioPreferencesApiReadContractTests
     }
 
     [Fact]
-    public async Task Get_returns_not_found_for_missing_and_unknown_namespaces()
+    public async Task Get_answers_null_while_nothing_is_stored_and_not_found_for_an_unknown_namespace()
     {
         await using var host = await StudioPreferencesCanaryHost.StartMigratedAsync();
 
         using var missing = await host.Client.SendAsync(GetRequest("read", StudioPreferencesCanaryHost.HostId, "attention"));
         using var unknown = await host.Client.SendAsync(GetRequest("read", StudioPreferencesCanaryHost.HostId, "missing"));
 
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, missing.StatusCode);
+        Assert.Equal("null", await missing.Content.ReadAsStringAsync());
+        Assert.Null(missing.Headers.ETag);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 

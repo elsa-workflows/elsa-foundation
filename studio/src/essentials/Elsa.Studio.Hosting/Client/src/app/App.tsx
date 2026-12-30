@@ -17,7 +17,7 @@ import type {
   StudioManagedBackendSession,
   StudioShellContribution
 } from "@elsa-workflows/studio-sdk";
-import { AuthProvider, AnonymousAuthProvider, evaluateBackendRequirements, reviewStudioNavigation, settleStudioNavigationReview, studioBackendCapabilitiesChangedEvent, useAuthContext } from "@elsa-workflows/studio-sdk";
+import { AuthProvider, AnonymousAuthProvider, evaluateBackendRequirements, lazyComponent, preloadWhenIdle, reviewStudioNavigation, settleStudioNavigationReview, studioBackendCapabilitiesChangedEvent, useAuthContext } from "@elsa-workflows/studio-sdk";
 import { createStudioRegistry, findFeatureAreaForPath } from "./registry";
 import { getStudioRuntimeConfig, getStudioRuntimeSettings } from "./runtime";
 import { StudioAuthBoundary, createStudioAuthManager, createStudioEndpointContext } from "./auth/studioAuth";
@@ -69,7 +69,7 @@ import { locationPathname, resolveTabTitle, type WorkspaceTab } from "./workspac
 const DevDisclosurePage = import.meta.env.DEV
   ? lazy(() => import("./DisclosureFixturePage").then(module => ({ default: module.DisclosureFixturePage })))
   : null;
-const SettingsRoute = lazy(() => import("./settings/SettingsRoute").then(module => ({ default: module.SettingsRoute })));
+const SettingsRoute = lazyComponent(() => import("./settings/SettingsRoute").then(module => ({ default: module.SettingsRoute })));
 
 type LoadState = "loading" | "ready" | "failed";
 
@@ -327,6 +327,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     hadTabStrip.current = hasTabStrip;
   }, [hasTabStrip]);
   const settingsSurface = isSettingsSurfacePath(path, navigation);
+  useEffect(() => preloadWhenIdle(SettingsRoute), []);
 
   const renderScreen = useCallback((location: string) => {
     const screenPath = locationPathname(location);

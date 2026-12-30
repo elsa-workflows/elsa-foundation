@@ -11,20 +11,17 @@ import { normalizeWireValue, parseJson } from "./jsonValue";
 
 const jsonLanguageAdapter: StudioCodeLanguageAdapter = { language: "json", displayName: "JSON" };
 
-type GenericObjectExpandedEditorProps = StudioExpressionEditorProps & { rawJson?: boolean; wireJson?: boolean };
-
 /** Starts again when a read-only view, such as a tested version, takes the place of the draft: each shows its own text. */
-export function GenericObjectExpandedEditor(props: GenericObjectExpandedEditorProps) {
+export function GenericObjectExpandedEditor(props: StudioExpressionEditorProps) {
   return <JsonField key={props.disabled ? "read-only" : "editable"} {...props} />;
 }
 
-function JsonField({ descriptor, value, disabled = false, initialFocus, context, onChange, rawJson = false, wireJson = false }: GenericObjectExpandedEditorProps) {
+function JsonField({ descriptor, value, disabled = false, initialFocus, context, onChange }: StudioExpressionEditorProps) {
   const uri = `elsa://expressions/object/${encodeURIComponent(descriptor.name || "value")}.json`;
-  const parse = rawJson ? parseJson : parseStructuredJson;
-  const externalKey = rawJson ? wireJson && typeof value === "string" ? value : JSON.stringify(value) : serializeValue(value);
+  const externalKey = serializeValue(value);
   const inputDrafts = useInputDrafts();
-  const [draft, setDraft] = useState(() => (disabled ? null : inputDrafts.read<string>(context.activity, descriptor)) ?? formatJsonEditorValue(value, rawJson, wireJson));
-  const [diagnostic, setDiagnostic] = useState<StudioCodeDiagnostic | null>(() => diagnoseJson(draft, uri, rawJson));
+  const [draft, setDraft] = useState(() => (disabled ? null : inputDrafts.read<string>(context.activity, descriptor)) ?? formatValue(value));
+  const [diagnostic, setDiagnostic] = useState<StudioCodeDiagnostic | null>(() => diagnoseJson(draft, uri));
   const emittedKey = useRef<string | null>(null);
   const previousKey = useRef(externalKey);
   const document: StudioCodeDocument = { uri, language: "json", value: draft };
@@ -37,19 +34,19 @@ function JsonField({ descriptor, value, disabled = false, initialFocus, context,
       emittedKey.current = null;
       return;
     }
-    const nextDraft = (disabled ? null : inputDrafts.read<string>(context.activity, descriptor)) ?? formatJsonEditorValue(value, rawJson, wireJson);
+    const nextDraft = (disabled ? null : inputDrafts.read<string>(context.activity, descriptor)) ?? formatValue(value);
     setDraft(nextDraft);
-    setDiagnostic(diagnoseJson(nextDraft, uri, rawJson));
-  }, [context.activity, descriptor, disabled, externalKey, inputDrafts, rawJson, uri, value, wireJson]);
+    setDiagnostic(diagnoseJson(nextDraft, uri));
+  }, [context.activity, descriptor, disabled, externalKey, inputDrafts, uri, value]);
 
   const handleChange = (nextDocument: StudioCodeDocument) => {
     setDraft(nextDocument.value);
-    const parsed = parse(nextDocument.value);
+    const parsed = parseStructuredJson(nextDocument.value);
     if (parsed.ok) {
-      emittedKey.current = rawJson ? nextDocument.value : serializeValue(parsed.value);
+      emittedKey.current = serializeValue(parsed.value);
       inputDrafts.clear(context.activity, descriptor);
       setDiagnostic(null);
-      onChange(rawJson ? nextDocument.value : parsed.value);
+      onChange(parsed.value);
     } else {
       inputDrafts.write(context.activity, descriptor, nextDocument.value);
       setDiagnostic(toDiagnostic(parsed.error, uri));
@@ -71,12 +68,6 @@ function JsonField({ descriptor, value, disabled = false, initialFocus, context,
       />
     </div>
   );
-}
-
-function formatJsonEditorValue(value: unknown, rawJson: boolean, wireJson: boolean) {
-  if (!rawJson) return formatValue(value);
-  if (wireJson && typeof value === "string") return value;
-  return JSON.stringify(value === undefined ? {} : value, null, 2) ?? "{}";
 }
 
 function formatValue(value: unknown): string {
@@ -102,8 +93,8 @@ function serializeValue(value: unknown) {
   }
 }
 
-function diagnoseJson(value: string, uri: string, rawJson = false) {
-  const parsed = rawJson ? parseJson(value) : parseStructuredJson(value);
+function diagnoseJson(value: string, uri: string) {
+  const parsed = parseStructuredJson(value);
   return parsed.ok ? null : toDiagnostic(parsed.error, uri);
 }
 

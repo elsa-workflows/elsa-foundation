@@ -1843,10 +1843,85 @@
           "collectionKind": "List",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "combobox",
           "defaultValue": null,
           "defaultSyntax": null,
-          "uiSpecifications": null
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "200 OK",
+                "value": 200
+              },
+              {
+                "label": "201 Created",
+                "value": 201
+              },
+              {
+                "label": "202 Accepted",
+                "value": 202
+              },
+              {
+                "label": "204 No Content",
+                "value": 204
+              },
+              {
+                "label": "301 Moved Permanently",
+                "value": 301
+              },
+              {
+                "label": "302 Found",
+                "value": 302
+              },
+              {
+                "label": "304 Not Modified",
+                "value": 304
+              },
+              {
+                "label": "400 Bad Request",
+                "value": 400
+              },
+              {
+                "label": "401 Unauthorized",
+                "value": 401
+              },
+              {
+                "label": "403 Forbidden",
+                "value": 403
+              },
+              {
+                "label": "404 Not Found",
+                "value": 404
+              },
+              {
+                "label": "409 Conflict",
+                "value": 409
+              },
+              {
+                "label": "422 Unprocessable Content",
+                "value": 422
+              },
+              {
+                "label": "429 Too Many Requests",
+                "value": 429
+              },
+              {
+                "label": "500 Internal Server Error",
+                "value": 500
+              },
+              {
+                "label": "502 Bad Gateway",
+                "value": 502
+              },
+              {
+                "label": "503 Service Unavailable",
+                "value": 503
+              },
+              {
+                "label": "504 Gateway Timeout",
+                "value": 504
+              }
+            ]
+          }
         },
         {
           "key": "Method",
@@ -2163,7 +2238,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null
@@ -2226,10 +2301,85 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
-          "uiHint": null,
+          "uiHint": "combobox",
           "defaultValue": 200,
           "defaultSyntax": "Literal",
-          "uiSpecifications": null
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "200 OK",
+                "value": 200
+              },
+              {
+                "label": "201 Created",
+                "value": 201
+              },
+              {
+                "label": "202 Accepted",
+                "value": 202
+              },
+              {
+                "label": "204 No Content",
+                "value": 204
+              },
+              {
+                "label": "301 Moved Permanently",
+                "value": 301
+              },
+              {
+                "label": "302 Found",
+                "value": 302
+              },
+              {
+                "label": "304 Not Modified",
+                "value": 304
+              },
+              {
+                "label": "400 Bad Request",
+                "value": 400
+              },
+              {
+                "label": "401 Unauthorized",
+                "value": 401
+              },
+              {
+                "label": "403 Forbidden",
+                "value": 403
+              },
+              {
+                "label": "404 Not Found",
+                "value": 404
+              },
+              {
+                "label": "409 Conflict",
+                "value": 409
+              },
+              {
+                "label": "422 Unprocessable Content",
+                "value": 422
+              },
+              {
+                "label": "429 Too Many Requests",
+                "value": 429
+              },
+              {
+                "label": "500 Internal Server Error",
+                "value": 500
+              },
+              {
+                "label": "502 Bad Gateway",
+                "value": 502
+              },
+              {
+                "label": "503 Service Unavailable",
+                "value": 503
+              },
+              {
+                "label": "504 Gateway Timeout",
+                "value": 504
+              }
+            ]
+          }
         }
       ],
       "outputs": [
@@ -2349,7 +2499,7 @@
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "uiHint": null,
+          "uiHint": "multiline",
           "defaultValue": null,
           "defaultSyntax": null,
           "uiSpecifications": null

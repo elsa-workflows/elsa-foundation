@@ -90,6 +90,9 @@ public static class PublicationFailureCodes
     /// next activation of the slot.</summary>
     public const string PublicationInterrupted = "publication_interrupted";
 
+    /// <summary>The workflow is in the recycle bin.</summary>
+    public const string WorkflowDeleted = "workflow_deleted";
+
     /// <summary>The runtime activation coordinator refused to run the activation lifecycle.</summary>
     public const string PublicationActivationRefused = "publication_activation_refused";
 

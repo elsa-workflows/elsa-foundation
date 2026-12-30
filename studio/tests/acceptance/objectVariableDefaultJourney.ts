@@ -3,19 +3,21 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runRow } from "./runRow";
-import { editorViews, expectSaved, reviewPublication } from "../workflowEditor";
+import { closeSidePanels, editorViews, expectSaved, openInspector, reviewPublication } from "../workflowEditor";
 import { declarationPanel, declarationRow, openDeclaration, typeField } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Binding = { expressionType: string; value: unknown };
 type Draft = { state: {
+  rootActivity: { structure: { payload: { activities: { nodeId: string; inputs: { referenceKey: string; value: Binding }[] }[] } } };
   variables: { referenceKey: string; default?: Binding | null }[];
   inputs: { referenceKey: string; defaultValue?: unknown; defaultSyntax?: string | null }[];
 } };
 
 // #3190: an Object variable's default is JSON. Setup seeds the workflow over REST; the default is authored in Studio's
 // Variables editor, survives reopening, is published through Studio, and the run hands the variable to a workflow output.
-// An Object workflow input default uses the same JSON editor and reaches the run as an object as well.
+// An Object workflow input default uses the same JSON editor and reaches the run as an object as well. The JSON input of an
+// activity saves its text as JSON too.
 export async function objectVariableDefaultJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL;
   expect(base, "Owned Workbench URL").toBeTruthy();
@@ -26,11 +28,13 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     return text ? JSON.parse(text) as T : undefined as T;
   }
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
-  const sequenceKey = "Elsa.Sequence";
-  const sequences = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
-    `/design/activities/definitions?search=${encodeURIComponent(sequenceKey)}`);
-  const sequenceVersion = sequences.items.find(item => item.definition.activityTypeKey === sequenceKey)?.definition.headVersionId;
-  expect(sequenceVersion, sequenceKey).toBeTruthy();
+  async function headVersion(typeKey: string) {
+    const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
+      `/design/activities/definitions?search=${encodeURIComponent(typeKey)}`);
+    const version = catalog.items.find(item => item.definition.activityTypeKey === typeKey)?.definition.headVersionId;
+    expect(version, typeKey).toBeTruthy();
+    return version!;
+  }
 
   const objectType = { alias: "Object", collectionKind: "Single" };
   // Object is an older name the server reads as Any, the JSON type (spec 1228 FR-017, FR-018).
@@ -49,9 +53,11 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const observed = setOutput("observed", "Payload", { expressionType: "Variable", value: { referenceKey: "payload", declaringScopeId: "workflow" } });
   // A workflow's inputs are its request members, keyed by name; with no request value the input's default applies.
   const observedOrder = setOutput("observed-order", "Order", { expressionType: "WorkflowRequest", value: { memberKey: "Order", path: null } });
+  const announced = { nodeId: "announced", activityVersionId: await headVersion("Elsa.PublishEvent"), outputs: [],
+    inputs: [{ referenceKey: "EventName", value: { expressionType: "Literal", value: "order-placed" } }] };
   const state = {
-    rootActivity: { nodeId: "root", activityVersionId: sequenceVersion, inputs: [], outputs: [],
-      structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [observed, observedOrder], variables: [] } } },
+    rootActivity: { nodeId: "root", activityVersionId: await headVersion("Elsa.Sequence"), inputs: [], outputs: [],
+      structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [observed, observedOrder, announced], variables: [] } } },
     inputs: [{ referenceKey: "order", name: "Order", displayName: "Order", type: objectType, isRequired: false, isNullable: true }],
     variables,
     outputs: [
@@ -76,6 +82,9 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     const input = (await savedDraft()).inputs.find(item => item.referenceKey === "order");
     return { defaultValue: input?.defaultValue, defaultSyntax: input?.defaultSyntax };
   };
+
+  const savedPayload = async () => (await savedDraft()).rootActivity.structure.payload.activities
+    .find(item => item.nodeId === "announced")?.inputs.find(item => item.referenceKey === "Payload")?.value;
 
   const views = editorViews(page);
   const payloadPanel = declarationPanel(page, "Payload");
@@ -142,6 +151,25 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   await capture(page, info, "object-input-default");
 
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
+  await page.locator('.wf-sequence-step[data-id="announced"]').first().click();
+  await openInspector(page);
+  const eventPayload = page.getByRole("textbox", { name: "Payload JSON value", exact: true });
+  await expect(eventPayload).toHaveValue("");
+  // An empty expression that is switched back to Literal leaves the input without a value.
+  const payloadSyntax = page.getByRole("button", { name: /^Payload expression syntax:/ });
+  await payloadSyntax.click();
+  await page.getByRole("option", { name: "JavaScript", exact: true }).click();
+  await expect.poll(async () => (await savedPayload())?.expressionType, { timeout: 30_000 }).toBe("JavaScript");
+  await payloadSyntax.click();
+  await page.getByRole("option", { name: "Literal", exact: true }).click();
+  await expect.poll(savedPayload, { timeout: 30_000 }).toBeUndefined();
+  await eventPayload.fill('{"id":');
+  await expect(page.getByText(/^Enter a valid JSON value\./)).toBeVisible();
+  await eventPayload.fill(json);
+  // An activity input that takes JSON stores what the author types as JSON, not as a text that looks like it.
+  await expect.poll(savedPayload, { timeout: 30_000 }).toEqual({ expressionType: "Object", value: json });
+  await capture(page, info, "object-activity-input");
+  await closeSidePanels(page);
   await reviewPublication(page);
   const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });

@@ -23,29 +23,21 @@ internal sealed partial class EfStore
     /// <summary>The store's own refusal of a mark, consume or done outside an owned batch's fenced set, after the transaction rolled back.</summary>
     private sealed class OutsideFencedSet(string message) : Exception(message);
 
-    // The commit's own transaction, opened and pinned before the batch was prepared, so the preparation reads and the
-    // commit share one pinned transaction.
-    // Release ends the transaction if it is still open and gives its connection back. A commit that fails or does not
-    // land calls it before the failure is handled, because that handling reads the fence on another connection.
-    private sealed record PinnedCommit(DbTransaction Transaction, Func<ValueTask> Release);
-
     [CrossesPartitions(CrossPartitionWork.EventWait)]
     private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt,
-        QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null, PinnedCommit? pinned = null)
+        QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null)
     {
         var dialect = Database.Commit;
         await using var db = create();
-        // Borrowed: another store owns the transaction and commits it. Pinned: this store opened and pinned it for the
-        // batch's preparation reads, and this commit continues in it and commits it.
-        var joined = borrowed ?? pinned?.Transaction;
-        if (joined is not null)
-            db.Database.SetDbConnection(joined.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
+        // Borrowed: another store owns the transaction and commits it.
+        if (borrowed is not null)
+            db.Database.SetDbConnection(borrowed.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
         RequireOrdinaryJournals(batch, root);
         db.Database.AutoSavepointsEnabled = false;
-        await using var transaction = joined is null
+        await using var transaction = borrowed is null
             ? await Database.BeginAsync(db, readOnly: false, cancellationToken)
-            : await db.Database.UseTransactionAsync(joined, cancellationToken)
+            : await db.Database.UseTransactionAsync(borrowed, cancellationToken)
                 ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
         if (borrowed is not null) Database.Borrow(db.Database.GetDbConnection());
         if (root is MarkPreparation marks)
@@ -54,8 +46,7 @@ internal sealed partial class EfStore
             try { root = await marks.PrepareAsync(db, cancellationToken); }
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
-        else if (pinned is null)
-            await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
+        else await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
         var publications = (root as RootCheckpoints)?.Publications;
         var keeping = root is RootCheckpoints
             ? batch.Turns.Where(turn => !turn.Unsubscribe).SelectMany(turn => turn.Subscribed)
@@ -147,7 +138,7 @@ internal sealed partial class EfStore
         {
             // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the
             // fenced set is refused as definite, as the in-memory store refuses it; anything else is "not landed".
-            if (!fenceHeld || !marked) return new Committed(false, 0, []);     // disposing the transaction rolls it back, or the caller that pinned it does
+            if (!fenceHeld || !marked) return new Committed(false, 0, []);     // disposing the transaction rolls it back
             await transaction.RollbackAsync(cancellationToken);
             if (await OutsideAsync(db, batch, epochs.Keys, cancellationToken)) throw new OutsideFencedSet("a mark, consume or done names a message outside the batch's fenced partitions");
             return new Committed(false, 0, []);
@@ -179,7 +170,7 @@ internal sealed partial class EfStore
             db.InboxWrites.UnionWith(tickets.Select(ticket => ticket.Partition));
             await Database.SaveMessagesAsync(engine, tickets, cancellationToken);
         }
-        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
+        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {

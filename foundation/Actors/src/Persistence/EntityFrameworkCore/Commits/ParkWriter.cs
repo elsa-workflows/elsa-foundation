@@ -11,10 +11,12 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Parks a workflow that failed, in the open transaction of <paramref name="db"/>: the workflow keeps its state from before the failure, and the
 /// messages that it failed on, until an operator resumes or ends it. A parked workflow also keeps the messages that arrive later.
 /// </summary>
-internal sealed class ParkWriter(ActorDb db, DbContext engine, RootParkOpening park)
+internal sealed class ParkWriter(ActorDb db, DbContext engine, RootPark park)
 {
+    private readonly ParkActor _decision = park.Decision;
+
     /// <summary>False when the workflow or its messages are no longer what it failed on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(ActorDb db, RootParkOpening park, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, RootPark park, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new ParkWriter(db, engine, park).TrySaveAsync(token);
@@ -22,42 +24,36 @@ internal sealed class ParkWriter(ActorDb db, DbContext engine, RootParkOpening p
 
     private async Task<bool> TrySaveAsync(CancellationToken token)
     {
-        if (await HeldWorkflow.HoldAsync(db, engine, park.Root, token) is not { } workflow || !IsWhatFailed(workflow.Row)) return false;
+        if (await HeldWorkflow.HoldAsync(db, engine, park.Root, token) is not { } workflow || workflow.Row.Revision != park.Expected) return false;
         var row = workflow.Row;
         var inbox = new WorkflowInbox(db, engine, row);
-        if (park.Opening) Open(row);
+        if (_decision.Opens) Open(row);
         (row.Revision, row.WriteRevision) = (park.JournalRevision, park.JournalRevision);
 
-        if (!await inbox.KeepAsync(park.Root.Reference, park.Inputs, park.Reason, park.SelfIssuer, token) ||
-            park.Publication is { } publication && !await KeepPublicationAsync(publication, token) ||
-            !await workflow.TrySaveAsync(token) || !await inbox.ReturnAsync(park.Returned, token)) return false;
+        if (!await inbox.KeepAsync(park.Root.Reference, _decision.Inputs, _decision.Reason, park.SelfIssuer, token) ||
+            _decision.Unpublished is { } unpublished && !await KeepAsync(unpublished, token) ||
+            !await workflow.TrySaveAsync(token) || !await inbox.ReturnAsync([.. _decision.Returned.Select(command => command.InboxKey.Id)], token)) return false;
         await inbox.ReadAgainAfterParkAsync(token);
-        if (park.Reason == ParkKeepReason.Consumed)
+        if (_decision.Reason == ParkKeepReason.Consumed)
             await engine.Set<StoredWait>().Where(wait => wait.Actor == row.Id).ExecuteDeleteAsync(token);
         return await ChildWriter.TrySaveAsync(db, engine, park.Root.Tenant, park.ChildEffects, token);
     }
-
-    private bool IsWhatFailed(StoredActor row) =>
-        row.Revision == park.Expected && row.Suspended == park.Suspended && row.Jobs == park.Jobs && row.NextJobGeneration == park.NextJobGeneration &&
-        (park.Opening
-            ? row.Status == (int)InstanceStatus.Running && row.ParkAt is null
-            : row.Status == (int)InstanceStatus.Faulted && row.ParkAt is not null && row.ParkClearing is null && row.Fault == park.EncodedFault);
 
     /// <summary>The workflow's jobs go on while it is parked. The park remembers the job result that the workflow failed on.</summary>
     private void Open(StoredActor row)
     {
         (row.Status, row.Fault, row.ParkAt, row.ParkRevision) = ((int)InstanceStatus.Faulted, park.EncodedFault, db.FencedAt, park.JournalRevision);
-        if (park.Inputs is [{ FoundationJobResult: true } result]) row.ParkJobResult = ParkStorageId(result);
+        if (_decision.Inputs is [{ FoundationJobResult: true } result]) row.ParkJobResult = WorkflowInbox.StorageId(result);
     }
 
     /// <summary>Keeps the event that the workflow failed to publish.</summary>
-    private async Task<bool> KeepPublicationAsync(RootPublicationPark publication, CancellationToken token)
+    private async Task<bool> KeepAsync(UnpublishedEvent unpublished, CancellationToken token)
     {
-        var row = await engine.Set<StoredMessage>().SingleOrDefaultAsync(row => row.Id == publication.Input.Id &&
+        var row = await engine.Set<StoredMessage>().SingleOrDefaultAsync(row => row.Id == unpublished.Input.Id &&
             row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish && row.Target == park.Root.Actor &&
-            row.Partition == park.Root.Partition && row.Seq == publication.Attempt.Sequence && row.Attempts == publication.Attempt.Attempts && !row.Done, token);
-        if (row is null || !publication.Input.HasIssuedTicket ||
-            RootPublicEventTicket.Decode(WorkflowInbox.ToEngine(row)).ToMessage().WithoutTicketAuthority() != publication.Input.WithoutTicketAuthority())
+            row.Partition == park.Root.Partition && row.Seq == unpublished.Attempt.Sequence && row.Attempts == unpublished.Attempt.Attempts && !row.Done, token);
+        if (row is null || !unpublished.Input.HasIssuedTicket ||
+            RootPublicEventTicket.Decode(WorkflowInbox.ToEngine(row)).ToMessage().WithoutTicketAuthority() != unpublished.Input.WithoutTicketAuthority())
             return false;
         WorkflowInbox.Keep(row, ParkKeepReason.Consumed);
         return true;

@@ -77,15 +77,24 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     internal async Task<bool> KeepAsync(string reference, IReadOnlyList<Message> messages, ParkKeepReason reason, FoundationSelfIssuer? issuer,
         CancellationToken token)
     {
-        foreach (var group in messages.GroupBy(ParkStorageScope))
+        foreach (var group in messages.GroupBy(StorageScope))
         {
-            var ids = group.Select(ParkStorageId).ToArray();
+            var ids = group.Select(StorageId).ToArray();
             var rows = await Messages.Where(row => row.InboxScope == group.Key && !row.Done && row.Due <= db.FencedAt && ids.Contains(row.Id)).ToListAsync(token);
-            if (!ParkInputsMatch(rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer, timed: true)), group)) return false;
+            var stored = rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer, timed: true));
+            if (!InOrder(stored).SequenceEqual(InOrder(group))) return false;
             rows.ForEach(row => Keep(row, reason));
         }
         return true;
     }
+
+    private static long StorageScope(Message message) => message.FoundationJobResult ? RootTimedJobScope :
+        message.InboxKey.Scope == InboxKey.OccurrenceScope ? InboxKey.OccurrenceScope : RootSelfScope;
+
+    /// <summary>The id of the row that holds a message which a park can keep.</summary>
+    internal static string StorageId(Message message) => message.FoundationJobResult ? StoredJobId(message.InboxKey) : message.InboxKey.Id;
+
+    private static IEnumerable<Message> InOrder(IEnumerable<Message> messages) => messages.OrderBy(message => message.InboxKey.Id, StringComparer.Ordinal);
 
     internal static void Keep(StoredMessage row, ParkKeepReason reason) => (row.Done, row.Trial, row.KeptBy) = (true, 0, (short)reason);
 
@@ -133,7 +142,7 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
     /// </summary>
     internal Task ReadAgainAfterParkAsync(CancellationToken token) =>
         Pending.Where(row => row.InboxScope == InboxKey.OccurrenceScope &&
-                (row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) && row.Start!.Contains(ParkInCommand) || row.Start!.StartsWith(ChildWirePrefix)))
+                (row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) && row.Start!.Contains("\"Park\":{") || row.Start!.StartsWith(ChildWirePrefix)))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0), token);
 
     /// <summary>Lets the owner read these commands again. False when one of them is not pending any more.</summary>
@@ -159,7 +168,6 @@ internal sealed class WorkflowInbox(ActorDb db, DbContext engine, StoredActor wo
                 row.Kind == Kinds.Terminate && row.Start.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent && !waits.Any()));
     }
 
-    // The decoders still read the rows of ActorDb.
     // The decoders still read the rows of ActorDb.
     internal static MessageEntity ToEngine(StoredMessage row) => new()
     {

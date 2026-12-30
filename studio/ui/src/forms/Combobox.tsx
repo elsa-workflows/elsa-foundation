@@ -5,12 +5,12 @@ import { StudioField } from "./Field";
 
 export interface StudioComboboxOption {
   value: string;
-  /** Shown in the list, with the value below it. The field itself always shows the value. */
+  /** Shown in the list, with the value below it unless the label starts with it. The field itself always shows the value. */
   label?: string;
 }
 
 /** A text field with a list of common values. It also takes any other text; use a select where only listed values are valid. */
-export function StudioCombobox({ label, value, options, onChange, disabled = false, name, placeholder, spellCheck }: {
+export function StudioCombobox({ label, value, options, onChange, disabled = false, name, placeholder, spellCheck, inputMode, error }: {
   label: string;
   value: string;
   options: readonly StudioComboboxOption[];
@@ -19,6 +19,8 @@ export function StudioCombobox({ label, value, options, onChange, disabled = fal
   name?: string;
   placeholder?: string;
   spellCheck?: boolean;
+  inputMode?: "numeric" | "decimal";
+  error?: string;
 }) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,7 +65,7 @@ export function StudioCombobox({ label, value, options, onChange, disabled = fal
   };
 
   return <>
-    <StudioField ref={fieldRef} label={label} trailing={
+    <StudioField ref={fieldRef} label={label} error={error} errorRole="alert" trailing={
       <button
         type="button"
         aria-label={`Show ${label} suggestions`}
@@ -94,6 +96,7 @@ export function StudioCombobox({ label, value, options, onChange, disabled = fal
         disabled={disabled}
         placeholder={placeholder}
         spellCheck={spellCheck}
+        inputMode={inputMode}
         autoComplete="off"
         onChange={event => {
           onChange(event.target.value);
@@ -130,7 +133,7 @@ export function StudioCombobox({ label, value, options, onChange, disabled = fal
         onClick={() => choose(option)}
       >
         {option.label ?? option.value}
-        {option.label && option.label !== option.value ? <small>{option.value}</small> : null}
+        {option.label && option.label !== option.value && !option.label.startsWith(`${option.value} `) ? <small>{option.value}</small> : null}
       </div>)}
     </AnchoredPopover>
   </>;

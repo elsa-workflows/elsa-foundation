@@ -9,6 +9,7 @@ using Elsa.Workflows.Design.Api.Endpoints.Drafts.PromotionPreflight;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Replace;
 using Elsa.Workflows.Design.Api.Endpoints.Versions;
 using Elsa.Workflows.Design.Api.Models;
+using Elsa.Workflows.Design.Api.Services;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -86,7 +87,7 @@ public sealed class WorkflowLifecycleHandlerTests
             new DeleteDefinitionPermanently("delete-before-soft-delete", definition.Id),
             CancellationToken.None));
 
-        await new SoftDeleteHandler(definitions, save, new FakeTimeProvider(DateTimeOffset.UnixEpoch)).HandleAsync(
+        await new SoftDeleteHandler(definitions, save, new WorkflowDefinitionDeletion(new NullWorkflowDefinitionPublicationStateLookup()), new FakeTimeProvider(DateTimeOffset.UnixEpoch)).HandleAsync(
             new SoftDeleteDefinition("soft-delete-1", definition.Id, "cleanup"),
             CancellationToken.None);
         Assert.Equal(DateTimeOffset.UnixEpoch, definition.DeletedAt);
@@ -98,7 +99,7 @@ public sealed class WorkflowLifecycleHandlerTests
         Assert.Null(definition.DeletedAt);
         Assert.Null(definition.DeletedReason);
 
-        await new SoftDeleteHandler(definitions, save, new FakeTimeProvider(DateTimeOffset.UnixEpoch)).HandleAsync(
+        await new SoftDeleteHandler(definitions, save, new WorkflowDefinitionDeletion(new NullWorkflowDefinitionPublicationStateLookup()), new FakeTimeProvider(DateTimeOffset.UnixEpoch)).HandleAsync(
             new SoftDeleteDefinition("soft-delete-2", definition.Id),
             CancellationToken.None);
         await permanentHandler.HandleAsync(

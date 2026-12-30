@@ -122,12 +122,12 @@ describe("page working-state changes (spec 1193 FR-020, FR-023)", () => {
 
   it("prefills the create dialog with a root activity or a listed template, never creating anything", () => {
     const draft: CreateWorkflowDraft = { name: "", description: "", rootActivityVersionId: null };
-    expect(applyCreateDialogPrefill(draft, { name: "Onboard", description: "New hires", rootActivityVersionId: "flowchart-v1" }, []))
+    expect(applyCreateDialogPrefill(draft, { name: "Onboard", description: "New hires", rootActivityVersionId: "flowchart-v1" }, [], []))
       .toEqual({ name: "Onboard", description: "New hires", rootActivityVersionId: "flowchart-v1", metadataEdited: { name: true, description: true } });
     const templates = [{ id: "template-1", name: "Approval", revision: "t-r3", content: { state: { rootActivity: null }, layout: [], activityPresentation: [] } as never }];
-    expect(applyCreateDialogPrefill(draft, { name: "Onboard", templateId: "template-1" }, templates)).toMatchObject({ templateId: "template-1", rootActivityVersionId: null });
-    expect(applyCreateDialogPrefill(draft, { name: "Onboard", templateId: "template-9" }, templates)).toBeNull();
-    expect(applyCreateDialogPrefill(draft, { name: "Onboard", templateId: "template-1", rootActivityVersionId: "x" }, templates)).toBeNull();
+    expect(applyCreateDialogPrefill(draft, { name: "Onboard", templateId: "template-1" }, templates, [])).toMatchObject({ templateId: "template-1", rootActivityVersionId: null });
+    expect(applyCreateDialogPrefill(draft, { name: "Onboard", templateId: "template-9" }, templates, [])).toBeNull();
+    expect(applyCreateDialogPrefill(draft, { name: "Onboard", templateId: "template-1", rootActivityVersionId: "x" }, templates, [])).toBeNull();
   });
 
   it("refuses a change bound to another page binding or an older revision", () => {
@@ -191,7 +191,7 @@ describe("two mounted pages of one kind (spec 1193 FR-023)", () => {
       states[id] = draft;
       useWorkflowPageAssistant<CreateWorkflowDraft | null>({
         controller, clientId: assistantRegistry.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill", describe: "filled",
-        build: (value, client) => value ? createDialogAttachment(value, [], client) : null, apply: change => applyCreateDialogPrefill(draft, change, []),
+        build: (value, client) => value ? createDialogAttachment(value, [], client) : null, apply: change => applyCreateDialogPrefill(draft, change, [], []),
         current: () => draft, restore: value => { if (value) setDraft(value); }
       });
       return null;

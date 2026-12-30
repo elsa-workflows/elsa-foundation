@@ -3,7 +3,7 @@ Sync Impact Report
 Version change: 1.0.0 -> 2.0.0 (2026-12-30)
 ADR 0108 replaces mandatory generated artifacts with issue-linked requirements, design and verification.
 Core principles and the design system contract are unchanged. Git retains prior reports.
-Approval pending for ADR 0108.
+Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
 -->
 # Elsa Foundation Studio Constitution
 

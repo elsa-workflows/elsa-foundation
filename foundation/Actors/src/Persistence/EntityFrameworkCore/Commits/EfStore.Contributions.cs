@@ -11,6 +11,7 @@ internal sealed partial class EfStore
         contributions is null ? checkpoint : checkpoint switch
         {
             FirstRootCheckpoint first => first with { Contributions = contributions },
+            InlineRootCheckpoint start => start with { First = start.First with { Contributions = contributions } },
             RootTurnCheckpoint next => next with { Contributions = contributions },
             _ => throw RootShape()
         };

@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { StatusChip, StudioButton } from "@elsa-workflows/studio-ui";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { useNotificationGuard } from "../shared/notifications";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { workflowTagLabel } from "../tags/workflowTagLabel";
 import { getWorkflowOrganization, getWorkflowTag, workflowTagAssignmentKey } from "./workflowOrganizationApi";
 
-const WorkflowTagsDialog = lazy(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowTagsDialog })));
-const MoveWorkflowDefinitionsDialog = lazy(() => import("./folders/MoveWorkflowDefinitionsDialog").then(module => ({ default: module.MoveWorkflowDefinitionsDialog })));
+const WorkflowTagsDialog = lazyComponent(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowTagsDialog })));
+const MoveWorkflowDefinitionsDialog = lazyComponent(() => import("./folders/MoveWorkflowDefinitionsDialog").then(module => ({ default: module.MoveWorkflowDefinitionsDialog })));
 
 interface OrganizationSummary {
   folder: string;
@@ -27,6 +27,7 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
   const captureNotificationGuard = useNotificationGuard(notificationScope);
   const reload = () => setAttempt(value => value + 1);
 
+  useEffect(() => preloadWhenIdle(WorkflowTagsDialog, MoveWorkflowDefinitionsDialog), []);
   useEffect(() => setOpen(null), [context, definitionId]);
   useEffect(() => {
     let active = true;

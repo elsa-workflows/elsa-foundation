@@ -39,6 +39,16 @@ public sealed class StudioPreferencesApiContractTests
         Assert.Equal(["GET", "PUT"], endpoints.Select(GetMethod).ToArray());
         AssertOwned(endpoints);
 
+        var defaults = routes.DataSources
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText == "/_elsa/studio/preferences/{namespace}/default")
+            .OrderBy(GetMethod, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(["GET", "PUT"], defaults.Select(GetMethod).ToArray());
+        AssertOwned(defaults);
+
         var homeLayout = routes.DataSources
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()

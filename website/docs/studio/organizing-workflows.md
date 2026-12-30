@@ -12,7 +12,7 @@ Create a folder at the current level, then create a workflow inside it. Use **Mo
 
 Deleting a folder previews its contents independently of the current list filters. By default, workflows move to the parent folder, or **Unfiled** for a top-level folder. Child folders move up one level with their hierarchy and workflows intact. A conflicting child-folder name must be resolved before deletion.
 
-The **Also delete** checkbox starts unchecked and applies only to active workflows directly in that folder. The confirmation button names the number affected. These workflows remain restorable from the Deleted view; workflows inside child folders are preserved. Already deleted workflows move to the surviving destination and retain their deletion state. The folder itself cannot be restored.
+The **Also delete** checkbox starts unchecked and applies only to active workflows directly in that folder. The confirmation button names the number affected. Published workflows are also unpublished: runs in progress finish, but no new ones start. Publish a workflow again after you restore it. These workflows remain restorable from the Deleted view; workflows inside child folders are preserved. Already deleted workflows move to the surviving destination and retain their deletion state. The folder itself cannot be restored.
 
 If contents change after the preview, reload and confirm again. Older backends support only empty-folder deletion; move their child folders and workflows elsewhere first, including deleted workflows.
 

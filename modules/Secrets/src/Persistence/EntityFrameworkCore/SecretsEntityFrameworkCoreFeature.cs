@@ -12,7 +12,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore;
 [ShellFeature(
     name: "SecretsEntityFrameworkCore",
     DisplayName = "Secrets Entity Framework Core Persistence",
-    Description = "EF Core persistence for the secrets repository."
+    Description = "Stores secret records using EF Core."
 )]
 [UsesEfModule("Secrets")]
 public class SecretsEntityFrameworkCoreFeature : IShellFeature

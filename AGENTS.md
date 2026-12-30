@@ -14,9 +14,12 @@ The exception grants no other permissions. Verified identities, scope limits, ho
 
 Serialization work follows the [pre-stable regeneration and first-stable freeze rule](docs/serialization.md#json-rules): regenerate changed fixtures now; change frozen formats and hashes only through an explicit decision after Elsa 4's first stable release.
 
-`elsa-foundation` is the transitional Elsa foundation workspace. It contains the main Elsa domain core libraries, default foundation implementations, Speckit specs, and architecture knowledge needed to guide the Elsa modular refactor.
+`elsa-foundation` is the transitional Elsa foundation workspace. It contains the main Elsa domain core libraries, default foundation implementations, feature specifications, and architecture knowledge needed to guide the Elsa modular refactor.
 
 The repo still supports feature development, but the operating model is shaped so feature-workspace assets can later move to a dedicated `elsa-workspace` repository.
+
+For feature work, use the [issue and its linked documents](CONTRIBUTING.md#plan-feature-work).
+This process supersedes generator commands in older plans. Keep the requirements and approval gates in those plans.
 
 ## Current focus
 
@@ -42,7 +45,7 @@ Use the narrowest source that answers the task.
 | Repo navigation, extension points, dependency/test maps | [docs/maps/README.md](docs/maps/README.md) (the generated maps are published on the [`generated-maps` branch](https://github.com/elsa-workflows/elsa-foundation/tree/generated-maps/docs/maps)) and `EXTENSION_POINTS.md` |
 | Current gaps, draft decisions and findings | GitHub issues |
 | Feature/work-unit specifications | `specs/` ([lifecycle and numbering](docs/reference/spec-lifecycle.md)) |
-| AI-provider-specific adapters | `.claude/`, `.specify/integrations/`, and provider shim files |
+| AI-provider-specific adapters | `.claude/` and provider shim files |
 
 Do not duplicate concept explanations in new docs. Link to the canonical glossary entry or map instead.
 
@@ -107,7 +110,7 @@ Maintainers publish organization-repository branches and contributors use fork P
 
 | Task | Entry point |
 |---|---|
-| Feature development | [Speckit flow](docs/skills/catalog.md#speckit-flow-guide) and [task path](docs/contributing/task-paths.md#feature-development) |
+| Feature development | [Feature delivery](docs/skills/catalog.md#feature-delivery) and [task path](docs/contributing/task-paths.md#feature-development) |
 | Architecture development | [Critical Constitution Review](docs/skills/catalog.md#critical-constitution-review) or [Work Unit Planner](docs/skills/catalog.md#work-unit-planner) |
 | Work on or linked to an issue of type Initiative | [Initiative Coordination](docs/skills/catalog.md#initiative-coordination) and [initiatives](docs/contributing/initiatives.md) |
 | Codebase verification | [Verify Codebase Against Constitution](docs/skills/catalog.md#verify-codebase-against-constitution) |
@@ -119,7 +122,7 @@ Maintainers publish organization-repository branches and contributors use fork P
 
 ## Constitution boundary
 
-Both constitutions are ratified at the document level (2026-08-08; now framework v7.0.0 and Elsa v9.0.0); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md).
+Both constitutions are ratified at the document level (2026-08-08; now framework v9.0.0 and Elsa v11.0.0); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md).
 
 New work moves toward this rule: constitution for gates and governance, glossary for meanings, skills for executable workflows, maps and catalogs for navigation and generated facts, issues for current findings and unfinished work.
 

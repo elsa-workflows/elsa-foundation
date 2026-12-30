@@ -34,7 +34,7 @@ internal sealed class CompleteInterruptedPublicationsStartupTask(
         occupiedSlots.VisitAsync(
             async (slot, cancellation) =>
             {
-                if (slot.Source is { } source && source.IsSameOwnerAs(PublicationActivator.Source))
+                if (slot.IsOwnedByPublishing())
                     await activator.CompleteAsync(slot.WorkflowDefinitionId, slot.SlotName, cancellation);
             },
             exception => logger.LogError(exception, "The publication journal could not be brought into line with the slots at shell start"),

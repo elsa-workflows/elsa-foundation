@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Secrets.Nuplane.Tests.Support;
 
 /// <summary>
-/// The Secrets read path as a shell composes it — <c>AddSecrets</c>, its in-memory repository and its
+/// The Secrets read path as a shell composes it — <c>AddSecrets</c>, its in-memory record store and its
 /// encrypted store — plus the two operations every test here performs against it.
 /// </summary>
 internal static class SecretsComposition

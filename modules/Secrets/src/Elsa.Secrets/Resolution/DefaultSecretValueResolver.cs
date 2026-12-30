@@ -6,7 +6,6 @@ using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Management;
 
 namespace Elsa.Secrets.Resolution;
 
@@ -16,7 +15,7 @@ namespace Elsa.Secrets.Resolution;
 /// route through <see cref="Core.Management.ISecretManager"/>, which is the lifecycle facade only).
 /// </summary>
 /// <remarks>
-/// A failure to read the secret, from <see cref="ISecretRepository"/> (its metadata) or from its <see cref="ISecretStore"/>
+/// A failure to read the secret, from <see cref="ISecretRecordStore"/> (its metadata) or from its <see cref="ISecretStore"/>
 /// (its payload), is a result rather than a throw, with a fixed error that carries none of the exception's text,
 /// classified by what failed. An outage, a condition that may clear on its own, is
 /// <see cref="SecretResolutionFailureCode.StoreUnavailable"/>, transient: a <see cref="TimeoutException"/>,
@@ -24,20 +23,19 @@ namespace Elsa.Secrets.Resolution;
 /// timeout) in the chain, or a <see cref="DbException"/> that is an outage (<see cref="IsProviderOutage"/>); the first
 /// <see cref="DbException"/> in the chain decides for everything beneath it. Anything else is
 /// <see cref="SecretResolutionFailureCode.CorruptState"/>, permanent: a damaged or mismatched row, a table or column
-/// the database does not have, a schema version this build cannot read, an identity the repository refuses, a store the
+/// the database does not have, a schema version this build cannot read, an identity the record store refuses, a store the
 /// host does not register, and a payload that does not decrypt or parse. A canceled token still propagates as a
 /// cancellation. Without a throw, a store that returns no payload (the built-in stores do so for a version that lacks
 /// the entry they read, or for a configuration value the host does not have, which no retry supplies) and a payload
 /// without a value are both <see cref="SecretResolutionFailureCode.CorruptState"/>. A name the name validator refuses is
-/// <see cref="SecretResolutionFailureCode.NotFound"/>, before the repository is read.
+/// <see cref="SecretResolutionFailureCode.NotFound"/>, before the record store is read.
 /// </remarks>
 internal sealed class DefaultSecretValueResolver(
-    ISecretRepository repository,
+    ISecretRecordStore recordStore,
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
-    SecretLifecyclePolicy lifecyclePolicy,
     SecretAuditTrail audit,
-    SecretModelMapper mapper) : ISecretValueResolver
+    TimeProvider timeProvider) : ISecretValueResolver
 {
     private const string ConnectionExceptionSqlStateClass = "08";
     private const string SqliteExceptionTypeName = "Microsoft.Data.Sqlite.SqliteException";
@@ -55,24 +53,24 @@ internal sealed class DefaultSecretValueResolver(
         Secret? secret;
         try
         {
-            secret = await repository.FindAsync(tenantId, normalizedName, cancellationToken);
+            secret = await recordStore.FindAsync(tenantId, normalizedName, cancellationToken);
         }
         catch (Exception exception) when (!IsFatal(exception))
         {
-            // The metadata repository is as much the secret's store as the payload store: an outage of either is
-            // transient, and a row it cannot serve is not. Its exception is dropped rather than copied into the result,
-            // because its message can name a connection target or a credential.
+            // An outage of either store is transient. An unreadable record is a permanent failure.
+            // Keep the exception out of the result because it may name a connection target or a credential.
             cancellationToken.ThrowIfCancellationRequested();
             return await ReadFailureAsync(tenantId, reference.Name, exception, "Secret metadata could not be read.", "Secret metadata is unusable.", cancellationToken);
         }
 
-        var decision = lifecyclePolicy.EvaluateRuntimeResolution(secret, reference);
+        var decision = SecretLifecyclePolicy.EvaluateRuntimeResolution(secret, reference);
 
         if (!decision.Allowed)
             return await FailureAsync(tenantId, secret?.Name ?? reference.Name, ToResolutionFailureCode(decision.FailureCode), decision.Reason, cancellationToken);
 
         var resolvedSecret = secret!;
-        var versionDecision = lifecyclePolicy.EvaluateRuntimeVersion(resolvedSecret);
+        var now = timeProvider.GetUtcNow();
+        var versionDecision = SecretLifecyclePolicy.EvaluateRuntimeVersion(resolvedSecret, now);
 
         if (!versionDecision.Allowed)
             return await FailureAsync(tenantId, resolvedSecret.Name, ToResolutionFailureCode(versionDecision.FailureCode), versionDecision.Reason, cancellationToken);
@@ -89,12 +87,12 @@ internal sealed class DefaultSecretValueResolver(
                 return await FailureAsync(tenantId, resolvedSecret.Name, SecretResolutionFailureCode.CorruptState, "Secret store returned an empty value.", cancellationToken);
 
             await audit.RecordAsync(tenantId, "resolve", resolvedSecret.Name, "succeeded", reason: null, cancellationToken);
-            return ResolvedSecret.Success(payload.Value, mapper.Map(resolvedSecret));
+            return ResolvedSecret.Success(payload.Value, resolvedSecret.ToMetadata(now));
         }
         catch (Exception exception) when (!IsFatal(exception))
         {
-            // Classified as the repository read is: an outage of the payload store is transient, and a store the host
-            // does not register or a payload that does not decrypt or parse is not. The exception is dropped likewise.
+            // A payload store outage is transient. Missing registration, decryption and parsing failures are permanent.
+            // Keep the exception out of the result for the same reason as a failed record read.
             cancellationToken.ThrowIfCancellationRequested();
             return await ReadFailureAsync(tenantId, resolvedSecret.Name, exception, "Secret payload could not be read.", "Secret payload is unusable.", cancellationToken);
         }

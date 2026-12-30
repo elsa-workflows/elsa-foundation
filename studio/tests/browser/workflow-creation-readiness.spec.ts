@@ -31,8 +31,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toBeVisible();
     await expect(startingPoint).toHaveValue("blank");
     await expect(startingPoint.locator('option[value="http"]')).toHaveAttribute("disabled", "");
-    await expect(startingPoint).toHaveAttribute("aria-describedby", "wf-http-starter-unavailable");
-    const reason = dialog.locator("#wf-http-starter-unavailable");
+    await expect(startingPoint).toHaveAttribute("aria-describedby", "wf-starter-unavailable");
+    const reason = dialog.locator("#wf-starter-unavailable");
     await expect(reason).toContainText("HTTP Endpoint is not present in the activity catalog");
     await expect(reason).toContainText("Write HTTP Response is not present in the activity catalog");
 
@@ -121,7 +121,7 @@ test("explains pending catalog readiness on keyboard activation without reportin
   await expect(create).toHaveAttribute("aria-disabled", "true");
   await expect(create).toHaveAccessibleDescription("Loading available starting activities…");
   await expect(dialog.getByRole("combobox", { name: "Starting point" })).toHaveAccessibleDescription("Loading available starting activities…");
-  await expect(dialog.locator("#wf-http-starter-unavailable, .wf-root-card-unavailable")).toHaveCount(0);
+  await expect(dialog.locator("#wf-starter-unavailable, .wf-root-card-unavailable")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
   await expect(dialog).toBeVisible();

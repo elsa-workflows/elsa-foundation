@@ -1,11 +1,12 @@
 import type { ActivityCatalogItem, ActivityNode, CreateDefinitionRequest } from "../../workflow-model/workflowTypes";
 import { createActivityNode } from "../../workflow-model/workflowAdapter";
-import { createHttpStarterState } from "./httpWorkflowStarter";
+import { createStarterState, workflowStarters } from "./workflowStarters";
 import { createNodeId, getCreateRootActivity } from "../../editor/editorHelpers";
 import type { CreateWorkflowDraft } from "../../editor/editorTypes";
 
 export function getCreateInitialState(draft: CreateWorkflowDraft, activities: ActivityCatalogItem[]) {
-  if (draft.starter === "http") return createHttpStarterState(activities);
+  const starter = workflowStarters.find(item => item.id === draft.starter);
+  if (starter) return createStarterState(starter, draft.rootActivityVersionId, activities);
   const activity = getCreateRootActivity(draft.rootActivityVersionId, activities);
   if (!activity?.authoringTemplate) return null;
 

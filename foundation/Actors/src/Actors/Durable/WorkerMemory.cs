@@ -1,44 +1,42 @@
 using System.Collections.Concurrent;
 using Elsa.Actors.Storage;
+using Elsa.Actors.Inbox;
+using Elsa.Actors.Instances;
 using Elsa.Actors.Jobs;
 using Elsa.Actors.Ownership;
+using Elsa.Actors.Partitions;
 using Elsa.Actors.Starts;
 
 namespace Elsa.Actors.Durable;
 
 /// <summary>
-/// What a <see cref="Worker"/> holds for one period of ownership: its partitions, the messages it read, the workflows
-/// it loaded, the turns that wait for a commit, and how far its pass is. Losing ownership replaces the whole object
+/// What a <see cref="Worker"/> holds for one period of ownership: its partitions, the messages it read, the instances
+/// it has in memory, the turns that wait for a commit, and how far its pass is. Losing ownership replaces the whole object
 /// with an empty one (<c>Worker.Reset</c>), so a reset cannot forget a field, and a field that must outlive ownership
 /// does not belong here. Handing over some partitions is not a reset: <c>Worker.Drop</c> removes what belonged to
 /// them by hand.
 /// <para>
 /// It is a plain holder: the Worker reads and writes every field, each under the lock it had as a field of the
-/// Worker. Only the Worker has a reference to it, and reads that reference again at each use, so what runs after a
+/// Worker. A part with rules of its own, such as <see cref="PollProgress"/>, is a field here and is replaced with it.
+/// Only the Worker has a reference to the memory, and reads that reference again at each use, so what runs after a
 /// reset meets the new memory. The one thing kept across an await on purpose is the job queue: a job hands its
 /// result to the queue of the period it began in, which no pass reads after that period has ended.
 /// </para>
 /// </summary>
-internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights)
+internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights, Flaw flaws)
 {
     // ---- ownership ----
     public readonly SortedDictionary<int, HeldPartition> Held = [];
     public bool Releasing;
 
-    // ---- the messages held, the timers and meetings among them, and how far the poll is ----
-    public readonly Dictionary<InboxKey, Delivery> Items = [];    // every message held, by id
-    public readonly HashSet<Delivery> TimedJobs = [];
-    public readonly List<Delivery> Meets = [];
-    public readonly HashSet<Delivery> ExhaustedCatchUps = [];
+    // ---- the messages held, and how far the poll is ----
+    public readonly HeldDeliveries Deliveries = new();
     public readonly HashSet<InboxKey> Cancelling = [];        // tickets of jobs cancelled by a commit in flight
-    public readonly HashSet<string> RetiredRootsDuringPoll = new(StringComparer.Ordinal);   // also roots a recover reset; the in-flight poll's rows for them are dropped
-    public readonly HashSet<InboxKey> Consumed = [];          // while a poll is in flight
-    public readonly Dictionary<InboxKey, int> Behind = [];    // own rows written while catching up, not yet polled, with their partition
-    public bool Polling, Meeting, CaughtUp;
+    public readonly PollProgress Poll = new(flaws);
+    public bool Meeting;
 
-    // ---- the workflows loaded ----
-    public readonly Dictionary<string, Slot> Slots = new(StringComparer.Ordinal);
-    public readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal);
+    // ---- the instances in memory ----
+    public readonly InstanceCache Instances = new(flaws);
     public bool Loading, AliasesChangedDuringLoad, RetryAliases;
 
     // ---- turns and their commit ----

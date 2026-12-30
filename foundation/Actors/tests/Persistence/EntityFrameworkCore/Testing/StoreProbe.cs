@@ -81,11 +81,10 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
         internal EfStore.OwnerBinding Owner { get; }
     }
 
-    public Binding BindWorkerNode(Func<ActorCore.ActorHeader, bool>? withholds = null) =>
-        new(Physical.BindWorkerNode(withholds));
+    public Binding BindWorkerNode() => new(Physical.BindOwner());
 
     public Binding BindWorkerNode(ActorCore.IActorType actor, ActorCore.IActorType? auxiliary) =>
-        new(Physical.BindOwner(ActorAdapter.RootWithholding(actor, auxiliary), ContributionMapping.Bind(actor, auxiliary, mappings)));
+        new(Physical.BindOwner(ContributionMapping.Bind(actor, auxiliary, mappings)));
 
     public sealed class BoundOwner
     {
@@ -165,7 +164,7 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
             NextJobGeneration = 0
         };
         return new(row.Id, row, null, [creator.InboxKey], [], [], [], [], entries, Unsubscribe: status != InstanceStatus.Running)
-            { Header = header, Command = new StartActor() };
+            { Header = header, Command = new StartActor(creator) };
     }
 
     /// <summary>A message a turn sends to its own actor, remembered as issued by that turn the way the runner does.</summary>

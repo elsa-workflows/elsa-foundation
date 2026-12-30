@@ -95,11 +95,10 @@ public sealed class JintStackExhaustionTests
     [Fact]
     public async Task A_call_cycle_through_default_parameters_fails_with_a_range_error()
     {
-        // No statement runs in the cycle, so only the stack guard on calls stops it: 30 functions, each under the
-        // recursion limit on its own, used to fill the evaluation thread's stack.
+        // No statement runs in the cycle. The stack check must run before parameter initialization.
         var functions = string.Concat(Enumerable.Range(0, 30).Select(i => $"function f{i}(x, y = f{(i + 1) % 30}(x + 1)) {{ }} "));
 
-        var exception = await EvaluateScriptFromSmallStackAsync(functions + "return f0(0);");
+        var exception = await EvaluateScriptFromSmallStackAsync(functions + "return f0(0);", IsolateStackBudget);
 
         AssertRangeError(exception);
     }
@@ -154,7 +153,8 @@ public sealed class JintStackExhaustionTests
     public async Task A_script_can_catch_the_range_error_and_carry_on()
     {
         var result = await EvaluateScriptValueFromSmallStackAsync(
-            "function f(n) { { { { return f(n + 1); } } } } try { f(0); return 'no'; } catch (e) { return e instanceof RangeError ? e.message : 'other'; }");
+            "function f(n) { { { { return f(n + 1); } } } } try { f(0); return 'no'; } catch (e) { return e instanceof RangeError ? e.message : 'other'; }",
+            IsolateStackBudget);
 
         Assert.Null(result.Exception);
         Assert.Equal(JintEvaluationThreads.StackBudgetExceededMessage, result.Value!.Value.GetString());
@@ -214,6 +214,9 @@ public sealed class JintStackExhaustionTests
             JintEvaluationThreads.Run<int>(() => throw new InvalidOperationException("from the evaluation")));
         Assert.Equal("from the evaluation", exception.Message);
     }
+
+    // Stack use per call varies with JIT optimizations. The call-count limit can fire before the RangeError.
+    private static void IsolateStackBudget(JintFeature feature) => feature.MaxRecursionDepth = null;
 
     private static void AssertRangeError(Exception? exception)
     {

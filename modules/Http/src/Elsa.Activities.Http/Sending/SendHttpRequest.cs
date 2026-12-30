@@ -104,7 +104,25 @@ public sealed class SendHttpRequest(
     public ConnectionReference? Connection { get; set; }
 
     /// <summary>Optional set of status codes that should branch on the matching numeric outcome; others branch on <c>Unmatched</c>.</summary>
-    [ActivityInput(Key = nameof(ExpectedStatusCodes), Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(ExpectedStatusCodes), UIHint = ActivityInputUIHints.ComboBox, Tier = InputTier.Optional)]
+    [ActivityInputOption("200 OK", 200)]
+    [ActivityInputOption("201 Created", 201)]
+    [ActivityInputOption("202 Accepted", 202)]
+    [ActivityInputOption("204 No Content", 204)]
+    [ActivityInputOption("301 Moved Permanently", 301)]
+    [ActivityInputOption("302 Found", 302)]
+    [ActivityInputOption("304 Not Modified", 304)]
+    [ActivityInputOption("400 Bad Request", 400)]
+    [ActivityInputOption("401 Unauthorized", 401)]
+    [ActivityInputOption("403 Forbidden", 403)]
+    [ActivityInputOption("404 Not Found", 404)]
+    [ActivityInputOption("409 Conflict", 409)]
+    [ActivityInputOption("422 Unprocessable Content", 422)]
+    [ActivityInputOption("429 Too Many Requests", 429)]
+    [ActivityInputOption("500 Internal Server Error", 500)]
+    [ActivityInputOption("502 Bad Gateway", 502)]
+    [ActivityInputOption("503 Service Unavailable", 503)]
+    [ActivityInputOption("504 Gateway Timeout", 504)]
     [JsonConverter(typeof(HttpStatusCodesJsonConverter))]
     public ICollection<int>? ExpectedStatusCodes { get; set; }
 

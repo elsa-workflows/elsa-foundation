@@ -67,6 +67,14 @@ public sealed class EfWorkflowDefinitionVersionStore(WorkflowsDesignDbContext db
     }
 
     public async Task<WorkflowDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default) { var row = await GetAsync(versionId, cancellationToken); row.Definition = await definitions.GetAsync(row.DefinitionId, cancellationToken); return row; }
+    public async Task<bool> IsDefinitionDeletedAsync(string versionId, CancellationToken cancellationToken = default)
+    {
+        var version = await GetAsync(versionId, cancellationToken);
+        // A projection: the context would answer an entity that it already tracks with the values it read before.
+        return await EfDesignSupport.ReadAsync("reading whether a workflow definition is deleted", () =>
+            EfDesignSupport.InScope(db.Definitions, access, x => x.TenantId)
+                .AnyAsync(x => x.IdLookupHash == version.DefinitionIdLookupHash && x.DeletedAt != null, cancellationToken));
+    }
     public async Task<WorkflowDefinitionVersion?> FindLatestVersionAsync(string definitionId, CancellationToken cancellationToken = default)
     {
         var key = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(definitionId));

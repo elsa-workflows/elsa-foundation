@@ -37,7 +37,7 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             var registry = host.Services.GetRequiredService<IShellRegistry>();
 
             var first = await registry.GetOrActivateAsync(ShellName);
-            await AssertSchemaAndRepositoryAsync(first.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(first.ServiceProvider);
 
             await DropSecretsSchemaAsync(path);
             Assert.False(await TableExistsAsync(path, SecretsEfModule.TableName));
@@ -50,7 +50,7 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             var second = registry.GetActive(ShellName)
                          ?? await registry.GetOrActivateAsync(ShellName);
             Assert.NotSame(first, second);
-            await AssertSchemaAndRepositoryAsync(second.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(second.ServiceProvider);
         }
         finally
         {
@@ -67,7 +67,7 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             await using var host = await StartHostAsync(path, EfMigratePolicy.AutoMigrate, namedConnection: true);
             var registry = host.Services.GetRequiredService<IShellRegistry>();
             var first = await registry.GetOrActivateAsync(ShellName);
-            await AssertSchemaAndRepositoryAsync(first.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(first.ServiceProvider);
 
             var reload = await registry.ReloadAsync(ShellName);
             if (reload.Drain is not null)
@@ -75,7 +75,7 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             var second = registry.GetActive(ShellName) ?? await registry.GetOrActivateAsync(ShellName);
 
             Assert.NotSame(first, second);
-            await AssertSchemaAndRepositoryAsync(second.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(second.ServiceProvider);
             Assert.True(await TableExistsAsync(path, SecretsEfModule.HistoryTableName));
         }
         finally
@@ -144,7 +144,7 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             await using var freshHost = await StartHostAsync(path, EfMigratePolicy.Validate);
             var freshRegistry = freshHost.Services.GetRequiredService<IShellRegistry>();
             var shell = await freshRegistry.GetOrActivateAsync(ShellName);
-            await AssertSchemaAndRepositoryAsync(shell.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(shell.ServiceProvider);
         }
         finally
         {
@@ -167,14 +167,14 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             await using var validateHost = await StartHostAsync(path, EfMigratePolicy.Validate);
             var registry = validateHost.Services.GetRequiredService<IShellRegistry>();
             var shell = await registry.GetOrActivateAsync(ShellName);
-            await AssertSchemaAndRepositoryAsync(shell.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(shell.ServiceProvider);
 
             var reload = await registry.ReloadAsync(ShellName);
             if (reload.Drain is not null)
                 await reload.Drain.WaitAsync();
             var reloaded = registry.GetActive(ShellName)
                            ?? await registry.GetOrActivateAsync(ShellName);
-            await AssertSchemaAndRepositoryAsync(reloaded.ServiceProvider);
+            await AssertSchemaAndRecordStoreAsync(reloaded.ServiceProvider);
         }
         finally
         {
@@ -182,11 +182,11 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
         }
     }
 
-    private static async Task AssertSchemaAndRepositoryAsync(IServiceProvider services)
+    private static async Task AssertSchemaAndRecordStoreAsync(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
-        var repository = scope.ServiceProvider.GetRequiredService<ISecretRepository>();
-        Assert.IsType<EfSecretRepository>(repository);
+        var recordStore = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
+        Assert.IsType<EfSecretRecordStore>(recordStore);
         var context = scope.ServiceProvider.GetRequiredService<SecretsDbContext>();
         Assert.IsType<SecretsSqliteDbContext>(context);
         var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();

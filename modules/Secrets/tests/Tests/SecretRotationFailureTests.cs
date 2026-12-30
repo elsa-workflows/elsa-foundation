@@ -19,7 +19,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
 
     // Rotations of one secret wait for each other across the process, so a stuck one must not hold up the next test.
     private readonly string _tenantId = Guid.NewGuid().ToString("N");
-    private readonly InMemorySecretRepository _secrets = new();
+    private readonly InMemorySecretRecordStore _secrets = new();
     private readonly GatedStore _store = new();
     private readonly ServiceProvider _provider;
     private readonly ISecretManager _manager;
@@ -28,7 +28,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     {
         var configuration = new ConfigurationBuilder().Build();
         _provider = new ServiceCollection()
-            .AddSingleton<ISecretRepository>(_secrets)
+            .AddSingleton<ISecretRecordStore>(_secrets)
             .AddSingleton<ISecretStoreRegistry>(new SecretStoreRegistry([_store]))
             .AddSecrets(configuration)
             .BuildServiceProvider();

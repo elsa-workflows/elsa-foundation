@@ -154,7 +154,7 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
         if (protectedValue is not null)
             payload.Metadata["protectedValue"] = protectedValue;
 
-        await _provider.GetRequiredService<ISecretRepository>().TryAddAsync(new Secret
+        await _provider.GetRequiredService<ISecretRecordStore>().TryAddAsync(new Secret
         {
             Id = $"{TenantId}:{SecretName}",
             TenantId = TenantId,

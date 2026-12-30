@@ -17,7 +17,25 @@ namespace Elsa.Activities.Http.Responding;
 public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
 {
     /// <summary>The HTTP status code to return. Values less than one default to 200.</summary>
-    [ActivityInput(Key = nameof(StatusCode), DefaultValue = "200", DefaultSyntax = "Literal")]
+    [ActivityInput(Key = nameof(StatusCode), UIHint = ActivityInputUIHints.ComboBox, DefaultValue = "200", DefaultSyntax = "Literal")]
+    [ActivityInputOption("200 OK", 200)]
+    [ActivityInputOption("201 Created", 201)]
+    [ActivityInputOption("202 Accepted", 202)]
+    [ActivityInputOption("204 No Content", 204)]
+    [ActivityInputOption("301 Moved Permanently", 301)]
+    [ActivityInputOption("302 Found", 302)]
+    [ActivityInputOption("304 Not Modified", 304)]
+    [ActivityInputOption("400 Bad Request", 400)]
+    [ActivityInputOption("401 Unauthorized", 401)]
+    [ActivityInputOption("403 Forbidden", 403)]
+    [ActivityInputOption("404 Not Found", 404)]
+    [ActivityInputOption("409 Conflict", 409)]
+    [ActivityInputOption("422 Unprocessable Content", 422)]
+    [ActivityInputOption("429 Too Many Requests", 429)]
+    [ActivityInputOption("500 Internal Server Error", 500)]
+    [ActivityInputOption("502 Bad Gateway", 502)]
+    [ActivityInputOption("503 Service Unavailable", 503)]
+    [ActivityInputOption("504 Gateway Timeout", 504)]
     public int StatusCode { get; set; } = 200;
 
     /// <summary>
@@ -25,7 +43,7 @@ public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
     /// <see cref="ContentType"/> names a non-JSON type such as <c>application/xml</c>. A literal binds as text and is
     /// never parsed.
     /// </summary>
-    [ActivityInput(Key = nameof(Body))]
+    [ActivityInput(Key = nameof(Body), UIHint = ActivityInputUIHints.MultiLine)]
     public JsonElement? Body { get; set; }
 
     /// <summary>

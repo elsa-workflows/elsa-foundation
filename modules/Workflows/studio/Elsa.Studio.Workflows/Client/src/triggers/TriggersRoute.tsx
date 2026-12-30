@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
+import { Suspense, useEffect, useId, useMemo, useState } from "react";
 import { Activity, CalendarClock, Workflow } from "lucide-react";
-import { useStudioRouteLocation, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, useStudioRouteLocation, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import {
   CopyableIdentifier,
   OverflowMenu,
@@ -27,12 +27,13 @@ import { resolveTriggerTypeSummary, triggerStateTone } from "./triggerTypePresen
 import type { ActorView, TriggerCommand, TriggerSchedule, TriggerView } from "./types";
 import "./styles.css";
 
-const StandaloneHttpEntryPoint = lazy(() => import("./HttpEntryPoint").then(module => ({ default: module.StandaloneHttpEntryPoint })));
+const StandaloneHttpEntryPoint = lazyComponent(() => import("./HttpEntryPoint").then(module => ({ default: module.StandaloneHttpEntryPoint })));
 
 export type TriggerRouteView = "list" | "create" | "details" | "delivery";
 export function TriggersRoute({ api, view, navigate }: { api: ElsaStudioModuleApi; view: TriggerRouteView; navigate(path: string): void }) {
   const location = useStudioRouteLocation();
   const scope = useTriggerScope(api);
+  useEffect(() => preloadWhenIdle(StandaloneHttpEntryPoint), []);
   let id = "";
   try { id = view === "details" || view === "delivery" ? decodeURIComponent(location.pathname.split("/").at(-1) ?? "") : ""; }
   catch { return <StudioPage><RequestError error={new Error("The trigger address is invalid.")} /></StudioPage>; }

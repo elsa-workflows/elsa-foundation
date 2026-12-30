@@ -36,6 +36,7 @@ export function WorkflowCreationReadinessFixture() {
     {open ? <CreateWorkflowDialog
       draft={draft}
       catalog={catalog}
+      hiddenStarters={new Set()}
       catalogState={catalogState}
       catalogError="The activity catalog could not be loaded."
       creating={false}

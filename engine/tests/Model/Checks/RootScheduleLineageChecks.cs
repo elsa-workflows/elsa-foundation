@@ -238,7 +238,7 @@ internal static class RootScheduleLineageChecks
         var actor = new LifecycleActor(type, reference);
         var store = new ComposedStore(open);
         await store.PrepareOwnerAsync(token);
-        var roots = store.BindWorkerNode(actor.Withholds);
+        var roots = store.BindWorkerNode();
         var adapter = store.Adapter(roots, actor, contributions: false);
         ActorCore.IIngress ingress;
         ActorCore.IActorReads reads;

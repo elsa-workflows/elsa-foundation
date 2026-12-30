@@ -80,26 +80,26 @@ internal sealed partial class EfStore
             admitted.Sender == Creator.Sender && admitted.SenderCreation == Creator.SenderCreation;
     }
 
-    private PreparedRoot PrepareFirstRoot(string tenant, string reference, Message creator,
-        PartitionFence fence, string? state, int stateVersion, string typeData,
-        IReadOnlyDictionary<string, string> labels, string journal, RootJobState jobState, InstanceStatus status = InstanceStatus.Running, long terminalGrowth = 0,
-        string? creatorFault = null, long revision = 1)
+    /// <param name="row">The actor as its first turn leaves it. A fault in it means that the turn failed and the actor parks.</param>
+    private PreparedRoot PrepareFirstRoot(WorkerRoot root, Message creator, PartitionFence fence, InstanceRow row, string journal)
     {
-        if (revision < 1 || creator.Start is not { Creation: { Generation: 1, Previous: 0 } } start ||
+        if (row.FoundationDispatchHeader is not { } dispatch || creator.Start is not { Creation: { Generation: 1, Previous: 0 } } start ||
             creator.TargetCreation != 1 || creator.Kind != Kinds.Start || creator.Target.Partition != fence.Partition ||
             creator.InboxKey != new InboxKey("root:" + creator.Target.Id) || creator.Payload != start.Input ||
             (creator.BindFoundationChild ? creator.Sender is null || creator.SenderCreation != 1
                 : start.Parent is not null || creator.Sender is not null || start.Creation.Intent != FoundationRootCreator.OperationDigest(creator.Id)))
             throw new ArgumentException("First root checkpoint requires the admitted exact creator.", nameof(creator));
-        var (storedState, header) = EncodeRootContent(start.Model, start.Definition, state is not null ? StableBodyMarker : null, stateVersion, typeData, labels, journal);
+        var state = row.FoundationNullState ? null : row.State;
+        var (storedState, header) = EncodeRootContent(start.Model, start.Definition, state is not null ? StableBodyMarker : null, row.StateVersion,
+            dispatch.Header.TypeData, dispatch.Header.Labels, journal);
         var wire = state is not null ? RootSelfContent.Encode(state) : null;
         // Model and definition are in the qualified header, including values that PostgreSQL text cannot carry.
-        var row = new InstanceRow(creator.Target.Id, "", "", status, "null", revision, null,
-            Fault: creatorFault is null ? null : DurableKeyJson.Write(creatorFault), History: start.History, StateVersion: stateVersion, Jobs: jobState.Jobs).WithFoundationState(storedState)
-            with { NextJobGeneration = jobState.NextGeneration };
+        var stored = new InstanceRow(creator.Target.Id, "", "", row.Status, "null", row.Revision, null,
+            Fault: row.Fault is null ? null : DurableKeyJson.Write(row.Fault), History: start.History, StateVersion: row.StateVersion, Jobs: row.Jobs).WithFoundationState(storedState)
+            with { NextJobGeneration = row.NextJobGeneration };
         // BindCheckpointAsync settles the exact, due creator before this same transaction lands.
-        var turn = new TurnCommit(row.Id, null, null, [], [], [], [], [], journal);
-        return new(turn, new FirstRootCheckpoint(tenant, reference, creator, row, header, wire, terminalGrowth));
+        var turn = new TurnCommit(stored.Id, null, null, [], [], [], [], [], journal);
+        return new(turn, new FirstRootCheckpoint(root.Tenant, root.Reference, creator, stored, header, wire, dispatch.TerminalGrowth));
     }
 
     private static (string? State, string Header) EncodeRootContent(string model, string definition, string? state,

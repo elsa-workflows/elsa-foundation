@@ -4,20 +4,20 @@ The `Elsa.Secrets` package provides default services and shell feature registrat
 
 ## Persistence
 
-`services.AddSecrets()` registers `InMemorySecretRepository` by default. For durable persistence,
+`services.AddSecrets()` registers `InMemorySecretRecordStore` by default. For durable persistence,
 use `Elsa.Secrets.Persistence.EntityFrameworkCore`. Follow the [host setup and verification guide](../Persistence/EntityFrameworkCore/README.md#enable)
-to select one backend per shell and check which repository and provider are active.
+to select one backend per shell and check which record store and provider are active.
 The contracts in this package remain provider-free, per
 [ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md).
 
-Inject `ISecretRepository` to read and write secret records and page through them with `ListPageAsync`. A change is
+Inject `ISecretRecordStore` to read and write secret records and page through them with `ListPageAsync`. A change is
 saved against the revision the secret was loaded with, so a writer never overwrites a change it has not seen. The
-in-memory and the [EF Core repository](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) behave the same.
+in-memory record store and the [EF Core record store](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) behave the same.
 
 In EF Core, tenant id, normalized secret name and a tombstone form the row key. The tombstone is empty for the secret holding a
 name and the secret's id once it is deleted, so a soft delete frees the name while the deleted secret keeps its row and
 versions. Searchable and filterable values are projected into typed
-columns, and the complete secret is retained in a JSON payload. Every repository operation runs inside an explicit
+columns, and the complete secret is retained in a JSON payload. Every record store operation runs inside an explicit
 tenant-scoped persistence access context. Reads, writes, counts, ordering, paging, active-version filtering and
 revision preconditions all execute through the module's own EF model.
 
@@ -30,7 +30,7 @@ fresh store.
 
 Use `services.AddSecrets()` to register defaults, then replace these services as needed:
 
-- `ISecretRepository` for durable persistence.
+- `ISecretRecordStore` for durable persistence.
 - `ISecretValueProtector` for host-managed encryption keys or external key vault integration.
 - `ISecretKeyRing` for custom key-material sourcing (e.g. an external key vault) behind the rotation-aware protector.
 - `ISecretAuditSink` for audit export. The default `LoggingSecretAuditSink` emits every audit record and warns once when auditing is unconfigured; register `NullSecretAuditSink` to opt out.
@@ -53,7 +53,7 @@ The default `ISecretValueProtector` writes a versioned, key-id-tagged payload (`
 - `encrypted`: writes protected payload material through `ISecretValueProtector`.
 - `configuration`: resolves values from `IConfiguration` using a stored configuration key.
 
-`ISecretStore` handles secret payloads independently of the repository selection.
+`ISecretStore` handles secret payloads independently of the record store selection.
 The default writable store (`encrypted` unless configured) applies when creating secrets for
 connection-owned fields, OAuth grants and PKCE. Resolution and rotation use the store name saved
 with each secret.
@@ -92,15 +92,15 @@ The bridge [`Elsa.Secrets.Workflows`](../Workflows/README.md) (feature `SecretsW
   effect at the next activation without republishing.
 - A failure faults the activity with the input's name and the failure code only. `ResolvedSecret.Error` never reaches the fault.
 - `DefaultSecretValueResolver` reports `StoreUnavailable`, transient, only for an outage of the payload store
-  (`ISecretStore`) or the metadata repository (`ISecretRepository`): a `TimeoutException`, `IOException`,
+  (`ISecretStore`) or the record store (`ISecretRecordStore`): a `TimeoutException`, `IOException`,
   `SocketException` or a cancellation the caller did not request in the exception chain, or a `DbException` that is an
   outage (`IsTransient`, a SQLSTATE in class `08`, a timeout, I/O or `Win32Exception` beneath it, or SQLite's
   `SQLITE_BUSY`/`SQLITE_LOCKED`). Any other failure is `CorruptState`, permanent: any other `DbException` (a missing
-  table or column, a damaged database file), a row the repository cannot serve, a schema version this build cannot
+  table or column, a damaged database file), a row the record store cannot serve, a schema version this build cannot
   read, an identity it refuses, a store the host does not register, and a payload the value protector refuses. A store
   that returns no payload, or a payload without a value, is `CorruptState`. Each is a result, not a
   throw, with a fixed error that carries nothing from the exception; a canceled token still propagates as a
-  cancellation. A name `ISecretNameValidator` refuses is `NotFound`, before the repository is read. The full table is
+  cancellation. A name `ISecretNameValidator` refuses is `NotFound`, before the record store is read. The full table is
   in spec 188's `contracts/runtime-secret-resolution.md`.
 - Without a resolver the step faults with `hosted.secret-unavailable`. A shell that composes another `IRuntimeSecretResolver` beside it
   does not activate: the bridge refuses one registered before it, and the activities runtime's startup check refuses

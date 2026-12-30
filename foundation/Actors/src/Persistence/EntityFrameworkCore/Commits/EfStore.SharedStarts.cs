@@ -22,7 +22,7 @@ internal sealed partial class EfStore
     // sequences of a batch in the order it submitted the turns ("submitted"), which is not the order of the steps.
     private async ValueTask<Committed> CommitWithSharedStartsAsync(CommitBatch batch, RootCheckpoints checkpoints,
         InlineRootCheckpoint[] shared, IReadOnlyDictionary<string, InlineRootResult>? prepared, string[] submitted,
-        long sentAt, CancellationToken token, PinnedCommit? pinned = null)
+        long sentAt, CancellationToken token)
     {
         var starts = shared.Select(command => command.Stage.Actor).ToHashSet(StringComparer.Ordinal);
         var sequences = batch.Turns.Any(turn => turn.Sent.Count > 0 && starts.Contains(turn.Instance))
@@ -46,10 +46,8 @@ internal sealed partial class EfStore
         if (otherTurns.Length > 0 || others.Length > 0)
         {
             var step = current with { Turns = otherTurns };
-            landed = await CommitAsync(step, checkpoints with { Commands = others }, sentAt, token, pinned);
+            landed = await CommitAsync(step, checkpoints with { Commands = others }, sentAt, token);
             if (!landed.Landed) return landed;
-            // The steps of starts use other connections. Give this one back before they begin.
-            if (pinned is not null) await pinned.Release();
             Keep(step, landed);
             current = After(current, step);
         }
@@ -172,7 +170,7 @@ internal sealed partial class EfStore
             {
                 staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
                 return staged.Landed;
-            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
+            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining() > TimeSpan.Zero), token);
             return accepted && staged.Landed ? staged : null;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested &&

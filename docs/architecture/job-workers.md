@@ -228,7 +228,7 @@ for a free slot. The jobs of schedules always run in the host that takes them, i
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
   [Messages.cs](../../foundation/Actors/src/Actors/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
-  [Worker.cs](../../foundation/Actors/src/Actors/Durable/Worker.cs)). The worker calls the actor type's
+  [JobTicket.cs](../../foundation/Actors/src/Actors/Durable/JobTicket.cs)). The worker calls the actor type's
   `ExecuteJobAsync` outside the turn with a `JobContext(Instance, Key, Arguments, Creation)`
   ([WorkerJobExecution.cs](../../foundation/Actors/src/Actors/Durable/WorkerJobExecution.cs)). The outcome comes
   back as `job-finished` with a result or an error. A result is handled ahead of other messages, and a cancelled job's

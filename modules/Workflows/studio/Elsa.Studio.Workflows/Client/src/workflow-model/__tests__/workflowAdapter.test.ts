@@ -26,6 +26,7 @@ import { buildExecutableActivityGraph } from "../../executables/executableGraph"
 import type { ActivityCatalogItem, ActivityExecutionStateSummary, ActivityNode, IncidentStateSummary, WorkflowExecutableNode } from "../workflowTypes";
 import { decorateWorkflowCanvasElements } from "../../canvas/workflowAccessibility";
 import { ifActivity, writeLine } from "../../__tests__/fixtures";
+import { defaultNodeWidth } from "../../canvas/nodeWidth";
 
 // The sequence/flowchart variants below deliberately have NO design facets, and this file's forEach
 // facet declares mode "sequence" — they exercise the legacy/fallback structure paths, unlike the
@@ -523,6 +524,12 @@ describe("workflow adapter", () => {
     const canvas = buildUnsupportedActivityCanvas(node("explicit-icon"), [{ ...writeLine, icon: "trigger" }], []);
 
     expect(canvas.nodes[0].data.catalogIcon).toBe("trigger");
+  });
+
+  it("leaves room to see the connection between flowchart steps that have no saved position", () => {
+    const [first, second] = buildCanvas(firstScope(flowchartRoot([node("first"), node("second")])), [writeLine], []).nodes;
+
+    expect(second.position.x - first.position.x - defaultNodeWidth).toBeGreaterThan(defaultNodeWidth / 2);
   });
 
   it("applies a saved node width from the layout", () => {
