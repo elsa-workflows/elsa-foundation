@@ -143,10 +143,11 @@ internal static class PackageAssetEndpoints
             return Results.File(bytes, contentType, entityTag: new EntityTagHeaderValue($"\"{hash}\""), enableRangeProcessing: true);
 
         // The host's own files are compressed when the app is published; a package archive only holds the originals.
-        // Compressing takes about a millisecond per file and happens only when the browser's copy is missing or out of date.
-        context.Response.Headers.ContentEncoding = "gzip";
+        // Compressing takes a few milliseconds per file and happens only when the browser's copy is missing or out of date.
         return Results.Stream(async body =>
         {
+            // Not before the result runs: a host filter can still replace it with another body.
+            context.Response.Headers.ContentEncoding = "gzip";
             await using var gzip = new GZipStream(body, CompressionLevel.Optimal);
             await gzip.WriteAsync(bytes, context.RequestAborted);
         }, contentType, entityTag: new EntityTagHeaderValue($"\"{hash}-gzip\""));

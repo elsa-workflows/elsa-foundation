@@ -136,8 +136,11 @@ public sealed class PackageAssetTests
         }
         for (var index = 0; index < 4; index++)
         {
-            using var response = await host.Client.GetAsync(path + "?replace=true");
+            using var request = new HttpRequestMessage(HttpMethod.Get, path + "?replace=true");
+            request.Headers.AcceptEncoding.ParseAdd("gzip");
+            using var response = await host.Client.SendAsync(request);
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Empty(response.Content.Headers.ContentEncoding);
         }
         Assert.Equal(4, replaced);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));

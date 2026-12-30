@@ -44,19 +44,6 @@ public sealed class FoundationStudioHostBootTests(FoundationStudioHostBootTests.
         Assert.DoesNotContain("Elsa.Studio.Dashboard", modules);
     }
 
-    /// <summary>The compressed copies exist only in a built or published app, so an in-process test host cannot show them.</summary>
-    [Fact]
-    public async Task The_foundation_studio_sends_its_own_files_compressed_and_revalidated()
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/studio/assets/index.js");
-        request.Headers.AcceptEncoding.ParseAdd("gzip");
-        using var response = await host.Client.SendAsync(request);
-
-        Assert.True(response.IsSuccessStatusCode, $"/studio/assets/index.js answered {response.StatusCode}{host.OutputSection}");
-        Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
-        Assert.True(response.Headers.CacheControl?.NoCache);
-    }
-
     /// <summary>
     /// <c>/modules</c> uploads add-on packages to the feed; <c>/features</c> (FeatureManagement) enables their features. These are
     /// client routes the SPA fallback serves; the API test below proves the administration endpoints behind them are mapped.
