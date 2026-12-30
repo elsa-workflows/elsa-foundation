@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   authSessionEndedEvent,
-  isHomeRunDetailPath,
   notifyStudioNavigationGuardReleased,
-  recordHomeRunDetailOpened,
   requestStudioNavigation,
   reviewStudioNavigation,
   settleStudioNavigationReview,
@@ -148,7 +146,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     writeAddress(incoming, mode);
     commit(next);
     setNotice(null);
-    if (isHomeRunDetailPath(locationPathname(incoming.location))) recordHomeRunDetailOpened();
   }, [commit, contentRef, hasWork, writeAddress]);
 
   const open = useCallback((path: string, options: { activate?: boolean; newTab?: boolean } = {}) => {
@@ -198,7 +195,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       if (!qualified) return;
       window.history.pushState(withHistoryTabId(null, ownerId), "", qualified);
       accept(currentRelativeLocation());
-      if (isHomeRunDetailPath(locationPathname(qualified))) recordHomeRunDetailOpened();
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
   }, [accept, findShowing, switchTo]);
@@ -384,7 +380,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
               return;
             }
             accept(location);
-            if (isHomeRunDetailPath(nextPath)) recordHomeRunDetailOpened();
             window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
           });
           return;
@@ -392,7 +387,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       }
       if (!entryTabId) window.history.replaceState(withHistoryTabId(window.history.state, current.activeId), "", currentRelativeLocation());
       accept(location);
-      if (isHomeRunDetailPath(nextPath)) recordHomeRunDetailOpened();
     };
     window.addEventListener("popstate", onPopState, { capture: true });
     return () => window.removeEventListener("popstate", onPopState, { capture: true });

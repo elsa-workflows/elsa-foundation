@@ -23,7 +23,7 @@ The host is composed from independently enabled Studio capabilities:
 - `Elsa.Studio.Hosting` also owns Home (`/`, `/dashboard`, `/overview`) and its widget area: the frames, loading, refresh, the saved layout and the empty state. Every Studio flavor has it.
 - `Elsa.Studio.Dashboard` adds saved questions and named dashboards (`/questions`, `/dashboards`); it needs the backend's `elsa.api.studio-dashboard` capability and leaves Home to the shell.
 - `Elsa.Studio.Attention` contributes the ordinary wide/full Attention widget.
-- `Elsa.Studio.Workflows.Dashboard` contributes the workflow task group and workflow widgets on Home: Get started, Quick actions, Recent workflows, Recent runs, Needs attention, Tasks, portfolio and run health.
+- `Elsa.Studio.Workflows.Dashboard` contributes the New workflow button and the workflow widgets on Home: Get started, Needs attention, Recent runs, Recent workflows, portfolio and run health.
 - `Elsa.Studio.Samples.WeatherForecast` contributes a list page, a detail page with a form, and their endpoints. Start a module from it.
 - `Elsa.Studio.Decisions` contributes the Decisions collection, table authoring, cases, explanations and published-version workflow selector. See its [module guide](../modules/Decisions/studio/Elsa.Studio.Decisions/README.md).
 - `Elsa.Studio.ConsoleStream` demonstrates a backend-scoped console stream module.

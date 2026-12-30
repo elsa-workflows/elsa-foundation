@@ -26,7 +26,7 @@ Known host-owned Slot IDs:
 - `studio.navigation`
 - `studio.routes`
 - `studio.dashboard.widgets`
-- `studio.home.sections`
+- `studio.home.actions`
 - `studio.panels`
 - `studio.toolbar.actions`
 - `workflow.activity.editors`
@@ -174,7 +174,7 @@ editing stay in the expression language's owning module.
 Module-owned Slots may use their own stable IDs and point at a parent Slot ID
 when they expose nested extension targets.
 
-## Home widget and section Contributions
+## Home widget and action Contributions
 
 Home belongs to the shell. Every Studio flavor serves it at `/` (and `/dashboard`, `/overview`), whether or not
 the Dashboard module is installed. Modules fill it through two Slots.
@@ -182,7 +182,7 @@ the Dashboard module is installed. Modules fill it through two Slots.
 `api.homeWidgets` (`studio.dashboard.widgets`; `api.dashboardWidgets` is the same registry) accepts zero, one,
 or many contributions from any module; there is no one-widget-per-module rule. Prefer `registerHomeWidget`,
 which accepts S/M/L size aliases. Contribute only a useful operational or decision-making surface. The shell
-owns the title and frame, semantic small/medium/wide/full placement, accessibility controls, loading and
+owns the title and frame, semantic small/medium/wide/full placement (4, 6, 8 or 12 of 12 columns), accessibility controls, loading and
 failure states, timeout, cache/stale timing, refresh, retry, and the saved layout.
 
 A contribution supplies stable identity and module ownership, supported/default
@@ -193,6 +193,11 @@ card frame. Contributions can provide an `isEmpty` predicate and empty-state
 copy so the shell, rather than module bodies, renders the standard empty
 semantics. A checklist widget can provide `isComplete`: when it returns true
 for a loaded snapshot, Home hides the widget once and the user can add it back.
+`link` names the page with everything the widget shows a part of; the shell puts it
+in the widget's header. `description` appears under Add widget only, so a title must
+say enough on its own. A `frameless` widget draws its own heading and surface: Home adds
+a card and controls only while the user edits Home, and a body that renders nothing takes
+no space. Use it for a status that is one line on a quiet day, such as Needs attention.
 Data-backed widgets use independently authorized and tenant-scoped
 backend resources. Loader-less widgets remain valid and do not participate in
 managed refresh. `requiresFeature` hides a widget unless every listed feature is
@@ -201,10 +206,10 @@ enabled (`isHomeWidgetFeatureEnabled`); slugs match `Elsa.Studio.*` module ids o
 Widgets listed in the built-in default layout show on first visit; others appear
 under Add widget until the user adds them.
 
-`api.homeSections` (`studio.home.sections`) holds fixed content the shell renders
-above the widget grid in `order`, such as the workflow task group. Sections are
-not part of the saved layout and users cannot hide or move them, so use them
-sparingly. A section honors `requiresFeature` and `requiresBackend`.
+`api.homeActions` (`studio.home.actions`) holds buttons for Home's header that start
+something new, such as **New workflow**: a label and the path to open, in `order`. An
+action honors `requiresPermission`, `requiresFeature` and `requiresBackend`. Home leaves
+the actions out while a checklist widget is open, because its steps say what to do next.
 
 With no widget contributed, Home shows an empty state that names the next step.
 

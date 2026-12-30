@@ -26,8 +26,7 @@ export function apiFixture(response: unknown = {}) {
   const getJson = vi.fn(async (_url: string, _options?: { signal?: AbortSignal }) => response);
   const items: StudioDashboardWidgetContribution[] = [];
   const registry = { add: (item: StudioDashboardWidgetContribution) => items.push(item) };
-  const sections: unknown[] = [];
-  const api = { backend: { http: { getJson } }, dashboardWidgets: registry, homeWidgets: registry, homeSections: { add: (item: unknown) => sections.push(item) } } as unknown as ElsaStudioModuleApi;
+  const api = { backend: { http: { getJson } }, dashboardWidgets: registry, homeWidgets: registry, homeActions: { add() {} } } as unknown as ElsaStudioModuleApi;
   return { api, getJson, items };
 }
 

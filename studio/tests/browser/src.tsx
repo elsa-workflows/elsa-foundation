@@ -98,7 +98,6 @@ const activityGraphAuthoringFixture = searchParams.get("mode") === "activity-def
 const activityIconsFixture = searchParams.get("mode") === "activity-icons";
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
-const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
 const homeFixture = searchParams.get("mode") === "home";
 const settingsFixture = searchParams.get("mode") === "settings";
 const userMenuFixture = searchParams.get("mode") === "user-menu";
@@ -1422,11 +1421,6 @@ async function renderRequestedFixture() {
   if (homeFixture) {
     const { HomeFixture } = await import("./homeFixture");
     root.render(<HomeFixture />);
-    return;
-  }
-  if (homeDashboardFixture) {
-    const { HomeDashboardFixture } = await import("./homeDashboardFixture");
-    root.render(<HomeDashboardFixture />);
     return;
   }
   if (searchParams.get("mode") === "workflow-templates") {
