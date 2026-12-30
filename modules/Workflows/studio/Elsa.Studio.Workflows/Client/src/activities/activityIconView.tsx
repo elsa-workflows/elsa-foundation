@@ -4,7 +4,7 @@ import { loadActivityIconGlyphs } from "./activityIconLoad";
 import type { WorkflowNodeIcon } from "./activityIcons";
 
 /** Lightweight stand-in so the lucide table stays in a deferred chunk. */
-export function ActivityIconPlaceholder(_props?: { icon?: WorkflowNodeIcon }) {
+export function ActivityIconPlaceholder() {
   return (
     <svg width={15} height={15} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <rect x="3" y="3" width="8" height="8" rx="1" opacity="0.35" />

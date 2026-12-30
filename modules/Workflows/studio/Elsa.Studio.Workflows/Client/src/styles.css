@@ -205,6 +205,23 @@
   color: var(--studio-danger-fg);
 }
 
+/* Where the dialog will open. It appears after a moment, so that a quick load shows nothing. */
+.wf-lazy-dialog-status {
+  position: fixed;
+  inset: 0;
+  z-index: 1201;
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
+  padding: 12px 18px;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-lg);
+  background: var(--studio-surface-raised);
+  color: var(--studio-text);
+  opacity: 0;
+  animation: wf-skeleton-appear 0.2s ease 0.15s forwards;
+}
+
 /* Screen-reader-only text (the lazy fallback announces itself while showing skeleton rows). */
 .wf-visually-hidden {
   position: absolute;

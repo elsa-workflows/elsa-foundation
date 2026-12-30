@@ -1,4 +1,5 @@
 import { describeWorkflowError } from "../editor/editorHelpers";
+import { LazyDialog } from "../shared/LazyDialog";
 import { describeNativeBlockChange } from "./nativeBlockPreview";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Boxes } from "lucide-react";
@@ -191,10 +192,10 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
       {bpmnScope && props.endpoint ? <Suspense fallback={<span role="status">Loading BPMN interchange…</span>}><BpmnInterchangeCommands {...props} endpoint={props.endpoint} /></Suspense> : null}
     </div>
     {promotionStatus ? <p className="wf-block-command-notice" role="status">{promotionStatus.message}</p> : null}
-    {promoting && props.promotion && props.endpoint ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading reusable activity promotion…</span>}>
+    {promoting && props.promotion && props.endpoint ? <LazyDialog label="reusable activity promotion">
       <BlockPromotionDialog endpoint={props.endpoint} context={props.context} createPosition={props.createPosition} host={props.promotion} blockNodeId={promoting}
         onClose={() => setPromoting(null)} onReplaced={(message, versionId) => { setPromotionStatus({ message, nodeId: promoting, versionId }); setPromoting(null); }} />
-    </Suspense> : null}
+    </LazyDialog> : null}
     {action ? <NativeBlockDialog title={title} onClose={close} dismissDisabled={committing} initialFocusRef={action === "ungroup" ? previewButton : nameInput}
       footer={<StudioDialogFooter leading={<StudioButton ref={previewButton} disabled={busy || !props.context.canEdit} onClick={() => void preview()}>
         {busy ? "Validating…" : retryValidation ? "Retry validation" : "Preview change"}</StudioButton>}

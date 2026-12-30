@@ -5,6 +5,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { LayoutTemplate } from "lucide-react";
 import { listActivities } from "../activity-definitions/activityDesignApi";
+import { LazyDialog } from "../shared/LazyDialog";
 import { createDefinition } from "../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { deleteWorkflowTemplate, listWorkflowTemplates, saveWorkflowTemplate, templateAvailabilityReason, type WorkflowTemplate } from "./workflowTemplates";
@@ -146,7 +147,7 @@ export function WorkflowTemplatesPage(props: Props) {
           ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> },
         { id: "modified", header: "Modified", priority: "low", render: template => <StudioTimestamp value={template.lastModifiedAt} format="short" /> }
       ]} />
-    {dialog ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading template dialog…</span>}><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></Suspense> : null}
+    {dialog ? <LazyDialog label="template dialog"><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></LazyDialog> : null}
   </>;
 }
 

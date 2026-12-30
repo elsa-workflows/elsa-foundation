@@ -1,4 +1,4 @@
-import { lazyComponent, preloadWhenIdle, type LazyComponent } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, type LazyComponent, type Preloadable } from "@elsa-workflows/studio-sdk";
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { FallbackCodeEditor } from "./engines/FallbackCodeEditor";
 import {
@@ -6,7 +6,7 @@ import {
   isStudioCodeEditorSessionRevoked,
   subscribeToStudioCodeEditorSessionRevocation
 } from "./sessions/studioCodeEditorSessions";
-import type { StudioCodeDiagnostic, StudioCodeEditorEngineProps, StudioCodeEditorLoader, StudioCodeEditorProps } from "./types";
+import type { StudioCodeDiagnostic, StudioCodeEditorEngineProps, StudioCodeEditorLoader, StudioCodeEditorProps, StudioCodeLanguageAdapter } from "./types";
 
 // One per loader, so that only the first editor waits for the code.
 const richEditors = new WeakMap<StudioCodeEditorLoader, LazyComponent<ComponentType<StudioCodeEditorEngineProps>>>();
@@ -17,6 +17,11 @@ function richEditorFor(loadEditor: StudioCodeEditorLoader) {
   const editor = lazyComponent(loadEditor);
   richEditors.set(loadEditor, editor);
   return editor;
+}
+
+/** The code of a language's editor, for `preloadWhenIdle` on a screen that opens the editor later. */
+export function studioCodeEditorCode({ loadEditor }: StudioCodeLanguageAdapter): Preloadable {
+  return loadEditor ? richEditorFor(loadEditor) : { preload: async () => {} };
 }
 
 let activeCompactSession: string | undefined;

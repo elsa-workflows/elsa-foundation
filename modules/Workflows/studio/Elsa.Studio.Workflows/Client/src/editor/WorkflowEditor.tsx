@@ -2,6 +2,7 @@ import "./editorFrame.css";
 import "./WorkflowEditor.css";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import type { StudioLinkTarget } from "../shared/StudioLink";
+import { LazyDialog } from "../shared/LazyDialog";
 import { captureCanvasFocusIntent, type CanvasFocusIntent } from "../canvas/useGraphCanvasInteractions";
 import { useShowNode } from "../canvas/useSelectionInView";
 
@@ -57,6 +58,7 @@ import {
 import { buildDraftFromJson } from "../workflow-model/workflowSerialization";
 import { WorkflowOrganizationFields } from "../definitions/WorkflowOrganizationFields";
 import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
+import { jsonLanguageAdapter, studioCodeEditorCode } from "@elsa-workflows/studio-code-editor";
 import { WorkflowCodeView } from "./WorkflowCodeView";
 import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing";
 import { getWorkflowStartEnabled } from "../workflow-model/workflowStart";
@@ -241,7 +243,7 @@ export function WorkflowEditor({
   const mayPublish = mayManagePublications && mayEdit;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
-  useEffect(() => preloadWhenIdle(WorkflowTestDrivePanel, WorkflowTestRunControls, RanActivityValues, AttachedRunActivityInspector, SaveWorkflowTemplateDialog, ActivityVersionChangeDialog, HttpTestRequestDialog), []);
+  useEffect(() => preloadWhenIdle(studioCodeEditorCode(jsonLanguageAdapter), WorkflowTestDrivePanel, WorkflowTestRunControls, RanActivityValues, AttachedRunActivityInspector, SaveWorkflowTemplateDialog, ActivityVersionChangeDialog, HttpTestRequestDialog), []);
   useEffect(() => {
     let active = true;
     void import("../templates/workflowTemplates").then(module => module.workflowTemplatesPath(context)).then(path => { if (active) setTemplatesAvailable(!!path); }).catch(() => { if (active) setTemplatesAvailable(false); });
@@ -1998,7 +2000,7 @@ export function WorkflowEditor({
         />
       ) : null}
 
-      {saveTemplateOpen ? <React.Suspense fallback={<span className="wf-visually-hidden" role="status">Loading template dialog…</span>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
+      {saveTemplateOpen ? <LazyDialog label="template dialog"><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></LazyDialog> : null}
       {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
         inputs={publishedRun.pending.inputs}
         requiresCorrelationId={publishedRun.pending.requiresCorrelationId}
@@ -2010,7 +2012,7 @@ export function WorkflowEditor({
       /> : null}
 
       {versionChange ? (
-        <React.Suspense fallback={<span className="wf-visually-hidden" role="status">Loading exact version review…</span>}>
+        <LazyDialog label="exact version review">
           <ActivityVersionChangeDialog
             context={context}
             draft={draft}
@@ -2020,7 +2022,7 @@ export function WorkflowEditor({
             onApply={applyVersionChange}
             onCancel={cancelVersionChange}
           />
-        </React.Suspense>
+        </LazyDialog>
       ) : null}
 
       {versionActions.dialog}
@@ -2038,7 +2040,7 @@ export function WorkflowEditor({
       ) : null}
 
       {httpTestRequestActivityId ? (
-        <React.Suspense fallback={<span className="wf-visually-hidden" role="status">Loading HTTP request tool…</span>}>
+        <LazyDialog label="HTTP request tool">
           <HttpTestRequestDialog
             context={context}
             open
@@ -2056,7 +2058,7 @@ export function WorkflowEditor({
               openPublishedExecutable();
             }}
           />
-        </React.Suspense>
+        </LazyDialog>
       ) : null}
 
       {expressionValidationWarning ? (

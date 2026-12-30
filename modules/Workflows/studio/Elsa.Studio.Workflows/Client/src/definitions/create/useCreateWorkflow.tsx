@@ -1,7 +1,8 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { lazyComponent, preloadWhenIdle, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry } from "@elsa-workflows/studio-sdk";
 import type { CreateWorkflowDraft } from "../../editor/editorTypes";
+import { LazyDialog } from "../../shared/LazyDialog";
 import { useAiAction } from "../../shared/editorListHelpers";
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
 import { useWorkflowPageAssistant } from "../../assistant/useWorkflowLibraryAssistant";
@@ -74,11 +75,11 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
 
   return {
     open,
-    dialog: draft ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading create dialog…</span>}>
+    dialog: draft ? <LazyDialog label="new workflow dialog">
       <CreateWorkflowDialog context={context} draft={draft} catalog={activities}
         catalogState={catalog.data ? "ready" : catalog.isFetching ? "loading" : "failed"} catalogError={catalog.error?.message}
         creating={creating} submitError={error} ai={ai} suggestMetadataAction={suggestMetadataAction}
         onChange={setDraft} onClose={() => setDraft(null)} onTemplates={setTemplates} onRetryCatalog={() => void catalog.refetch()} onSubmit={() => void submit()} />
-    </Suspense> : null
+    </LazyDialog> : null
   };
 }

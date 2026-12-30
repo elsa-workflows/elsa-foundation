@@ -1,8 +1,9 @@
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Globe } from "lucide-react";
 import { StudioAlert, StudioButton } from "@elsa-workflows/studio-ui";
 import { lazyComponent, preloadWhenIdle, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { getPublicWorkflowHttpBaseUrl } from "../test-runs/http/workflowHttpAddress";
+import { LazyDialog } from "../shared/LazyDialog";
 import { copyTextToClipboard } from "../editor/editorHelpers";
 import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "../test-runs/http/httpTestRequest";
 import { allowed, label, useTriggerLoad } from "./shared";
@@ -71,8 +72,8 @@ export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange
     {!canTry && address ? <p className="wf-trigger-muted">{isTemplate ? "This URL is a template. Replace route placeholders with actual values before use." : "Try it is available when the configured route is enabled and reserved on this backend."}</p> : null}
     <p>{http.mode === "WorkflowResponse" ? "One workflow owns the response" : "Acknowledge and start subscribers"}</p>
     {http.mode === "AsyncFanOut" ? <p className="wf-trigger-muted">{http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}</p> : null}
-    {trying && canTry && address ? <Suspense fallback={<span className="wf-visually-hidden" role="status">Loading request editor…</span>}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
+    {trying && canTry && address ? <LazyDialog label="request editor"><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
       standalone={requestSource}
-      onClose={() => changeTrying(false)} /></Suspense> : null}
+      onClose={() => changeTrying(false)} /></LazyDialog> : null}
   </section>;
 }
