@@ -5,6 +5,7 @@ using System.Text.Json;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Testing;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Api.Models;
@@ -18,6 +19,7 @@ using Elsa.Tasks.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Xunit;
 using Host = Elsa.Workflows.Design.Api.Tests.WorkflowsDesignApiContractTests.AuthorizationHost;
 
@@ -429,11 +431,20 @@ public sealed partial class WorkflowLibraryApiContractTests
     public async Task Resource_handlers_without_query_visibility_fail_before_any_inventory_query_or_count()
     {
         var probe = new LibraryProbe { CandidateIds = ["visibleAlpha", "deniedBeta"] };
+        var logger = new RecordingLogger<LibraryVisibilityStartupTask>();
         await using var host = await StartAsync(probe, services =>
         {
             services.RemoveAll<IWorkflowLibraryVisibilityPolicy>();
-            services.AddSingleton<IPermissionResourceHandler, DeniedDefinitionPolicy>();
+            services.AddScoped<IPermissionResourceHandler, DeniedDefinitionPolicy>();
+            services.AddKeyedSingleton<IWorkflowLibraryVisibilityPolicy>("other", new FixedVisibility(new("unrelated")));
+            services.AddSingleton<ILogger<LibraryVisibilityStartupTask>>(logger);
         });
+        await CheckVisibilityAtStartupAsync(host);
+        var warnings = logger.Warnings.ToArray();
+        Assert.Contains(warnings, entry => Equals(entry.Fields["Handler"], typeof(DeniedDefinitionPolicy).FullName));
+        Assert.Contains(warnings, entry => Equals(entry.Fields["Handler"], typeof(DesignResourcePermissionHandler).FullName));
+        Assert.All(warnings, entry => Assert.Equal(nameof(IWorkflowLibraryVisibilityPolicy), entry.Fields["Policy"]));
+
         using var response = await SendAsync(host, "GET", "/design/workflows/definitions/page?pageSize=1", "library-read");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Null(probe.Query);
@@ -448,12 +459,17 @@ public sealed partial class WorkflowLibraryApiContractTests
     {
         var probe = new LibraryProbe { CandidateIds = ["visibleAlpha", "deniedBeta"] };
         var scope = new WorkflowLibraryReadScope("policy-r2", DeniedDefinitionIds: ["deniedBeta"]);
+        var logger = new RecordingLogger<LibraryVisibilityStartupTask>();
         await using var host = await StartAsync(probe, services =>
         {
             services.RemoveAll<IWorkflowLibraryVisibilityPolicy>();
             services.AddSingleton<IWorkflowLibraryVisibilityPolicy>(new FixedVisibility(scope));
+            services.AddKeyedSingleton<IWorkflowLibraryVisibilityPolicy>("other", new FixedVisibility(new("unrelated")));
             services.AddSingleton<IPermissionResourceHandler, DeniedDefinitionPolicy>();
+            services.AddSingleton<ILogger<LibraryVisibilityStartupTask>>(logger);
         });
+        await CheckVisibilityAtStartupAsync(host);
+        Assert.Empty(logger.Warnings);
         using var response = await SendAsync(host, "GET", "/design/workflows/definitions/page?pageSize=1&allowedDefinitionIds=deniedBeta", "library-read");
         response.EnsureSuccessStatusCode();
         Assert.Equal("policy-r2", probe.ReadScope!.Revision);
@@ -466,15 +482,23 @@ public sealed partial class WorkflowLibraryApiContractTests
         Assert.DoesNotContain("deniedBeta", await response.Content.ReadAsStringAsync());
     }
 
-    [Fact]
-    public async Task Tenant_action_only_hosts_can_browse_without_a_query_policy()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tenant_action_only_hosts_can_browse_without_a_query_policy(bool hasUnrelatedHandler)
     {
         var probe = new LibraryProbe();
+        var logger = new RecordingLogger<LibraryVisibilityStartupTask>();
         await using var host = await StartAsync(probe, services =>
         {
             services.RemoveAll<IWorkflowLibraryVisibilityPolicy>();
             services.RemoveAll<IPermissionResourceHandler>();
+            if (hasUnrelatedHandler)
+                services.AddScoped<IPermissionResourceHandler, UnrelatedResourceHandler>();
+            services.AddSingleton<ILogger<LibraryVisibilityStartupTask>>(logger);
         });
+        await CheckVisibilityAtStartupAsync(host);
+        Assert.Empty(logger.Warnings);
         using var response = await SendAsync(host, "GET", "/design/workflows/definitions/page", "library-read");
         response.EnsureSuccessStatusCode();
         Assert.Equal("tenant-action-v1", probe.ReadScope!.Revision);
@@ -506,9 +530,7 @@ public sealed partial class WorkflowLibraryApiContractTests
             services.AddSingleton<IWorkflowLibraryVisibilityPolicy>(new FixedVisibility(new("restrictive", DeniedDefinitionIds: ["deniedBeta"])));
             services.AddSingleton<IWorkflowLibraryVisibilityPolicy>(new FixedVisibility(new("broader")));
         });
-        var validator = Assert.Single(host.Services.GetServices<IStartupTask>(), task =>
-            task.GetType().Name == "LibraryVisibilityStartupTask");
-        var startupException = await Assert.ThrowsAsync<InvalidOperationException>(() => validator.ExecuteAsync(CancellationToken.None));
+        var startupException = await Assert.ThrowsAsync<InvalidOperationException>(() => CheckVisibilityAtStartupAsync(host));
         Assert.Contains(nameof(IWorkflowLibraryVisibilityPolicy), startupException.Message, StringComparison.Ordinal);
         Assert.Contains("multiple registrations", startupException.Message, StringComparison.Ordinal);
         using var response = await SendAsync(host, "GET", "/design/workflows/definitions/page", "library-read");
@@ -962,6 +984,13 @@ public sealed partial class WorkflowLibraryApiContractTests
         public ValueTask<bool> CanManageAsync(string definitionId, CancellationToken cancellationToken = default) => ValueTask.FromResult(allowed);
     }
 
+    private static async Task CheckVisibilityAtStartupAsync(Host host)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var check = Assert.Single(scope.ServiceProvider.GetServices<IStartupTask>().OfType<LibraryVisibilityStartupTask>());
+        await check.ExecuteAsync(CancellationToken.None);
+    }
+
     private static Task<Host> StartAsync(LibraryProbe store, Action<IServiceCollection>? configure = null,
         bool? organizationEnabled = null) => Host.StartAsync(services =>
     {
@@ -1001,6 +1030,14 @@ public sealed partial class WorkflowLibraryApiContractTests
         public ValueTask<AuthSession> GetAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new AuthSession("authenticated", principal.FindFirst(ClaimTypes.NameIdentifier)?.Value,
                 null, principal.FindFirst(IdentityClaimTypes.TenantId)?.Value, new HashSet<string>(), new HashSet<string>(), "fresh", null));
+    }
+
+    private sealed class UnrelatedResourceHandler : IPermissionResourceHandler
+    {
+        public bool MayRestrictIndividualResources(string permission) => permission != WorkflowDesignPermissions.Read;
+
+        public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<PermissionEvaluationResult?>(null);
     }
 
     private sealed class DeniedDefinitionPolicy : IPermissionResourceHandler
