@@ -33,8 +33,11 @@ internal abstract class OperatorDecision : TurnCommand
     /// refuses any other turn, because it writes the decision alone.
     /// </summary>
     public virtual bool Covers(TurnCommit turn) =>
-        turn.Consumed.Concat(turn.Done).SequenceEqual([Operator.InboxKey]) &&
+        turn.Consumed.Concat(turn.Done).SequenceEqual([Operator.InboxKey]) && turn.Journal is not null == WritesHistory &&
         turn.Sent.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 && turn == Written(turn);
+
+    /// <summary>Whether the actor's history has an entry about this decision.</summary>
+    private protected virtual bool WritesHistory => true;
 
     /// <summary>What a store writes of <paramref name="turn"/> besides the decision: its journal entry and its waits for events.</summary>
     private protected virtual TurnCommit Written(TurnCommit turn) =>
@@ -123,7 +126,10 @@ internal sealed class EndParkedActor(Message @operator, long revision) : Operato
     public bool StaysFailed { get; init; }
 
     public override bool Covers(TurnCommit turn) => base.Covers(turn) && turn.Subscribed.Count == 0 &&
-        (turn.FoundationCascade is null || turn.FoundationRootChildSends is not null);
+        (turn.FoundationRootChildSends is not null || turn.FoundationCascade is null && (Page is not null || StaysFailed || turn.Row?.Parent is null));
+
+    // The first page of a clearing and its end have an entry. The pages between them don't.
+    private protected override bool WritesHistory => Page is null || Operator.Operator?.RootParkClear != true;
 
     // An end also drops the actor's waits, tells its parent, and ends its children and jobs.
     private protected override TurnCommit Written(TurnCommit turn) => Page is not null ? base.Written(turn) : base.Written(turn) with
