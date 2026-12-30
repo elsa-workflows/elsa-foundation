@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Workflows.Design.Validations.SuspectedSecrets;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 using Elsa3.Migration.Tooling.Report;
 using static Elsa.Serialization.Core.LenientJson;
 

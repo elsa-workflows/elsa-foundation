@@ -145,7 +145,7 @@ and the kind of secret, never the value.
 - To turn the warnings off, leave the feature out of the shell. To use other rules, leave it out and register your own
   `IDraftValidator`.
 
-The Elsa 3 migration tool uses `SuspectedSecretSearch` too, for its
+`SuspectedSecretSearch` is in `Elsa.Workflows.Design.Validations.Core`, because the Elsa 3 migration tool uses it too, for its
 [report](../../../../../Elsa3/src/Migration/Tooling/README.md#suspected-secrets).
 
 ## The credential-literal rule (spec 188, FR-008, FR-009)

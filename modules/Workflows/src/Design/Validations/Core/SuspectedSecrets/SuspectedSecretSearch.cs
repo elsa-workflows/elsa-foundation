@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using static Elsa.Serialization.Core.LenientJson;
 
-namespace Elsa.Workflows.Design.Validations.SuspectedSecrets;
+namespace Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 
 /// <summary>
 /// Tells which kinds of secret an authored value appears to hold: a fixed value, a script or a template, with the JSON

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Design.Validations.SuspectedSecrets;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 using Xunit;
 
 namespace Elsa.Workflows.Design.Tests.Unit.SuspectedSecrets;

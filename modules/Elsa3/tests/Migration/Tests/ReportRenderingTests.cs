@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Elsa.Workflows.Design.Validations.SuspectedSecrets;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 using Elsa3.Mapping.Services;
 using Elsa3.Migration.Tooling.Report;
 using Elsa3.Models;

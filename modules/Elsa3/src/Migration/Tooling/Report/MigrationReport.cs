@@ -102,7 +102,7 @@ internal sealed record ReportSuspectedSecrets(IReadOnlyList<ReportSuspectedSecre
 /// <param name="ActivityType">Left out, with <paramref name="NodeId"/>, for a field of the definition itself.</param>
 /// <param name="Field">The activity input, the variable or the definition member that holds it.</param>
 /// <param name="Path">The place of <paramref name="Field"/>; it stops there, because names inside the field are authored content.</param>
-/// <param name="Kind">One of <see cref="Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds"/>.</param>
+/// <param name="Kind">One of <see cref="Elsa.Workflows.Design.Validations.Core.SuspectedSecrets.SuspectedSecretKinds"/>.</param>
 internal sealed record ReportSuspectedSecret(
     string DefinitionId,
     string? Name,

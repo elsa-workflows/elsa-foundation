@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Design.Validations.SuspectedSecrets;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 using Elsa3.Migration.Tooling;
 using Elsa3.Migration.Tooling.Report;
 

@@ -17,8 +17,6 @@ Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver.Supports(s
 Elsa.Workflows.Design.Validations.Services.ScriptVariableRenamePlanner
 Elsa.Workflows.Design.Validations.Services.ScriptVariableRenamePlanner.PlanAsync(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string! scopeId, string! referenceKey, string! newName, System.Func<Elsa.Workflows.Design.Core.Models.ActivityNode!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<string?>>? scriptInputKeyOf = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan!>
 Elsa.Workflows.Design.Validations.Services.ScriptVariableRenamePlanner.ScriptVariableRenamePlanner(Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver! resolver, Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structures) -> void
-Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds
-Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretSearch
 Elsa.Workflows.Design.Validations.SuspectedSecrets.WorkflowSecretWarningsFeature
 Elsa.Workflows.Design.Validations.SuspectedSecrets.WorkflowSecretWarningsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Design.Validations.SuspectedSecrets.WorkflowSecretWarningsFeature.WorkflowSecretWarningsFeature() -> void
@@ -45,11 +43,3 @@ Elsa.Workflows.Design.Validations.WorkflowDesignValidatorOptions.MemberReads.get
 Elsa.Workflows.Design.Validations.WorkflowDesignValidatorOptions.MemberReads.set -> void
 Elsa.Workflows.Design.Validations.WorkflowDesignValidatorOptions.WorkflowDesignValidatorOptions() -> void
 const Elsa.Workflows.Design.Validations.Services.ScriptVariableRenamePlanner.MaxDepth = 100 -> int
-const Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds.AuthorizationValue = "authorization-value" -> string!
-const Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds.KnownFormat = "known-format" -> string!
-const Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds.NamedValue = "named-value" -> string!
-const Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds.PrivateKey = "private-key" -> string!
-const Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretKinds.UrlLogin = "url-login" -> string!
-static Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretSearch.Find(System.Text.Json.JsonElement value, string? expressionType, string? name) -> System.Collections.Generic.IReadOnlyCollection<string!>!
-static Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretSearch.IsCredentialName(string? name) -> bool
-static Elsa.Workflows.Design.Validations.SuspectedSecrets.SuspectedSecretSearch.NamedMembers(System.Text.Json.JsonElement value, string? name) -> System.Collections.Generic.IEnumerable<(string! Member, string? Name, System.Text.Json.JsonElement Value)>!

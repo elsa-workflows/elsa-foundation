@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Design.Validations.SuspectedSecrets;
+namespace Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 
 /// <summary>
 /// Why a value is suspected to hold a secret. The report of the Elsa 3 migration tool writes these values

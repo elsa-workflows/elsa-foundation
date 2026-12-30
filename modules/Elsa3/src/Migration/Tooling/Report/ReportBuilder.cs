@@ -1,5 +1,5 @@
 using Elsa3.Mapping.Services;
-using Elsa.Workflows.Design.Validations.SuspectedSecrets;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 
 namespace Elsa3.Migration.Tooling.Report;
 

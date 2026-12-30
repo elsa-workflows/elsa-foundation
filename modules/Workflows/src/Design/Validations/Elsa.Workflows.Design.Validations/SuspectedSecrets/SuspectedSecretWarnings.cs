@@ -5,6 +5,7 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
+using Elsa.Workflows.Design.Validations.Core.SuspectedSecrets;
 using Elsa.Workflows.Design.Validations.Internal;
 using Microsoft.Extensions.Options;
 
