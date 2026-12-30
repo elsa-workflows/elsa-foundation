@@ -13,7 +13,7 @@ import {
 } from "@elsa-workflows/studio-sdk";
 import { getStudioBranding, isStudioAuthEnabled, type StudioRuntimeConfig } from "../runtime";
 import { SessionEndedNotice } from "./SessionEndedNotice";
-import elsaLogo from "../../assets/images/icon.png";
+import { StudioLogo } from "../StudioLogo";
 
 /**
  * Builds the user-auth provider manager for the shell, or returns null when no provider is configured.
@@ -105,7 +105,7 @@ function StudioSignInStatus({ failed = false, onRetry }: { failed?: boolean; onR
         aria-busy={failed ? undefined : "true"}
       >
         <span className="studio-auth-brand-mark" aria-hidden="true">
-          <img src={branding.logoUrl ?? elsaLogo} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = elsaLogo; }} />
+          <StudioLogo />
         </span>
         <h1 className="studio-auth-title">{failed ? "Unable to sign in" : branding.productName}</h1>
         <p className="studio-auth-copy">

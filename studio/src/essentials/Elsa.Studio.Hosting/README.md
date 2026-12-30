@@ -126,8 +126,8 @@ When sign-in is off the client never calls the Home layout API. The layout is st
 
 ## Branding
 
-The standard browser supports public host branding and independent Linen/palette/appearance defaults.
-See the [integrator guide](../../../docs/branding.md) for configuration, image-led login layouts,
+A host can add its own [themes](../../../docs/themes.md), each with its own colors and logo.
+See [branding](../../../docs/branding.md) for the product name, links, image-led login layouts,
 custom artwork, replacement presentation and shared module styling.
 
 

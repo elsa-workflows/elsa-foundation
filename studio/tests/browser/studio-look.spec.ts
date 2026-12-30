@@ -158,6 +158,38 @@ for (const mode of ["light", "dark"] as const) test(`primary buttons keep a brig
   expect(results.filter(result => result.mark < 3)).toEqual([]);
 });
 
+for (const theme of ["rose", "orange", "yellow", "green", "violet", "graphite"]) for (const mode of ["light", "dark"] as const) {
+  test(`the ${theme} theme keeps ${mode} readable`, async ({ page }) => {
+    await useMode(page, mode);
+    await page.addInitScript(id => localStorage.setItem("elsa-studio-theme", id), theme);
+    for (const screen of ["appearance", "templates"]) {
+      await openScreen(page, screen);
+      await expect(page.locator("html")).toHaveAttribute("data-studio-theme", new RegExp(`${theme}$`));
+      if (screen === "appearance") await assertPrimaryButtonStates(page);
+      expect(await contrastViolations(page)).toEqual([]);
+    }
+  });
+}
+
+test("a host's theme can be picked, with its own colors", async ({ page }) => {
+  await useMode(page, "light");
+  await page.route("**/northstar.css", route => route.fulfill({
+    contentType: "text/css",
+    body: '[data-studio-theme~="northstar"] { --studio-bg: rgb(240, 250, 255); --studio-nav-active: rgb(83, 48, 105); }'
+  }));
+  await page.addInitScript(() => {
+    window.__ELSA_STUDIO_RUNTIME__ = {
+      branding: { accentColor: "#0f766e" },
+      appearance: { themes: [{ id: "northstar", name: "Northstar", baseTheme: "rose", accentColor: "#facc15", stylesheetUrl: "/northstar.css" }] }
+    };
+  });
+  await openScreen(page, "appearance");
+  await page.getByRole("radio", { name: /^Northstar/ }).check();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(240, 250, 255)");
+  await expect(page.locator("html")).toHaveCSS("--studio-brand", "#facc15");
+  await expect(page.locator("html")).toHaveCSS("--studio-nav-active", "rgb(83, 48, 105)");
+});
+
 test("a chosen mode applies at once and survives a reload", async ({ page }) => {
   await openScreen(page, "appearance");
   await page.getByRole("radio", { name: /^Dark/ }).check();

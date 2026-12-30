@@ -1,7 +1,7 @@
 # Northstar branded host
 
 This example publishes and runs the real standard Studio host with its own name, logo and
-brand color, rather than a copy of the SPA.
+theme ([theme.css](theme.css)), rather than a copy of the SPA.
 The separate credential host uses the same product name and the bundled local artwork.
 
 From the repository root (with the documented .NET/Node/pnpm prerequisites):
@@ -14,7 +14,7 @@ studio/examples/branded-host/run-studio.sh
 
 Open `http://127.0.0.1:7086`. `STUDIO_URL`, `BACKEND_URL` and `HOST_OUTPUT` optionally
 select the listen URL, existing backend URL and publish directory. The script publishes into a temporary
-application folder and copies logo.svg into that application's static files. It leaves your source and
+application folder and copies logo.svg and theme.css into that application's static files. It leaves your source and
 other running hosts alone. Remove the temporary folder after stopping the sample.
 
 The backend must separately enable the desired authentication provider and trust the Studio origin for

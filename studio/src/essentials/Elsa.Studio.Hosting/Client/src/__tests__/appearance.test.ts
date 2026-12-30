@@ -36,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete window.__ELSA_STUDIO_RUNTIME__;
   localStorage.clear();
-  for (const name of ["data-theme-mode", "data-theme-appearance", "data-studio-brand", "style"]) document.documentElement.removeAttribute(name);
+  for (const name of ["data-theme-mode", "data-theme-appearance", "data-studio-brand", "data-studio-theme", "style"]) document.documentElement.removeAttribute(name);
 });
 
 describe("appearance", () => {
@@ -90,5 +90,28 @@ describe("appearance", () => {
     expect(document.documentElement.style.getPropertyValue("--studio-brand")).toBe("#0f766e");
     await load({ branding: { accentColor: "red; background: url(x)" } });
     expect(document.documentElement.hasAttribute("data-studio-brand")).toBe(false);
+  });
+
+  it("offers a host's theme on top of a built-in one, with its stylesheet", async () => {
+    await load({ branding: { accentColor: "#0f766e" }, appearance: { theme: "Northstar", themes: [{ id: "northstar", name: "Northstar", baseTheme: "Yellow", stylesheetUrl: "/northstar.css" }] } });
+    const root = document.documentElement;
+    expect(root.getAttribute("data-studio-theme")).toBe("rose yellow northstar");
+    expect(root.style.getPropertyValue("--studio-brand")).toBe("#facc15");
+    const link = document.head.querySelector('link[href="/northstar.css"]')!;
+    expect(link.getAttribute("rel")).toBe("stylesheet");
+    link.remove();
+
+    appearance.setStudioTheme("workbench");
+    expect(root.getAttribute("data-studio-theme")).toBe("workbench");
+    expect(root.style.getPropertyValue("--studio-brand")).toBe("#0f766e");
+  });
+
+  it("falls back to an offered theme when the chosen one is gone", async () => {
+    localStorage.setItem("elsa-studio-theme", "rose");
+    const northstar = { id: "northstar", name: "Northstar" };
+    await load({ appearance: { includeBuiltInThemes: false, themes: [northstar] } });
+    expect(document.documentElement.getAttribute("data-studio-theme")).toBe("northstar");
+    await load({ appearance: { includeBuiltInThemes: false, themes: [{ id: "not valid", name: "Broken" }] } });
+    expect(document.documentElement.getAttribute("data-studio-theme")).toBe("rose");
   });
 });

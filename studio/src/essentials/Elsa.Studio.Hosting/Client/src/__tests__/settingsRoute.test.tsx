@@ -50,15 +50,28 @@ describe("settings and appearance", () => {
 
   it("offers the four modes, applies the choice and stays in step with the stored mode", async () => {
     await act(() => root.render(<AppearancePage />));
-    const modes = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]'));
+    const modes = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Mode"] [role="radio"]'));
     expect(modes.map(option => option.querySelector<HTMLElement>(".settings-theme-preview")?.dataset.mode)).toEqual(["system", "light", "dark", "high-contrast"]);
     expect(modes[0].getAttribute("aria-checked")).toBe("true");
-    expect(container.querySelectorAll(".settings-theme-preview")).toHaveLength(4);
 
     await act(() => modes[2].click());
     expect(modes[2].getAttribute("aria-checked")).toBe("true");
     expect(document.documentElement.getAttribute("data-theme-appearance")).toBe("dark");
     expect(localStorage.getItem("elsa-studio-theme-mode")).toBe("dark");
+  });
+
+  it("applies the chosen theme, and leaves high contrast alone", async () => {
+    await act(() => root.render(<AppearancePage />));
+    const option = (group: string, name: string) => Array.from(container.querySelectorAll<HTMLButtonElement>(`[role="radiogroup"][aria-label="${group}"] [role="radio"]`))
+      .find(radio => radio.textContent?.startsWith(name))!;
+
+    await act(() => option("Mode", "Light").click());
+    await act(() => option("Theme", "Rose").click());
+    expect(document.documentElement.getAttribute("data-studio-theme")).toBe("rose");
+    expect(localStorage.getItem("elsa-studio-theme")).toBe("rose");
+
+    await act(() => option("Mode", "High contrast").click());
+    expect(document.documentElement.hasAttribute("data-studio-theme")).toBe(false);
   });
 
   it("gates legacy admin URLs for an authenticated user without module-management:read", async () => {
