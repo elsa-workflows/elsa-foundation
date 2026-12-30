@@ -35,7 +35,7 @@ internal sealed class WorkflowTriggerBindingEntity
 }
 
 /// <summary>Atomic activation projection marker for trigger-binding preparation and activation.</summary>
-internal sealed class WorkflowTriggerBindingProjectionStateEntity : IActivationProjectionState
+internal sealed class WorkflowTriggerBindingProjectionStateEntity
 {
     public string Id { get; set; } = null!;
     public string ScopeKey { get; set; } = null!;
