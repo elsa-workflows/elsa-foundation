@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { editorViews } from "../workflowEditor";
+import { addDeclaration, declarationRow } from "../workflowData";
 
 test("fills the template designer above the bottom dock and keeps scrolling inside its panes", async ({ page }) => {
   await page.setViewportSize({ width: 1550, height: 720 });
@@ -60,12 +61,11 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("tab", { name: "Test run", exact: true })).toHaveCount(0);
     const views = editorViews(page);
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Variables", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Add variable", exact: true }).click();
+    await addDeclaration(page, "variable", "Customer");
     await views.getByRole("tab", { name: "Inputs", exact: true }).click();
-    await page.getByRole("button", { name: "Add input", exact: true }).click();
+    await addDeclaration(page, "input", "Order");
     await views.getByRole("tab", { name: "Outputs", exact: true }).click();
-    await page.getByRole("button", { name: "Add output", exact: true }).click();
+    await addDeclaration(page, "output", "Receipt");
     await expect(page.getByRole("status").filter({ hasText: /^Saved/ })).toBeVisible();
     await page.screenshot({ path: `/tmp/workflow-template-editor-${theme}.png` });
     await page.getByRole("link", { name: "Templates", exact: true }).click();
@@ -160,7 +160,7 @@ test("keeps a renamed template open when leaving would lose a failed metadata sa
   await create.getByRole("button", { name: "Create", exact: true }).click();
   const views = editorViews(page);
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
-  await page.getByRole("button", { name: "Add variable", exact: true }).click();
+  await addDeclaration(page, "variable", "Customer");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
   await page.evaluate(() => { localStorage.setItem("template-fixture-fail-saves", "1"); localStorage.setItem("template-fixture-save-delay", "800"); });
   await views.getByRole("tab", { name: "Properties", exact: true }).click();
@@ -170,7 +170,7 @@ test("keeps a renamed template open when leaving would lose a failed metadata sa
   await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "The server did not accept the name and description." })).toBeVisible();
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(1);
+  await expect(declarationRow(page, "Customer")).toBeVisible();
   await views.getByRole("tab", { name: "Properties", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Workflow name", exact: true })).toHaveValue("Keep my renamed template");
   await page.evaluate(() => localStorage.removeItem("template-fixture-fail-saves"));

@@ -166,11 +166,9 @@ internal static class ActivityClassDescriptor
         var connection = property.GetCustomAttribute<ActivityConnectionAttribute>()?.ConnectionType;
         var refusal = activity.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .SingleOrDefault(attribute => StringComparer.Ordinal.Equals(attribute.InputKey, key));
-        if (input.IsCredential && (type != typeof(string) || !string.IsNullOrWhiteSpace(input.DefaultValue) || refusal is not null))
-            throw new InvalidOperationException($"Activity '{activity.FullName}' declares credential input '{key}' which cannot accept a secret binding.");
 
         var reference = TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
-        return new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)) || property.IsDefined(typeof(RequiredMemberAttribute)),
+        var descriptor = new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)) || property.IsDefined(typeof(RequiredMemberAttribute)),
             input.IsSensitive || input.IsCredential, input.IsCredential, input.WorkflowReference, connection)
         {
             CollectionKind = reference.CollectionKind.ToString(),
@@ -184,12 +182,15 @@ internal static class ActivityClassDescriptor
             Order = input.Order,
             Tier = Enum.IsDefined(input.Tier) ? input.Tier : null,
             DefaultValue = ReadDefault(type, input.DefaultValue),
-            DefaultSyntax = input.DefaultSyntax ?? (connection is null ? null : "Connection"),
-            UIHint = input.UIHint ?? (connection is null ? null : "connection-picker"),
+            DefaultSyntax = input.DefaultSyntax,
+            UIHint = input.UIHint,
             Options = ActivityInputOptions.Read(activity, property, input, () => ActivityInputAttribute.InputsOf(activity).Select(other => other.Key)),
             OptionsProvider = input.OptionsProvider,
             OptionsProviderDependencies = input.OptionsProviderDependencies ?? []
         };
+        return descriptor.RefusesItsSecret
+            ? throw new InvalidOperationException($"Activity '{activity.FullName}' declares credential input '{key}' which cannot accept a secret binding.")
+            : descriptor;
     }
 
     private static JsonElement? ReadDefault(Type type, string? value)

@@ -108,6 +108,9 @@ internal abstract partial class EngineDialect
     /// <summary>The messages, for a query that finds the pending ones of a workflow.</summary>
     internal virtual IQueryable<StoredMessage> MessagesByTarget(EngineDbContext context) => context.Set<StoredMessage>();
 
+    /// <summary>The messages, for a query that finds the pending commands of an operator for a workflow. It may leave out all others.</summary>
+    internal virtual IQueryable<StoredMessage> CommandsByTarget(EngineDbContext context) => context.Set<StoredMessage>();
+
     /// <summary>Whether nodes reach each other through a table, because the database can't notify its clients.</summary>
     internal virtual bool HasNodeSignals => false;
 

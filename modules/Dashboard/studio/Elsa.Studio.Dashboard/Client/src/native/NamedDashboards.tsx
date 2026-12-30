@@ -119,7 +119,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
     },
     { id: "description", header: "Description", render: item => item.description || "—" },
     { id: "access", header: "Access", render: item => item.capabilities.canShare ? "Owner" : item.capabilities.canEdit ? "Can edit" : "Can view" },
-    { id: "updated", header: "Updated", render: item => <StudioTimestamp value={item.updatedAt} /> }
+    { id: "updated", header: "Updated", render: item => <StudioTimestamp value={item.updatedAt} format="short" /> }
   ];
 
   return (

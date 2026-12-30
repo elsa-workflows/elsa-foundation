@@ -14,6 +14,13 @@ internal static class EventWaits
     // SQL Server takes 2,100 parameters in a statement.
     private const int HeldAtOnce = 1_000;
 
+    internal static Task<bool> IsSkippedAsync(DbContext engine, EventWait wait, string key, string eventId, CancellationToken token)
+    {
+        var digest = FoundationRootCreator.OperationDigest(eventId);
+        return engine.Set<ParkSkippedEventEntity>()
+            .AnyAsync(row => row.Reference == wait.Reference && row.Key == key && row.Wait == wait.Wait && row.Event == digest, token);
+    }
+
     /// <inheritdoc cref="IEventTransaction.HoldEventWaitsAsync"/>
     /// <param name="after">The wait to begin after, or null.</param>
     internal static async Task<IReadOnlyList<EventWait>> HoldAsync(EngineDb db, EngineDbContext engine, string tenant, string key, string eventId,

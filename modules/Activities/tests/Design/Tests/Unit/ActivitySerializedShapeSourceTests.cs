@@ -678,6 +678,93 @@ public sealed class ActivitySerializedShapeSourceTests
     private static TypeDescriptor Descriptor(string alias, Type type) => new(alias, type, "Payload & Co", "Tests", "json",
         Enum.GetValues<CollectionKind>().ToHashSet(), true);
 
+    [Fact]
+    public async Task An_activity_without_a_class_has_the_shape_that_its_outputs_declare()
+    {
+        using var host = new Host(install: services => services.AddActivitySource<Translations>());
+        var version = await host.VersionAsync();
+
+        var result = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+        var text = (await host.Source.DescribeResultAsync(version, "Text", [], new()))!;
+        var member = (await host.Source.DescribeResultAsync(version, "$result", ["text"], new()))!;
+        var undeclared = (await host.Source.DescribeResultAsync(version, "$result", ["other"], new()))!;
+        var details = (await host.Source.DescribeResultAsync(version, "Details", ["any"], new()))!;
+        var usage = (await host.Source.DescribeResultAsync(version, "$result", ["usage"], new()))!;
+        var tokens = (await host.Source.DescribeResultAsync(version, "$result", ["usage", "tokens"], new()))!;
+        var rows = (await host.Source.DescribeResultAsync(version, "Rows", [], new()))!;
+        var truncated = (await host.Source.DescribeResultAsync(version, "$result", [], new(4, 1)))!;
+
+        Assert.Equal((ActivitySerializedShapeState.Known, ActivitySerializedValueKind.Object), (result.State, result.Kind));
+        Assert.Equal(["text", "details", "usage", "rows"], result.Members.Select(shape => shape.SerializedName));
+        Assert.Equal((ActivitySerializedShapeState.Known, ActivitySerializedValueKind.Scalar, ActivitySerializedPresence.Required), (text.State, text.Kind, text.Presence));
+        Assert.Equal((text.State, text.Kind, text.Type), (member.State, member.Kind, member.Type));
+        Assert.Equal("activity.shape.member-not-declared", undeclared.ReasonCode);
+        Assert.Equal((ActivitySerializedShapeState.Unknown, "activity.shape.dynamic-json"), (details.State, details.ReasonCode));
+        Assert.Equal((ActivitySerializedValueKind.Object, "tokens"), (usage.Kind, Assert.Single(usage.Members).SerializedName));
+        Assert.Equal((ActivitySerializedShapeState.Known, "Int32?"), (tokens.State, tokens.Type?.Alias));
+        Assert.Equal((ActivitySerializedValueKind.Collection, ActivitySerializedValueKind.Collection), (rows.Kind, rows.Element?.Kind));
+        Assert.Equal((ActivitySerializedShapeState.Truncated, 1), (truncated.State, truncated.Members.Length));
+    }
+
+    [Fact]
+    public async Task One_member_limit_holds_for_the_whole_result_of_an_activity_without_a_class()
+    {
+        using var host = new Host(install: services => services.AddActivitySource<Attachments>());
+        var version = await host.VersionAsync();
+
+        foreach (var limit in Enumerable.Range(0, 8))
+        {
+            var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new(4, limit)))!;
+
+            Assert.Equal(ActivitySerializedShapeState.Truncated, shape.State);
+            Assert.Equal(limit, Count(shape));
+        }
+
+        static int Count(ActivitySerializedShape shape) => shape.Members.Sum(member => 1 + Count(member.Shape));
+    }
+
+    private sealed class Attachments : IActivitySource
+    {
+        public IEnumerable<ActivityRegistration> Activities() =>
+        [
+            new(new("Tests.ReadMail", "1.0.0", ActivityKind.Leaf, [],
+                [new("From", "String", "sender.name"), new("Address", "String", "sender.address"), new("First", "File", "first"), new("Second", "File", "second")],
+                ["Done"], [], null, false, SideEffectProfile.External, false, false, null, new("Read mail")) { Result = new("Any") },
+                (_, _) => throw new NotSupportedException())
+        ];
+    }
+
+    [Fact]
+    public async Task An_input_of_an_activity_without_a_class_offers_its_editor_and_its_options()
+    {
+        using var host = new Host(install: services => services.AddActivitySource<Translations>());
+
+        var version = await host.VersionAsync();
+        var inputs = version.Inputs.ToDictionary(input => input.ReferenceKey);
+
+        Assert.Equal(("dropdown", "nl"), (inputs["Language"].UiHint, inputs["Language"].UISpecifications!.Value.GetProperty("options")[0].GetProperty("value").GetString()));
+        Assert.Equal("Tests.Models", inputs["Model"].UISpecifications!.Value.GetProperty("optionsProvider").GetProperty("key").GetString());
+    }
+
+    private sealed class Translations : IActivitySource
+    {
+        public IEnumerable<ActivityRegistration> Activities() =>
+        [
+            new(new("Tests.Translate", "1.0.0", ActivityKind.Leaf,
+                [
+                    new("Language", "String", true) { UIHint = "dropdown", Options = [new("Dutch", JsonSerializer.SerializeToElement("nl"))] },
+                    new("Model", "String", true) { OptionsProvider = "Tests.Models" }
+                ],
+                [
+                    new("Text", "String", "text"), new("Details", "Any", "details", IsRequired: false) { IsNullable = true },
+                    new("Tokens", "Int32?", "usage.tokens"),
+                    new("Rows", "String", "rows") { CollectionKind = "List", Element = new("String", CollectionKind.List) }
+                ],
+                ["Done"], [], null, false, SideEffectProfile.External, false, false, null, new("Translate")) { Result = new("Any") },
+                (_, _) => throw new NotSupportedException())
+        ];
+    }
+
     private sealed class Types(params TypeDescriptor[] descriptors) : IVariableTypeDescriptorCatalog
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() => descriptors;

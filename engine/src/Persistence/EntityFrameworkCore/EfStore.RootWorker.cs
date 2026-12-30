@@ -500,11 +500,11 @@ public sealed partial class EfStore
     }
 
     private static bool IsOrdinaryFirstTurn(TurnCommit turn) =>
-        turn is { Expected: null, Row: not null, FoundationRootOperator: null, OpensPark: false, Delete: false } &&
+        turn is { Expected: null, Row: not null, Command.Operator: null, OpensPark: false, Delete: false } &&
         turn.RootCreator is not InlineRootCreatorWitness && turn.FoundationKept is null or { Count: 0 };
 
     private static bool IsOrdinaryContinuation(TurnCommit turn) =>
-        turn is { Expected: not null, Row: not null, RootCreator: null, FoundationRootOperator: null, OpensPark: false,
+        turn is { Expected: not null, Row: not null, RootCreator: null, Command.Operator: null, OpensPark: false,
             Delete: false, FoundationCascade: null } && turn.FoundationKept is null or { Count: 0 };
 
     private WorkerRoots? RootsFromCreatorWitnesses(CommitBatch batch)
@@ -556,7 +556,7 @@ public sealed partial class EfStore
             held.TargetCreation != 1 || turn.Done is not [var key] || key != held.InboxKey || turn.Consumed.Count != 0))
             throw RootShape();
         var settlement = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
-            turn.Unsubscribed, null, Held: turn.Held) { Command = command, FoundationRootOperator = held };
+            turn.Unsubscribed, null, Held: turn.Held) { Command = command };
         if (turn != settlement || turn.Done.Count + turn.Consumed.Count == 0 || turn.Sent.Count != 0 ||
             turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             !InputsMatch(root, turn)) throw RootShape();
@@ -574,7 +574,7 @@ public sealed partial class EfStore
         CancellationToken cancellationToken, EngineDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
         // An operator's outcome entry without its command would wedge the root.
-        if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
+        if (turn.Command?.Operator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
             throw RootShape();
         switch (turn.Command)
         {
@@ -584,25 +584,32 @@ public sealed partial class EfStore
             case SettleWithoutTurn settle: return await PrepareSettlementWithoutTurnAsync(root, turn, settle, cancellationToken);
             // The park of an actor that was started in memory is written together with that start, before this method is reached.
             // The recovery of a parked actor never parks, so a park that names a recovery command is refused.
-            case ParkActor { InMemoryStart: null } park when turn.FoundationRootOperator is not { Kind: Kinds.Recover }:
+            case ParkActor { InMemoryStart: null, Operator: not { Kind: Kinds.Recover } } park:
                 return turn.Expected is null
                     ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
                     : await PrepareRootParkOpeningAsync(root, turn, park, cancellationToken);
             case RecoverParkedActor recover: return await PrepareRootParkRecoverAsync(root, turn, recover, cancellationToken);
             case RefuseOperatorCommand refuse: return await PrepareCommandRefusalAsync(root, turn, refuse, cancellationToken);
             case EndParkedActor end: return await PrepareParkEndAsync(root, turn, end, cancellationToken);
-            case null: break; // A kind of turn that still travels in the properties of the commit.
-            default: throw RootShape();
+            case StartActor when turn.Expected is null:
+            case ContinueActor or ApplyOperatorCommand when turn.Expected is not null:
+                return await PrepareActorTurnAsync(root, turn, turn.Command.Operator, fence, cancellationToken, pinnedScope, observedCreator);
+            default: throw RootShape(); // Also a commit without a command.
         }
-        // The other kinds are commands. What follows writes the actor's row, and neither parks nor deletes the actor.
-        if (turn.OpensPark || turn.FoundationKept is { Count: > 0 } || turn.Delete || turn.Row is null ||
-            turn.FoundationRootOperator is { Kind: Kinds.Recover } or { Operator.RootParkMark: not null }) throw RootShape();
-        if (turn.FoundationRetainedResponse is not null &&
-            (turn.Row.Parent is not null || turn.FoundationRootOperator is { Kind: Kinds.Delete }))
+    }
+
+    /// <summary>A start, a continuation or an operator's command on an actor that is not parked.</summary>
+    /// <param name="asked">The operator's message, when the turn applies an operator's command.</param>
+    private async Task<PreparedRoot?> PrepareActorTurnAsync(WorkerRoot root, TurnCommit turn, Message? asked, PartitionFence fence,
+        CancellationToken cancellationToken, EngineDb? pinnedScope, StoredCreatorWitness? observedCreator)
+    {
+        // A park, a deletion, a settlement without a turn and a command on a parked actor have kinds of their own.
+        if (turn.OpensPark || turn.FoundationKept is { Count: > 0 } || turn.Delete || turn.Row is not { } row ||
+            asked is { Kind: Kinds.Recover } or { Operator.RootParkMark: not null }) throw RootShape();
+        if (turn.FoundationRetainedResponse is not null && (row.Parent is not null || asked is { Kind: Kinds.Delete }))
             throw RootShape();
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
-        var row = turn.Row;
         var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
         // This store has no table for values a turn keeps outside its state.
         if (turn.FoundationValues is not null) throw RootShape();
@@ -619,7 +626,7 @@ public sealed partial class EfStore
         Message[] childInputs = [];
         RootImage? current = null;
         var parentInput = false;
-        if (row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null &&
+        if (row.Status == InstanceStatus.Cancelled && asked is null &&
             turn.Expected is not null && turn.Consumed.Any(key => IsChildOccurrence(root, key)))
         {
             current = await ReadCurrentRootAsync();
@@ -629,10 +636,10 @@ public sealed partial class EfStore
                 childInputs = stored;
             else return null;
         }
-        var terminated = row.Status == InstanceStatus.Cancelled && (turn.FoundationRootOperator is { Kind: Kinds.Terminate } ||
+        var terminated = row.Status == InstanceStatus.Cancelled && (asked is { Kind: Kinds.Terminate } ||
             turn.Consumed.Count == 1 && (parentInput || childInputs is [{ FoundationRootChildInput: true }]));
         // A step's Cancel (#6739): the model ends its root Cancelled on an ordinary input, where its family ends Cancelled roots.
-        var cancelled = !terminated && row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null;
+        var cancelled = !terminated && row.Status == InstanceStatus.Cancelled && asked is null;
         if (row.Id != root.Actor ||
             row.Creation != 1 || row.StartIntent != root.Fingerprint || row.Revision != checked((turn.Expected ?? 0) + 1) ||
             row.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated && !cancelled ||
@@ -645,10 +652,10 @@ public sealed partial class EfStore
         var supported = new TurnCommit(turn.Instance, row, turn.Expected, turn.Consumed, turn.Done, turn.Sent,
             turn.Subscribed, turn.Unsubscribed, turn.Journal, turn.Unsubscribe, turn.Held)
         {
-            Header = turn.Header, FoundationRootOperator = turn.FoundationRootOperator, FoundationSelfRecalls = recalls,
+            Header = turn.Header, Command = turn.Command, FoundationSelfRecalls = recalls,
             FoundationCascade = turn.FoundationCascade is { Input: null } cascade &&
                 (cascade.Entries.Children.IsEmpty
-                    ? (terminated || (cancelled || timedFault || row.Status == InstanceStatus.Finished) && turn.FoundationRootOperator is null)
+                    ? (terminated || (cancelled || timedFault || row.Status == InstanceStatus.Finished) && asked is null)
                     : (terminated || cancelled))
                 ? cascade : null,
             FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
@@ -728,7 +735,7 @@ public sealed partial class EfStore
             (m.InboxScope == InboxKey.OccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
         var inputs = records.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
-        if (turn.FoundationRootOperator is { } command)
+        if (asked is { } command)
         {
             if (inputs is not [var persisted] || persisted != command) return null;
             if (command.Kind == Kinds.Terminate)

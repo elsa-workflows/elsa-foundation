@@ -430,12 +430,30 @@ public sealed class ActivityCallGeneratorTests
         Assert.Contains("'ApiKey'", warning.GetMessage(), StringComparison.Ordinal);
     }
 
-    private static GeneratorResult RunGenerator(string source, IReadOnlyCollection<MetadataReference>? additionalReferences = null)
+    [Fact]
+    public void Generator_only_warns_in_a_project_without_the_workflow_builder()
+    {
+        var result = RunGenerator($$"""
+            public sealed class SignIn : Elsa.Activities.Activity<string>
+            {
+                public string ApiKey { get; set; } = "";
+                {{Body}}
+            }
+            """, withWorkflowBuilder: false);
+
+        Assert.Equal("VFAUTHGEN003", Assert.Single(result.RunResult.Diagnostics).Id);
+        Assert.Empty(result.RunResult.GeneratedTrees);
+        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
+
+    private static GeneratorResult RunGenerator(string source, IReadOnlyCollection<MetadataReference>? additionalReferences = null, bool withWorkflowBuilder = true)
     {
         var compilation = CSharpCompilation.Create(
             assemblyName: "GeneratorConsumer",
             syntaxTrees: [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview))],
-            references: GetPlatformReferences().Concat(additionalReferences ?? []),
+            references: GetPlatformReferences()
+                .Where(reference => withWorkflowBuilder || Path.GetFileName(reference.Display) != "Elsa.Workflows.Design.Core.dll")
+                .Concat(additionalReferences ?? []),
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(

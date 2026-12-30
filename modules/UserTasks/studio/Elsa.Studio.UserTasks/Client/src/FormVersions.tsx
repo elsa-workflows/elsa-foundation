@@ -20,7 +20,7 @@ export function FormVersions({ api, id, latestVersion }: { api: ElsaStudioModule
     </div></StudioAlert> : null}
     {items.length ? <StudioVersionHistory label="Published form versions"
       items={items.map(version => ({
-        id: version.id, ariaLabel: `Select version ${version.id}`, title: `Version ${version.id}`, subtitle: <StudioTimestamp value={version.createdAt} />,
+        id: version.id, ariaLabel: `Select version ${version.id}`, title: `Version ${version.id}`, subtitle: <StudioTimestamp value={version.createdAt} format="short" />,
         status: version.id === latestVersion ? <StatusChip tone="success">Latest</StatusChip> : undefined
       }))}
       selectedId={selected?.id ?? null} onSelect={setSelectedId}

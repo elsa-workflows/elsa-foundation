@@ -123,6 +123,6 @@ public sealed class JobRetryTests
         var services = new ServiceCollection().AddActivity<CallService>().BuildServiceProvider();
         var declared = services.GetRequiredService<IActivityRegistry>().All.Single().Descriptor;
         var background = declared.Background! with { MaxAttempts = maxAttempts, FirstRetryDelayMilliseconds = firstDelaySeconds * 1000 };
-        return new(CallService.Type) { ActivationRegistration = new ActivityRegistration(declared with { Background = background }, _ => throw new NotSupportedException()) };
+        return new(CallService.Type) { ActivationRegistration = new ActivityRegistration(declared with { Background = background }, (_, _) => throw new NotSupportedException()) };
     }
 }

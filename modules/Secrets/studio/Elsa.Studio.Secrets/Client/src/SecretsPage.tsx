@@ -199,7 +199,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
         { id: "store", header: "Store", render: secret => labelStore(descriptors, secret.storeName) },
         { id: "scope", header: "Scope", priority: "low", render: secret => secret.scope || "None" },
         { id: "status", header: "Status", kind: "status", render: secret => <StatusChip tone={statusTone(secret.status)}>{statusLabel(secret.status)}</StatusChip> },
-        { id: "updated", header: "Updated", priority: "low", render: secret => <StudioTimestamp value={secret.updatedAt ?? secret.createdAt} format="date-time" fallback="Unavailable" invalidFallback="Unavailable" /> }
+        { id: "updated", header: "Updated", priority: "low", render: secret => <StudioTimestamp value={secret.updatedAt ?? secret.createdAt} format="short" fallback="Unavailable" invalidFallback="Unavailable" /> }
       ]} />
     {rotating ? <RotateSecretDialog key={rotating.id} secret={rotating} descriptors={descriptors}
       onCancel={() => setRotatingName(null)} onSave={request => saveRotation(rotating.name, request)} /> : null}

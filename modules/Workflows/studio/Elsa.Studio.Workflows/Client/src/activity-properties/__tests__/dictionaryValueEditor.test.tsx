@@ -5,18 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityInputDescriptor, StudioActivityPropertyEditorContribution } from "@elsa-workflows/studio-sdk";
 import { setNotifications } from "../../shared/notifications";
 import { DictionaryValueEditor } from "../DictionaryValueEditor";
-import { clearDictionaryEditorSession, clearDictionaryEditorSessionScope } from "../dictionaryEditorSession";
+import { InputDrafts, InputDraftsProvider } from "../inputDrafts";
 
 let root: Root;
 let container: HTMLDivElement;
 let testId = 0;
-let sessionKey = "";
+let drafts: InputDrafts;
 const notifications = { notify: vi.fn(() => ({ id: "copy", update() {}, dismiss() {} })), track: <T,>(work: Promise<T>) => work };
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
 beforeEach(() => {
   notifications.notify.mockClear(); setNotifications(notifications);
   testId++;
+  drafts = new InputDrafts();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -25,12 +26,17 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   container.remove();
-  clearDictionaryEditorSession(sessionKey);
   vi.restoreAllMocks();
   setNotifications(undefined);
   if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
   else Reflect.deleteProperty(navigator, "clipboard");
 });
+
+const textAreaEditor: StudioActivityPropertyEditorContribution = {
+  id: "test.text-area",
+  supports: () => true,
+  component: ({ value }) => <textarea value={String(value)} readOnly onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
+};
 
 describe("DictionaryValueEditor", () => {
   it("shows no error on a new row until the author leaves it with a value but no key", async () => {
@@ -124,6 +130,18 @@ describe("DictionaryValueEditor", () => {
     fill(valueInputs()[0], "application/json");
 
     expect(onChange).toHaveBeenLastCalledWith({ "Content-Type": "application/json" });
+  });
+
+  it("moves from the key to a single-line text area with Enter, and from there to a new entry", () => {
+    renderEditor({ value: { Accept: "text/plain" }, editors: [textAreaEditor] });
+
+    flushSync(() => { keyInputs()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+
+    const value = container.querySelector(".wf-dictionary-cell.value textarea")!;
+    expect(document.activeElement).toBe(value);
+
+    flushSync(() => { value.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    expect(keyInputs()).toHaveLength(2);
   });
 
   it("does not emit a case-insensitive duplicate-key edit", () => {
@@ -279,31 +297,71 @@ describe("DictionaryValueEditor", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it.each(["disposal", "session replacement", "value replacement"])("suppresses delayed JSON-copy feedback after %s", async change => {
+  it.each(["disposal", "value replacement"])("suppresses delayed JSON-copy feedback after %s", async change => {
     let finish!: () => void;
     const work = new Promise<void>(resolve => { finish = resolve; });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(() => work) } });
-    renderEditor({ value: { first: "one" }, variant: "expanded", sessionScope: "copy-first" });
+    renderEditor({ value: { first: "one" }, variant: "expanded" });
     click(tab("JSON")); click(button("Copy JSON"));
     if (change === "disposal") flushSync(() => root.render(<p>Another page</p>));
-    else renderEditor({ value: change === "value replacement" ? { second: "two" } : { first: "one" }, variant: "expanded", sessionScope: change === "session replacement" ? "copy-second" : "copy-first" });
+    else renderEditor({ value: { second: "two" }, variant: "expanded" });
     finish(); await work; await Promise.resolve();
     expect(notifications.notify).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("isolates private drafts by workflow session scope and clears a completed scope", () => {
-    renderEditor({ value: {}, sessionScope: "workflow-a" });
+  it("drops an unsaved entry when the stored value changes elsewhere, such as with Undo", () => {
+    renderEditor({ value: { a: "1" } });
     click(button("Add entry"));
+    fill(keyInputs()[1], "a");
+    expect(drafts.getSnapshot()).toHaveLength(1);
     unmountAndRemount(false);
 
-    renderEditor({ value: {}, sessionScope: "workflow-b" });
-    expect(keyInputs()).toHaveLength(0);
-    clearDictionaryEditorSessionScope("workflow-a");
+    renderEditor({ value: { b: "2" } });
+    expect(keyInputs().map(input => input.value)).toEqual(["b"]);
+    expect(drafts.getSnapshot()).toHaveLength(0);
+  });
+
+  it("keeps an unfinished row when a save returns the same value as a new object", () => {
+    renderEditor({ value: { a: "1" } });
+    click(button("Add entry"));
+    fill(valueInputs()[1], "2");
+    renderEditor({ value: { a: "1" } });
+    expect(valueInputs().map(input => input.value)).toEqual(["1", "2"]);
+    expect(drafts.getSnapshot()).toHaveLength(1);
+  });
+
+  it("has nothing unsaved after adding an empty row or showing a stored value that is invalid", () => {
+    renderEditor({ value: { count: 5 } });
+    expect(drafts.getSnapshot()).toHaveLength(0);
+    unmountAndRemount();
+    renderEditor({ value: {} });
+    click(button("Add entry"));
+    expect(drafts.getSnapshot()).toHaveLength(0);
+  });
+
+  it("keeps what the author typed while a read-only view shows another version", () => {
+    renderEditor({ value: { a: "1" } });
+    click(button("Add entry"));
+    fill(valueInputs()[1], "2");
+    renderEditor({ value: { a: "1" }, disabled: true });
+    expect(valueInputs().map(input => input.value)).toEqual(["1"]);
+    renderEditor({ value: { old: "0" }, disabled: true });
+    renderEditor({ value: { a: "1" } });
+    expect(valueInputs().map(input => input.value)).toEqual(["1", "2"]);
+  });
+
+  it("says below the inline table that the JSON of the expanded editor is not saved", () => {
+    renderEditor({ value: { a: "1" }, variant: "expanded" });
+    click(tab("JSON"));
+    fill(jsonEditor(), "{");
     unmountAndRemount(false);
 
-    renderEditor({ value: {}, sessionScope: "workflow-a" });
-    expect(keyInputs()).toHaveLength(0);
+    renderEditor({ value: { a: "1" } });
+    expect(container.querySelector(".wf-dictionary-unsaved")?.textContent).toContain("The JSON you typed for Headers is not saved yet.");
+    expect(valueInputs()[0].disabled).toBe(true);
+    expect(button("Add entry").disabled).toBe(true);
+    expect(drafts.getSnapshot()).toHaveLength(1);
   });
 });
 
@@ -314,7 +372,6 @@ function renderEditor({
   keyComparison = "ordinal",
   valueTypeName = "System.String",
   editors = [],
-  sessionScope = "dictionary-test-scope",
   onChange = vi.fn()
 }: {
   value: unknown;
@@ -323,11 +380,9 @@ function renderEditor({
   keyComparison?: "ordinal" | "ordinalIgnoreCase";
   valueTypeName?: string;
   editors?: StudioActivityPropertyEditorContribution[];
-  sessionScope?: string;
   onChange?: (value: unknown) => void;
 }) {
   const nodeId = `dictionary-test-${testId}`;
-  sessionKey = `${sessionScope}:${nodeId}:Headers`;
   const input: StudioActivityInputDescriptor = {
     name: "Headers",
     displayName: "Headers",
@@ -335,23 +390,22 @@ function renderEditor({
     uiSpecifications: { dictionary: { keyComparison } }
   };
   flushSync(() => root.render(
-    <DictionaryValueEditor
+    <InputDraftsProvider value={drafts}><DictionaryValueEditor
       input={input}
-      sessionScopeKey={sessionScope}
       valueTypeName={valueTypeName}
       value={value}
       editors={editors}
-      context={{ activity: { nodeId }, expressionDescriptors: [], readOnly: disabled }}
+      context={{ activity: { nodeId, headers: value }, expressionDescriptors: [], readOnly: disabled }}
       disabled={disabled}
       variant={variant}
       onChange={onChange}
-    />
+    /></InputDraftsProvider>
   ));
 }
 
-function unmountAndRemount(clearSession = true) {
+function unmountAndRemount(clearDrafts = true) {
   flushSync(() => root.unmount());
-  if (clearSession) clearDictionaryEditorSession(sessionKey);
+  if (clearDrafts) drafts = new InputDrafts();
   container.remove();
   container = document.createElement("div");
   document.body.appendChild(container);

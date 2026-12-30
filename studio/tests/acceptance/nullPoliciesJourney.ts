@@ -5,6 +5,7 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { activityEditorViews, editorViews, inspectorCloser } from "../workflowEditor";
+import { addDeclaration, chooseType, closeDeclaration, declarationRow, openDeclaration } from "../workflowData";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -296,30 +297,28 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await page.goto(`/workflows/definitions?definition=${workflow.definition.id}&section=editor&draft=${workflow.draft.id}`);
     const workflowViews = () => editorViews(page);
     const workflowSaved = () => api<{ state: { inputs: { referenceKey: string; name: string; type: { alias: string } }[]; outputs: { referenceKey: string; name: string; type: { alias: string } }[] } }>(`/design/workflows/drafts/${workflow.draft.id}`);
-    const workflowInputRow = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label="Input name"][value="${name}"]`) });
     async function workflowTab(name: "Inputs" | "Outputs") {
       await activate(workflowViews().getByRole("tab", { name, exact: true }), `Workflow ${name}`);
     }
-    async function setWorkflowInputType(name: string, alias: string) {
+    async function setWorkflowInputType(name: string, alias: string, label: string) {
       await workflowTab("Inputs");
-      const field = workflowInputRow(name).getByRole("combobox", { name: "Input type", exact: true });
-      await expect(field).toBeVisible(); await field.selectOption(alias);
+      await chooseType(await openDeclaration(page, name), label);
+      await closeDeclaration(page);
       await expect.poll(async () => (await workflowSaved()).state.inputs.find(input => input.referenceKey === name)?.type.alias).toBe(alias);
     }
     await workflowTab("Outputs");
     const outputSave = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/") && (response.request().postDataJSON().state?.outputs?.length ?? 0) > 0);
-    await activate(page.getByRole("button", { name: "Add output", exact: true }), "Add workflow output");
+    await addDeclaration(page, "output", "answer");
     const addedOutput = await outputSave; expect(addedOutput.ok()).toBe(true);
     expect(addedOutput.request().postDataJSON().state.outputs[0]).not.toHaveProperty("isNullable");
-    await page.getByRole("textbox", { name: "Output name", exact: true }).fill("answer");
     await expect.poll(async () => (await workflowSaved()).state.outputs[0]?.name).toBe("answer");
-    const outputType = () => page.getByRole("combobox", { name: "Output type", exact: true });
-    await expect(outputType()).toHaveValue("String"); await outputType().selectOption("Int32");
+    const setOutputType = async (label: string) => chooseType(await openDeclaration(page, "answer"), label);
+    await expect(declarationRow(page, "answer")).toContainText("String"); await setOutputType("Integer");
     await expect.poll(async () => (await workflowSaved()).state.outputs[0]?.type.alias).toBe("Int32");
     await page.reload(); await workflowTab("Outputs");
-    await expect(outputType()).toHaveValue("Int32"); await expect(page.getByText("Allow null", { exact: true })).toHaveCount(0);
+    await expect(declarationRow(page, "answer")).toContainText("Integer"); await expect(page.getByText("Allow null", { exact: true })).toHaveCount(0);
     await capture(page, info, "workflow-outputs-reopened");
-    await outputType().selectOption("String");
+    await setOutputType("String");
     await expect.poll(async () => (await workflowSaved()).state.outputs[0]?.type.alias).toBe("String");
     proof.workflowOutput = { addedRequest: addedOutput.request().postDataJSON(), restored: (await workflowSaved()).state.outputs[0] };
     await activate(page.getByRole("button", { name: "Test run", exact: true }), "Open Test Run");
@@ -341,9 +340,9 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     proof.workflowTest = await runWorkflowTest({ topic: null, count: null, payload: null, flag: null });
 
     await activate(page.getByRole("button", { name: "Hide results on the canvas", exact: true }), "Hide the results");
-    await setWorkflowInputType("count", "String");
+    await setWorkflowInputType("count", "String", "String");
     await page.reload(); await workflowTab("Inputs");
-    await expect(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("String");
+    await expect(declarationRow(page, "count")).toContainText("String");
     await activate(page.getByRole("button", { name: "Test run", exact: true }), "Reopen changed workflow Test Run");
     await activate(page.getByRole("button", { name: "Send null for Topic", exact: true }), "Send null for Topic");
     await activate(page.getByRole("button", { name: "Send null for Count", exact: true }), "Send null for changed Count");
@@ -352,23 +351,23 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-type-nullable");
     const changedWorkflow = await runWorkflowTest({ topic: null, count: null, payload: null, flag: false });
     await activate(page.getByRole("button", { name: "Hide results on the canvas", exact: true }), "Hide the results");
-    await setWorkflowInputType("count", "Int32");
+    await setWorkflowInputType("count", "Int32", "Integer");
     await activate(page.getByRole("button", { name: "Test run", exact: true }), "Reopen Int32 Test Run");
     await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-value-type-null");
     const retainedNull = await runWorkflowTest({ topic: null, count: null, payload: null, flag: false });
 
     await activate(page.getByRole("button", { name: "Hide results on the canvas", exact: true }), "Hide the results");
     await page.reload(); await workflowTab("Inputs");
-    await expect(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("Int32");
-    await expect(workflowInputRow("payload").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("Any");
+    await expect(declarationRow(page, "count")).toContainText("Integer");
+    await expect(declarationRow(page, "payload")).toContainText("JSON");
     await expect(page.getByText("Allow null", { exact: true })).toHaveCount(0);
     const persistedWorkflow = await workflowSaved();
     for (const member of [...persistedWorkflow.state.inputs, ...persistedWorkflow.state.outputs]) expect(member).not.toHaveProperty("isNullable");
     const collapseInspector = inspectorCloser(page);
     if (await collapseInspector.isVisible()) await activate(collapseInspector, "Close runtime pane before contract inspection");
-    await captureAt(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true }), "workflow-inputs-reopened");
-    await captureAt(workflowInputRow("payload").getByRole("combobox", { name: "Input type", exact: true }), "workflow-any-input-reopened");
-    await captureAt(workflowInputRow("flag").getByRole("combobox", { name: "Input type", exact: true }), "workflow-boolean-input-reopened");
+    await captureAt(declarationRow(page, "count"), "workflow-inputs-reopened");
+    await captureAt(declarationRow(page, "payload"), "workflow-any-input-reopened");
+    await captureAt(declarationRow(page, "flag"), "workflow-boolean-input-reopened");
     proof.workflowTypeRecovery = { changedWorkflow, retainedNull, persistedWorkflow };
 
     const promoted = await api<{ id: string }>(`/design/workflows/drafts/${workflow.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });

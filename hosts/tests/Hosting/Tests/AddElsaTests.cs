@@ -36,6 +36,16 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
+    public async Task Activities_from_a_source_need_no_class_each()
+    {
+        await using var app = await StartAsync(elsa => elsa.AddActivitySource<Calculations>().AddWorkflow<CalculationWorkflow>());
+
+        var result = await app.Runner.RunAsync<CalculationWorkflow, OrderRequest, int>(new("A-1", 3), cancellationToken: Token);
+
+        Assert.Equal((WorkflowRunStatus.Completed, 70), (result.Status, result.Output));
+    }
+
+    [Fact]
     public async Task A_request_can_have_properties_of_types_that_no_activity_takes()
     {
         var request = new ShipmentRequest(new("Utrecht"), Shipping.Express, Fallback: null, [new("Breda")], [Shipping.Standard]);
@@ -165,9 +175,35 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
-    public async Task The_HelloElsa_sample_runs()
+    public async Task A_secret_for_an_input_that_is_not_marked_as_a_credential_is_refused_at_start()
     {
-        var start = new ProcessStartInfo("dotnet", [Path.Join(AppContext.BaseDirectory, "HelloElsa.dll")])
+        await using var app = Build(elsa => elsa.ApplyMigrationsAtStart().AddActivity<PrintLabel>().AddWorkflow<SecretLabelWorkflow>());
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync(Token));
+
+        Assert.Contains("[ActivityInput(IsCredential = true)]", refused.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_HelloElsa_sample_runs() =>
+        Assert.Contains("Completed: Hello, Ada!", await RunSampleAsync("HelloElsa"), StringComparison.Ordinal);
+
+    [Fact]
+    public async Task The_ApiActivities_sample_calls_with_a_secret_and_goes_on_after_a_restart()
+    {
+        var output = await RunSampleAsync("ApiActivities");
+
+        Assert.Matches("(?s)Price: 12\\.5.*Suspended.*ORDER-1 is on its way with TRACK-1", output);
+
+        var databases = _directory.GetFiles();
+        Assert.NotEmpty(databases);
+        Assert.All(databases, database =>
+            Assert.DoesNotContain("s3cret-shop-key", File.ReadAllText(database.FullName), StringComparison.Ordinal));
+    }
+
+    private async Task<string> RunSampleAsync(string name)
+    {
+        var start = new ProcessStartInfo("dotnet", [Path.Join(AppContext.BaseDirectory, $"{name}.dll")])
         {
             WorkingDirectory = _directory.FullName,
             RedirectStandardOutput = true
@@ -177,7 +213,7 @@ public sealed class AddElsaTests : IDisposable
         await sample.WaitForExitAsync(Token);
 
         Assert.Equal(0, sample.ExitCode);
-        Assert.Contains("Completed: Hello, Ada!", output, StringComparison.Ordinal);
+        return output;
     }
 
     public void Dispose()

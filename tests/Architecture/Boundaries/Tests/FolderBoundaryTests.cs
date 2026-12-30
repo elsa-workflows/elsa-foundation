@@ -25,6 +25,8 @@ public sealed class FolderBoundaryTests
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Activities.Http"),
         ("Elsa.Integrations.Connectors.Slack", "Elsa.Activities.Http"),
         ("Elsa.Integrations.Sdk", "Elsa.Activities.Http"),
+        // The generator runs in the compiler of a connector, never in an app. A copy in the SDK's own package would run twice in a project that also uses Elsa.Hosting.
+        ("Elsa.Integrations.Sdk", "Elsa.Workflows.Design.CodeGeneration"),
         // OAuth2 also uses the built-in connection services.
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Connections"),
         ("Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation"),

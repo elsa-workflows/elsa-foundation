@@ -34,23 +34,65 @@ public sealed class ActivityRegistryTests
     }
 
     [Fact]
-    public void Reads_data_activities_again_after_the_source_changes()
+    public void Reads_a_source_once_and_names_it_as_the_provider()
     {
-        var source = new TestSource();
-        var registry = new ActivityRegistry([], [source]);
-        Assert.Empty(registry.All);
-
         var published = Register("Acme.Invoice", "1.0.0");
-        source.Published = [published];
+        var source = new TestSource(published);
+        var registry = new ActivityRegistry([], [source]);
 
         Assert.Same(published, Assert.Single(registry.All));
         Assert.Same(published, registry.Find("Acme.Invoice", "1.0.0"));
+        Assert.Equal(1, source.Reads);
+        Assert.Equal(typeof(TestSource), published.ProvidedBy);
     }
 
     [Fact]
-    public void Refuses_CLR_keys_invalid_versions_and_duplicate_pins()
+    public void Refuses_what_only_a_class_can_give()
     {
-        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Activities.Invoice", "1.0.0")]));
+        var invoice = Register("Acme.Invoice", "1.0.0").Descriptor;
+
+        Assert.Contains("has children, so it needs a class", Refusal(invoice with { Kind = ActivityKind.Composite }), StringComparison.Ordinal);
+        Assert.Contains("write a class for another one", Refusal(invoice with { Inputs = [new("Order", "Acme.Order", true)] }), StringComparison.Ordinal);
+        Assert.Contains("cannot accept a secret", Refusal(invoice with { Inputs = [new("Pin", "Int32", true, IsCredential: true)] }), StringComparison.Ordinal);
+        Assert.Contains("more than one input with key 'Note'", Refusal(invoice with { Inputs = [new("Note", "String", true), new("Note", "Int32", true)] }), StringComparison.Ordinal);
+
+        static string Refusal(ActivityDescriptor descriptor) => Assert.Throws<ArgumentException>(() =>
+            new ActivityRegistration(descriptor, (_, _) => throw new InvalidOperationException("Not created."))).Message;
+    }
+
+    [Fact]
+    public void An_input_is_read_as_its_declared_type_and_a_mistake_names_the_activity()
+    {
+        var descriptor = Register("Acme.Invoice", "1.0.0").Descriptor with
+        {
+            Inputs = [new("Amount", "Int32", true), new("Copies", "Int32", false)]
+        };
+        var inputs = new ActivityInputs(descriptor, new Dictionary<string, object?> { ["Amount"] = 3 });
+
+        Assert.Equal(3, inputs.Get<int>("Amount"));
+        Assert.Null(inputs.Get<int?>("Copies"));
+        Assert.Equal("Acme.Invoice's input 'Copies' has no value. Read it as Int32?.", Mistake(() => inputs.Get<int>("Copies")));
+        Assert.Equal("Acme.Invoice's input 'Amount' is Int32, not String.", Mistake(() => inputs.Get<string>("Amount")));
+        Assert.Equal("Acme.Invoice has no input 'Total'.", Mistake(() => inputs.Get<int?>("Total")));
+
+        static string Mistake(Action read) => Assert.Throws<InvalidOperationException>(read).Message;
+    }
+
+    [Fact]
+    public void A_key_can_have_a_group_between_its_owner_and_its_name() =>
+        Assert.NotNull(new ActivityRegistry([Register("Acme.Orders.CreateInvoice", "1.0.0")]).Find("Acme.Orders.CreateInvoice", "1.0.0"));
+
+    [Theory]
+    [InlineData("Invoice")]
+    [InlineData("Acme.Billing.Orders.Invoice")]
+    [InlineData("Acme..Invoice")]
+    [InlineData("Acme.orders.Invoice")]
+    public void Refuses_a_key_of_another_form(string key) =>
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register(key, "1.0.0")]));
+
+    [Fact]
+    public void Refuses_invalid_versions_and_duplicate_pins()
+    {
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0")]));
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0.0"), Register("Acme.Invoice", "1.0.0+build")]));
     }
@@ -249,13 +291,17 @@ public sealed class ActivityRegistryTests
     private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
         new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
             SideEffectProfile.ReplaySafe, false, false, null, new ActivityPresentation("Invoice")),
-            _ => throw new InvalidOperationException("Registry queries must not activate an activity."), unavailable);
+            (_, _) => throw new InvalidOperationException("Registry queries must not activate an activity."), unavailable);
 
-    private sealed class TestSource : IActivitySource
+    private sealed class TestSource(params ActivityRegistration[] published) : IActivitySource
     {
-        public IReadOnlyList<ActivityRegistration> Published { get; set; } = [];
+        public int Reads { get; private set; }
 
-        public IEnumerable<ActivityRegistration> Activities() => Published;
+        public IEnumerable<ActivityRegistration> Activities()
+        {
+            Reads++;
+            return published;
+        }
     }
 
     private sealed class InvoiceSequence

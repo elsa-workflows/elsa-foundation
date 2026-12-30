@@ -240,6 +240,10 @@ Elsa.Activities.ActivityInputSourceFacts.IsProtected.init -> void
 Elsa.Activities.ActivityInputSourceFacts.Source.get -> Elsa.Activities.ActivityInputSource
 Elsa.Activities.ActivityInputSourceFacts.Source.init -> void
 Elsa.Activities.ActivityInputUIHints
+Elsa.Activities.ActivityInputs
+Elsa.Activities.ActivityInputs.ActivityInputs(Elsa.Activities.ActivityDescriptor! activity, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! values) -> void
+Elsa.Activities.ActivityInputs.Get<T>(string! key) -> T?
+Elsa.Activities.ActivityInputs.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
 Elsa.Activities.ActivityInvocationIdentity
 Elsa.Activities.ActivityInvocationIdentity.<Clone>$() -> Elsa.Activities.ActivityInvocationIdentity!
 Elsa.Activities.ActivityInvocationIdentity.ActivityInvocationIdentity(string! ArtifactId, string! ArtifactHash, string! NodeId, string! TenantId, string! SubjectId) -> void
@@ -373,20 +377,22 @@ Elsa.Activities.ActivityPresentation.Name.init -> void
 Elsa.Activities.ActivityPresentation.Palette.get -> Elsa.Activities.ActivityPaletteDescriptor?
 Elsa.Activities.ActivityPresentation.Palette.init -> void
 Elsa.Activities.ActivityRegistration
-Elsa.Activities.ActivityRegistration.ActivityRegistration(Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
+Elsa.Activities.ActivityRegistration.ActivityRegistration(Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.ActivityInputs!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
 Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implementationType, Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
 Elsa.Activities.ActivityRegistration.BeforeExecution.get -> Elsa.Activities.ActivityPreExecutionCheck?
 Elsa.Activities.ActivityRegistration.BeforeExecution.init -> void
 Elsa.Activities.ActivityRegistration.CompositeInputRetry.get -> (bool OnStart, bool OnBodyCompleted)
-Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -> Elsa.Activities.IActivityImplementation!
+Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services, Elsa.Activities.ActivityInputs? inputs = null) -> Elsa.Activities.IActivityImplementation!
 Elsa.Activities.ActivityRegistration.Descriptor.get -> Elsa.Activities.ActivityDescriptor!
 Elsa.Activities.ActivityRegistration.FindInputMember(string! key) -> System.Reflection.PropertyInfo?
+Elsa.Activities.ActivityRegistration.FindInputType(string! key) -> System.Type?
 Elsa.Activities.ActivityRegistration.ImplementationType.get -> System.Type?
 Elsa.Activities.ActivityRegistration.KeyPrefix.get -> string?
 Elsa.Activities.ActivityRegistration.LowercaseResultMaps.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Activities.ActivityRegistration.LowercaseResultMaps.init -> void
 Elsa.Activities.ActivityRegistration.PreservingResultPaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Activities.ActivityRegistration.PreservingResultPaths.init -> void
+Elsa.Activities.ActivityRegistration.ProvidedBy.get -> System.Type?
 Elsa.Activities.ActivityRegistration.Unavailable.get -> string?
 Elsa.Activities.ActivityRegistration.UnavailableFor(Elsa.Activities.ActivityRuntimeCapabilities! capabilities) -> string?
 Elsa.Activities.ActivityRegistration.UsesInvocationIdentity.get -> bool
@@ -1076,6 +1082,7 @@ const Elsa.Activities.ActivityFault.CategoryMetadataKey = "fault.category" -> st
 const Elsa.Activities.ActivityFault.FaultTypeMetadataKey = "fault.type" -> string!
 const Elsa.Activities.ActivityInputUIHints.CheckList = "checklist" -> string!
 const Elsa.Activities.ActivityInputUIHints.Dropdown = "dropdown" -> string!
+const Elsa.Activities.ActivityInputUIHints.MultiLine = "multiline" -> string!
 const Elsa.Activities.ActivityKeyRegistry.MaxKeyBytes = 256 -> int
 const Elsa.Activities.ActivityRegistry.CatalogConsumer = "elsa.activity-registry" -> string!
 override Elsa.Activities.ActivityCaseOutcomeDescriptor.Equals(object? obj) -> bool

@@ -86,6 +86,14 @@ public sealed class WorkflowBuilderTests
     }
 
     [Fact]
+    public void An_expression_refuses_a_secret_as_an_argument()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new SecretArgumentWorkflow().Compile());
+
+        Assert.Contains("cannot take a secret", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Return_refuses_a_value_of_another_type()
     {
         var exception = Assert.Throws<ArgumentException>(() => new WrongReturnWorkflow().Compile());
@@ -373,6 +381,12 @@ public sealed class WorkflowBuilderTests
     {
         protected override void Build(IWorkflowBuilder<RequestFields, bool> workflow) =>
             workflow.Return(workflow.Expression<bool>("JavaScript", "args.enabled", ("enabled", workflow.From(request => request.Details.IsEnabled))));
+    }
+
+    private sealed class SecretArgumentWorkflow : WorkflowDefinition<RequestFields, string>
+    {
+        protected override void Build(IWorkflowBuilder<RequestFields, string> workflow) =>
+            workflow.Return(workflow.Expression<string>("JavaScript", "args.key", ("key", workflow.Secret("shop-api-key"))));
     }
 
     private sealed class WrongReturnWorkflow : WorkflowDefinition<RequestFields, string>

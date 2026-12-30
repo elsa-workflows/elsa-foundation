@@ -10,7 +10,7 @@ public sealed partial class EfStore
             turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
             turn.Consumed.Count + turn.Sent.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
-                turn.Journal, Held: turn.Held) { Command = recover, FoundationRootOperator = command })
+                turn.Journal, Held: turn.Held) { Command = recover })
             throw RootShape();
         var retriesFailed = facts.RestoresFailedDelivery(command.Operator);
         if (command.Operator.RecoverMode == ParkRecoveryMode.Retry && !retriesFailed) throw RootShape();

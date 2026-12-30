@@ -905,7 +905,7 @@ public sealed class SelectiveItemRetryTests
         Assert.NotNull(source.RecoveryInputs);
 
         var registrations = registry.All.Select(registration => registration.Descriptor.Type == "Tests.Leaf"
-            ? new Activities.ActivityRegistration(registration.Descriptor, registration.Create, registration.Unavailable, registration.KeyPrefix)
+            ? new Activities.ActivityRegistration(registration.ImplementationType!, registration.Descriptor, services => registration.Create(services), registration.Unavailable, registration.KeyPrefix)
             {
                 BeforeExecution = new(_ => new("item.refused", "The installed input policy refuses this item."))
             }

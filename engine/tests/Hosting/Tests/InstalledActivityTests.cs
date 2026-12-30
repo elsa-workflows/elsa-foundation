@@ -1472,7 +1472,7 @@ public sealed class InstalledActivityTests
             Outputs = [.. contract.Result.Projections.Values.Select(projection =>
                 new Declared.ActivityOutputDescriptor(projection.Key, "Object", projection.Path, projection.IsRequired))],
             Background = node.ExecutionPlacement == ActivityExecutionPlacement.Background ? new Declared.BackgroundPlacement(null, 0, null) : null
-        }, installed.Create);
+        }, services => installed.Create(services));
     }
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, Declared.SideEffectProfile sideEffects = Declared.SideEffectProfile.External,

@@ -23,6 +23,9 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
 - **Kind:** Authoring metadata source.
 - **Signature:** `IEnumerable<IExpressionDescriptor> GetDescriptors()`.
 - **Consumed by:** `ExpressionDescriptorRegistry`, which creates a startup snapshot.
+- **Texts in `Properties`:** `Description` explains the language in the picker. `ShortName`, such as
+  `JS`, stands on the button inside a property field; without it the button shows `DisplayName`, cut
+  off when it is long.
 
 ### `IExpressionToolingProvider` *(Core — `Elsa.Expressions.Core`)*
 

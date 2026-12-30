@@ -1,8 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Actors.Core;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -76,7 +74,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
 
     internal Message ToMessage()
     {
-        if (DeadLettered) throw BadTicket();
+        RequireActive();
         return new Message(Id, Target, Kinds.Publish, Sender: Author is null ? null : Target.Id, KeepUntil: ReceiptUntil)
         {
             FoundationPublish = new(QualifiedKey, EventId, Incarnation, Authored: Author),
@@ -93,20 +91,13 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     /// <summary>The message that lets the owner of the target deliver this event.</summary>
     internal StoredMessage NewMessage()
     {
-        if (DeadLettered) throw BadTicket();
+        RequireActive();
         return new()
         {
             Id = Id, InboxScope = Scope, Target = Target.Id, Partition = Target.Partition, Kind = Kinds.Publish, Start = Header(Initial),
             Payload = Payload.Text, KeepUntil = ReceiptUntil
         };
     }
-
-    /// <summary>The record of how far this event has been delivered.</summary>
-    internal EventDispatchEntity NewDispatch() => new() { Occurrence = Occurrence, Ticket = Id, Target = Target.Id, Partition = Target.Partition };
-
-    internal IQueryable<EventDispatchEntity> PendingDispatch(EngineDbContext engine) => engine.Set<EventDispatchEntity>()
-        .Where(row => row.Occurrence == Occurrence && row.Ticket == Id && row.Target == Target.Id && row.Partition == Target.Partition &&
-            row.Status == (int)Contract.PublicationStatus.Pending);
 
     /// <summary>Marks the ticket as taken by the owner that holds the partition at <paramref name="epoch"/>. False when it already was.</summary>
     internal async Task<bool> ReserveAsync(EngineDbContext engine, long epoch, CancellationToken token) =>
@@ -139,22 +130,10 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
                 .SetProperty(row => row.Payload, (string?)null).SetProperty(row => row.Start, (string?)null), token) == 1;
     }
 
-    /// <summary>
-    /// Gives up on delivering the event. The ticket of a workflow stays for an hour, outside the inbox of that workflow, which can then be deleted.
-    /// </summary>
-    internal async Task<bool> DeadLetterAsync(EngineDb db, EngineDbContext engine, bool fromPark, CancellationToken token)
+    /// <summary>Settles an outside ticket or retains an author's ticket off its inbox for one hour.</summary>
+    internal async Task<bool> AbandonAsync(EngineDb db, EngineDbContext engine, bool fromPark, CancellationToken token)
     {
-        if (DeadLettered) throw BadTicket();
-        if (!Initial && await PendingDispatch(engine)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, (int)Contract.PublicationStatus.DeadLettered), token) != 1)
-            return false;
-        if (!(Author is null ? await SettleAsync(engine, epoch: null, token) : await PutAsideAsync(db, engine, fromPark, token))) return false;
-        await RootEventStarts.DiscardStagedMatchesAsync(engine, Occurrence, token);
-        return true;
-    }
-
-    private async Task<bool> PutAsideAsync(EngineDb db, EngineDbContext engine, bool fromPark, CancellationToken token)
-    {
+        if (Author is null) return await SettleAsync(engine, epoch: null, token);
         var until = checked(await EngineDialect.For(db).ReadTimeAsync(db, token) + (long)AuthoredDeadLetterWindow.TotalMilliseconds);
         var (publisher, header) = (Publisher(Target.Partition).Id, Header(Initial, Target.Id));
         var row = fromPark ? Stored(engine).Where(row => row.Done && row.KeptBy == (short)ParkKeepReason.Consumed) : Pending(engine);
@@ -168,6 +147,11 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
             row.Attempts == Attempts && row.Kind == Kinds.Publish);
 
     private IQueryable<StoredMessage> Pending(EngineDbContext engine) => Stored(engine).Where(row => !row.Done);
+
+    internal void RequireActive()
+    {
+        if (DeadLettered) throw BadTicket();
+    }
 
     private static StoreFormatException BadTicket() => new("The durable public Event publication ticket has an invalid shape.");
 }

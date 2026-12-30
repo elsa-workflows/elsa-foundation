@@ -681,15 +681,6 @@ internal static partial class NativeExecutableMapper
             var descriptor = registration.Descriptor;
             if (source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
-            Type? nullPolicyClass = null;
-            if (registration is { ImplementationType: { } implementation } && !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
-            {
-                var waiting = typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation);
-                if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting && waiting ||
-                    registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf && !waiting)
-                    nullPolicyClass = implementation;
-            }
-
             return new(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             {
                 Outcomes = [.. ResolveOutcomes(source, registration).Order(StringComparer.Ordinal)],
@@ -697,8 +688,7 @@ internal static partial class NativeExecutableMapper
                 RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                     .OrderBy(output => output.Key, StringComparer.Ordinal)
                     .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
-                RequiredNullRefusals = nullPolicyClass is null ? Native.HostedActivityRef.NoRequiredNullRefusals
-                    : RegisteredLeafInvocation.RequiredNullRefusals(nullPolicyClass, descriptor, defaultOnNull),
+                RequiredNullRefusals = RegisteredLeafInvocation.RequiredNullRefusals(registration, defaultOnNull),
                 ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                     .Order(StringComparer.Ordinal).ToArray(),
                 PreserveAbsentCaptures = registration.PreservingResultPaths,
@@ -1203,7 +1193,7 @@ internal static partial class NativeExecutableMapper
                 case RuntimeInputBindingSource.Expression:
                     return HostExpression(binding, node, input, scope);
                 case RuntimeInputBindingSource.SecretRead:
-                    throw NativeMappingRefusedException.Binding(node, input, "Secrets are outside release 1 on this host. Type the value in, or use a variable.");
+                    throw NativeMappingRefusedException.Binding(node, input, "Only an input that its activity marks as a credential takes a secret. Add [ActivityInput(IsCredential = true)] to it.");
                 default:
                     throw NativeMappingRefusedException.Binding(node, input, $"A {binding.Source} binding does not run on this host. Bind the input another way.");
             }

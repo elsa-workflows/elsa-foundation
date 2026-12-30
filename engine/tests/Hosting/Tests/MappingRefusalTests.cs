@@ -30,10 +30,10 @@ public sealed class MappingRefusalTests
     public void A_module_refusal_reaches_publication_with_the_node_named()
     {
         const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
-        var descriptor = new Elsa.Activities.ActivityDescriptor(Types.CompensationScope, BuiltInVersion, Elsa.Activities.ActivityKind.Composite,
+        var descriptor = new Elsa.Activities.ActivityDescriptor(Types.CompensationScope, BuiltInVersion, Elsa.Activities.ActivityKind.Leaf,
             [], [], ["Done"], [], null, false, Elsa.Activities.SideEffectProfile.External, false, false, null, new("Compensation Scope"));
         var registry = new Elsa.Activities.ActivityRegistry([new Elsa.Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Publication must not create activities."), reason)]);
+            (_, _) => throw new InvalidOperationException("Publication must not create activities."), reason)]);
         var executable = Executable(Node("compensate", Types.CompensationScope));
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));

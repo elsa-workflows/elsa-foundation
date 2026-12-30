@@ -523,12 +523,12 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
   const collectionColumns: StudioCollectionPageColumn<DecisionAsset>[] = recycleBin
     ? [
       { id: "decision", header: "Decision", render: item => item.name, detail: item => item.description ? <span className="decision-muted">{item.description}</span> : null },
-      { id: "recycled", header: "Recycled", render: item => <StudioTimestamp value={item.deletedAt} fallback="Recycled" invalidFallback="Invalid Date" /> }
+      { id: "recycled", header: "Recycled", render: item => <StudioTimestamp value={item.deletedAt} format="short" fallback="Recycled" invalidFallback="Invalid Date" /> }
     ]
     : [
       { id: "decision", header: "Decision", render: item => <button type="button" className="decision-link studio-row-link" onClick={() => navigate(path(item.id))}>{item.name}</button>, detail: item => item.description ? <span className="decision-muted">{item.description}</span> : null },
       { id: "status", header: "Status", kind: "status", render: item => `${item.publishedVersionId ? "Published · Draft available" : "Unpublished"}${item.isSensitive ? " · Protected" : ""}` },
-      { id: "updated", header: "Updated", render: item => <StudioTimestamp value={item.updatedAt} fallback="—" invalidFallback="Invalid Date" /> }
+      { id: "updated", header: "Updated", render: item => <StudioTimestamp value={item.updatedAt} format="short" fallback="—" invalidFallback="Invalid Date" /> }
     ];
   if (isNew && !metadataEntered) return <StudioPage className="decisions-page" aria-label="New decision">
     {can(api, "decisions:manage") ? <StudioNewResourceDialog title="New decision" onCancel={() => { focusCollectionOnLoad.current = true; navigate(path()); }}

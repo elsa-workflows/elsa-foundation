@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatStudioDate, formatStudioDateParts, getStudioTimeZonePreference, isStudioTimeZone, localDateTimeToIso, setStudioTimeZonePreference, studioLocalDateTime, studioTimeZoneStorageKey, useStudioTimeZone } from "../sdk/timeZone";
+import { formatStudioDate, formatStudioDateParts, formatStudioShortDate, getStudioTimeZonePreference, isStudioTimeZone, localDateTimeToIso, setStudioTimeZonePreference, studioLocalDateTime, studioTimeZoneStorageKey, useStudioTimeZone } from "../sdk/timeZone";
 
 beforeEach(() => { localStorage.clear(); setStudioTimeZonePreference("browser"); });
 afterEach(() => { vi.restoreAllMocks(); setStudioTimeZonePreference("browser"); localStorage.clear(); });
@@ -24,6 +24,24 @@ describe("Studio date conversion", () => {
     const wall = studioLocalDateTime(original, "Europe/Amsterdam");
     expect(wall).toBe("2026-10-25T02:30:00.1234567");
     expect(localDateTimeToIso(wall, "Europe/Amsterdam", original)).toBe("2026-10-25T02:30:00.1234567+01:00");
+  });
+  it.each([
+    ["2026-12-29T19:53:50Z", 0],
+    ["2026-12-29T22:59:59Z", 0],
+    ["2026-12-29T23:00:00Z", 1],
+    ["2026-12-28T00:11:03Z", -1]
+  ])("names the day of %s in the selected zone", (value, daysFromToday) => {
+    const day = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(daysFromToday, "day");
+    const time = new Intl.DateTimeFormat(undefined, { timeZone: "Europe/Amsterdam", timeStyle: "short" }).format(new Date(value));
+    expect(formatStudioShortDate(new Date(value), new Date("2026-12-29T20:51:00Z"), "Europe/Amsterdam")).toBe(`${day}, ${time}`);
+  });
+  it.each([
+    ["2026-12-27T22:11:03Z", undefined],
+    ["2026-12-31T23:30:00Z", 2027],
+    ["2025-12-29T19:53:50Z", 2025]
+  ])("shows the year of %s only when it isn't this year", (value, year) => {
+    const text = formatStudioShortDate(new Date(value), new Date("2026-12-29T20:51:00Z"), "Europe/Amsterdam");
+    expect(text.match(/\d{4}/)?.[0]).toBe(year?.toString());
   });
   it("shows explicit offsets including historical second offsets", () => {
     expect(formatStudioDate("2026-01-15T12:30:00Z", "Europe/Amsterdam")).toContain("UTC+01:00");

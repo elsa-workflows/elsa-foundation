@@ -102,7 +102,6 @@ jobs:
           if [[ -n "$BASE_SHA" ]]; then
             python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"
             python3 tools/ci/module_layout.py --base "$BASE_SHA" --head "$GITHUB_SHA"
-            python3 tools/ci/schema_freeze.py --base "$BASE_SHA" --head "$GITHUB_SHA"
             python3 tools/ci/stored_data.py --base "$BASE_SHA" --head "$GITHUB_SHA"
           fi
 

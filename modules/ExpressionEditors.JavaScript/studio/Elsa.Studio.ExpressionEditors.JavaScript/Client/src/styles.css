@@ -4,19 +4,6 @@
   min-inline-size: 0;
 }
 
-.js-expression-editor.compact .studio-code-editor-rich .cm-editor,
-.js-expression-editor.compact .studio-code-editor-preview,
-.js-expression-editor.compact .studio-code-editor-input {
-  border: 0;
-  border-radius: var(--studio-radius-sm);
-}
-
-.js-expression-editor.compact .studio-code-editor-rich .cm-content,
-.js-expression-editor.compact .studio-code-editor-preview,
-.js-expression-editor.compact .studio-code-editor-input {
-  padding: 0.5rem 8.25rem 0.5rem 0.625rem;
-}
-
 .js-expression-expanded {
   display: grid;
   min-block-size: 0;

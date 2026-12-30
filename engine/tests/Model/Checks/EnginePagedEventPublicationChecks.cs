@@ -254,6 +254,12 @@ internal static partial class EngineAuthoredEventChecks
             Check(successor.Seq > decoded.Sequence && successor.Attempts == 0 && successor.Seen == 0 && successor.Trial == 0 &&
                 !await decoded.ReserveAsync(engine, trialEpoch, token),
                 "a same-key successor has a new sequence and an old reservation cannot claim it");
+            Check(!await (decoded with { Id = "another-ticket" }).PendingDispatch(engine).AnyAsync(token),
+                "the same occurrence cannot give a different ticket the pending dispatch");
+            Check(!await decoded.DeadLetterAsync(db, engine, fromPark: false, token) &&
+                !await decoded.PendingDispatch(engine).AnyAsync(token) && !(await ReadTicketAsync(db)).Done,
+                "a stale sequence refuses settlement after the dispatch update and leaves the successor pending");
+            await tx.RollbackAsync(token);
         }
         Check(await PageAsync(replay: true) == first && await CountDeliveriesAsync() == 1,
             "a page that starts again from an obsolete cursor does not enqueue an occurrence twice");

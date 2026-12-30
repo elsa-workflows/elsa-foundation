@@ -8,8 +8,8 @@ namespace Elsa.Activities.Design.Api.Tests;
 
 /// <summary>
 /// #1164: the authoring catalog exposes provenance per persisted entry — the version's persisted
-/// SourceKind/SourceId plus, for registered activity classes only, the shell feature id that provides the
-/// class. Other rows keep source provenance with a null feature id; built-in
+/// SourceKind/SourceId plus, for registered activities only, the shell feature id that provides
+/// it. Other rows keep source provenance with a null feature id; built-in
 /// engine-intrinsic entries carry no provenance at all.
 /// </summary>
 public sealed class ActivityAuthoringCatalogProvenanceTests
@@ -45,6 +45,17 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
     }
 
     [Fact]
+    public async Task An_activity_from_a_source_is_provided_by_the_feature_of_its_source()
+    {
+        var resolver = new RecordingResolver("ActivitiesAcme");
+
+        var view = await ListAsync(resolver, module => module.AddActivitySource<Requests>());
+
+        Assert.Equal("ActivitiesAcme", Assert.Single(view.Activities, activity => activity.ActivityTypeKey == RegisteredActivityTypeKey).Provenance!.FeatureId);
+        Assert.Equal([typeof(Requests)], resolver.ResolvedTypes);
+    }
+
+    [Fact]
     public async Task Built_in_intrinsic_rows_carry_no_provenance()
     {
         var view = await ListAsync(new RecordingResolver("ActivitiesAcme"));
@@ -54,7 +65,7 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
         Assert.All(intrinsics, activity => Assert.Null(activity.Provenance));
     }
 
-    private static async Task<ActivityAuthoringCatalogView> ListAsync(IActivityFeatureAttributionResolver resolver)
+    private static async Task<ActivityAuthoringCatalogView> ListAsync(IActivityFeatureAttributionResolver resolver, Action<IServiceCollection>? install = null)
     {
         var registeredDefinition = new ActivityDefinition
         {
@@ -85,7 +96,9 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
             SourceId = "catalog/approvals.json",
         };
 
-        await using var module = new ServiceCollection().AddActivity<SendRequest>().BuildServiceProvider();
+        var services = new ServiceCollection();
+        (install ?? (module => module.AddActivity<SendRequest>()))(services);
+        await using var module = services.BuildServiceProvider();
         return await CatalogReaderFixture.ListAsync([registeredDefinition, graphDefinition], [registeredVersion, graphVersion], resolver,
             activityRegistry: module.GetRequiredService<IActivityRegistry>());
     }
@@ -95,6 +108,15 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
     private sealed class SendRequest : Activity<ActivityUnit>
     {
         protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    private sealed class Requests : IActivitySource
+    {
+        public IEnumerable<ActivityRegistration> Activities() =>
+        [
+            new(new(RegisteredActivityTypeKey, "1.0.0", ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.External,
+                false, false, null, new("Send Request")), (_, _) => throw new NotSupportedException())
+        ];
     }
 
     private sealed class RecordingResolver(string featureId) : IActivityFeatureAttributionResolver

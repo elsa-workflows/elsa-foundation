@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 .HasAnnotation("ProductVersion", "10.0.10")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
-            modelBuilder.Entity("Elsa.Persistence.EntityFramework.SchemaFinalization.EfDatabaseIdentityRow", b =>
+            modelBuilder.Entity("Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfDatabaseIdentityRow", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("int");
@@ -44,7 +44,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                     b.ToTable("__ElsaDatabaseIdentity_ElsaEngine", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Persistence.EntityFramework.SchemaFinalization.EfSchemaFinalizationRecordRow", b =>
+            modelBuilder.Entity("Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaFinalizationRecordRow", b =>
                 {
                     b.Property<string>("Family")
                         .HasMaxLength(128)
@@ -934,6 +934,11 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                         .IsConcurrencyToken()
                         .HasColumnType("longblob");
 
+                    b.Property<bool>("IsCommand")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tinyint(1)")
+                        .HasComputedColumnSql("`InboxScope` = -4 AND `Id` >= 'operator/' AND `Id` < 'operator0'");
+
                     b.Property<long>("JobGeneration")
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);
@@ -1006,7 +1011,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
 
                     b.HasIndex(new[] { "Done", "Partition", "Target", "Seq" }, "IX_elsa_engine_message_Partition_Target_Seq");
 
-                    b.HasIndex(new[] { "InboxScope", "Done", "Partition", "Target", "Seq", "Due" }, "IX_elsa_engine_message_Pending");
+                    b.HasIndex(new[] { "IsCommand", "Done", "Partition", "Target", "Seq", "Due" }, "IX_elsa_engine_message_Pending");
 
                     b.HasIndex(new[] { "InboxScope", "Partition", "Target", "Id" }, "IX_elsa_engine_message_Self");
 
