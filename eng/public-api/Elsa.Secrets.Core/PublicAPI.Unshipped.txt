@@ -196,9 +196,9 @@ Elsa.Secrets.Core.Secret.Description.get -> string?
 Elsa.Secrets.Core.Secret.Description.set -> void
 Elsa.Secrets.Core.Secret.DisplayName.get -> string!
 Elsa.Secrets.Core.Secret.DisplayName.set -> void
+Elsa.Secrets.Core.Secret.GetLatestActiveVersion(System.DateTimeOffset now) -> Elsa.Secrets.Core.SecretVersion?
 Elsa.Secrets.Core.Secret.Id.get -> string!
 Elsa.Secrets.Core.Secret.Id.set -> void
-Elsa.Secrets.Core.Secret.LatestActiveVersion.get -> Elsa.Secrets.Core.SecretVersion?
 Elsa.Secrets.Core.Secret.Name.get -> string!
 Elsa.Secrets.Core.Secret.Name.set -> void
 Elsa.Secrets.Core.Secret.NextVersion(Elsa.Secrets.Core.SecretPayload! payload, System.DateTimeOffset? expiresAt, System.DateTimeOffset now) -> Elsa.Secrets.Core.SecretVersion!
@@ -214,6 +214,7 @@ Elsa.Secrets.Core.Secret.Tags.get -> System.Collections.Generic.HashSet<string!>
 Elsa.Secrets.Core.Secret.Tags.set -> void
 Elsa.Secrets.Core.Secret.TenantId.get -> string!
 Elsa.Secrets.Core.Secret.TenantId.set -> void
+Elsa.Secrets.Core.Secret.ToMetadata(System.DateTimeOffset now) -> Elsa.Secrets.Core.SecretMetadata!
 Elsa.Secrets.Core.Secret.TypeName.get -> string!
 Elsa.Secrets.Core.Secret.TypeName.set -> void
 Elsa.Secrets.Core.Secret.UpdatedAt.get -> System.DateTimeOffset?
@@ -280,7 +281,7 @@ Elsa.Secrets.Core.SecretVersion.CreatedAt.get -> System.DateTimeOffset
 Elsa.Secrets.Core.SecretVersion.CreatedAt.set -> void
 Elsa.Secrets.Core.SecretVersion.ExpiresAt.get -> System.DateTimeOffset?
 Elsa.Secrets.Core.SecretVersion.ExpiresAt.set -> void
-Elsa.Secrets.Core.SecretVersion.IsExpired(System.DateTimeOffset? now = null) -> bool
+Elsa.Secrets.Core.SecretVersion.IsExpired(System.DateTimeOffset now) -> bool
 Elsa.Secrets.Core.SecretVersion.Payload.get -> Elsa.Secrets.Core.SecretPayload!
 Elsa.Secrets.Core.SecretVersion.Payload.set -> void
 Elsa.Secrets.Core.SecretVersion.SecretVersion() -> void

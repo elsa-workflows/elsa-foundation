@@ -14,7 +14,7 @@ public sealed class SecretStoreTests
     {
         var store = new EncryptedSecretStore(new DefaultSecretValueProtector(new DefaultSecretKeyRing(Microsoft.Extensions.Options.Options.Create(new SecretsOptions { EncryptionKey = "test-key" }))));
         var secret = Secret(SecretStoreNames.Encrypted);
-        var version = secret.LatestActiveVersion!;
+        var version = Assert.Single(secret.Versions);
 
         version.Payload = await store.WriteAsync(new(secret, version, SecretPayload.FromValue("clear-text")));
         var read = await store.ReadAsync(new(secret, version));
@@ -29,7 +29,7 @@ public sealed class SecretStoreTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:ApiKey"] = "configured" }).Build();
         var store = new ConfigurationSecretStore(configuration);
         var secret = Secret(SecretStoreNames.Configuration);
-        var version = secret.LatestActiveVersion!;
+        var version = Assert.Single(secret.Versions);
         version.Payload.Metadata[SecretPayload.ConfigurationKeyMetadataName] = "Secrets:ApiKey";
 
         var read = await store.ReadAsync(new(secret, version));
@@ -42,7 +42,7 @@ public sealed class SecretStoreTests
     {
         var store = new EncryptedSecretStore(new DefaultSecretValueProtector(new DefaultSecretKeyRing(Microsoft.Extensions.Options.Options.Create(new SecretsOptions { EncryptionKey = "test-key" }))));
         var secret = Secret(SecretStoreNames.Encrypted);
-        var version = secret.LatestActiveVersion!;
+        var version = Assert.Single(secret.Versions);
 
         var result = await store.TestAsync(new(secret, version));
 
@@ -56,7 +56,7 @@ public sealed class SecretStoreTests
         var configuration = new ConfigurationBuilder().Build();
         var store = new ConfigurationSecretStore(configuration);
         var secret = Secret(SecretStoreNames.Configuration);
-        var version = secret.LatestActiveVersion!;
+        var version = Assert.Single(secret.Versions);
 
         var result = await store.TestAsync(new(secret, version));
 

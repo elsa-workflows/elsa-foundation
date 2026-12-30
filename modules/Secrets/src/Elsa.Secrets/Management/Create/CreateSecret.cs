@@ -13,7 +13,6 @@ internal sealed class CreateSecret(
     ISecretStoreRegistry storeRegistry,
     ISecretTypeRegistry typeRegistry,
     SecretAuditTrail audit,
-    SecretModelMapper mapper,
     TimeProvider timeProvider)
 {
     public ValueTask<SecretMetadata> HandleAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
@@ -57,6 +56,6 @@ internal sealed class CreateSecret(
                 throw new SecretNameInUseException(normalizedName);
 
             await audit.RecordAsync(tenantId, "create", normalizedName, "succeeded", null, cancellationToken);
-            return mapper.Map(secret);
+            return secret.ToMetadata(timeProvider.GetUtcNow());
         }, cancellationToken);
 }

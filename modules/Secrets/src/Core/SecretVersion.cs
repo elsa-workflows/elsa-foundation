@@ -8,12 +8,12 @@ public sealed class SecretVersion
     public DateTimeOffset? ExpiresAt { get; set; }
     public SecretPayload Payload { get; set; } = new();
 
-    public bool IsExpired(DateTimeOffset? now = null)
+    public bool IsExpired(DateTimeOffset now)
     {
         if (Status == SecretStatus.Expired)
             return true;
 
-        return ExpiresAt is not null && ExpiresAt <= (now ?? DateTimeOffset.UtcNow);
+        return ExpiresAt is not null && ExpiresAt <= now;
     }
 
     internal SecretVersion Copy()

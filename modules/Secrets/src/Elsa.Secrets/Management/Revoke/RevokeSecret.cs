@@ -2,7 +2,7 @@ using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets.Management.Revoke;
 
-internal sealed class RevokeSecret(SecretEditor editor, SecretModelMapper mapper)
+internal sealed class RevokeSecret(SecretEditor editor, TimeProvider timeProvider)
 {
     public async ValueTask<SecretMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
@@ -11,6 +11,6 @@ internal sealed class RevokeSecret(SecretEditor editor, SecretModelMapper mapper
             secret.Revoke();
             return ValueTask.CompletedTask;
         }, cancellationToken);
-        return secret is null ? null : mapper.Map(secret);
+        return secret?.ToMetadata(timeProvider.GetUtcNow());
     }
 }
