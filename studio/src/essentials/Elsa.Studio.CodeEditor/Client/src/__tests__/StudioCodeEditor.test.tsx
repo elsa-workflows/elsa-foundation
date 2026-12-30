@@ -7,7 +7,7 @@ import { EditorView } from "@codemirror/view";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StudioCodeEditor } from "../StudioCodeEditor";
+import { StudioCodeEditor, studioCodeEditorCode } from "../StudioCodeEditor";
 import { CodeMirrorStudioCodeEditor } from "../engines/CodeMirrorStudioCodeEditor";
 import { FallbackCodeEditor } from "../engines/FallbackCodeEditor";
 import * as codeMirrorLanguages from "../engines/codeMirrorLanguages";
@@ -412,6 +412,16 @@ describe("StudioCodeEditor", () => {
     expect(second.container.querySelector(".cm-editor")).toBeTruthy();
     first.unmount();
     second.unmount();
+  }, 20000);
+
+  it("opens the first editor at once when its code was loaded before", async () => {
+    const languageAdapter = { ...javaScriptLanguageAdapter, loadEditor: () => javaScriptLanguageAdapter.loadEditor!() };
+    await studioCodeEditorCode(languageAdapter).preload();
+
+    const { container, unmount } = renderEditor({ document: codeDocument({ value: "return total;" }), languageAdapter });
+
+    expect(container.querySelector(".cm-editor")).toBeTruthy();
+    unmount();
   }, 20000);
 
   it("shows keyboard-accessible signature help in the rich editor", async () => {
