@@ -128,7 +128,7 @@ internal static class ServerRootListChecks
             ?? throw new InvalidOperationException("Expected the released test partition.");
         var odd = new Dictionary<string, string> { ["\0"] = "\uD800", ["\\u0000"] = "\uFFFD", ["with/slash"] = "\\\0" };
         var current = (await writer.LoadAsync([image.Actor.Id], ct)).Single();
-        var relabelled = FormatFixture.Relabel(current, image.TypeData, odd, input.InboxKey);
+        var relabelled = FormatFixture.Relabel(current, image.TypeData, odd, input);
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
             [relabelled], [], []), ct)).Landed,
             "the fenced writer accepts ordinal labels that PostgreSQL text cannot hold");

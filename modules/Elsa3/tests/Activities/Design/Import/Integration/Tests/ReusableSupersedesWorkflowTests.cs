@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Contracts;
-using Elsa.Workflows.Publishing.Api.Handlers;
+using Elsa.Workflows.Publishing.Services;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Elsa3.Activities.Design.Import.Models;
 using Microsoft.Extensions.DependencyInjection;

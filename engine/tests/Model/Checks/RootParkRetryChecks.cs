@@ -31,7 +31,7 @@ internal static class RootParkRetryChecks
             // Larger than what a recovery delivers at once.
             var input = "with null\0 and unmatched \ud800" + new string('x', ParkedOperatorCommands.RecoveryBytes);
             var probe = new Probe();
-            var adapter = store.Adapter(store.BindWorkerNode(probe.Withholds), probe, heldReplies: false, contributions: false);
+            var adapter = store.Adapter(store.BindWorkerNode(), probe, heldReplies: false, contributions: false);
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
 
             var early = await StartAsync("early");

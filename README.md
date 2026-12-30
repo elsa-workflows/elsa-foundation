@@ -8,7 +8,7 @@ The repository contains the Elsa backend, Studio and extensions:
 
 - `foundation/<name>/`: what every module builds on, such as persistence, identity and expressions.
 - `engine/`: the workflow engine.
-- `modules/<name>/`: one folder per capability, with its backend, Studio screens and tests.
+- `modules/<name>/`: one folder per module, grouping related capabilities with their backend, optional Studio screens and tests.
 - `hosts/`: the applications that put them together.
 - `studio/`: the Studio shell, shared UI, tests and frontend tooling.
 - `tests/`: tests of the whole repository.

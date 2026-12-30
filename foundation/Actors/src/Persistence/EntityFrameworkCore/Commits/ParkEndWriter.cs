@@ -8,10 +8,13 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// Ends a parked workflow, in the open transaction of <paramref name="db"/>, and clears what it kept. When that is too much for one transaction, this
 /// one clears the first page and sends the workflow a command that clears the next one.
 /// </summary>
-internal sealed class ParkEndWriter(ActorDb db, DbContext engine, RootParkedTerminate end)
+internal sealed class ParkEndWriter(ActorDb db, DbContext engine, RootParkEnd end)
 {
+    private readonly EndParkedActor _decision = end.Decision;
+    private readonly Message _command = WithoutParkFacts(end.Decision.Operator);
+
     /// <summary>False when the workflow is no longer what the command was decided on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(ActorDb db, RootParkedTerminate end, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(ActorDb db, RootParkEnd end, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new ParkEndWriter(db, engine, end).TrySaveAsync(token);
@@ -19,25 +22,25 @@ internal sealed class ParkEndWriter(ActorDb db, DbContext engine, RootParkedTerm
 
     private async Task<bool> TrySaveAsync(CancellationToken token)
     {
-        if (await HeldWorkflow.HoldAsync(db, engine, end.Root, token) is not { } workflow || workflow.Row.Revision != end.Expected) return false;
+        if (await HeldWorkflow.HoldAsync(db, engine, end.Root, token) is not { } workflow || workflow.Row.Revision != _decision.Revision) return false;
         var inbox = new WorkflowInbox(db, engine, workflow.Row);
         // The parent's request to end was given the park only after it was read.
-        var command = IsRootChildTerminate(end.Command) ? end.Command with { Operator = null } : end.Command;
+        var command = IsRootChildTerminate(_command) ? _command with { Operator = null } : _command;
         if (await inbox.SettleDueAsync(end.Root.Reference, [command.InboxKey], [command], end.SelfIssuer, commandsOnly: false, token) is null) return false;
         (workflow.Row.Revision, workflow.Row.WriteRevision) = (end.JournalRevision, end.JournalRevision);
-        return end.Ends ? await EndAsync(workflow, inbox, token) : await ClearPageAsync(workflow, inbox, token);
+        return _decision.Page is { } page ? await ClearPageAsync(workflow, inbox, page, token) : await EndAsync(workflow, inbox, token);
     }
 
-    private long Until => db.FencedAt + end.Command.Operator!.RootParkWindow!.Value;
+    private long Until => db.FencedAt + _command.Operator!.RootParkWindow!.Value;
 
-    private async Task<bool> ClearPageAsync(HeldWorkflow workflow, WorkflowInbox inbox, CancellationToken token)
+    private async Task<bool> ClearPageAsync(HeldWorkflow workflow, WorkflowInbox inbox, int page, CancellationToken token)
     {
         var row = workflow.Row;
         var begins = row.ParkClearing is null;
-        var last = await inbox.Kept.OrderBy(message => message.Seq).Skip(end.Page - 1).Select(message => message.Seq).FirstAsync(token);
+        var last = await inbox.Kept.OrderBy(message => message.Seq).Skip(page - 1).Select(message => message.Seq).FirstAsync(token);
         await WorkflowInbox.DiscardAsync(inbox.Kept.Where(message => message.Seq <= last), Until, token);
-        (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (end.Command.Id, end.Command.Kind, (row.ParkCleared ?? 0) + end.Page);
-        await inbox.AddAsync(CommandRefusalWriter.NextAttempt(db, end.Root, end.Command, delay: 0), token);
+        (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (_command.Id, _command.Kind, (row.ParkCleared ?? 0) + page);
+        await inbox.AddAsync(CommandRefusalWriter.NextAttempt(db, end.Root, _command, delay: 0), token);
         if (!await workflow.TrySaveAsync(token)) return false;
         // The workflow takes nothing but commands from now on.
         await (begins ? inbox.ReadAllAgainAsync(token) : inbox.ReadAgainAfterParkAsync(token));
@@ -59,9 +62,7 @@ internal sealed class ParkEndWriter(ActorDb db, DbContext engine, RootParkedTerm
 
     private void End(StoredActor row)
     {
-        // A workflow that turned out to be protected from deletion stays failed. Only its park goes.
-        var keepsFault = end.Command.Kind == Kinds.Delete;
-        (row.Status, row.Suspended) = ((int)(keepsFault ? InstanceStatus.Faulted : InstanceStatus.Cancelled), keepsFault && row.Suspended);
+        (row.Status, row.Suspended) = ((int)(_decision.StaysFailed ? InstanceStatus.Faulted : InstanceStatus.Cancelled), _decision.StaysFailed && row.Suspended);
         (row.Jobs, row.Children) = (null, null);
         (row.TerminalRevision, row.TerminalAt) = (end.JournalRevision, db.FencedAt);
         (row.ParkAt, row.ParkRevision, row.ParkJobResult) = (null, null, null);

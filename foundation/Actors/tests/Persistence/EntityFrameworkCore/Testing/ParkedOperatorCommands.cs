@@ -18,8 +18,7 @@ public static class ParkedOperatorCommands
     public static (int Rows, bool Fits)? ParkPage(this Message message) =>
         message.Operator?.RootParkFacts is { } facts ? (facts.Page.Rows, facts.Page.Fits) : null;
 
-    public static TurnCommit AsContinuation(this TurnCommit turn) => turn with { Command = new ContinueActor() };
-    public static TurnCommit AsDeletion(this TurnCommit turn, Message command) => turn with { Command = new DeleteActor(command) };
+    public static TurnCommit AsDeletion(this TurnCommit turn, Message command) => turn with { Command = new DeleteActor(command, turn.Expected!.Value) };
     public static bool IsShapeRefusal(NotSupportedException error) => error is StoreShapeRefusal;
 
     // Apply the upgraded state and header to the same checkpoint the owner loaded. The provider must check the complete write.
@@ -32,7 +31,7 @@ public static class ParkedOperatorCommands
             FoundationDispatchHeader = stored.FoundationDispatchHeader! with { Header = change }
         };
         return new(stored.Id, expanded, stored.Revision, [], [command.InboxKey], [], [], [], """["end"]""", Unsubscribe: true)
-            { Command = new ApplyOperatorCommand(command), Header = change };
+            { Command = new ApplyOperatorCommand(command, stored.Revision), Header = change };
     }
 
     public static bool OpensNewPark(this TurnCommit turn) => turn.OpensPark;
@@ -65,11 +64,14 @@ public static class ParkedOperatorCommands
             switch (turn.Command)
             {
                 case ParkActor park:
-                    wrong.Add((new ParkActor(park.Inputs, new(null, []), park.FailedPublication, park.Operator), "as the park of a start in memory"));
+                    wrong.Add((new ParkActor(park.Inputs)
+                    {
+                        Opens = park.Opens, Reason = park.Reason, Returned = park.Returned, Unpublished = park.Unpublished, InMemoryStart = new(null, [])
+                    }, "as the park of a start in memory"));
                     break;
-                case StartActor: wrong.Add((new ContinueActor(), "as a later turn")); break;
+                case StartActor: wrong.Add((new ContinueActor([.. turn.Consumed.Select(key => new Message(key.Id, new(turn.Instance), Kinds.Start))]), "as a later turn")); break;
                 case ContinueActor: wrong.Add((new StartActor(), "as a first turn")); break;
-                case ApplyOperatorCommand: wrong.Add((new ContinueActor(), "as a turn that no operator asked for")); break;
+                case ApplyOperatorCommand apply: wrong.Add((new ContinueActor([apply.Operator]), "as a turn that no operator asked for")); break;
             }
             foreach (var (command, described) in wrong)
             {

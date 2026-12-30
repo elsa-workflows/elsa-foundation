@@ -16,6 +16,9 @@ internal sealed record FoundationPublishWork(string Key, string Id, Guid Incarna
 /// <summary>One attempt to deliver a published event: the message that carries it, that message's place in the inbox, and how many attempts came before.</summary>
 internal sealed record PublicationAttempt(InboxKey Key, long Sequence, int Attempts);
 
+/// <summary>An event that an actor failed to publish: the message that carries it, and the last attempt.</summary>
+internal sealed record UnpublishedEvent(Message Input, PublicationAttempt Attempt);
+
 internal enum FoundationPublicationStatus { Pending, Matched, DeadLettered }
 internal sealed record FoundationPublicationReceipt(bool Duplicate, EventRow? Event, FoundationPublicationStatus Status);
 

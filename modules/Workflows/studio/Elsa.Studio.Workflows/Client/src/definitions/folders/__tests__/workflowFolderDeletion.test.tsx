@@ -135,6 +135,7 @@ describe("workflow folder deletion", () => {
     if (deleteWorkflows) {
       await click(checkbox);
       expect(document.body.textContent).toContain("can be restored from the Recycle bin");
+      expect(document.body.textContent).toContain("Published workflows will also be unpublished");
     }
     await click(button(document.body, deleteWorkflows ? "Delete folder and 2 workflows" : "Delete folder"));
     await waitForCondition(() => expect(commits).toHaveLength(1));

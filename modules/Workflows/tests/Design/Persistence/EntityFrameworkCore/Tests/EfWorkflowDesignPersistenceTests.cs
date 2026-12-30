@@ -1308,6 +1308,31 @@ public sealed partial class EfWorkflowDesignPersistenceTests
     }
 
     [Fact]
+    public async Task Whether_a_definition_is_deleted_is_read_again_after_it_was_loaded_in_the_same_context()
+    {
+        await using var database = new TemporarySqliteDatabase("workflow-design-deleted-meanwhile");
+        var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
+        await using var publishing = Create(new SqliteConnection($"Data Source={database.Path}"));
+        await publishing.Database.EnsureCreatedAsync();
+        var definition = new WorkflowDefinition { Id = "definition-1", TenantId = "tenant-a", Name = "Order" };
+        await new EfAddWorkflowDefinitionCommand(publishing, access, new EfDesignAtomicWriter(publishing, access), new TestSerializer(), new TestIdentity())
+            .Execute(new DesignOperationKey("create"), definition, new WorkflowDefinitionDraft { Id = "draft-1", TenantId = "tenant-a", WorkflowDefinitionId = definition.Id, State = State() });
+        var version = await new EfAddWorkflowDefinitionVersionCommand(publishing, access, new EfDesignAtomicWriter(publishing, access), new TestSerializer(), new TestIdentity(), new TestLockProvider())
+            .Execute(new DesignOperationKey("version"), definition.Id, State());
+        var versions = new EfWorkflowDefinitionVersionStore(publishing, new TestSerializer(), new EfWorkflowDefinitionStore(publishing, access), access);
+        Assert.Null((await versions.GetWithDefinitionAsync(version.VersionId)).Definition!.DeletedAt);
+        Assert.False(await versions.IsDefinitionDeletedAsync(version.VersionId));
+
+        await using (var deleting = Create(new SqliteConnection($"Data Source={database.Path}")))
+        {
+            (await deleting.Definitions.SingleAsync()).DeletedAt = DateTimeOffset.UtcNow;
+            await deleting.SaveChangesAsync();
+        }
+
+        Assert.True(await versions.IsDefinitionDeletedAsync(version.VersionId));
+    }
+
+    [Fact]
     public async Task Operation_key_replays_and_conflicting_request_is_rejected()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:"); await connection.OpenAsync(); await using var db = Create(connection); await db.Database.EnsureCreatedAsync();
@@ -2482,7 +2507,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
         db.Definitions.Add(new WorkflowDefinition { Id = "published", TenantId = "tenant-a", Name = "Published", DeletedAt = DateTimeOffset.UnixEpoch });
         await db.SaveChangesAsync();
-        var refusal = new WorkflowDefinitionStillPublishedException("published", ["default"]);
+        var refusal = new WorkflowDefinitionStillPublishedException("published", ["default"], "Unpublish it first, then delete it permanently.");
 
         var actual = await Assert.ThrowsAsync<WorkflowDefinitionStillPublishedException>(() =>
             new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, new EfDesignAtomicWriter(db, access), new TestLockProvider(), [new RefusingPublicationGuard(refusal)])

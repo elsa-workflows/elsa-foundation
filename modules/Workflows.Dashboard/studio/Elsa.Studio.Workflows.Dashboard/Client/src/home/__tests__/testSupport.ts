@@ -23,7 +23,7 @@ export function stubApi(): ElsaStudioModuleApi {
     routes: makeRegistry(),
     dashboardWidgets: widgets,
     homeWidgets: widgets,
-    homeSections: makeRegistry()
+    homeActions: makeRegistry()
   } as unknown as ElsaStudioModuleApi;
 }
 

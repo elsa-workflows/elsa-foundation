@@ -38,7 +38,7 @@ internal static class ServerSelfSetChecks
             await ingress.AdmitDirectAsync(tenant, reference, "begin", "begin", cancellationToken: stop);
             var direct = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
             var row = (await store.LoadAsync([id], stop)).Single();
-            turns.Add(TestTurns.Continue(new(id, row with { Revision = 2 }, 1, [], [direct.InboxKey], [follow], [], [], null)));
+            turns.Add(TestTurns.Continue(new(id, row with { Revision = 2 }, 1, [], [direct.InboxKey], [follow], [], [], null), direct));
         }
         fences[1] = (await store.TakeAsync([1], "set-host", life, stop)).Taken.Single();
         Require(fences[1].Epoch > fences[0].Epoch && (await store.CommitAsync(CommitBatch.Owned(fences, life, false, turns, [], []), stop)).Landed,
@@ -61,7 +61,7 @@ internal static class ServerSelfSetChecks
         foreach (var p in new[] { 0, 1 })
         {
             var row = (await store.LoadAsync([emitted[p].Target.Id], stop)).Single();
-            turns.Add(TestTurns.Continue(new(row.Id, row with { Revision = 3 }, 2, [keys[p]], [], [], [], [], p == 0 ? """["step"]""" : null)));
+            turns.Add(TestTurns.Continue(new(row.Id, row with { Revision = 3 }, 2, [keys[p]], [], [], [], [], p == 0 ? """["step"]""" : null), emitted[p]));
         }
         Require(!(await store.CommitAsync(CommitBatch.Owned(fences, life, false, turns, [], []), stop)).Landed &&
             await db.Messages.CountAsync(m => m.InboxScope == StoreProbe.RootSelfScope, stop) == 2 &&

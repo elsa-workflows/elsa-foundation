@@ -1,11 +1,10 @@
 import React from "react";
-import { ArrowUpRight, BookOpen, Check } from "lucide-react";
-import { type StudioDashboardWidgetBodyProps } from "@elsa-workflows/studio-sdk";
-import { navigateStudioPath } from "./homeData";
-import { getStartedSteps, type GetStartedSnapshot } from "./getStartedSteps";
+import { ArrowUpRight, Check, Plus } from "lucide-react";
+import type { StudioDashboardWidgetBodyProps } from "@elsa-workflows/studio-sdk";
+import { HomeLink } from "./HomeLink";
+import { createWorkflowPath } from "./homeData";
+import { getStartedSteps, type GetStartedSnapshot, type GetStartedStepId } from "./getStartedSteps";
 import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
-
-export type { GetStartedSnapshot } from "./getStartedSteps";
 
 export const homeDocsLinks = [
   { title: "Try Elsa locally", href: "https://v4.elsaworkflows.io/essentials/quickstart" },
@@ -14,52 +13,37 @@ export const homeDocsLinks = [
 ] as const;
 
 export function GetStartedWidget({ snapshot }: StudioDashboardWidgetBodyProps<GetStartedSnapshot, unknown>) {
-  const mayCreate = useMayCreateWorkflows();
-  const steps = getStartedSteps(snapshot);
-  const doneCount = steps.filter(step => step.done).length;
-  const next = steps.find(step => !step.done);
-  const complete = doneCount === steps.length;
+  const steps = getStartedSteps(snapshot ?? {});
+  const current = steps.find(step => !step.done);
 
   return (
     <div className="home-get-started">
-      <p className="home-get-started-progress" aria-live="polite">
-        {complete ? "All steps done" : `${doneCount} of ${steps.length} done`}
-      </p>
-      <progress className="home-get-started-meter" aria-label="Getting started progress" value={doneCount} max={steps.length} />
-      <ol className="home-get-started-steps">
+      {steps.length > 1 ? <p>Create it, run it, and see what happened.</p> : null}
+      <ol>
         {steps.map((step, index) => (
-          <li key={step.id} data-done={step.done ? "true" : "false"}>
-            <span aria-hidden="true">{step.done ? <Check size={16} /> : index + 1}</span>
-            <span>{step.title}</span>
-            {step.done ? <span className="visually-hidden">Done</span> : null}
+          <li key={step.id} data-done={step.done ? "true" : undefined} aria-current={step === current ? "step" : undefined}>
+            <span className="home-step-number" aria-hidden="true">{step.done ? <Check size={14} /> : index + 1}</span>
+            <strong>{step.title}{step.done ? <span className="visually-hidden"> (done)</span> : null}</strong>
+            <StepAction id={step.id} hint={step.hint} current={step === current} />
           </li>
         ))}
       </ol>
-      {next?.id === "create" && !mayCreate ? <p>Creating a workflow requires workflow design access.</p> : next ? (
-        <a
-          className="home-get-started-cta"
-          href={next.href}
-          onClick={event => {
-            event.preventDefault();
-            navigateStudioPath(next.href);
-          }}
-        >
-          {next.title}
-        </a>
-      ) : <p>You have a workflow and a run. Open Home extras from Add widget anytime.</p>}
-      <section className="home-docs" aria-labelledby="home-docs-title">
-        <h4 id="home-docs-title">Documentation</h4>
-        <p>{snapshot?.definitionExists
-          ? "Guides for Studio and your next workflow."
-          : "New to Elsa? These guides cover a first install and your first workflow."}</p>
-        <ul>
-          {homeDocsLinks.map(link => (
-            <li key={link.href}>
-              <a href={link.href} target="_blank" rel="noreferrer"><BookOpen size={16} aria-hidden="true" /><span>{link.title}</span><ArrowUpRight size={15} aria-hidden="true" /></a>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <nav aria-labelledby="home-guides-title">
+        <strong id="home-guides-title">Guides</strong>
+        {homeDocsLinks.map(link => (
+          <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.title}<ArrowUpRight size={14} aria-hidden="true" /></a>
+        ))}
+      </nav>
     </div>
   );
+}
+
+function StepAction({ id, hint, current }: { id: GetStartedStepId; hint: string; current: boolean }) {
+  const mayCreate = useMayCreateWorkflows();
+  if (id === "create" && !mayCreate) return <span>Creating a workflow requires workflow design access.</span>;
+  if (id === "create") return current
+    ? <HomeLink className="studio-button" data-variant="primary" href={createWorkflowPath}><Plus size={15} aria-hidden="true" /> New workflow</HomeLink>
+    : <HomeLink href={createWorkflowPath}>Create another</HomeLink>;
+  if (id === "run" && current) return <HomeLink className="studio-button" data-variant="primary" href="/workflows/definitions">Open workflows</HomeLink>;
+  return <span>{hint}</span>;
 }

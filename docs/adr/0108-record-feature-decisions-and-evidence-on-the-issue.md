@@ -1,10 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 amends: Framework governance, Elsa governance and Studio delivery and governance
 ---
 
 # Record feature decisions and evidence on the issue
+
+## Ratification
+
+[Sipke Schoorstra ratified this decision](https://github.com/elsa-workflows/elsa-foundation/issues/7797#issuecomment-8218525984) on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
 
 ## Context
 

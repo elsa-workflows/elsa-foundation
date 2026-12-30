@@ -9,6 +9,7 @@ using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Filters;
 using Elsa.Workflows.Design.Persistence.Core.Models;
@@ -310,7 +311,7 @@ public sealed partial class WorkflowLibraryApiContractTests
     [Fact]
     public async Task Deleted_workflow_organization_is_readable_with_assignment_and_move_actions_disabled()
     {
-        await using var host = await StartAsync(new LibraryProbe(), services => services.AddSingleton<IWorkflowDefinitionStore, DeletedDefinitionStore>());
+        await using var host = await StartAsync(new LibraryProbe(), services => services.AddSingleton<IWorkflowDefinitionStore>(new AnyDefinitionStore(DateTimeOffset.UnixEpoch)));
         using var response = await SendAsync(host, "GET", "/design/workflows/definitions/orders/organization", "library-all");
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -719,6 +720,157 @@ public sealed partial class WorkflowLibraryApiContractTests
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("DELETE", "/design/workflows/definitions/orders", null)]
+    [InlineData("POST", "/design/workflows/folders/invoices/delete", DeleteFolderWithWorkflows)]
+    public async Task A_workflow_is_unpublished_once_its_deletion_is_committed(string method, string path, string? body)
+    {
+        // Also when it didn't look published before: a publish can have been running.
+        foreach (var published in new[] { "orders", "elsewhere" })
+        {
+            var service = new WorkflowsInService(published);
+            await using var host = await StartDeletionAsync(service);
+
+            using var response = await SendAsync(host, method, path, "library-all", body);
+
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            Assert.Equal(["delete", method == "DELETE" ? "unpublish orders" : "unpublish orders, second"], service.Log);
+        }
+    }
+
+    [Theory]
+    [InlineData("DELETE", "/design/workflows/definitions/orders", null)]
+    [InlineData("POST", "/design/workflows/folders/invoices/delete", DeleteFolderWithWorkflows)]
+    public async Task A_workflow_that_may_not_be_unpublished_is_not_deleted(string method, string path, string? body)
+    {
+        var service = new WorkflowsInService("orders") { Refusal = "Another source owns the slot." };
+        await using var host = await StartDeletionAsync(service);
+
+        using var response = await SendAsync(host, method, path, "library-all", body);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("Another source owns the slot.", await response.Content.ReadAsStringAsync());
+        Assert.Empty(service.Log);
+    }
+
+    [Theory]
+    [InlineData("DELETE", "/design/workflows/definitions/orders", null)]
+    [InlineData("POST", "/design/workflows/folders/invoices/delete", DeleteFolderWithWorkflows)]
+    public async Task A_refused_deletion_leaves_the_workflow_published(string method, string path, string? body)
+    {
+        var service = new WorkflowsInService("orders") { DeletionFails = true };
+        await using var host = await StartDeletionAsync(service);
+
+        using var response = await SendAsync(host, method, path, "library-all", body);
+
+        Assert.False(response.IsSuccessStatusCode);
+        Assert.Empty(service.Log);
+    }
+
+    [Theory]
+    [InlineData("DELETE", "/design/workflows/definitions/orders", null)]
+    [InlineData("POST", "/design/workflows/folders/invoices/delete", DeleteFolderWithWorkflows)]
+    public async Task A_deletion_whose_unpublish_failed_says_that_the_workflow_is_deleted_but_can_still_start(string method, string path, string? body)
+    {
+        var service = new WorkflowsInService("orders") { UnpublishFailure = new TimeoutException("secret-host is unreachable") };
+        await using var host = await StartDeletionAsync(service);
+
+        using var response = await SendAsync(host, method, path, "library-all", body);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var answer = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"errorCode\":\"deleted-still-published\"", answer);
+        Assert.Contains("New runs can still start.", answer);
+        Assert.DoesNotContain("secret-host", answer);
+        Assert.Equal(["delete"], service.Log);
+    }
+
+    [Theory]
+    [InlineData("DELETE", "/design/workflows/definitions/orders", null)]
+    [InlineData("POST", "/design/workflows/folders/invoices/delete", DeleteFolderWithWorkflows)]
+    public async Task Deleting_a_published_workflow_requires_permission_to_unpublish_it(string method, string path, string? body)
+    {
+        foreach (var (published, expected) in new[] { ("orders", HttpStatusCode.Forbidden), ("elsewhere", HttpStatusCode.NoContent) })
+        {
+            var service = new WorkflowsInService(published);
+            await using var host = await StartDeletionAsync(service, services => services.AddSingleton<IPermissionResourceHandler>(new NoPublishing()));
+
+            using var response = await SendAsync(host, method, path, "library-all", body);
+
+            Assert.Equal(expected, response.StatusCode);
+            Assert.Equal(expected == HttpStatusCode.NoContent, service.Log.Contains("delete"));
+        }
+    }
+
+    [Fact]
+    public async Task Deleting_only_the_folder_leaves_its_workflows_published()
+    {
+        var service = new WorkflowsInService("orders");
+        await using var host = await StartDeletionAsync(service);
+
+        using var response = await SendAsync(host, "POST", "/design/workflows/folders/invoices/delete", "library-all",
+            "{\"previewRevision\":\"preview-1\",\"deleteWorkflows\":false,\"operationKey\":\"delete\"}");
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(["delete"], service.Log);
+    }
+
+    private const string DeleteFolderWithWorkflows = "{\"previewRevision\":\"preview-1\",\"deleteWorkflows\":true,\"operationKey\":\"delete\"}";
+
+    private static Task<Host> StartDeletionAsync(WorkflowsInService service, Action<IServiceCollection>? configure = null) =>
+        StartAsync(new LibraryProbe { FolderDeleted = service.Deleted }, services =>
+        {
+            AllowDeletion(services);
+            services.AddSingleton<IWorkflowDefinitionPublicationStateLookup>(service);
+            services.AddSingleton<IWorkflowDefinitionUnpublisher>(service);
+            services.AddSingleton<ISaveWorkflowDefinitionCommand>(service);
+            services.AddSingleton<IWorkflowDefinitionStore>(new AnyDefinitionStore());
+            configure?.Invoke(services);
+        });
+
+    /// <summary>The published workflow, and the order in which workflows are deleted and unpublished.</summary>
+    private sealed class WorkflowsInService(string published) : IWorkflowDefinitionPublicationStateLookup, IWorkflowDefinitionUnpublisher, ISaveWorkflowDefinitionCommand
+    {
+        public List<string> Log { get; } = [];
+        public string? Refusal { get; init; }
+        public bool DeletionFails { get; init; }
+        public Exception? UnpublishFailure { get; init; }
+
+        public void Deleted()
+        {
+            if (DeletionFails)
+                throw new InvalidOperationException("The deletion is refused.");
+            Log.Add("delete");
+        }
+
+        public Task<IReadOnlyDictionary<string, WorkflowDefinitionPublicationSummary>> ListByDefinitionIdsAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, WorkflowDefinitionPublicationSummary>>(definitionIds.ToDictionary(id => id, id =>
+                new WorkflowDefinitionPublicationSummary(id == published ? WorkflowDefinitionPublicationState.Published : WorkflowDefinitionPublicationState.Retracted, null)));
+
+        public Task EnsureCanUnpublishAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default) =>
+            Refusal is null ? Task.CompletedTask : throw new WorkflowDefinitionStillPublishedException(published, ["default"], Refusal);
+
+        public Task UnpublishDeletedAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default)
+        {
+            if (UnpublishFailure is not null)
+                throw new DeletedWorkflowStillPublishedException(definitionIds.ToDictionary(id => id, _ => UnpublishFailure));
+            Log.Add($"unpublish {string.Join(", ", definitionIds)}");
+            return Task.CompletedTask;
+        }
+
+        public Task Execute(DesignOperationKey operationKey, WorkflowDefinition definition, CancellationToken cancellationToken = default)
+        {
+            Deleted();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class NoPublishing : IPermissionResourceHandler
+    {
+        public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<PermissionEvaluationResult?>(context.Permission == "workflows/publishing:manage" ? PermissionEvaluationResult.Denied() : null);
+    }
+
     private sealed class DeletionPolicy(string denied) : IPermissionResourceHandler
     {
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default) =>
@@ -893,9 +1045,9 @@ public sealed partial class WorkflowLibraryApiContractTests
         { RequestedIds = ids; return Task.FromResult(summaries); }
     }
 
-    private sealed class DeletedDefinitionStore : IWorkflowDefinitionStore
+    private sealed class AnyDefinitionStore(DateTimeOffset? deletedAt = null) : IWorkflowDefinitionStore
     {
-        public Task<WorkflowDefinition> GetAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(new WorkflowDefinition { Id = id, DeletedAt = DateTimeOffset.UnixEpoch });
+        public Task<WorkflowDefinition> GetAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(new WorkflowDefinition { Id = id, DeletedAt = deletedAt });
         public async Task<WorkflowDefinition?> FindByIdAsync(string id, CancellationToken cancellationToken = default) => await GetAsync(id, cancellationToken);
         public Task<IReadOnlyList<WorkflowDefinition>> ListAsync(WorkflowDefinitionFilter filter, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<WorkflowDefinition>>([]);
     }
@@ -910,7 +1062,8 @@ public sealed partial class WorkflowLibraryApiContractTests
                 EmptyDeletionFolder ? [] : [new("orders", false), new("second", false), new("deleted", true)], "preview-1"));
         public Task DeleteFolderAsync(string folderId, string previewRevision, bool deleteWorkflows, string actorId,
             string operationKey, CancellationToken cancellationToken = default)
-        { FolderId = folderId; Revision = previewRevision; DeletedWorkflows = deleteWorkflows; Actor = actorId; OperationKey = operationKey; return Task.CompletedTask; }
+        { FolderId = folderId; Revision = previewRevision; DeletedWorkflows = deleteWorkflows; Actor = actorId; OperationKey = operationKey; FolderDeleted?.Invoke(); return Task.CompletedTask; }
+        public Action? FolderDeleted;
         public string? Subject, Actor, DefinitionId, FolderId, Revision, OperationKey, TagId, ViewId;
         public WorkflowTagInput? TagInput;
         public WorkflowLibraryQuery? Query;

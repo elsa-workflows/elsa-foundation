@@ -122,8 +122,16 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         Assert.Contains("Personal backend", await own.Content.ReadAsStringAsync());
         using var tenant = await ReadAsync(client, "alice-b");
         using var subject = await ReadAsync(client, "bob-a");
-        Assert.Equal(HttpStatusCode.NotFound, tenant.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, subject.StatusCode);
+        await AssertNothingStoredAsync(tenant);
+        await AssertNothingStoredAsync(subject);
+    }
+
+    private static async Task AssertNothingStoredAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("null", await response.Content.ReadAsStringAsync());
+        Assert.Null(response.Headers.ETag);
+        Assert.True(response.Headers.CacheControl?.NoStore);
     }
 
     [Fact]
@@ -256,7 +264,7 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         var other=new BackendProfilesTests();
         try {
             using var second=await other.StartAsync();
-            Assert.Equal(HttpStatusCode.NotFound,(await ReadAsync(second,"alice-a")).StatusCode);
+            await AssertNothingStoredAsync(await ReadAsync(second,"alice-a"));
             Assert.Equal(HttpStatusCode.OK,(await ReadAsync(first,"alice-a")).StatusCode);
         } finally {await other.DisposeAsync();}
     }
@@ -289,7 +297,7 @@ public sealed class BackendProfilesTests : IAsyncLifetime
         using var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge,response.StatusCode);
         using var read = await ReadAsync(client,"alice-a");
-        Assert.Equal(HttpStatusCode.NotFound,read.StatusCode);
+        await AssertNothingStoredAsync(read);
     }
 
     [Fact]

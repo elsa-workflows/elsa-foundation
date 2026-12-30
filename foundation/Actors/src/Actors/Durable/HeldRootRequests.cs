@@ -311,7 +311,7 @@ public sealed class HeldRootRequests : IReplyTransport
                 "NotEligible" => "not eligible",
                 "Protected" => "protected",
                 "Parked" => "parked",
-                "ParkOutstanding" => "park outstanding",
+                "WorkOutstanding" => "work outstanding",
                 "ProtectionUnavailable" => "protection unavailable",
                 "OperatorUnavailable" => "operator unavailable",
                 _ => "missing"

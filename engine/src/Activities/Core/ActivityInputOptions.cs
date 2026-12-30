@@ -27,8 +27,8 @@ internal static class ActivityInputOptions
             throw Invalid("declares options from more than one source");
         if (string.Equals(input.UIHint, ActivityInputUIHints.ComboBox, StringComparison.OrdinalIgnoreCase))
         {
-            if (OptionType(property.PropertyType) != typeof(string))
-                throw Invalid("uses a combo box, which takes any text, but is not a text input");
+            if (!IsTextOrNumber(OptionType(property.PropertyType)))
+                throw Invalid("uses a combo box, which takes any typed value, but is not a text or a number");
             if (input.IsSensitive || input.IsCredential)
                 throw Invalid("uses a combo box, which shows its text, but is sensitive");
         }
@@ -107,6 +107,12 @@ internal static class ActivityInputOptions
         var converts = type.IsDefined(typeof(JsonConverterAttribute));
         return [.. Enum.GetValues(type).Cast<Enum>().Distinct().Select(member => new ActivityInputOptionDescriptor(
             member.ToString().Humanize(), JsonSerializer.SerializeToElement<object>(converts ? member : member.ToString())))];
+    }
+
+    private static bool IsTextOrNumber(Type offered)
+    {
+        var type = Nullable.GetUnderlyingType(offered) ?? offered;
+        return type == typeof(string) || !type.IsEnum && Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;
     }
 
     // A collection input offers its elements.

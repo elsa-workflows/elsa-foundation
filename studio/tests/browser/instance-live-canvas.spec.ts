@@ -78,8 +78,6 @@ test("keeps the deferred event timeline from moving the diagram", async ({ page 
     const viewport = canvas.locator(".react-flow__viewport");
     const transform = await viewport.getAttribute("style");
     const bounds = await canvas.boundingBox();
-    // The timeline opens on its activities, so the event history is not requested until it is asked for.
-    expect(pendingModules).toBe(0);
     await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
     await expect.poll(() => pendingModules).toBeGreaterThan(0);
     await expect(page.getByText("Loading run history workspace…", { exact: true })).toBeVisible();

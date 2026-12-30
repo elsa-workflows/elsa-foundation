@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRightLeft, Copy, Files, History, Info, Pencil, Play, Workflow } from "lucide-react";
@@ -10,6 +10,8 @@ import {
   authSessionStartedEvent,
   authSessionEndedEvent,
   formatStudioDate,
+  lazyComponent,
+  preloadWhenIdle,
   StudioHttpError,
   useMay,
   useStudioTimeZone,
@@ -77,9 +79,9 @@ import type { WorkflowEditorError } from "../editor/editorTypes";
 type SaveStatus = "saved" | "pending" | "saving" | "offline" | "conflict" | "failed";
 type ActivityDefinitionAuthoringView = "designer" | "inputs" | "outputs" | "outcomes" | "variables" | "code";
 
-const ActivityDefinitionTestRunDialog = lazy(() => import("./ActivityDefinitionTestRunDialog").then(module => ({ default: module.ActivityDefinitionTestRunDialog })));
-const ActivityGraphOutputValueEditor = lazy(() => import("./graph/ActivityGraphOutputValueEditor").then(module => ({ default: module.ActivityGraphOutputValueEditor })));
-const ActivityGraphVariablesEditor = lazy(() => import("./graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphVariablesEditor })));
+const ActivityDefinitionTestRunDialog = lazyComponent(() => import("./ActivityDefinitionTestRunDialog").then(module => ({ default: module.ActivityDefinitionTestRunDialog })));
+const ActivityGraphOutputValueEditor = lazyComponent(() => import("./graph/ActivityGraphOutputValueEditor").then(module => ({ default: module.ActivityGraphOutputValueEditor })));
+const ActivityGraphVariablesEditor = lazyComponent(() => import("./graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphVariablesEditor })));
 
 type ManagementSection = "drafts" | "versions" | "overview" | "relationships";
 const contractViewNames: Record<ContractView, string> = { inputs: "Inputs", outputs: "Outputs", outcomes: "Outcomes" };
@@ -116,6 +118,7 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   const readOnly = openedReadOnly || !mayEdit;
   const queryClient = useQueryClient();
   const [authorityRevision, setAuthorityRevision] = useState(0);
+  useEffect(() => preloadWhenIdle(ActivityDefinitionTestRunDialog, ActivityGraphOutputValueEditor, ActivityGraphVariablesEditor), []);
   useEffect(() => {
     const changed = () => setAuthorityRevision(revision => revision + 1);
     window.addEventListener(authSessionStartedEvent, changed);

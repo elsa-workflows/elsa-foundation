@@ -50,9 +50,9 @@ services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputOptionsProvider
 ## Canonical hints
 
 - `ActivityInputUIHints.Dropdown` → `"dropdown"`: takes only the offered values. Studio uses it for a single value with options and no hint.
-- `ActivityInputUIHints.ComboBox` → `"combobox"`: offers the values and also takes any other text. Only for a text or each item of a text list, and not for a sensitive input.
+- `ActivityInputUIHints.ComboBox` → `"combobox"`: offers the values and also takes any other text or number. Only for a text, a number or each item of a list of them, and not for a sensitive input.
 - `ActivityInputUIHints.CheckList` → `"checklist"`: takes several of the offered values. Studio uses it for a list with options and no hint.
-- `ActivityInputUIHints.MultiLine` → `"multiline"`: text that can hold line breaks, such as a message. Studio wraps other text too, but takes no line breaks in it.
+- `ActivityInputUIHints.MultiLine` → `"multiline"`: a field of several lines for text that can hold line breaks, such as a message or a body. It grows with its text. Studio wraps other text too, but takes no line breaks in it. On a `JsonElement` input what the author types is text, also when it looks like JSON, so use the hint only where text is the usual value. Without a hint Studio takes JSON in such an input and points out text that is not valid JSON.
 
 Unknown hints remain legal so Studio plugins can claim them.
 

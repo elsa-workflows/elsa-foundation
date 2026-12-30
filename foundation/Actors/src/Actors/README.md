@@ -11,8 +11,9 @@ The store contract includes rows, messages, formats and errors. `InMemoryStore` 
 `WatchedStore` forwards calls to the selected provider. The worker, its turns, `DurableHost` and partition balancing are internal.
 
 `Durable` contains `Worker` and `WorkerMemory`, the state a worker holds for one period of ownership.
-`Turns` orders waiting messages. `Starts` and `Jobs` handle in-process handoffs. `Commit` handles writes,
-failures and live replies. `Ownership` guards leases, `Partitions` loads actors and routes wake hints,
+`Turns` orders waiting messages and decides which turns end before the actor type is asked.
+`Inbox` holds the messages an owner has in memory and tracks how far it has polled its partitions. `Starts` and `Jobs` handle in-process handoffs.
+`Commit` handles writes, failures and live replies. `Ownership` guards leases, `Partitions` loads actors and routes wake hints,
 and `Nodes` manages the lifetime of a node.
 
 `ActorAdapter.ActorTurn` implements [`IRetainedRootResponseTurn`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#retained-first-response),

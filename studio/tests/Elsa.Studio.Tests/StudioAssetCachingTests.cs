@@ -21,10 +21,13 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
     private const string HostModuleUrl = "/" + ModuleEntry;
     private const string HostContentModuleUrl = "/_content/" + HostAssemblyId + "/" + ModuleEntry;
     private const string SpaRouteUrl = "/workflows/definitions";
+    private const string PublishedUrl = "/studio/assets/published.js";
     private readonly string _root = Path.Join(Path.GetTempPath(), $"elsa-asset-caching-{Guid.NewGuid():N}");
     private WebApplication _app = null!;
     private HttpClient _client = null!;
 
+    // Publishing writes it beside the app's assembly, which is the only place ASP.NET Core looks for it.
+    private static string PublishedManifest => Path.Join(AppContext.BaseDirectory, HostAssemblyId + ".staticwebassets.endpoints.json");
     private string WebRoot => Path.Join(_root, "wwwroot");
 
     [Theory]
@@ -39,6 +42,18 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoCache, $"Expected Cache-Control: no-cache on {path}.");
         Assert.NotNull(response.Content.Headers.LastModified);
+    }
+
+    [Fact]
+    public async Task PublishedFilesAreSentFromTheirCompressedCopy()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, PublishedUrl);
+        request.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var response = await _client.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
+        Assert.Equal("compressed copy", await response.Content.ReadAsStringAsync());
     }
 
     [Theory]
@@ -140,9 +155,19 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
         WriteFile(Path.Join(WebRoot, ModuleEntry), ModuleSource);
         WriteFile(Path.Join(WebRoot, "_content", HostAssemblyId, ModuleEntry), ModuleSource);
         WriteFile(Path.Join(WebRoot, "studio", "index.html"), "<!doctype html>");
+        WriteFile(Path.Join(WebRoot, "studio", "assets", "published.js.gz"), "compressed copy");
+        WriteFile(PublishedManifest, """
+            { "Version": 1, "ManifestType": "Publish", "Endpoints": [{
+              "Route": "studio/assets/published.js", "AssetFile": "studio/assets/published.js.gz",
+              "Selectors": [{ "Name": "Content-Encoding", "Value": "gzip", "Quality": "0.1" }],
+              "ResponseHeaders": [{ "Name": "Content-Encoding", "Value": "gzip" }, { "Name": "Content-Length", "Value": "15" },
+                { "Name": "ETag", "Value": "\"published\"" }, { "Name": "Last-Modified", "Value": "Wed, 30 Dec 2026 10:00:00 GMT" }],
+              "EndpointProperties": [] }] }
+            """);
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
+            ApplicationName = HostAssemblyId,
             EnvironmentName = Environments.Production,
             ContentRootPath = _root,
             WebRootPath = WebRoot
@@ -163,6 +188,7 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
     {
         _client.Dispose();
         await _app.DisposeAsync();
+        File.Delete(PublishedManifest);
 
         if (Directory.Exists(_root))
             Directory.Delete(_root, recursive: true);

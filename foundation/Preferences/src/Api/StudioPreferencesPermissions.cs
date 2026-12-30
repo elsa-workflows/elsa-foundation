@@ -17,7 +17,7 @@ internal sealed class StudioPreferencesPermissionContributor : IPermissionContri
 
     public IEnumerable<Permission> Contribute() =>
     [
-        new(StudioPreferencesPermissions.Read, "Read Studio preferences", "Studio", "Read personal Studio preference documents."),
+        new(StudioPreferencesPermissions.Read, "Read Studio preferences", "Studio", "Read personal Studio preference documents and the ones that apply to every user."),
         new(
             StudioPreferencesPermissions.Write,
             "Write Studio preferences",
@@ -27,6 +27,6 @@ internal sealed class StudioPreferencesPermissionContributor : IPermissionContri
             StudioPreferencesPermissions.ManageDefaults,
             "Manage Studio preference defaults",
             "Studio",
-            "Read and write the admin default Home layout for a tenant and host.")
+            "Change the Studio preferences that apply to every user of a tenant and host, such as the default Home layout.")
     ];
 }

@@ -50,7 +50,7 @@ code.
 
 | Region | Status | Rule |
 |---|---|---|
-| Shell | `exists` | A rail with the five areas, the pages of the current area, and a top bar. The top bar says where the page is (area and ancestors) and holds search, open tabs, the backend, the assistant, notifications and links. It doesn't repeat the page's title: the page heading is the title. On a phone the areas are one bar at the bottom and the top bar scrolls away with the page. |
+| Shell | `exists` | A rail with the five areas, the pages of the current area, and a top bar. The top bar says where the page is (area and ancestors) and holds search, open tabs, the backend, the assistant, notifications, the appearance menu and links. It doesn't repeat the page's title: the page heading is the title. On a phone the areas are one bar at the bottom and the top bar scrolls away with the page. |
 | Navigation placement | `exists` | Home, Build, Operate, Library and Settings. See [module UI guidance](../module-ui.md#navigation). |
 | Settings | `exists` | An area like the others: its pages are grouped under Studio, Workflow authoring, Runtime and Administration, and are deep-linkable as `/settings/<id>`. Original paths (`/modules`, …) open the same page with the same gate; a signed-in user without host-control read sees those pages as unavailable. The route is lazy-loaded. |
 | Workspace tabs | `exists` | One open page is the page itself. The tab strip appears with a second or a pinned tab, except on a phone. The menu in the top bar lists the open tabs on every screen. |
@@ -192,9 +192,6 @@ and token contract while keeping each resource's domain columns and operations:
   Creation retains the accepted query, announces the exact created name and reloads that query.
   Select the created item only if its exact name is returned. Test describes local readiness;
   Revoke describes Elsa-side status.
-- **Home destination:** Only Needs attention requires effective `workflows/runtime:read` for
-  authenticated sessions. Preserve its Runs URL, authentication-disabled
-  behavior and the complete authorized Continue catalog.
 
 ## Components
 
@@ -237,10 +234,14 @@ not a requirement to migrate every details view or introduce a generic data-view
 
 ## Appearance
 
-Studio has one look ([ADR 0024](../adr/0024-give-studio-one-look.md)). Settings › Appearance offers the mode:
-System (follows the operating system's color scheme and contrast, live), Light, Dark or High contrast. The choice is
-kept in this browser as `elsa-studio-theme-mode`; without one, the host's default applies. The same page has the
-time zone.
+The user picks a mode and a [theme](../themes.md). The modes are System (follows the operating system's color scheme and
+contrast, live), Light, Dark and High contrast. The choices are kept in this browser as `elsa-studio-theme-mode` and
+`elsa-studio-theme`; without one, the host's default applies.
+
+- `AppearanceMenu` in the top bar has both, one click away on every screen. It stays open after a choice, so the looks
+  can be compared.
+- Settings › Appearance has the same choices with previews, and the time zone.
+- With a single theme, both show only the modes.
 
 ## User menu and sign-out
 
@@ -248,14 +249,13 @@ time zone.
 
 - The trigger shows the initials of the display name (or of the account id when there is none), with the full name
   as its accessible name.
-- The menu shows the name under "Signed in as", switches the appearance (System, Light, Dark, High contrast) and offers
-  **Sign out**. It stays open after a switch, so the modes can be compared.
+- The menu shows the name under "Signed in as" and offers **Sign out**.
 - Sign out first asks "Discard unsaved changes?" when any workspace tab holds work that closing the browser would lose.
 - Sign out calls `useAuthContext().logout()`, which posts to `/_elsa/identity/logout/{provider}`.
   The session it leaves is anonymous, so `RequireAuth` sends the browser to the provider's
   challenge: the backend-owned login page. Studio renders no login page of its own.
 - A failed sign-out keeps the menu open and says so in place.
-- Without a signed-in user, such as with sign-in off, the trigger is an icon named "Appearance" and the menu has only that part.
+- Without a signed-in user, such as with sign-in off, there is no user menu.
 - When the server ends the session while Studio is open, the screens stay and `SessionEndedNotice` above them offers
   **Sign in**. After signing in, the user is back on the same screen. The browser asks first when there are unsaved changes.
   Recovery drafts of reusable activities stay for that user.
@@ -290,18 +290,22 @@ widgets with `registerHomeWidget` (id, title, size, lazy component, optional
 Reset deletes the user layout. Anonymous/demo sessions use `localStorage` or the built-in
 default.
 
-The built-in default landing is Get started, Quick actions, Recent workflows, Recent
-runs, and Needs attention. **Get started** ticks Create a workflow / Run it / See what
-happened from real state, links to the Elsa 4 docs for an empty install, hides when every
-step is done or dismissed, and can be restored from Add widget. **Quick actions** link to
-create a workflow and open the designer. Recent runs show status. List widgets have
-title / description / CTA empty states. **Tasks** is in the default layout and the widget
-registry, and only renders when `user-tasks` is enabled (`Elsa.Studio.UserTasks` matches).
+Home answers one question per block, in this order, and fits a laptop screen without scrolling:
+
+1. **Needs attention**: the only colored block, with the number of runs that failed or wait for a retry and
+   the latest three. When there are none it is one quiet line; before the first run it is absent.
+2. **Recent runs** (8 columns) beside **Recent workflows** (4 columns): one line per record. A workflow names
+   its state only when it isn't published.
+3. **Get started**, above both, only until there is a workflow and a run: three steps side by side with one
+   button, on the first open step.
+
+**New workflow** is the primary button in the header, or the button of the first step while Get started is open.
+It opens the create dialog of the workflow list. Nothing on Home repeats the navigation.
+A widget is a white card on `--studio-canvas` with a title, a link to its full page and a ⋯ menu. An empty list is
+one line of text. Statistics (run health, portfolio) are under Add widget.
 `requiresFeature: "workflows"` matches `Elsa.Studio.Workflows` only (not `Contoso.Workflows` or `Elsa.Studio.WorkflowsX`). A missing `enabledFeatures` list hides gated widgets.
 
-`exists`: a durable **Workflow tasks** group sits before the configurable grid and is not a widget. **Create workflow** consumes a one-use request to open the existing Workflows create dialog; **Browse workflows** still opens the definition collection. **Continue editing** reads the complete authorized definition list and uses actual current `draftId` values: one candidate opens that exact definition, while multiple candidates show a chooser with names and stable IDs. Empty results, request failures and missing current drafts remain distinct; a failed or stale selected definition keeps its ID and offers retry/browse recovery without silently choosing another workflow or creating a draft. **Needs attention** links to the Needs attention view of Runs. When Workflows is not composed the task group is absent; known permission denials are explained at Home while the existing server endpoints remain authoritative. None of these entries alter saved widget order, options or Get started behavior.
-
-**Edit home** is a tinted mode with add, remove, reorder, Add widget, Reset to default, and
+**Edit home** adds controls to every widget, Add widget, Reset to default, and
 (for `studio/preferences/defaults:manage`) Save as server default. Normal view collapses
 per-widget chrome into `OverflowMenu`. Add widget moves focus into the dialog, closes on
 Escape, and returns focus to the trigger. Reorder keeps focus on the moved widget and
@@ -309,11 +313,9 @@ announces the new position.
 
 ## Dashboard widget chrome
 
-`exists`: normal Home view shows one ⋯ `OverflowMenu` per widget (Refresh, Options, Resize,
-Remove). Edit home shows move, size, settings, refresh and hide in `.dashboard-widget-actions`.
-
-`target, phase 1`: remaining chrome stays hidden until the widget is hovered or focused. Title,
-description, pinned mark and body stay visible (content first).
+`exists`: normal Home view shows one ⋯ `OverflowMenu` per widget (Refresh with the time of the last one, Options,
+Resize, Remove). A widget has no description, divider or footer of its own. Edit home shows move, size, settings,
+refresh and hide in `.dashboard-widget-actions`.
 
 ## Activity icons
 

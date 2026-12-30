@@ -1,6 +1,6 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { lazyComponent, preloadWhenIdle, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { typeAllowsNull } from "../workflow-model/typeNullability";
-import { lazy, Suspense, useEffect, useRef, useState, useId, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, useId, type ReactNode } from "react";
 import { AlertTriangle, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, GitBranch, Layers3, Pencil } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { StudioActivityDefinitionImplementationEditorContribution, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -25,12 +25,12 @@ import { StudioLink } from "../shared/StudioLink";
 import { useMayEditActivities } from "../shared/useMayManageActivities";
 import { ActivityVersionDownload } from "./ActivityVersionDownload";
 
-const ActivityDefinitionVersionLifecycleDialog = lazy(async () => {
+const ActivityDefinitionVersionLifecycleDialog = lazyComponent(async () => {
   const module = await import("./ActivityDefinitionVersionLifecycleDialog");
   return { default: module.ActivityDefinitionVersionLifecycleDialog };
 });
 
-const ActivityDefinitionDependencyExplorer = lazy(async () => {
+const ActivityDefinitionDependencyExplorer = lazyComponent(async () => {
   const module = await import("./ActivityDefinitionDependencyExplorer");
   return { default: module.ActivityDefinitionDependencyExplorer };
 });
@@ -70,6 +70,7 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
   const [versionSelectionFailure, setVersionSelectionFailure] = useState<{ id: string; kind: "unavailable" | "forbidden" | "not-found" } | null>(null);
   const [draftDialogSource, setDraftDialogSource] = useState<string | null | false>(false);
   const [forkDialogOpen, setForkDialogOpen] = useState(false);
+  useEffect(() => preloadWhenIdle(ActivityDefinitionVersionLifecycleDialog, ActivityDefinitionDependencyExplorer), []);
   const [lifecycleDialog, setLifecycleDialog] = useState<{ action: ActivityDefinitionVersionLifecycleAction; version: ActivityDefinitionVersionManagementView } | null>(null);
   const requestedActionHandled = useRef(false);
   const publicationReviewRequestHandled = useRef(false);

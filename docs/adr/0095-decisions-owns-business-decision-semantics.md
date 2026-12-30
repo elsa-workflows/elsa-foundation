@@ -25,7 +25,12 @@ Saved-case evaluation is bounded synchronous computation with atomically stored 
 
 ## Packaging and authority
 
-Core contains immutable values and compiler/evaluator ports only. The default implementation isolates parsing/evaluation from Design, EF, HTTP, Studio and workflows. Asset persistence, API/UI and workflow adapters remain optional dependency boundaries with concrete consumers. No empty provider umbrella is admitted.
+Under [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md), Decisions Core contains immutable
+values, compiler and evaluator contracts, their ordinary defaults and plain DI registration. A caller can
+compile and evaluate supplied data without a shell or caller identity. Keep parsing and evaluation independent
+of Design, EF, HTTP, Studio and workflows. A separate implementation package needs a demonstrated dependency
+or consumer boundary. Asset persistence, API, UI and workflow adapters remain optional. No empty provider
+umbrella is admitted.
 
 Server operations bind trusted tenant/principal context and explicit operation/source/sensitive grants. Workflow calls use trusted execution identity and current authorization, preserving existing value-protection/evidence policies. Execution authority metadata is attribution, not a saved grant. Unsupported authority/protection paths fail explicitly.
 

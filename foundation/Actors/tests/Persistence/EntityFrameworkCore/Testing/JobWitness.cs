@@ -1,6 +1,6 @@
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Testing;
 
-/// <summary>Reads physical ticket fields and changes only the generation counter of a candidate checkpoint.</summary>
+/// <summary>Reads physical ticket fields and changes the generation counter of a row.</summary>
 public static class JobWitness
 {
     public static (string Key, long? Deadline) ReadTicket(string payload)
@@ -9,9 +9,5 @@ public static class JobWitness
         return (ticket.Key, ticket.Deadline);
     }
 
-    public static long? NextGeneration(InstanceRow row) => row.NextJobGeneration;
-
     public static InstanceRow WithNextJobGeneration(this InstanceRow row, long? next) => row with { NextJobGeneration = next };
-
-    public static bool IsShapeRefusal(NotSupportedException error) => error is StoreShapeRefusal;
 }

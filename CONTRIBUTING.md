@@ -35,6 +35,8 @@ Before implementing a substantial feature, agree on the scope in a GitHub issue.
 3. Break the work into independently testable changes. Identify affected paths, tests and verification steps. Review the requirements and plan together before starting.
 4. Link the issue from the pull request. Record results for each acceptance criterion, including failures and checks that did not run. Follow [Studio UX acceptance](docs/contributing/studio-ux-acceptance.md) for user-facing work.
 
+For [backend work](docs/contributing/backend-conventions.md#verify-a-backend-change), identify affected callers, contracts and shared paths. Where supported, verify the same operation through direct calls and HTTP. For protected operations, prove that denial precedes mutation. Cover tenant isolation, cancellation, stale writes, replay and provider differences where they are at risk.
+
 Small fixes still follow the applicable requirements, tests and review gates. [Initiatives](docs/contributing/initiatives.md) retain their proposal and approval process.
 
 ## Validate and record the change

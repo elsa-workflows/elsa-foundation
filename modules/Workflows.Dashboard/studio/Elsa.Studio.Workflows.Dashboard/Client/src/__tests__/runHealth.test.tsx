@@ -20,7 +20,7 @@ describe("Workflow Run Health widget", () => {
     const dashboardItems = items.filter(item => item.id.startsWith("workflows."));
     expect(dashboardItems.map(item => item.id)).toEqual(["workflows.portfolio", "workflows.run-health"]);
     for (const item of dashboardItems) expect(item).toMatchObject({ requiresFeature: "workflows", permissions: ["workflows/dashboard:read"] });
-    expect(dashboardItems[1]).toMatchObject({ defaultSize: "full", supportedSizes: ["medium", "wide", "full"], minimumRefreshIntervalMs: 60_000, cacheLifetimeMs: 60_000 });
+    expect(dashboardItems[1]).toMatchObject({ defaultSize: "wide", supportedSizes: ["medium", "wide", "full"], minimumRefreshIntervalMs: 60_000, cacheLifetimeMs: 60_000 });
     expect(dashboardItems[1].settings).toMatchObject({ schemaVersion: 1, defaults: { range: "24h", includeTestRuns: false } });
     expect(dashboardItems[1].settings?.validate({ range: "bogus", includeTestRuns: false })).toBeNull();
   });

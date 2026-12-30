@@ -292,6 +292,22 @@ describe("combo box activity property editor", () => {
     expect(changes).toEqual(["application/json", "text/calendar"]);
   });
 
+  it("reports numbers for a number input, and an error for other text", () => {
+    const changes: unknown[] = [];
+    const input = renderTypedEditor("studio.property.combobox", {
+      name: "StatusCode", typeName: "Int32?", uiHint: "combobox", uiSpecifications: { options: [{ label: "404 Not Found", value: 404 }] }
+    }, { onChange: change => changes.push(change) });
+
+    flushSync(() => input.click());
+    flushSync(() => document.querySelector<HTMLElement>("[role='option']")!.click());
+    typeInto(input, "418");
+    typeInto(input, "teapot");
+
+    expect(changes).toEqual([404, 418]);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector("[role='alert']")?.textContent).toBe("Enter a valid whole number.");
+  });
+
   it("edits a single value and each item of a list, not the list as a whole", () => {
     expect(winner("element")).toBe("studio.property.combobox");
     expect(winner("collection")).toBeUndefined();

@@ -20,31 +20,16 @@ public static partial class StudioHomeLayout
         ["small", "medium", "wide", "full", "S", "M", "L"];
 
     /// <summary>
-    /// First-party Home widget ids used by the built-in layout. PUT accepts any id that
-    /// matches <see cref="WidgetIdPattern"/> so extension <c>registerHomeWidget</c> ids persist.
+    /// The layout until an administrator or the user saves another. Studio skips a widget that isn't installed or that
+    /// the user may not see. <c>homeLayout.ts</c> has the same layout, for a Studio without this API.
     /// </summary>
-    public static readonly IReadOnlySet<string> CoreWidgetIds = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "home.get-started",
-        "home.quick-actions",
-        "home.recent-workflows",
-        "home.needs-attention",
-        "home.recent-runs",
-        "home.tasks",
-        "attention.queue",
-        "workflows.portfolio",
-        "workflows.run-health"
-    };
-
     public static readonly JsonElement BuiltInValue = Parse("""
         {
           "widgets": [
             { "id": "home.get-started", "size": "full", "visible": true },
-            { "id": "home.quick-actions", "size": "medium", "visible": true },
-            { "id": "home.recent-workflows", "size": "medium", "visible": true },
-            { "id": "home.recent-runs", "size": "medium", "visible": true },
-            { "id": "home.needs-attention", "size": "medium", "visible": true },
-            { "id": "home.tasks", "size": "medium", "visible": true }
+            { "id": "home.needs-attention", "size": "full", "visible": true },
+            { "id": "home.recent-runs", "size": "wide", "visible": true },
+            { "id": "home.recent-workflows", "size": "small", "visible": true }
           ]
         }
         """);

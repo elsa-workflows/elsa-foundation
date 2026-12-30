@@ -30,7 +30,6 @@ import type {
   StudioExpressionDescriptor,
   StudioExpressionEditingMode
 } from "@elsa-workflows/studio-sdk";
-import { GenericObjectExpandedEditor } from "../expressions/GenericObjectExpandedEditor";
 import { objectExpressionEditorId } from "../expressions/objectExpressionEditor";
 import { isJsonElementTypeName } from "../workflow-model/jsonType";
 import type { ActivityNode, ScriptBodyWriteSet, VisibleVariableView, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
@@ -38,6 +37,7 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDesignApi";
 import {
   acceptsOnlySecretReference,
+  clearInputValue,
   formatInputTypeName,
   getInputPropertyName,
   getLiteralEditorValue,
@@ -48,10 +48,12 @@ import {
   hasAuthoredInput,
   isRepeaterOptOut,
   isStringType,
+  readCollectionKind,
   readPortableExpressionDefinition,
   readWrappedInput,
   secretSyntax,
   toLiteralCollection,
+  unsetInput,
   withConversion,
   withLiteralValue,
   withExpression,
@@ -82,6 +84,8 @@ import {
 } from "../expressions/workflowReferenceAuthoring";
 import { CollectionValueEditor } from "./CollectionValueEditor";
 import { DictionaryValueEditor } from "./DictionaryValueEditor";
+import { useInputDrafts } from "./inputDrafts";
+import { JsonInputEditor } from "./JsonInputEditor";
 import { ReportedPropertyEditor } from "./ReportedPropertyEditor";
 import { dictionaryEntries } from "./dictionaryEditorModel";
 import { useDialogFocus } from "../shared/useDialogFocus";
@@ -1029,8 +1033,9 @@ function PropertyRow({
   const inlineExpressionEditor = inlineExpressionContext
     ? currentRequiresAdmission ? admittedExpressionEditor : resolveExpressionEditor(expressionEditors, inlineExpressionContext)
     : null;
-  const rawJson = !!wrapped && isJsonElementTypeName(input.typeName) && (syntax === "Literal" || syntax === "Object") &&
-    (!input.collectionKind || input.collectionKind === "Single") &&
+  const takesJson = !!wrapped && !valueMasked && isJsonElementTypeName(input.typeName) &&
+    (syntax === "Object" || (syntax === "Literal" && !forceExpressionEditor)) &&
+    (readCollectionKind(input) ?? "single") === "single" &&
     (!editor || editor.id === "studio.property.text-fallback") &&
     (!inlineExpressionEditor || inlineExpressionEditor.id === objectExpressionEditorId);
   const moduleOwnedStructured = replacesGenericDictionaryEditor(inlineExpressionEditor, syntax);
@@ -1072,13 +1077,15 @@ function PropertyRow({
     ? describeCollectionForInput(effectiveInput)
     : null;
   const isCollectionEditor = dictionaryType != null || collectionType != null || structuredCollectionType != null;
-  const canExpandEditor = Boolean(!rawJson && wrapped && !secretOnly && !valueMasked && (
+  const canExpandEditor = Boolean(wrapped && !secretOnly && !valueMasked && (
+    takesJson ||
     dictionaryType != null ||
     editingMode === "text" ||
     (moduleOwnedStructured && !!inlineExpressionEditor?.surfaces.expanded) ||
     (!isCollectionEditor && editingMode === "structured" && !!inlineExpressionEditor?.surfaces.expanded) ||
     (!isCollectionEditor && editingMode === "literal" && isExpandableTextInput(input, editor?.id))
   ));
+  const inputDrafts = useInputDrafts();
   const [expandRequested, setExpandRequested] = useState(false);
   // The expanded editor is open only while the row may expand, whatever opened it and whatever changed since.
   const expanded = expandRequested && canExpandEditor;
@@ -1200,9 +1207,7 @@ function PropertyRow({
         currentWrapped?.expression.type === "WorkflowRequest" || activityDataMemberDescriptors.some(descriptor => descriptor.type === currentWrapped?.expression.type));
     if (clearsReference) {
       // Clearing a reference unbinds the input, so it is untouched again rather than holding an empty reference.
-      const unbound = { ...current.activity };
-      delete unbound[getInputPropertyName(current.input)];
-      current.onChange(unbound, current.input);
+      current.onChange(unsetInput(current.activity, current.input), current.input);
       if (currentWrapped?.expression.type !== "Connection") focusAfterClear.current = true;
       return;
     }
@@ -1248,7 +1253,9 @@ function PropertyRow({
     if (!wrapped) return;
     setPendingTransition(null);
     setFocusRequested(true);
-    onChange(writeInputValue(activity, input, withExpression(wrapped, descriptor.type, nextValue)), input);
+    onChange(nextValue === null && descriptor.editingMode === "literal"
+      ? clearInputValue(activity, input)
+      : writeInputValue(activity, input, withExpression(wrapped, descriptor.type, nextValue)), input);
   };
 
   const cancelTransition = () => {
@@ -1272,10 +1279,12 @@ function PropertyRow({
     }
     const nextDescriptor = expressionDescriptors.find(descriptor => descriptor.type === nextSyntax);
     if (!nextDescriptor || getUnavailableReason(nextDescriptor)) return;
-    const transitionValue = portableDefinition?.source ?? value;
+    // Text that isn't JSON yet goes along: the author may find out here that it is an expression.
+    const unfinishedJson = takesJson ? inputDrafts.read<string>(activity, input) : null;
+    const transitionValue = unfinishedJson ?? portableDefinition?.source ?? value;
     const transition = planInputSyntaxTransition(
       input,
-      editingMode ?? "structured",
+      unfinishedJson ? "literal" : editingMode ?? "structured",
       nextDescriptor.editingMode,
       transitionValue,
       getTargetDefaultValue(nextDescriptor)
@@ -1414,18 +1423,9 @@ function PropertyRow({
           This value is masked. It is preserved and read-only here.
         </p>
       )
-  ) : rawJson ? (
-    <GenericObjectExpandedEditor
-      key={`${draftId}\u001f${activity.nodeId}\u001f${propertyKey}`}
-      descriptor={effectiveInput}
-      syntax="Literal"
-      value={value}
-      disabled={editorDisabled}
-      context={makeExpressionContext("Literal")}
-      onChange={next => onChange(writeInputValue(activity, input, withExpression(wrapped!, "Object", next)), input)}
-      rawJson
-      wireJson={syntax === "Object"}
-    />
+  ) : takesJson ? (
+    <JsonInputEditor activity={activity} input={effectiveInput} disabled={editorDisabled} initialFocus={focusRequested && !expanded}
+      onChange={next => onChange(next, input)} />
   ) : editingMode === "text" && inlineExpressionContext ? (
     contributedExpressionEditor ?? (
       <GenericTextExpressionEditor
@@ -1465,21 +1465,23 @@ function PropertyRow({
   const renderedValueEditor = expanded && editingMode === "text"
     ? <code className="wf-expression-source">{expressionSource}</code>
     : valueEditor;
-  const editorPresentsField = !rawJson && !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !expanded && (
-    contributedExpressionEditor ? Boolean(inlineExpressionEditor?.presentsField)
+  const editorPresentsField = !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !(expanded && editingMode === "text") && (
+    takesJson || (contributedExpressionEditor ? Boolean(inlineExpressionEditor?.presentsField)
       : !secretOnly && (valueMasked ? editingMode === "literal" && editor?.id === maskedPropertyEditorId
         : editingMode === "text" && inlineExpressionContext ? true
-        : editingMode === "literal" && (!editor || editor.presentsField))
+        : editingMode === "literal" && (!editor || editor.presentsField)))
   );
   // A single value holds the picker at its end. A list, a dictionary and an editor with a layout of its own get a line above
   // them for it, so that it stands at the same place for every kind of value.
-  const holdsPicker = !rawJson && !isCollectionEditor && !moduleOwnedStructured &&
+  const holdsPicker = !isCollectionEditor && !moduleOwnedStructured &&
     (editorPresentsField || editingMode === "text" || editingMode === "structured" ||
       !(editingMode === "reference" && contributedExpressionEditor) && isSingleLineInput(input, editor?.id));
+  // In a property group Literal gives the value back to the editor of the group, so there it stays in the list.
+  const listsOneJsonSyntax = takesJson && !forceExpressionEditor;
   const syntaxPicker = wrapped ? <SyntaxPicker
     label={`${input.displayName || input.name} expression syntax`}
     value={syntax}
-    descriptors={syntaxDescriptors}
+    descriptors={listsOneJsonSyntax ? withOneJsonSyntax(syntaxDescriptors, syntax) : syntaxDescriptors}
     getUnavailableReason={getUnavailableReason}
     disabled={readOnly}
     variant="inline"
@@ -1680,11 +1682,12 @@ function PropertyRow({
         <div className="wf-tokens" ref={portalThemeRef}>
           <ExpandedPropertyEditor
             input={input}
+            takesJson={takesJson}
             value={editorValue}
             ownerValue={value}
             syntax={syntax}
             editingMode={editingMode}
-            descriptors={expressionDescriptors}
+            descriptors={listsOneJsonSyntax ? withOneJsonSyntax(expressionDescriptors, syntax) : expressionDescriptors}
             getUnavailableReason={getUnavailableReason}
             activity={activity}
             propertyEditors={editors}
@@ -1697,6 +1700,7 @@ function PropertyRow({
             wrapped={wrapped}
             conversionProfiles={conversionProfiles}
             onChange={setRaw}
+            onJsonChange={next => onChange(next, input)}
             onConversionChange={next => onChange(writeInputValue(activity, input, next), input)}
             onSyntaxChange={setSyntax}
             onClose={closeExpanded}
@@ -1835,6 +1839,7 @@ function copyThemeCustomProperties(source: Element | null, target: HTMLElement |
 
 function ExpandedPropertyEditor({
   input,
+  takesJson,
   value,
   ownerValue,
   syntax,
@@ -1852,11 +1857,13 @@ function ExpandedPropertyEditor({
   wrapped,
   conversionProfiles,
   onChange,
+  onJsonChange,
   onConversionChange,
   onSyntaxChange,
   onClose
 }: {
   input: StudioActivityInputDescriptor;
+  takesJson: boolean;
   value: unknown;
   ownerValue: unknown;
   syntax: string;
@@ -1874,6 +1881,7 @@ function ExpandedPropertyEditor({
   wrapped: WrappedActivityInputValue | null;
   conversionProfiles: ConversionProfileReference[];
   onChange(value: unknown, edit?: StudioExpressionEditorEdit): void;
+  onJsonChange(next: ActivityNode): void;
   onConversionChange(next: WrappedActivityInputValue): void;
   onSyntaxChange(value: string): void;
   onClose(): void;
@@ -1942,7 +1950,11 @@ function ExpandedPropertyEditor({
         </header>
         <div className="wf-property-editor-body">
           <div className="wf-property-editor-main">
-            {dictionaryType ? (
+            {takesJson ? (
+              <StudioFieldAdornmentProvider labelHidden>
+                <JsonInputEditor activity={activity} input={input} disabled={disabled} initialFocus expanded onChange={onJsonChange} />
+              </StudioFieldAdornmentProvider>
+            ) : dictionaryType ? (
               <DictionaryValueEditor
                 input={input}
                 valueTypeName={dictionaryType.valueTypeName}
@@ -2010,6 +2022,11 @@ function ExpandedPropertyEditor({
       </section>
     </div>
   );
+}
+
+/** Literal and Object open the same JSON field, so only the one in use is listed. */
+function withOneJsonSyntax(descriptors: StudioExpressionDescriptor[], syntax: string) {
+  return descriptors.filter(({ type }) => type === syntax || (type !== "Literal" && type !== "Object"));
 }
 
 function countLabel(count: number, singular: string, plural: string) {

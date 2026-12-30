@@ -101,9 +101,10 @@ internal static partial class StudioBackendProfiles
         var scope = Scope(context);
         if (scope is null) return Results.Unauthorized();
         var document = await preferences.FindAsync(scope, context.RequestAborted);
-        if (document is null) return Results.NotFound();
-        context.Response.Headers.ETag = $"\"{document.Revision}\"";
         context.Response.Headers.CacheControl = "no-store";
+        // Nothing stored yet is normal, so it isn't a 404: browsers log every one of those as an error.
+        if (document is null) return Results.Text("null", "application/json");
+        context.Response.Headers.ETag = $"\"{document.Revision}\"";
         return Results.Json(document, ResponseJson);
     }
 

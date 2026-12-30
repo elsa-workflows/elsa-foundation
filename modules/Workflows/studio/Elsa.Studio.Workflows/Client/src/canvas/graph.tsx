@@ -206,7 +206,7 @@ export function WorkflowFlowEdge(props: EdgeProps<WorkflowEdge>) {
         markerEnd={markerEnd}
         style={{
           ...style,
-          strokeWidth: isHighlighted ? 2.5 : style?.strokeWidth
+          strokeWidth: isHighlighted ? 4 : style?.strokeWidth
         }}
         label={!actions && typeof label === "string" && label === props.sourceHandleId ? undefined : label}
         labelX={labelX}

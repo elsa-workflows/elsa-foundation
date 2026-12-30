@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
-import type {
-  StudioActivityPropertyEditorContribution,
-  StudioExpressionEditorContribution,
-  StudioExpressionEditorProps
+import { Suspense, useEffect, useRef } from "react";
+import {
+  lazyComponent,
+  type StudioActivityPropertyEditorContribution,
+  type StudioExpressionEditorContribution,
+  type StudioExpressionEditorProps
 } from "@elsa-workflows/studio-sdk";
 import {
   conflictsWithStructuredEditor,
@@ -13,8 +14,8 @@ import {
 import { CollectionValueEditor } from "../activity-properties/CollectionValueEditor";
 import { normalizeWireValue, parseJson } from "./jsonValue";
 
-const DictionaryValueEditor = lazy(() => import("../activity-properties/DictionaryValueEditor").then(module => ({ default: module.DictionaryValueEditor })));
-const GenericObjectExpandedEditor = lazy(() => import("./GenericObjectExpandedEditor").then(module => ({ default: module.GenericObjectExpandedEditor })));
+export const DictionaryValueEditor = lazyComponent(() => import("../activity-properties/DictionaryValueEditor").then(module => ({ default: module.DictionaryValueEditor })));
+export const GenericObjectExpandedEditor = lazyComponent(() => import("./GenericObjectExpandedEditor").then(module => ({ default: module.GenericObjectExpandedEditor })));
 
 const objectSyntax = "Object";
 

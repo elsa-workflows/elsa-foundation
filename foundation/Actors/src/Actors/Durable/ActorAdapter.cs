@@ -74,10 +74,6 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     private ActorCore.IActorType? RootActor(string? type) =>
         type == actor.Type ? actor : IsAuxiliary(type) ? auxiliaryActor : null;
 
-    internal static Func<ActorCore.ActorHeader, bool> RootWithholding(ActorCore.IActorType primary, ActorCore.IActorType? auxiliary) =>
-        auxiliary is null ? primary.Withholds : header =>
-            header.Type == primary.Type ? primary.Withholds(header) : header.Type == auxiliary.Type && auxiliary.Withholds(header);
-
     private const int TerminalEnvelopeLimit = 16_457_728;
     private const int TerminalHeaderReserve = 16_384;
     private const int MaxFaultTextBytes = 4_096;
@@ -139,7 +135,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     }
 
     bool Elsa.Actors.Durable.IActorType.SettlesWhileWithheld(Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery) =>
-        roots is not null ? CanKeepRootParkArrival(row, delivery) || CanSettleParkedTimedJob(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
+        roots is not null ? CanKeepRootParkArrival(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
             delivery.Durable && IsRootRecover(delivery.Message) :
         row.Model == actor.Type && row.ParkDiscard?.Kind != Elsa.Actors.Durable.ParkClearKind.Terminate &&
         (row.ParkRecovery is null && store.FoundationTurnHeader(row).Park is not null
@@ -176,7 +172,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         roots?.SupportsChildren == true && delivery.Message.Kind == Elsa.Actors.Durable.Kinds.Terminate && MatchesRootChildInput(row, delivery.Message) ||
         roots is not null && delivery.Message.Operator is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null } ||
         !delivery.Held && (SingleMessage(delivery.Message) || delivery.Message.ReplyTo is not null ||
-            delivery.IsWorkerJobCompletion && (rootJobHandle is not null || delivery.JobDeadline is not null || IsParked(row)));
+            delivery.IsWorkerJobCompletion && (delivery.JobDeadline is not null || IsParked(row)));
 
     private bool IsParked(Elsa.Actors.Durable.InstanceRow? row) => roots is null && row is { Status: Elsa.Actors.Durable.InstanceStatus.Faulted, ParkRecovery: null } &&
         store.FoundationTurnHeader(row).Park is not null;
@@ -196,9 +192,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
             (recoverTarget.Status == Elsa.Actors.Durable.InstanceStatus.Running || IsRootParked(recoverTarget)) &&
             input.Taken is [{ Durable: true } recover] && IsRootRecover(recover.Message))
             return RecoverRootPark(recoverTarget, recover);
-        if (input.Row is { } parkedJobTarget && input.Taken is [var parkedCompletion] && CanSettleParkedTimedJob(parkedJobTarget, parkedCompletion))
-            return SettleParkedTimedJob(input, parkedJobTarget, parkedCompletion);
-        if ((RefuseOnParkedRoot(input) ?? RefuseStaleParkCommand(input)) is { } parkedRefusal) return parkedRefusal;
+        if ((CommandOnParkedRoot(input) ?? RefuseStaleParkCommand(input)) is { } parkedOutcome) return parkedOutcome;
         if (roots is not null && input.Row is { } qualifiedPark && input.Taken.All(item => CanKeepRootParkArrival(qualifiedPark, item)))
         {
             if (input.Taken.Any(item => item.Attempts >= input.MaxAttempts))
@@ -211,7 +205,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
             };
         }
         if (roots is not null)
-            return SettleRootDeletion(input) ?? SettleRootTimedJob(input) ?? (RootRefusal(input) is { } reason
+            return SettleRootDeletion(input) ?? TimeOutRootJob(input) ?? (RootRefusal(input) is { } reason
                 ? RefuseRootInput(input, reason) : null);
         if (message.Kind == Elsa.Actors.Durable.Kinds.ParkExpiry)
             return ExpirePark(input);
@@ -365,15 +359,15 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         if (ticket is null || ticket.Timer != message.Id || ticket.Deadline != message.Due || attempts >= input.MaxAttempts)
             return new(input.Actor) { Consumed = [.. input.Taken], Status = row.Status };
 
-        return SettleJob(input, row, new Elsa.Actors.Durable.JobFinished(key, null, "timeout"), generation, null, cancel: true);
+        return SettleJob(input, row, new Elsa.Actors.Durable.JobFinished(key, null, JobResultEncoding.DeadlineError), generation, null, cancel: true);
     }
 
     private Elsa.Actors.Durable.TurnOutcome SettleJob(Elsa.Actors.Durable.TurnInput input, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.JobFinished result,
-        long generation, string? timer, bool cancel, bool keepCheckpoint = false, bool root = false)
+        long generation, string? timer, bool cancel, bool keepCheckpoint = false)
     {
         var turn = new Elsa.Actors.Durable.DurableTurn(input, foundation: true);
         if (cancel) turn.CancelJob(result.Key);
-        else if (timer is not null && (root || store.HasStoredJobDeadline(row.Id, row.Creation, timer) ||
+        else if (timer is not null && (store.HasStoredJobDeadline(row.Id, row.Creation, timer) ||
             input.VolatileMessage(Elsa.Actors.Storage.InboxKey.Issued(timer)) is { Kind: Elsa.Actors.Durable.Kinds.JobDeadline })) turn.Recall(timer);
         turn.ReportFoundationJobResult(result, generation);
         // The logical job remains pending until the actor applies or cancels this recorded result.
@@ -486,7 +480,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         return outcome;
     }
 
-    private static Elsa.Actors.Durable.TurnOutcome RetireAfterTerminate(Elsa.Actors.Durable.Delivery delivery, Elsa.Actors.Durable.InstanceRow prior,
+    private Elsa.Actors.Durable.TurnOutcome RetireAfterTerminate(Elsa.Actors.Durable.Delivery delivery, Elsa.Actors.Durable.InstanceRow prior,
         Elsa.Actors.Durable.TurnOutcome outcome)
     {
         outcome.ReplyTo(delivery, "deleted");
@@ -495,6 +489,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
             ? """["delete"]""" : Elsa.Actors.Durable.Json.Write(new { Outcome = "deleted", Operation = delivery.Message.Id });
         outcome.Header = null;
         outcome.Delete = outcome.Unsubscribe = true;
+        if (roots is not null) outcome.Command = new DeleteActor(delivery.Message, prior.Revision) { CommandsOnly = TakesOnlyCommands(prior) };
         return outcome;
     }
 

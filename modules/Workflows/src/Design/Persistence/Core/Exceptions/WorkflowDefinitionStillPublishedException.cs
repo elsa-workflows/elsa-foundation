@@ -1,13 +1,12 @@
 namespace Elsa.Workflows.Design.Persistence.Core.Exceptions;
 
 /// <summary>
-/// Thrown when permanent deletion is requested for a workflow definition that is still published. Deleting it would
-/// strand the published executable against a definition that no longer exists.
+/// Thrown when a workflow definition cannot be deleted because it is still published, and deleting it would leave its
+/// published executable in service.
 /// </summary>
-public sealed class WorkflowDefinitionStillPublishedException(string definitionId, IReadOnlyCollection<string> slotNames)
+public sealed class WorkflowDefinitionStillPublishedException(string definitionId, IReadOnlyCollection<string> slotNames, string whatToDo)
     : InvalidOperationException(
-        $"Workflow definition '{definitionId}' is still published in slot {string.Join(", ", slotNames.Select(name => $"'{name}'"))}. " +
-        "Unpublish it first, then delete it permanently.")
+        $"Workflow definition '{definitionId}' is still published in slot {string.Join(", ", slotNames.Select(name => $"'{name}'"))}. {whatToDo}")
 {
     public string DefinitionId { get; } = definitionId;
 

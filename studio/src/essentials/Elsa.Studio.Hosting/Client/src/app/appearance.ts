@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type CSSProperties } from "react";
 import { getStudioRuntimeConfig, safeBrandColor, safeBrandUrl, type StudioTheme } from "./runtime";
 import { getStudioThemes, themeAttribute } from "./themes";
 
@@ -90,8 +90,21 @@ function findTheme(id: string): StudioTheme {
   return getStudioThemes().find(theme => theme.id === id)!;
 }
 
+/** The attributes that give one element the look of a theme, whatever the current one is. */
+export function themePreview(mode: "light" | "dark" | "high-contrast", theme: StudioTheme) {
+  const brand = getBrandColor(theme);
+  return {
+    "data-studio-theme-preview": mode,
+    ...(mode !== "high-contrast" && {
+      "data-studio-theme": themeAttribute(theme),
+      "data-studio-brand": brand && "",
+      style: { "--studio-brand": brand } as CSSProperties
+    })
+  };
+}
+
 /** A theme's own accent color, else the host's brand color. */
-export function getBrandColor(theme: StudioTheme): string | undefined {
+function getBrandColor(theme: StudioTheme): string | undefined {
   return safeBrandColor(theme.accentColor) ?? safeBrandColor(getStudioRuntimeConfig().branding?.accentColor);
 }
 

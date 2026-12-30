@@ -2,10 +2,10 @@ import type { StudioActivityInputDescriptor, StudioExpressionDescriptor } from "
 import type { ActivityNode } from "../workflow-model/workflowTypes";
 import {
   acceptsOnlySecretReference,
-  getInputPropertyName,
   isEmptyExpressionValue,
   planExpressionModeTransition,
   secretSyntax,
+  unsetInput,
   type ExpressionModeTransition
 } from "./activityProperties";
 
@@ -90,6 +90,5 @@ export function planInputSyntaxTransition(
  */
 export function clearSecretOnlyInput(activity: ActivityNode, descriptor: StudioActivityInputDescriptor, nextValue: unknown): ActivityNode | null {
   if (!acceptsOnlySecretReference(descriptor) || !isEmptyExpressionValue(nextValue)) return null;
-  const { [getInputPropertyName(descriptor)]: _unbound, ...rest } = activity;
-  return rest as ActivityNode;
+  return unsetInput(activity, descriptor);
 }

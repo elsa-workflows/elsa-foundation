@@ -32,7 +32,7 @@ internal static class RootSelfTimedUnionChecks
 
             var actor = new Probe();
             await store.PrepareOwnerAsync(token);
-            var rootScope = store.BindWorkerNode(actor.Withholds);
+            var rootScope = store.BindWorkerNode();
             var adapter = store.Adapter(rootScope, actor, heldReplies: false, useChildHandles: false, contributions: false);
 
             var storeProxy = DispatchProxy.Create<IWorkerStore, ObservedCommit>();

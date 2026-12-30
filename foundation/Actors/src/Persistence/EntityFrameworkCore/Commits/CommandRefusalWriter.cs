@@ -1,52 +1,28 @@
 using static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore;
-using StoredActor = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.InstanceEntity;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>
 /// Refuses an operator's command, in the open transaction of its <see cref="ActorDb"/>: the command is settled, and the workflow goes on as it was.
-/// Each method returns false when the workflow is no longer what the refusal was decided on. The caller then rolls back.
 /// </summary>
 internal static class CommandRefusalWriter
 {
-    internal static Task<bool> TrySaveAsync(ActorDb db, RecoveredParkRefusal refusal, CancellationToken token) =>
-        TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, refusal.Suspended || refusal.WithheldInputs,
-            row => row.Revision == refusal.Expected && row.Status == (int)InstanceStatus.Running && row.ParkAt is null &&
-                row.Suspended == refusal.Suspended,
-            (row, _) =>
-            {
-                (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
-                return Task.CompletedTask;
-            }, token);
-
-    internal static Task<bool> TrySaveAsync(ActorDb db, LiveCompoundRefusal refusal, CancellationToken token) =>
-        TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, refusal.Current.Suspended || refusal.Withheld,
-            row => row.Status == (int)InstanceStatus.Running && row.ParkAt is null && refusal.Current ==
-                new LiveCompoundRoot(row.Revision, row.Suspended, row.Jobs!, row.NextJobGeneration, row.Header!, row.Fault),
-            (_, _) => Task.CompletedTask, token);
-
-    internal static Task<bool> TrySaveAsync(ActorDb db, RootParkedRefusal refusal, CancellationToken token) =>
-        TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, commandsOnly: false,
-            row => row.Revision == refusal.Expected && row.ParkAt is not null,
-            async (row, inbox) =>
-            {
-                (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
-                if (refusal.Stops) (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null);
-                else if (refusal.ProtectionRefusals is { } refusals)
-                    await inbox.AddAsync(NextAttempt(db, refusal.Root, refusal.Command, ParkRetryDelay(refusals)), token);
-            }, token);
-
-    private static async Task<bool> TrySaveAsync(ActorDb db, WorkerRoot root, Message command, FoundationSelfIssuer? issuer, bool commandsOnly,
-        Func<StoredActor, bool> isExpected, Func<StoredActor, WorkflowInbox, Task> update, CancellationToken token)
+    /// <summary>False when the workflow is no longer what the refusal was decided on. The caller then rolls back.</summary>
+    internal static async Task<bool> TrySaveAsync(ActorDb db, OperatorCommandRefusal refusal, CancellationToken token)
     {
+        var (root, decision) = (refusal.Root, refusal.Decision);
+        var command = WithoutParkFacts(decision.Operator);
         await using var engine = EngineDialect.For(db).Open(db);
-        if (await HeldWorkflow.HoldAsync(db, engine, root, token) is not { } workflow || !isExpected(workflow.Row)) return false;
-        var inbox = new WorkflowInbox(db, engine, workflow.Row);
-        if (await inbox.SettleDueAsync(root.Reference, [command.InboxKey], [command], issuer, commandsOnly, token) is null) return false;
-        await update(workflow.Row, inbox);
+        if (await HeldWorkflow.HoldAsync(db, engine, root, token) is not { } workflow || workflow.Row.Revision != decision.Revision) return false;
+        var row = workflow.Row;
+        var inbox = new WorkflowInbox(db, engine, row);
+        if (await inbox.SettleDueAsync(root.Reference, [command.InboxKey], [command], refusal.SelfIssuer, decision.CommandsOnly, token) is null) return false;
+        (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
+        if (decision.StopsClearing) (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null);
+        if (decision.RetryDelay is { } delay) await inbox.AddAsync(NextAttempt(db, root, command, delay), token);
         if (!await workflow.TrySaveAsync(token)) return false;
-        if (workflow.Row.ParkAt is not null) await inbox.ReadAgainAfterParkAsync(token);
+        if (row.ParkAt is not null) await inbox.ReadAgainAfterParkAsync(token);
         return true;
     }
 

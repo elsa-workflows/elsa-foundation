@@ -164,8 +164,8 @@ internal static partial class SqliteHostLifetimeChecks
             Require(didTerminate && consumed is { Done: true }, "the original command is consumed once and cancels the same actor after the deadline");
             var refusal = await refusedCompound;
             var jobState = await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token);
-            Require(refusal is { Error: "stale selection" } &&
-                jobState is { Status: InstanceStatus.Running, Revision: 2, Jobs: not null } &&
+            Require(refusal is { Error: "work outstanding" } &&
+                jobState is { Status: InstanceStatus.Running, Revision: 3, Jobs: not null } &&
                 await db.Messages.CountAsync(row => row.Target == jobState.Actor.Id && row.InboxScope == StoreProbe.RootTimedJobScope, token) == 2 &&
                 await db.Messages.AnyAsync(row => row.Target == jobState.Actor.Id && row.Kind == Kinds.Terminate &&
                     row.Done && row.ReplyTo == null && row.Start == null, token),

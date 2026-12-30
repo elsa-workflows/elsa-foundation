@@ -69,7 +69,7 @@ internal static class TenantRunRuleChecks
             };
             var actor = new Waiting();
             await store.PrepareOwnerAsync(token);
-            var roots = store.BindWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode();
             var adapter = ProductStore.Adapter(store, roots, actor);
             await using (var worker = new OwnerDriver("owner", 0, transport, adapter, new DriverOptions { Lease = LeaseTime }))
             {
