@@ -46,7 +46,7 @@ internal static partial class NativeHttpEdgeChecks
         var transport = new TenantReplyTransport(receiver, requests);
         var worker = new Worker(ownerNode, 0, wire,
             new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (new Requests(ownerNode), ownerNode),
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(1), Monotonic = () => 0, Transport = transport, Flaws = flaws });
         await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The tenant fixture owner could not activate.");

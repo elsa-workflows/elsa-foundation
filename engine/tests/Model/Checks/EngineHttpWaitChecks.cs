@@ -266,7 +266,7 @@ internal static class EngineHttpWaitChecks
         var memory = new InMemoryStore(1, Now);
         var pending = new Requests(node);
         var worker = new Worker(node, 0, memory, new ActorAdapter(memory, model, (pending, node),
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(1), Transport = new HttpWaitTransport(pending) });
         var memoryOwner = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The fixture owner failed to activate.");

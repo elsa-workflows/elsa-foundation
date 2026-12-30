@@ -473,12 +473,12 @@ internal static class ContractWorkload
             while (_owners.Count <= node)
             {
                 IActorType adapter = new ActorAdapter(_store, _type,
-                    supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+                    supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
                 if (_mixedTypes) adapter = new ActorTypeRouter(new WorkflowInstance([]), new Dictionary<string, IActorType> { [_type.Type] = adapter });
                 else if (_alsoTypes.Count != 0)
                     adapter = new ActorTypeRouter(adapter, _alsoTypes.ToDictionary(type => type.Type,
                         type => (IActorType)new ActorAdapter(_store, type,
-                            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory)));
+                            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported)));
                 var host = DurableHost.ForNode($"contract-node-{++_node}", _wire, adapter, _options.Partitions, _options);
                 _owners.Add(new(host, []));
             }

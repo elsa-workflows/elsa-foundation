@@ -194,7 +194,7 @@ internal static class NativeVersionTerminateChecks
         }
         async Task<IScopeActivation> Own(string node, Workflow actor) =>
             await new DurableHost([new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node),
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
                 new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) })]).ActivateAsync(0)
             ?? throw new InvalidOperationException("The fixture owner failed to acquire its partition.");
     }

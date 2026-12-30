@@ -3,6 +3,7 @@ using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Xunit;
 using ActorCore = Elsa.Actors.Core;
 using ActorValueRecord = Elsa.Workflows.Engine.Core.ActorValueRecord;
@@ -138,7 +139,7 @@ public sealed partial class ActorContributionTests
         var called = false;
         Actor wrong = model == "recording" ? new Actor("counter", _ => called = true) : new Contributor(_ => called = true);
         var replacement = new ActorAdapter(store, wrong,
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
         var worker = new Worker("replacement", 0, store, replacement);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         var message = new Message("signal", new(turn.Instance), "signal", TargetCreation: 1);
@@ -228,7 +229,7 @@ public sealed partial class ActorContributionTests
             offers++;
             ((ActorCore.IActorContributionSink)input).Add(Omission);
         });
-        _ = new ActorAdapter(store, recorder, supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+        _ = new ActorAdapter(store, recorder, supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
         if (reuse)
         {
             Assert.Equal(FoundationKeyAdmission.Outcome.Accepted, Start("prior", counter.Type).Outcome);
@@ -275,7 +276,7 @@ public sealed partial class ActorContributionTests
     {
         var store = new InMemoryStore(1, () => 1);
         _ = new ActorAdapter(store, new Contributor(_ => { }),
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
         foreach (var model in new[] { "recording", "unknown", "counter" })
         {
             var receipt = store.AdmitFoundationKey("tenant", model, "start", Kinds.Start, null, new(model, "data"), null, null);
@@ -289,7 +290,7 @@ public sealed partial class ActorContributionTests
 
     private static Task Pump(InMemoryStore store, string node, Actor actor) =>
         Pump(store, node, new ActorAdapter(store, actor,
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
 
     private static async Task Pump(InMemoryStore store, string node, ActorAdapter adapter)
     {
@@ -321,7 +322,7 @@ public sealed partial class ActorContributionTests
         var store = new InMemoryStore(2, clock ?? (() => 1));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
         _ = new ActorAdapter(store, new Contributor(_ => { }),
-            supported: WorkflowContributions.Supported, mappings: mapping is null ? WorkflowContributions.InMemory : [mapping]);
+            supported: WorkflowContributions.Supported, mappings: mapping is null ? InMemoryWorkflowContributions.Supported : [mapping]);
         var target = InstanceRef.In(0, "actor");
         var spec = new StartSpec(model, "data", Creation: new(1, 0, "start"));
         var creator = new Message("start", target, Kinds.Start, Start: spec, TargetCreation: 1);

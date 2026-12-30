@@ -16,7 +16,7 @@ internal sealed class DeliveryStore(Func<EngineDb> create, OwnerWake? wake = nul
         CancellationToken? caller = null) =>
         StoreTransaction.RunAsync(create, work, token, readOnly, caller, db => wake?.Send(db.InboxWrites));
 
-    Task<T> IDeliveryStore.RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly,
+    Task<T> IDeliveryStore<IDeliveryTransaction>.RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly,
         CancellationToken? caller) => RunAsync((store, ct) => work(new DeliveryTransaction(store), ct), token, readOnly, caller);
 
     public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);

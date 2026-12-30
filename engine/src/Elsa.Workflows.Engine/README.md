@@ -38,7 +38,7 @@ from `Elsa.Actors.Core`. It stages a persisted root's first response with its ch
 `ActorRowStager` implements `IActorRowStager` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
 It accepts registered row types only on the thread running the mapper or projector and closes when the call ends.
 
-The in-memory host supplies `InMemoryWorkflowContributions.RecordedValueMapper` for `ActorValueRecord` and
+The in-memory test host supplies `InMemoryWorkflowContributions.RecordedValueMapper` for `ActorValueRecord` and
 `InMemoryWorkflowContributions.WorkflowOutputMapper` for `WorkflowOutputProjection`. The reference store binds the
 declared types to their snapshot rules and mappers. It stages immutable copies in the same fenced batch as the checkpoint.
 The store publishes them only after validating the whole batch and removes them when that creation is deleted.

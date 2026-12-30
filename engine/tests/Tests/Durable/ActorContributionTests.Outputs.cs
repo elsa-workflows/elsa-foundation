@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Xunit;
 using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
@@ -51,10 +52,10 @@ public sealed partial class ActorContributionTests
     {
         var store = new InMemoryStore(1, () => 1);
         _ = new ActorAdapter(store, new Contributor(_ => { }),
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
         var changed = new Contributor(_ => { }) { ContributionTypes = [typeof(WorkflowOutputProjection)] };
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, changed,
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
     }
 
     [Theory]
