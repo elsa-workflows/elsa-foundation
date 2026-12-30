@@ -6,11 +6,17 @@ output="${HOST_OUTPUT:-$(mktemp -d "${TMPDIR:-/tmp}/branded-studio.XXXXXX")}"
 dotnet publish "$root/studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj" -f net10.0 -o "$output"
 mkdir -p "$output/wwwroot/branding"
 cp "$root/studio/examples/branded-host/logo.svg" "$output/wwwroot/branding/logo.svg"
+cp "$root/studio/examples/branded-host/theme.css" "$output/wwwroot/branding/theme.css"
 cd "$output"
 export ASPNETCORE_ENVIRONMENT=Development
 export Studio__Branding__ProductName='Northstar Studio'
 export Studio__Branding__Subtitle='Automation workspace'
-export Studio__Branding__AccentColor='#7a3e9d'
+export Studio__Appearance__Theme='northstar'
+export Studio__Appearance__IncludeBuiltInThemes='false'
+export Studio__Appearance__Themes__northstar__Name='Northstar'
+export Studio__Appearance__Themes__northstar__BaseTheme='rose'
+export Studio__Appearance__Themes__northstar__AccentColor='#7a3e9d'
+export Studio__Appearance__Themes__northstar__StylesheetUrl='/branding/theme.css'
 export Studio__Branding__HelpUrl=''
 export Studio__Branding__PrivacyUrl=''
 export Studio__Branding__LogoUrl='/branding/logo.svg'

@@ -1,10 +1,11 @@
 /*
  * The built-in themes beside the default look in tokens.css. A theme is one set of token values for light
  * and one for dark, and nothing else: spacing, density and placement stay the same in every theme.
- * High contrast has no themes, so the host leaves `data-studio-theme` out there. A host's brand color
- * replaces a theme's accent.
+ * `data-studio-theme` lists the base theme and the theme, so match one with `~=`. High contrast has no themes
+ * and leaves the attribute out. A theme with an accent color, or a host's brand color, sets `data-studio-brand`,
+ * which replaces the accent below. The themes that are only another accent on Rose have no rules here.
  */
-[data-studio-theme="rose"] {
+[data-studio-theme~="rose"] {
   --studio-canvas: #f7f2f7;
   --studio-bg: #fcfafc;
   --studio-surface: #ffffff;
@@ -25,9 +26,6 @@
   --studio-success-fg: #256647;
   --studio-warning: #e5a83b;
   --studio-warning-fg: #80500d;
-  /* Toward orange, away from the accent: a delete button must not look like a primary one. */
-  --studio-danger: #bf3a0b;
-  --studio-danger-fg: #a83308;
   --studio-info: #2f6bd0;
   --studio-info-fg: #2659ad;
 
@@ -63,11 +61,11 @@
 }
 
 /* A brand color may be bright, so the sidebar takes more of it to stay visible. */
-html[data-studio-brand][data-studio-theme="rose"][data-theme-mode="light"] {
+html[data-studio-brand][data-studio-theme~="rose"][data-theme-mode="light"] {
   --studio-nav-active: color-mix(in srgb, var(--studio-action-primary-bg) 22%, var(--studio-nav-bg));
 }
 
-[data-studio-theme="rose"]:is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
+[data-studio-theme~="rose"]:is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
   --studio-canvas: #120d13;
   --studio-bg: #181219;
   --studio-surface: #221a24;
@@ -91,8 +89,6 @@ html[data-studio-brand][data-studio-theme="rose"][data-theme-mode="light"] {
   --studio-success-fg: #86d6ae;
   --studio-warning: #e2ab55;
   --studio-warning-fg: #f2c983;
-  --studio-danger: #f2814f;
-  --studio-danger-fg: #ffa57e;
   --studio-info: #8ab4f8;
   --studio-info-text: #0f1420;
   --studio-info-fg: #a5c5fa;
@@ -118,4 +114,50 @@ html[data-studio-brand][data-studio-theme="rose"][data-theme-mode="light"] {
   --studio-shadow-lg: 0 14px 36px rgb(0 0 0 / 0.48);
   --studio-shadow-xl: 0 24px 56px rgb(0 0 0 / 0.55);
   --studio-scrim: rgb(0 0 0 / 0.6);
+}
+
+/* Toward orange, away from the rose accent: a delete button must not look like a primary one. */
+[data-studio-theme~="rose"]:not([data-studio-brand]) {
+  --studio-danger: #bf3a0b;
+  --studio-danger-fg: #a83308;
+}
+
+[data-studio-theme~="rose"]:not([data-studio-brand]):is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
+  --studio-danger: #f2814f;
+  --studio-danger-fg: #ffa57e;
+}
+
+/* Builds on Rose, with grays in place of the lavender. */
+[data-studio-theme~="graphite"] {
+  --studio-canvas: #f3f3f4;
+  --studio-bg: #fafafa;
+  --studio-surface-sunken: #f3f3f4;
+  --studio-surface-muted: #f7f7f8;
+  --studio-text: #1b1b1e;
+  --studio-text-muted: #606066;
+  --studio-text-subtle: #68686f;
+  --studio-border: #e3e3e6;
+  --studio-edge-control: #c6c6cc;
+  --studio-row-hover: #f7f7f8;
+  --studio-nav-bg: #ededef;
+  --studio-nav-text: #1b1b1e;
+  --studio-nav-muted: #5c5c63;
+}
+
+[data-studio-theme~="graphite"]:is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
+  --studio-canvas: #0e0e10;
+  --studio-bg: #141416;
+  --studio-surface: #1d1d20;
+  --studio-surface-sunken: #17171a;
+  --studio-surface-muted: #1a1a1d;
+  --studio-surface-raised: #27272b;
+  --studio-text: #ededf0;
+  --studio-text-muted: #ababb3;
+  --studio-text-subtle: #96969f;
+  --studio-border: #313136;
+  --studio-edge-control: #505058;
+  --studio-row-hover: #242428;
+  --studio-nav-bg: #0e0e10;
+  --studio-nav-text: #ededf0;
+  --studio-nav-muted: #ababb3;
 }

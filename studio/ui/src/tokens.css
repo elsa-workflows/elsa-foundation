@@ -176,12 +176,12 @@ html[data-theme-mode="dark"],
  * It rounds to 1 from a lightness of 0.67, where dark text has a contrast of at least 4.5 on every hue.
  * A bright button gets lighter on hover, away from its text, and a pale one stays visible on white.
  */
-html[data-studio-brand] {
+[data-studio-brand] {
   --studio-brand-bright: round(l - 0.17, 1);
 }
 
 html[data-studio-brand],
-html[data-studio-brand] [data-studio-theme-preview="light"] {
+[data-studio-theme][data-studio-theme-preview="light"][data-studio-brand] {
   --studio-accent: oklch(from var(--studio-brand) 0.47 c h);
   --studio-accent-soft: oklch(from var(--studio-brand) 0.95 min(c, 0.03 + 0.04 * var(--studio-brand-bright)) h);
   --studio-action-primary-bg: oklch(from var(--studio-brand) calc(0.47 + var(--studio-brand-bright) * (min(l, 0.88) - 0.47)) min(c, 0.18 + var(--studio-brand-bright)) h);
@@ -191,7 +191,7 @@ html[data-studio-brand] [data-studio-theme-preview="light"] {
 }
 
 html[data-studio-brand][data-theme-mode="dark"],
-html[data-studio-brand] [data-studio-theme-preview="dark"] {
+[data-studio-theme][data-studio-theme-preview="dark"][data-studio-brand] {
   --studio-accent: oklch(from var(--studio-brand) 0.76 min(c, 0.13) h);
   --studio-accent-soft: oklch(from var(--studio-brand) 0.3 min(c, 0.06) h);
   --studio-action-primary-bg: oklch(from var(--studio-brand) calc(0.52 + var(--studio-brand-bright) * (min(l, 0.88) - 0.52)) min(c, 0.18 + var(--studio-brand-bright)) h);

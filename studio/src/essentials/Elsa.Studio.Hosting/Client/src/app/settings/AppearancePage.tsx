@@ -1,7 +1,9 @@
 import { StudioChoiceCardGroup, StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { appearanceModeLabels, appearanceModes, setAppearanceMode, setStudioTheme, studioThemeLabels, studioThemes, useAppearanceMode, useStudioTheme, type AppearanceMode, type StudioTheme } from "../appearance";
+import { appearanceModeLabels, appearanceModes, getBrandColor, setAppearanceMode, setStudioTheme, useAppearanceMode, useStudioTheme, type AppearanceMode } from "../appearance";
+import type { StudioTheme } from "../runtime";
+import { getStudioThemes, themeAttribute } from "../themes";
 import "./settings.css";
 
 const modeDescriptions: Record<AppearanceMode, string> = {
@@ -11,14 +13,15 @@ const modeDescriptions: Record<AppearanceMode, string> = {
   "high-contrast": "White on black with clear borders."
 };
 
-const themeDescriptions: Record<StudioTheme, string> = {
-  workbench: "Blue on cool gray, with a dark sidebar.",
-  rose: "Rose on faint lavender, with a light sidebar and rounder corners."
-};
-
 function ModeSwatch({ mode, theme }: { mode: "light" | "dark" | "high-contrast"; theme: StudioTheme }) {
+  const brand = getBrandColor(theme);
+  const look = mode === "high-contrast" ? {} : {
+    "data-studio-theme": themeAttribute(theme),
+    "data-studio-brand": brand && "",
+    style: { "--studio-brand": brand } as React.CSSProperties
+  };
   return (
-    <span className="settings-theme-preview-pane" data-studio-theme-preview={mode} data-studio-theme={mode === "high-contrast" ? undefined : theme}>
+    <span className="settings-theme-preview-pane" data-studio-theme-preview={mode} {...look}>
       <span className="settings-theme-preview-rail" />
       <span className="settings-theme-preview-canvas">
         <span className="settings-theme-preview-bar">
@@ -45,26 +48,27 @@ function SplitSwatch({ theme }: { theme: StudioTheme }) {
 export function AppearancePage() {
   const mode = useAppearanceMode();
   const theme = useStudioTheme();
+  const themes = getStudioThemes();
   const timeZone = useStudioTimeZone();
   const zones = [...new Set(["UTC", timeZone === "browser" ? "UTC" : timeZone, ...Intl.supportedValuesOf("timeZone")])];
   const previewInstant = new Date();
 
   return (
     <StudioDetailPage title="Appearance" subject="appearance" description="These choices are kept in this browser.">
-      <StudioPageSection title="Theme" description="High contrast looks the same in every theme.">
+      {themes.length > 1 && <StudioPageSection title="Theme" description="High contrast looks the same in every theme.">
         <StudioChoiceCardGroup
           label="Theme"
-          value={theme}
+          value={theme.id}
           onChange={setStudioTheme}
-          columns={2}
-          options={studioThemes.map(option => ({
-            value: option,
-            title: studioThemeLabels[option],
-            description: themeDescriptions[option],
+          columns={4}
+          options={themes.map(option => ({
+            value: option.id,
+            title: option.name,
+            description: option.description,
             preview: <span className="settings-theme-preview" aria-hidden="true"><SplitSwatch theme={option} /></span>
           }))}
         />
-      </StudioPageSection>
+      </StudioPageSection>}
 
       <StudioPageSection title="Mode">
         <StudioChoiceCardGroup

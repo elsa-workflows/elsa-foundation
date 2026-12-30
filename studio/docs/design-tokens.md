@@ -2,10 +2,10 @@
 
 Every Studio screen and every module styles against one set of CSS variables, `--studio-*`, defined in
 [`ui/src/tokens.css`](../ui/src/tokens.css). A module that uses only these variables follows light, dark
-and high contrast, and the host's brand color, without rules of its own.
+and high contrast, every theme and the host's brand color, without rules of its own.
 
-Studio has one look. A user picks the mode, a host picks a brand color, and nobody picks a theme
-([ADR 0024](adr/0024-give-studio-one-look.md)).
+A user picks the mode and the theme. A theme is a set of values for these tokens and changes nothing else
+([ADR 0024](adr/0024-give-studio-one-look.md)). A host can [add its own](branding.md#add-your-own-theme).
 
 ## Rules for module CSS
 
@@ -130,6 +130,7 @@ follows the operating system's contrast and color scheme preferences while they 
 | --- | --- |
 | `data-theme-mode` | `light` or `dark`. High contrast is `dark`. |
 | `data-theme-appearance` | `light`, `dark` or `high-contrast` |
+| `data-studio-theme` | The theme's id, after the ids of the built-in themes it starts from. Absent in high contrast. Only a theme's own stylesheet matches on it. |
 
 ## Brand color
 

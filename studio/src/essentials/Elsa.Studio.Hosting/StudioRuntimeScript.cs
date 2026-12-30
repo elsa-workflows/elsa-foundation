@@ -37,7 +37,7 @@ internal static class StudioRuntimeScript
             },
             ["dashboard"] = BuildDashboardRuntimeConfig(configuration),
             ["branding"] = PublicPresentation(configuration, "Studio:Branding", ["ProductName", "Subtitle", "AccentColor", "LogoUrl", "FaviconUrl", "HelpUrl", "PrivacyUrl"]),
-            ["appearance"] = PublicPresentation(configuration, "Studio:Appearance", ["Mode"])
+            ["appearance"] = BuildAppearanceRuntimeConfig(configuration)
         };
 
     /// <summary>Renders the full <c>/studio-runtime.js</c> body.</summary>
@@ -47,6 +47,21 @@ internal static class StudioRuntimeScript
     private static Dictionary<string, object?> PublicPresentation(IConfiguration configuration, string section, string[] keys) =>
         keys.Where(key => configuration[$"{section}:{key}"] is not null)
             .ToDictionary(key => char.ToLowerInvariant(key[0]) + key[1..], key => (object?)configuration[$"{section}:{key}"]);
+
+    private static Dictionary<string, object?> BuildAppearanceRuntimeConfig(IConfiguration configuration)
+    {
+        const string section = "Studio:Appearance";
+        var appearance = PublicPresentation(configuration, section, ["Mode", "Theme"]);
+        appearance["includeBuiltInThemes"] = configuration.GetValue($"{section}:IncludeBuiltInThemes", defaultValue: true);
+        appearance["themes"] = configuration.GetSection($"{section}:Themes").GetChildren().Select(theme =>
+        {
+            var definition = PublicPresentation(configuration, theme.Path, ["Name", "Description", "BaseTheme", "AccentColor", "LogoUrl", "StylesheetUrl"]);
+            definition["id"] = theme.Key;
+            definition.TryAdd("name", theme.Key);
+            return definition;
+        }).ToArray();
+        return appearance;
+    }
 
     private static Dictionary<string, object?> BuildAuthRuntimeConfig(IConfiguration configuration, bool authEnabled)
     {

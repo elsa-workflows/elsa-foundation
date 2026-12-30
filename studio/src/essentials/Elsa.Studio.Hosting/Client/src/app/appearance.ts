@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { getStudioRuntimeConfig, safeBrandColor } from "./runtime";
+import { getStudioRuntimeConfig, safeBrandColor, safeBrandUrl, type StudioTheme } from "./runtime";
+import { getStudioThemes, themeAttribute } from "./themes";
 
 /**
  * The mode the user picked. `system` follows the OS contrast and color-scheme preferences while
@@ -17,18 +18,12 @@ export const appearanceModeLabels: Record<AppearanceMode, string> = {
 
 export const appearanceModeStorageKey = "elsa-studio-theme-mode";
 
-/** The built-in looks: `workbench` is tokens.css itself, the others are in themes.css. */
-export const studioThemes = ["workbench", "rose"] as const;
-export type StudioTheme = typeof studioThemes[number];
-
-export const studioThemeLabels: Record<StudioTheme, string> = { workbench: "Workbench", rose: "Rose" };
-
 export const studioThemeStorageKey = "elsa-studio-theme";
 
 const listeners = new Set<() => void>();
 /** Keeps the choice for this session when browser storage is blocked. */
 let sessionMode: AppearanceMode | undefined;
-let sessionTheme: StudioTheme | undefined;
+let sessionThemeId: string | undefined;
 
 export function isAppearanceMode(value: unknown): value is AppearanceMode {
   return (appearanceModes as readonly unknown[]).includes(value);
@@ -65,29 +60,38 @@ export function useAppearanceMode(): AppearanceMode {
   return useSyncExternalStore(subscribe, getAppearanceMode);
 }
 
-export function getStudioTheme(): StudioTheme {
-  if (sessionTheme) return sessionTheme;
+function getStudioThemeId(): string {
+  const themes = getStudioThemes();
+  const offered = (id: string | null | undefined) => themes.find(theme => theme.id === id)?.id;
+  let stored: string | null | undefined = sessionThemeId;
   try {
-    const stored = window.localStorage.getItem(studioThemeStorageKey);
-    return studioThemes.find(theme => theme === stored) ?? "workbench";
-  } catch {
-    return "workbench";
-  }
+    stored ??= window.localStorage.getItem(studioThemeStorageKey);
+  } catch { /* Storage is blocked: the host's default applies. */ }
+  return offered(stored) ?? offered(getStudioRuntimeConfig().appearance?.theme) ?? themes[0].id;
 }
 
-export function setStudioTheme(theme: StudioTheme) {
+export function setStudioTheme(id: string) {
   try {
-    window.localStorage.setItem(studioThemeStorageKey, theme);
-    sessionTheme = undefined;
+    window.localStorage.setItem(studioThemeStorageKey, id);
+    sessionThemeId = undefined;
   } catch {
-    sessionTheme = theme;
+    sessionThemeId = id;
   }
   applyAppearance();
   listeners.forEach(notify => notify());
 }
 
 export function useStudioTheme(): StudioTheme {
-  return useSyncExternalStore(subscribe, getStudioTheme);
+  return findTheme(useSyncExternalStore(subscribe, getStudioThemeId));
+}
+
+function findTheme(id: string): StudioTheme {
+  return getStudioThemes().find(theme => theme.id === id)!;
+}
+
+/** A theme's own accent color, else the host's brand color. */
+export function getBrandColor(theme: StudioTheme): string | undefined {
+  return safeBrandColor(theme.accentColor) ?? safeBrandColor(getStudioRuntimeConfig().branding?.accentColor);
 }
 
 function subscribe(onChange: () => void) {
@@ -96,7 +100,7 @@ function subscribe(onChange: () => void) {
 }
 
 /**
- * Publishes the mode, the theme and the host's brand color on <html>, where the design tokens key on them.
+ * Publishes the mode, the theme and its brand color on <html>, where the design tokens key on them.
  * `data-theme-mode` is the light or dark color scheme; `data-theme-appearance` is the exact mode.
  * High contrast is one shared look, so it has no `data-studio-theme`.
  */
@@ -105,10 +109,11 @@ function applyAppearance() {
   const mode = resolveMode(getAppearanceMode());
   root.setAttribute("data-theme-mode", mode === "light" ? "light" : "dark");
   root.setAttribute("data-theme-appearance", mode);
+  const theme = findTheme(getStudioThemeId());
   if (mode === "high-contrast") root.removeAttribute("data-studio-theme");
-  else root.setAttribute("data-studio-theme", getStudioTheme());
+  else root.setAttribute("data-studio-theme", themeAttribute(theme));
 
-  const brand = safeBrandColor(getStudioRuntimeConfig().branding?.accentColor);
+  const brand = getBrandColor(theme);
   root.toggleAttribute("data-studio-brand", brand !== undefined);
   if (brand) root.style.setProperty("--studio-brand", brand);
 }
@@ -121,6 +126,11 @@ function resolveMode(mode: AppearanceMode): Exclude<AppearanceMode, "system"> {
 
 /** Applies the appearance and keeps it in step with the OS. Call once, before the first render. */
 export function startAppearance() {
+  // Every theme's stylesheet, because the Appearance page previews them all.
+  for (const theme of getStudioThemes()) {
+    const href = safeBrandUrl(theme.stylesheetUrl);
+    if (href) document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href }));
+  }
   applyAppearance();
   for (const query of ["(prefers-color-scheme: dark)", "(prefers-contrast: more)"])
     window.matchMedia(query).addEventListener("change", applyAppearance);

@@ -1,7 +1,7 @@
 # Brand Studio and sign-in
 
-A host gives Studio its own name, logo, brand color and links. Studio's design itself is fixed, see
-[ADR 0024](adr/0024-give-studio-one-look.md). The sign-in page is branded separately, because it belongs to the
+A host gives Studio its own name, logo, brand color, links and themes. Layout and spacing are the same in every
+theme, see [ADR 0024](adr/0024-give-studio-one-look.md). The sign-in page is branded separately, because it belongs to the
 identity backend.
 
 ## Configure the Studio host
@@ -29,14 +29,73 @@ identity backend.
 |---|---|
 | `ProductName` | Name in the navigation and the browser title. Plain text. |
 | `Subtitle` | Second line under the name. Leave it empty to hide the line. |
-| `AccentColor` | Color of primary buttons, links, selection and focus, written as `#rgb` or `#rrggbb`. Status colors don't follow it. Studio keeps the hue and picks a lightness that stays readable in light and dark. Buttons keep a bright color, such as yellow, and get dark text. High contrast ignores it. |
+| `AccentColor` | Color of primary buttons, links, selection and focus, written as `#rgb` or `#rrggbb`. Status colors don't follow it. Studio keeps the hue and picks a lightness that stays readable in light and dark. Buttons keep a bright color, such as yellow, and get dark text. High contrast ignores it. A theme with its own accent color keeps that. |
 | `LogoUrl` | Logo in the navigation. Its background is dark now, but that isn't guaranteed, so prefer a logo that is readable on light and dark. A logo that fails to load is replaced by the Elsa logo. |
 | `FaviconUrl` | Browser tab icon. |
 | `HelpUrl`, `PrivacyUrl` | The two links in the header. Leave one empty to hide it. |
 | `Appearance:Mode` | Mode for users who haven't picked one: `system` (default), `light`, `dark` or `high-contrast`. |
+| `Appearance:Theme` | Theme for users who haven't picked one: `workbench` (default), `rose`, `orange`, `yellow`, `green`, `violet`, `graphite` or one of your own. |
+| `Appearance:Themes`, `Appearance:IncludeBuiltInThemes` | Your own themes, see below. |
 
 Serve the logo and favicon through the host's static files. The browser receives only the settings above, through
 the public `/studio-runtime.js`; keep credentials out of them.
+
+## Add your own theme
+
+Users pick a theme under Settings › Appearance. A host adds its own there, without building the Studio frontend:
+
+```json
+{
+  "Studio": {
+    "Appearance": {
+      "Theme": "northstar",
+      "IncludeBuiltInThemes": false,
+      "Themes": {
+        "northstar": {
+          "Name": "Northstar",
+          "Description": "Our company style.",
+          "BaseTheme": "rose",
+          "AccentColor": "#7a3e9d",
+          "LogoUrl": "/branding/logo.svg",
+          "StylesheetUrl": "/branding/theme.css"
+        }
+      }
+    }
+  }
+}
+```
+
+The key is the theme's id: letters, digits and hyphens, and not the id of a built-in theme. Every setting is optional.
+
+| Setting | Effect |
+|---|---|
+| `Name`, `Description` | Text on the theme's card. The name defaults to the id. |
+| `BaseTheme` | Built-in theme it starts from. Without one it starts from `workbench`. |
+| `AccentColor` | Like `Branding:AccentColor`, for this theme only. It defaults to the base theme's. |
+| `LogoUrl` | Replaces `Branding:LogoUrl` while this theme is in use. |
+| `StylesheetUrl` | CSS file with token values, for what an accent color can't express. |
+
+With `IncludeBuiltInThemes` set to `false`, users get only your themes. When that leaves one, Settings doesn't show the
+choice. That is the usual setup for Studio in a company's own style.
+
+The stylesheet sets [design tokens](design-tokens.md), once for light and once for dark:
+
+```css
+[data-studio-theme~="northstar"] {
+  --studio-canvas: #f3f0f7;
+  --studio-nav-bg: #2e1a3d;
+}
+
+[data-studio-theme~="northstar"][data-theme-mode="dark"],
+[data-studio-theme~="northstar"][data-studio-theme-preview="dark"] {
+  --studio-canvas: #110d16;
+  --studio-nav-bg: #1d1127;
+}
+```
+
+The last selector colors the preview on the theme's card. Set tokens only: a rule on Studio's own class names can break
+with any update. Studio adjusts an accent color until it is readable, but it can't check the values in a stylesheet, so
+check the contrast of your text colors. High contrast is the same for everyone and ignores themes, except for their logo.
 
 ## Configure the actual credential page
 

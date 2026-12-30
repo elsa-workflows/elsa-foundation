@@ -2,7 +2,7 @@ import type { AuthSession, StudioActivityDefinitionRuntimeSettings, StudioRuntim
 
 export interface StudioRuntimeConfig {
   branding?: StudioBrandingConfig;
-  appearance?: { mode?: string };
+  appearance?: StudioAppearanceConfig;
   backendBaseUrl?: string;
   backendId?: string;
   extensions?: Record<string,unknown>;
@@ -73,6 +73,27 @@ export function getStudioRuntimeSettings(config: StudioRuntimeConfig, session?: 
       pinnedWidgetIds: config.dashboard?.pinnedWidgetIds ?? []
     }
   };
+}
+
+export interface StudioAppearanceConfig {
+  mode?: string;
+  /** Id of the theme for users who haven't picked one. */
+  theme?: string;
+  /** False offers only the host's own themes. */
+  includeBuiltInThemes?: boolean;
+  themes?: StudioTheme[];
+}
+
+/** A look the user can pick: token values from CSS, and optionally an accent color and a logo. */
+export interface StudioTheme {
+  id: string;
+  name: string;
+  description?: string;
+  /** Id of the built-in theme it starts from. Without one it starts from the default look. */
+  baseTheme?: string;
+  accentColor?: string;
+  logoUrl?: string;
+  stylesheetUrl?: string;
 }
 
 /** Public presentation only; never put credentials in this object. */
