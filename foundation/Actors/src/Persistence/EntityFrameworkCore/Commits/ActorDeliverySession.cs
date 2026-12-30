@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>The host's projections join the actor delivery transaction. Only the provider commits it.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class ActorDeliverySession<TDb, TContext> : IAsyncDisposable where TDb : ActorDb where TContext : DbContext
 {
     private readonly StoreTransaction _store;
@@ -14,7 +15,7 @@ public sealed class ActorDeliverySession<TDb, TContext> : IAsyncDisposable where
     public TContext Engine => (TContext)_store.Engine;
     public long Now => _store.Now;
     public ActorIssuer Issuer => _store.Issuer;
-    public bool HasNoChanges { get => _store.HasNoChanges; set => _store.HasNoChanges = value; }
+    internal bool HasNoChanges { get => _store.HasNoChanges; set => _store.HasNoChanges = value; }
 
     public static Task<T> RunAsync<T>(Func<TDb> create, Func<ActorDeliverySession<TDb, TContext>, CancellationToken, Task<T>> work,
         CancellationToken token, bool readOnly, CancellationToken? caller, OwnerWake? wake) =>

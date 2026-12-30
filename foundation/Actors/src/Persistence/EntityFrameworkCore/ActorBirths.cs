@@ -9,6 +9,7 @@ using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Message
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
 /// <summary>A birth identifies the actor before its first turn and after retirement, until the final sweep.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class ActorBirths
 {
     // Keep these queries in the caller's snapshot or delivery transaction. A schedule joins its own rows to the birth.

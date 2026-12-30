@@ -8,6 +8,7 @@ namespace Elsa.Actors.Durable;
 /// What an owner sends to a caller that waits: an item a turn emitted, or the end of the observation. <c>Key</c> is the
 /// same however often it is sent. An end has no channel: the instance's status, or an error ("lost", "missing").
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record Reply(string Request, string Key, string? Channel, object? Item, InstanceStatus? Status = null, string? Error = null)
 {
     /// <summary>The bound tenant of the delivery that supplied the route. Legacy replies leave it empty.</summary>
@@ -23,6 +24,7 @@ internal readonly record struct RetiredReply(string Occurrence, LiveReplyRoute R
 /// twice. Between the workers of one process it is a call. It rides on the runtime's transport between nodes, but it carries
 /// layer 2's replies, so its contract is declared here.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public interface IReplyTransport
 {
     void Send(string node, Reply reply);
@@ -36,6 +38,7 @@ public interface IReplyTransport
 /// November (output is released after the commit of the turn that wrote it): this caller gets a turn's output when the
 /// turn ends.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class ReplyTo
 {
     private const string Early = "|early";

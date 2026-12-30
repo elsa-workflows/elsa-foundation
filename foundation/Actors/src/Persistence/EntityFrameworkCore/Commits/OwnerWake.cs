@@ -6,6 +6,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 /// the partition to read now. It is sent after the commit and is best effort: a lost hint costs the wait for the poll and
 /// nothing else. The first signal attached stays until it is detached.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class OwnerWake
 {
     private IWakeSignal? _signal;

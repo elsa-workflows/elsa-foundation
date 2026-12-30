@@ -4,6 +4,7 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 // The rows of the engine's tables, as the store reads and writes them through EngineDb.
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class PartitionEntity
 {
     public int Id { get; set; }
@@ -14,6 +15,7 @@ public sealed class PartitionEntity
     internal int Backlog { get; set; }
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class NodeEntity
 {
     public string Id { get; set; } = "";
@@ -25,6 +27,7 @@ public sealed class NodeEntity
     internal int LagMs { get; set; }        // how long a new start would wait on this node's host, in milliseconds, while that host is behind; 0 while it keeps up
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class InstanceEntity
 {
     public string Id { get; set; } = "";
@@ -46,6 +49,7 @@ public sealed class InstanceEntity
     public bool Retired { get; set; }
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class MessageEntity
 {
     public long JobGeneration { get; set; }
@@ -68,6 +72,7 @@ public sealed class MessageEntity
     public string? ReplyTo { get; set; }    // a caller waiting on another node for what the turn that consumes it emits
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class SubscriptionEntity
 {
     public string Key { get; set; } = "";
@@ -76,6 +81,7 @@ public sealed class SubscriptionEntity
     public int Partition { get; set; }
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class JournalEntity
 {
     public int Partition { get; set; }

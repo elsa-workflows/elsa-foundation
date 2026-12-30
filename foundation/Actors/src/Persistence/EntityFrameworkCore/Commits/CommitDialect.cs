@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>One fence row of a commit: the virtual partition, what the owner believes, and where the position moves.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record FenceRow(int Id, long Epoch, long Position, long NewPosition)
 {
     internal int? Backlog { get; init; }

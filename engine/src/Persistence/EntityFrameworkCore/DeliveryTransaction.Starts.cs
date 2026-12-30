@@ -33,5 +33,5 @@ internal sealed partial class DeliveryTransaction
         PreparedStarts.HasLiveExecutableAsync(store.Engine, tenant, executable, token);
 
     public Task<PreparedRootResponse?> ReadResponseAsync(PreparedRootStart prepared, string key, CancellationToken token) =>
-        EfStore.ReadRetainedRootResponseAsync(store.Engine, prepared, key, token);
+        PreparedStarts.ReadRetainedRootResponseAsync(store.Engine, prepared, key, token);
 }

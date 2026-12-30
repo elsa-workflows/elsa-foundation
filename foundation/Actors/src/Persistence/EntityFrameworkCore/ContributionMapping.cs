@@ -4,6 +4,7 @@ using Elsa.Actors.Durable;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore;
 
 /// <summary>A provider mapping for one supported contribution type. Only a declaring actor receives it.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class ContributionMapping
 {
     private readonly Func<string, ContributionRules, ContributionMapper> _bind;

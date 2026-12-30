@@ -44,7 +44,7 @@ public static partial class SqliteEmbeddedHosting
         using var file = await AcquireRuntimeFileAsync(path, requests: null, cancellationToken);
         await using var db = new EngineDb(file.Options, publicEventHost);
         await migrate(db.Database.GetConnectionString()!, cancellationToken);
-        await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, cancellationToken);
+        await db.PrepareMigratedStoreAsync(partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
         return file.Path;
     }

@@ -3,6 +3,7 @@ using Contract = Elsa.Actors.Core;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Delivers to an existing actor using the same store and transaction as other admissions.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class ActorInbox(Func<ActorDb> create, TimeSpan window, RootAdmissionPressure? pressure, OwnerWake? wake)
 {
     private readonly Targets _targets = new(create, wake);

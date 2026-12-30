@@ -44,7 +44,7 @@ public sealed class MySqlIdleTimeTests(TestServers servers)
         await EngineMigrations.ApplyAsync("MySql", connectionString, new());
         var options = StoreOptions.For("MySql", Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorOwners.MySqlOwnerPool(connectionString));
         EngineDb Create() => ServerHosting.CreateContext(options, "workflow");
-        await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
+        await using (var db = Create()) await db.PrepareMigratedStoreAsync(partitions: 1, default);
         var host = new DbContextOptionsBuilder();
         EfRelationalProviderBinding.Use(host, "MySql", connectionString, "history");
         await using var context = new DbContext(host.Options);

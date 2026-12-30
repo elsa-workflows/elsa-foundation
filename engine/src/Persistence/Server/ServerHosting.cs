@@ -49,7 +49,7 @@ public static partial class ServerHosting
     {
         ArgumentNullException.ThrowIfNull(options);
         await using var db = CreateContext(options, actorType, publisherScope);
-        await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
+        await db.PrepareMigratedStoreAsync(partitions, cancellationToken);
     }
 
     /// <summary>
@@ -178,9 +178,27 @@ public static partial class ServerHosting
             if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
-        return await ActorOwners.StartServerAsync(create, node, actor, endProcess, options, cancellationToken, onFault, replies,
-            auxiliaryActor, protectChildBirths, inlineStarts, workerResults, jobWorkers, partitions, requestEdge?.Pressure,
-            requestEdge?.HeldEdge, requestEdge?.Replies, requestEdge?.Wake, requestEdge?.ProtectsRootStarts == true, wakeConnection,
-            publicEvents.KeptEvents.RunAsync, WorkflowContributionMappings.Mappings, WorkflowJournalMapping.Projection);
+        return await ActorOwners.StartServerAsync(create, node, actor, new ServerOwnerOptions
+        {
+            Loops = options,
+            Partitions = partitions,
+            EndProcess = endProcess,
+            OnFault = onFault,
+            AuxiliaryActor = auxiliaryActor,
+            ProtectChildBirths = protectChildBirths,
+            InlineStarts = inlineStarts,
+            WorkerResults = workerResults,
+            Jobs = jobWorkers,
+            Pressure = requestEdge?.Pressure,
+            Replies = replies,
+            Held = requestEdge?.HeldEdge,
+            RequestEdge = requestEdge?.Replies,
+            OwnerWake = requestEdge?.Wake,
+            ProtectsRootStarts = requestEdge?.ProtectsRootStarts == true,
+            WakeConnection = wakeConnection,
+            Maintain = publicEvents.KeptEvents.RunAsync,
+            Mappings = WorkflowContributionMappings.Mappings,
+            Projection = WorkflowJournalMapping.Projection
+        }, cancellationToken);
     }
 }

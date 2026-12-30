@@ -4,6 +4,7 @@ using Elsa.Actors.Durable;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>SQL expressions available to the provider's registration of a journal projection.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public interface IJournalSql
 {
     string Last(string select, string order);
@@ -11,6 +12,7 @@ public interface IJournalSql
 }
 
 /// <summary>How an EF provider projects one registered row type at its assigned journal position.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class JournalMapping
 {
     private readonly string _alias;
@@ -63,6 +65,7 @@ public sealed class JournalMapping
 }
 
 /// <summary>The selected provider's synchronous binding of an ordered journal projector to its two row mappings.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class JournalProjection
 {
     private readonly IActorJournalProjector _projector;

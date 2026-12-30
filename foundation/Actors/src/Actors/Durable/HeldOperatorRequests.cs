@@ -4,6 +4,7 @@ using Elsa.Actors.Admissions;
 namespace Elsa.Actors.Durable;
 
 /// <summary>Opens a tenant-bound wait without exposing the worker's request registry.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class HeldOperatorRequests
 {
     private readonly Requests _requests;

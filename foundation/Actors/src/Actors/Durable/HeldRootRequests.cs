@@ -6,6 +6,7 @@ namespace Elsa.Actors.Durable;
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaiter }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class HeldRootAdmissions
 {
     /// <summary>What an admission means to the caller that waits for it. Without an admission the caller was too late.</summary>
@@ -41,6 +42,7 @@ public sealed record HeldRootRequest
         ReplyTo.Of(Node, Caller.EventRegistration(recipient), Caller.Deadline, ReleaseBeforeCommit);
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public interface IHeldRootAdmission
 {
     ValueTask<long> ReadClockAsync(CancellationToken token);
@@ -52,6 +54,7 @@ public interface IHeldRootAdmission
     ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class HeldRootRequests : IReplyTransport
 {
     private readonly IHeldRootAdmission admission;

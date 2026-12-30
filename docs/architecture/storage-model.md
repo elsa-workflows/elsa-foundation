@@ -115,7 +115,7 @@ The reference of a run, which callers see as its id, is 64 uppercase hexadecimal
 
 The partition is in the reference so that a host can tell where a run lives without asking a store. One database does not need that: `elsa_engine_root` finds a run by its reference. A deployment that spreads partitions over several databases does, and callers keep references for as long as they like, so the format cannot change after 4.0. Callers treat a reference as opaque. A reference with other partition digits names no run, because lookups compare the whole reference.
 
-Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EfStore.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
+Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EngineDb.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
 
 ### Transactions across partitions
 

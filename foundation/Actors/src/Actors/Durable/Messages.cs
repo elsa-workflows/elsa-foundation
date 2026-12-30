@@ -8,16 +8,20 @@ namespace Elsa.Actors.Durable;
 /// Whether an actor still runs, and how it ended. Layer 3's meaning (a workflow's status), kept here because the row
 /// carries it and the live output ends with it.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public enum InstanceStatus { Running, Finished, Faulted, Cancelled }
 
 /// <summary>What each commit of an instance leaves in the journal: the model's entries, only that its state changed, or nothing.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public enum History { Full, State, Minimal }
 
 /// <summary>What a message needs to create its target when the target does not exist.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record CreationStart(long Generation, long Previous, string Intent);
 
 /// <param name="Labels">The birth labels in the canonical text <see cref="StartLabels.Encode"/> writes, or null for none. A
 /// label-free start serializes without the member, so its creation fingerprint is the one it had before labels existed.</param>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record StartSpec(string Model, string Definition, string? Input = null, string? Parent = null, bool Ephemeral = false, History History = History.Full,
     CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -104,6 +108,7 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, long Re
 }
 
 /// <summary>A message. Times are database time in milliseconds.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record Message(
     string Id, InstanceRef Target, string Kind, string? Payload = null, string? Sender = null,
     StartSpec? Start = null, long? Due = null, long? KeepUntil = null, string? ReplyTo = null, long? TargetCreation = null, long SenderCreation = 0)
@@ -162,8 +167,10 @@ public sealed record Message(
     public T Read<T>() => Json.Read<T>(Payload!);
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record JobFinished([property: System.Text.Json.Serialization.JsonConverter(typeof(DurableKeyJson))] string Key, string? Result, string? Error);
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class Kinds
 {
     internal const string ChildFinished = "child-finished";
@@ -214,6 +221,7 @@ internal interface IJob
     string? Arguments { get; }
 }
 
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class Json
 {
     public static string Write(object? value) => JsonSerializer.Serialize(value, value?.GetType() ?? typeof(object));

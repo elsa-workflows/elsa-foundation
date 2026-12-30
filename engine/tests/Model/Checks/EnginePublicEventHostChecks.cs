@@ -76,7 +76,7 @@ internal static partial class EngineAuthoredEventChecks
                 async Task InstallAsync(string actorType)
                 {
                     await using var db = ServerHosting.CreateContext(options, actorType);
-                    await EfStore.PrepareMigratedStoreAsync(db, await db.Partitions.CountAsync(token), token);
+                    await db.PrepareMigratedStoreAsync(await db.Partitions.CountAsync(token), token);
                 }
             }
             else

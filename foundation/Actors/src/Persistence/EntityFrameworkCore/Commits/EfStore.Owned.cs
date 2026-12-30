@@ -69,7 +69,7 @@ internal sealed partial class EfStore
             await Database.LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
-            await db.NewWaitsAsync( keeping, cancellationToken);
+            await db.NewWaitsAsync(keeping, cancellationToken);
         if (root is RootPublicationCheckpoint eventCheckpoint)
             await eventCheckpoint.PrepareAsync(db, cancellationToken);
         // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
@@ -158,7 +158,7 @@ internal sealed partial class EfStore
         if (!await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
             return new Committed(false, 0, []);
         if (newKeeping.Count != 0)
-            await db.CaptureWaitsAsync( newKeeping, now, cancellationToken);
+            await db.CaptureWaitsAsync(newKeeping, now, cancellationToken);
         if (publications is { Count: > 0 })
         {
             var bridgeTenant = await db.ReadBridgeTenantAsync(cancellationToken);

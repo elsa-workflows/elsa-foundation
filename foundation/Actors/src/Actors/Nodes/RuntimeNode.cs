@@ -7,6 +7,7 @@ using System.Runtime.ExceptionServices;
 namespace Elsa.Actors.Nodes;
 
 /// <summary>When the loops of a node of the built-in runtime do what.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record LoopOptions
 {
     /// <summary>The clock (ms) the loop-error report window runs on; for witnesses. The node's own clock when null.</summary>
@@ -52,6 +53,7 @@ public sealed record LoopOptions
 /// stand-down it asks for runs at their next pass, which the heartbeat wakes the pass loop for.
 /// </para>
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 {
     private readonly PartitionRuntime _runtime;
@@ -361,7 +363,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         : throw new ArgumentOutOfRangeException(nameof(deadline), deadline, "LoopOptions.DisposeDeadline must be positive or infinite.");
 
     /// <summary>How long a dispose waits past its deadline for the killed stop to end before it returns.</summary>
-    public static readonly TimeSpan DisposeGrace = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan DisposeGrace = TimeSpan.FromSeconds(2);
 
     /// <summary>The first stop or kill leaves the loop and, unless killed, gives every scope up; every caller waits for it.</summary>
     private Task HaltAsync()

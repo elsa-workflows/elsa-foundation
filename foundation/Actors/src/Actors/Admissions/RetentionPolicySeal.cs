@@ -9,6 +9,7 @@ namespace Elsa.Actors.Admissions;
 /// Writes and reads one tenant's stored retention policy. The row carries a keyed hash, so that a change which did not come through here deletes
 /// nothing.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class RetentionPolicySeal(string tenant, string type, ActorIssuer issuer)
 {
     private static readonly ActorRetentionPolicy KeepEverything = new(0, new());

@@ -24,7 +24,7 @@ public sealed class LostHostTests(TestServers servers)
         await EngineMigrations.ApplyAsync(provider, database.ConnectionString, new());
         var options = StoreOptions.For(provider, database.ConnectionString);
         EngineDb Create() => ServerHosting.CreateContext(options, "workflow");
-        await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
+        await using (var db = Create()) await db.PrepareMigratedStoreAsync(partitions: 1, default);
         await using var snapshot = await PartitionSnapshot.OpenAsync(Create);
         await using var lost = await PartitionLock.OpenAsync(Create);
         await lost.HoldAsync();

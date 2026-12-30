@@ -7,6 +7,7 @@ using StoredWait = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.Subscripti
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Finds the workflows that wait for an event. The caller holds the lock of the event's key.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class EventWaits
 {
     // SQL Server takes 2,100 parameters in a statement.

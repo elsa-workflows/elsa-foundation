@@ -7,6 +7,7 @@ namespace Elsa.Actors.Admissions;
 
 /// <summary>A message for one workflow.</summary>
 /// <param name="Id">The caller's id for this message. A repeat is answered as a duplicate while the receipt lives.</param>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record DirectMessage(string Tenant, string Reference, string Id, string Kind, string? Payload)
 {
     public long? Due { get; init; }

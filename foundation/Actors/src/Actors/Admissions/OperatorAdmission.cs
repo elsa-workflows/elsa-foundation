@@ -8,6 +8,7 @@ namespace Elsa.Actors.Admissions;
 /// <summary>A command for one workflow.</summary>
 /// <param name="Operation">The caller's id for this command.</param>
 /// <param name="Selection">What the operator saw when choosing the command, as the store's reads sealed it. Suspend and Resume take none.</param>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed record OperatorCommandRequest(string Tenant, string Reference, string Operation, string Kind, string? Selection)
 {
     public long? Due { get; init; }

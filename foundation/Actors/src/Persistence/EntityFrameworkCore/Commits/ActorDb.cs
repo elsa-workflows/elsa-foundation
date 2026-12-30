@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 /// <summary>Opens the mapped store on the connection and transaction held by the actor writer.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public abstract partial class ActorDb(DbContextOptions options) : DbContext(options)
 {
     /// <summary>How many rows fit, how many bytes they take, and whether these are all rows of the query.</summary>

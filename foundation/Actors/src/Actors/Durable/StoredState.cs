@@ -4,6 +4,7 @@ namespace Elsa.Actors.Durable;
 
 /// <summary>Physical state-cell control encoding. Logical State and IdentityOnly remain separate.
 /// Ordinary values using this family are escaped once, so no opaque caller value is a control header.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public static class StoredState
 {
     public const string Family="!engine-state/";

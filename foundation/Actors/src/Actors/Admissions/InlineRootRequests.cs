@@ -5,6 +5,7 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Actors.Admissions;
 
 /// <summary>Binds qualified inline starts to one installed owner, tenant, and host activation.</summary>
+[System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
 public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorType,
     Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
