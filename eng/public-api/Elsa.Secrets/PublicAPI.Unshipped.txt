@@ -9,9 +9,6 @@ Elsa.Secrets.Encryption.DefaultSecretValueProtector
 Elsa.Secrets.Encryption.DefaultSecretValueProtector.DefaultSecretValueProtector(Elsa.Secrets.Core.Encryption.ISecretKeyRing! keyRing) -> void
 Elsa.Secrets.Encryption.DefaultSecretValueProtector.Protect(string! value) -> string!
 Elsa.Secrets.Encryption.DefaultSecretValueProtector.Unprotect(string! value) -> string!
-Elsa.Secrets.Management.SecretModelMapper
-Elsa.Secrets.Management.SecretModelMapper.Map(Elsa.Secrets.Core.Secret! secret) -> Elsa.Secrets.Core.SecretMetadata!
-Elsa.Secrets.Management.SecretModelMapper.SecretModelMapper() -> void
 Elsa.Secrets.Resolution.SecretLifecycleDecision
 Elsa.Secrets.Resolution.SecretLifecycleDecision.Allowed.get -> bool
 Elsa.Secrets.Resolution.SecretLifecycleDecision.Allowed.init -> void
@@ -36,9 +33,6 @@ Elsa.Secrets.Resolution.SecretLifecycleFailureCode.Revoked = 6 -> Elsa.Secrets.R
 Elsa.Secrets.Resolution.SecretLifecycleFailureCode.ScopeMismatch = 8 -> Elsa.Secrets.Resolution.SecretLifecycleFailureCode
 Elsa.Secrets.Resolution.SecretLifecycleFailureCode.TypeMismatch = 7 -> Elsa.Secrets.Resolution.SecretLifecycleFailureCode
 Elsa.Secrets.Resolution.SecretLifecyclePolicy
-Elsa.Secrets.Resolution.SecretLifecyclePolicy.EvaluateRuntimeResolution(Elsa.Secrets.Core.Secret? secret, Elsa.Secrets.Core.SecretReference! reference) -> Elsa.Secrets.Resolution.SecretLifecycleDecision
-Elsa.Secrets.Resolution.SecretLifecyclePolicy.EvaluateRuntimeVersion(Elsa.Secrets.Core.Secret! secret) -> Elsa.Secrets.Resolution.SecretLifecycleDecision
-Elsa.Secrets.Resolution.SecretLifecyclePolicy.SecretLifecyclePolicy(System.TimeProvider! timeProvider) -> void
 Elsa.Secrets.SecretEncryptionKeyOptions
 Elsa.Secrets.SecretEncryptionKeyOptions.Key.get -> string?
 Elsa.Secrets.SecretEncryptionKeyOptions.Key.set -> void
@@ -96,6 +90,8 @@ static Elsa.Secrets.Resolution.SecretLifecycleDecision.Allow(Elsa.Secrets.Core.S
 static Elsa.Secrets.Resolution.SecretLifecycleDecision.Deny(Elsa.Secrets.Resolution.SecretLifecycleFailureCode failureCode, string! reason) -> Elsa.Secrets.Resolution.SecretLifecycleDecision
 static Elsa.Secrets.Resolution.SecretLifecycleDecision.operator !=(Elsa.Secrets.Resolution.SecretLifecycleDecision left, Elsa.Secrets.Resolution.SecretLifecycleDecision right) -> bool
 static Elsa.Secrets.Resolution.SecretLifecycleDecision.operator ==(Elsa.Secrets.Resolution.SecretLifecycleDecision left, Elsa.Secrets.Resolution.SecretLifecycleDecision right) -> bool
+static Elsa.Secrets.Resolution.SecretLifecyclePolicy.EvaluateRuntimeResolution(Elsa.Secrets.Core.Secret? secret, Elsa.Secrets.Core.SecretReference! reference) -> Elsa.Secrets.Resolution.SecretLifecycleDecision
+static Elsa.Secrets.Resolution.SecretLifecyclePolicy.EvaluateRuntimeVersion(Elsa.Secrets.Core.Secret! secret, System.DateTimeOffset now) -> Elsa.Secrets.Resolution.SecretLifecycleDecision
 static Elsa.Secrets.SecretsServiceCollectionExtensions.AddSecrets(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static MinimalEndpoints.Generated.ElsaSecretsEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
 virtual Elsa.Secrets.Stores.SecretStoreBase.DeleteAsync(Elsa.Secrets.Core.Stores.SecretDeleteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask

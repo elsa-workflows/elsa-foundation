@@ -6,7 +6,6 @@ using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Management;
 
 namespace Elsa.Secrets.Resolution;
 
@@ -35,9 +34,8 @@ internal sealed class DefaultSecretValueResolver(
     ISecretRecordStore recordStore,
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
-    SecretLifecyclePolicy lifecyclePolicy,
     SecretAuditTrail audit,
-    SecretModelMapper mapper) : ISecretValueResolver
+    TimeProvider timeProvider) : ISecretValueResolver
 {
     private const string ConnectionExceptionSqlStateClass = "08";
     private const string SqliteExceptionTypeName = "Microsoft.Data.Sqlite.SqliteException";
@@ -65,13 +63,14 @@ internal sealed class DefaultSecretValueResolver(
             return await ReadFailureAsync(tenantId, reference.Name, exception, "Secret metadata could not be read.", "Secret metadata is unusable.", cancellationToken);
         }
 
-        var decision = lifecyclePolicy.EvaluateRuntimeResolution(secret, reference);
+        var decision = SecretLifecyclePolicy.EvaluateRuntimeResolution(secret, reference);
 
         if (!decision.Allowed)
             return await FailureAsync(tenantId, secret?.Name ?? reference.Name, ToResolutionFailureCode(decision.FailureCode), decision.Reason, cancellationToken);
 
         var resolvedSecret = secret!;
-        var versionDecision = lifecyclePolicy.EvaluateRuntimeVersion(resolvedSecret);
+        var now = timeProvider.GetUtcNow();
+        var versionDecision = SecretLifecyclePolicy.EvaluateRuntimeVersion(resolvedSecret, now);
 
         if (!versionDecision.Allowed)
             return await FailureAsync(tenantId, resolvedSecret.Name, ToResolutionFailureCode(versionDecision.FailureCode), versionDecision.Reason, cancellationToken);
@@ -88,7 +87,7 @@ internal sealed class DefaultSecretValueResolver(
                 return await FailureAsync(tenantId, resolvedSecret.Name, SecretResolutionFailureCode.CorruptState, "Secret store returned an empty value.", cancellationToken);
 
             await audit.RecordAsync(tenantId, "resolve", resolvedSecret.Name, "succeeded", reason: null, cancellationToken);
-            return ResolvedSecret.Success(payload.Value, mapper.Map(resolvedSecret));
+            return ResolvedSecret.Success(payload.Value, resolvedSecret.ToMetadata(now));
         }
         catch (Exception exception) when (!IsFatal(exception))
         {

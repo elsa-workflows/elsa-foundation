@@ -62,8 +62,10 @@ public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture 
         Assert.True(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
         Assert.False(await recordStore.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
         Assert.True(await recordStore.TryAddAsync(Secret("TENANT-A", "payments.api", "other-tenant")));
-        Assert.Equal("alpha", (await recordStore.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
-        Assert.Equal("other-tenant", (await recordStore.FindAsync("TENANT-A", "payments.api"))!.LatestActiveVersion!.Payload.Value);
+        var storedAlpha = await recordStore.FindAsync("tenant-a", "payments.api");
+        Assert.Equal("alpha", storedAlpha?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
+        var otherTenant = await recordStore.FindAsync("TENANT-A", "payments.api");
+        Assert.Equal("other-tenant", otherTenant?.GetLatestActiveVersion(DateTimeOffset.UnixEpoch)?.Payload.Value);
 
         var current = await recordStore.FindWithRevisionAsync("tenant-a", "payments.api");
         current!.Secret.DisplayName = "updated";

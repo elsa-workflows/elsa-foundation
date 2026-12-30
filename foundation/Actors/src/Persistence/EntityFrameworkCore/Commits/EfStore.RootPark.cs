@@ -16,12 +16,14 @@ internal sealed partial class EfStore
     /// <summary>The park of an actor whose first turn failed: the actor is written parked, and it keeps the message that started it.</summary>
     private PreparedRoot PrepareParkedStart(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence, RootChildEffects? parent)
     {
-        if (RootSelfIssuer is not { } issuer) throw RootShape();
         var start = park.Inputs[0];
         var prepared = PrepareFirstRoot(root, start, fence, turn.Row!, turn.Journal!);
-        var kept = EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(issuer, start));
-        return WithRootChildEffects(prepared with { Checkpoint = (FirstRootCheckpoint)prepared.Checkpoint with { KeptStart = kept } }, parent, turn.Row!.Parent);
+        return WithRootChildEffects(prepared with { Checkpoint = (FirstRootCheckpoint)prepared.Checkpoint with { KeptStart = EncodeFailedStart(root, start) } },
+            parent, turn.Row!.Parent);
     }
+
+    private Message EncodeFailedStart(WorkerRoot root, Message start) =>
+        EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(RootSelfIssuer ?? throw RootShape(), start));
 
     // The inbox looks for any other message among those that the workflow sent to itself, and would report a lost commit when it is not there.
     private bool CanKeep(WorkerRoot root, InstanceRow row, Message input) => root.Owns(input.InboxKey) &&

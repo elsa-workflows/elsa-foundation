@@ -51,17 +51,17 @@ internal static class InlineRootPromotionChecks
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.Binding()!.Value.Reference;
-            // The owner says that the commit is a start. The store refuses one that does not say, and one of another kind.
+            // The owner says that the actor ran in memory. The store refuses a commit that does not say so, and one of another kind.
             foreach (var (wrong, description) in InlinePromotion.InvalidStartCommands(turn))
             {
                 try
                 {
-                    await PromoteAsync(creator, wrong, fence, (_, _) => ValueTask.FromResult(true));
+                    await PromoteAsync(wrong, fence, (_, _) => ValueTask.FromResult(true));
                     throw new InvalidOperationException($"A start in memory committed as {description}.");
                 }
                 catch (NotSupportedException) { }
             }
-            var result = await PromoteAsync(creator, turn, fence, async (offer, ct) =>
+            var stored = await PromoteAsync(turn, fence, async (offer, ct) =>
             {
                 Check(offer.Tenant == scope.Tenant && offer.Actor.Id == selected &&
                     await CountAsync(creator, "elsa_engine_prepared_start", "Actor", ct) == 1 &&
@@ -70,7 +70,7 @@ internal static class InlineRootPromotionChecks
                     "the callback sees committed preparation and no admitted run");
                 return true;
             });
-            Check(result is { Landed: true } &&
+            Check(stored &&
                 await store.ReadFirstRootAsync(scope.Tenant, selected, token) is { Revision: 1, Status: InstanceStatus.Running } &&
                 await store.ReadFirstRootAsync("other-tenant", selected, token) is null &&
                 await CountAsync(creator, "elsa_engine_subscription", "Actor", token) == 1 &&
@@ -83,14 +83,14 @@ internal static class InlineRootPromotionChecks
 
             fence = fence with { Position = fence.Position + 1 };
             var (rejected, rejectedTurn) = Sealed("rejected-material", 1);
-            Check(await PromoteAsync(rejected, rejectedTurn, fence, (_, _) => ValueTask.FromResult(false)) is { Landed: false } &&
+            Check(!await PromoteAsync(rejectedTurn, fence, (_, _) => ValueTask.FromResult(false)) &&
                 await CountAsync(rejected, "elsa_engine_prepared_start", "Actor", token) == 0 &&
                 await CountAsync(rejected, "elsa_engine_root", "Actor", token) == 0 &&
                 await CountAsync(rejected, "elsa_engine_actor", "Id", token) == 0,
                 "a definitive protector refusal disarms the exact stage without admitting the actor");
 
             var (duplicate, duplicateTurn) = Sealed("selected-operation", 1);
-            Check(await PromoteAsync(duplicate, duplicateTurn, fence, (_, _) => ValueTask.FromResult(true)) is { Landed: false } &&
+            Check(!await PromoteAsync(duplicateTurn, fence, (_, _) => ValueTask.FromResult(true)) &&
                 await CountAsync(duplicate, "elsa_engine_root", "Actor", token) == 0 &&
                 await CountAsync(duplicate, "elsa_engine_actor", "Id", token) == 0 &&
                 await CountAsync(duplicate, "elsa_engine_subscription", "Actor", token) == 0 &&
@@ -99,12 +99,12 @@ internal static class InlineRootPromotionChecks
 
             var (stale, staleTurn) = Sealed("stale-owner", 1);
             var staleFence = fence;
-            Check(await PromoteAsync(stale, staleTurn, staleFence, async (_, ct) =>
+            Check(!await PromoteAsync(staleTurn, staleFence, async (_, ct) =>
             {
                 await store.WorkerStore.ReleaseAsync(staleFence.Partition, staleFence.Epoch, ct);
                 fence = await TakeAsync("inline-successor");
                 return true;
-            }) is { Landed: false } &&
+            }) &&
                 await CountAsync(stale, "elsa_engine_root", "Actor", token) == 0 &&
                 await CountAsync(stale, "elsa_engine_actor", "Id", token) == 0 &&
                 await CountAsync(stale, "elsa_engine_subscription", "Actor", token) == 0 &&
@@ -113,13 +113,13 @@ internal static class InlineRootPromotionChecks
             await store.WorkerStore.ReleaseAsync(fence.Partition, fence.Epoch, token);
             fence = await TakeAsync("inline-stage-change");
             var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
-            Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
+            Check(!await PromoteAsync(changedTurn, fence, async (offer, ct) =>
             {
                 await using var db = Open();
                 return await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_prepared_start" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
                     """, ct) == 1;
-            }) is { Landed: false } &&
+            }) &&
                 await CountAsync(changed, "elsa_engine_actor", "Id", token) == 0 &&
                 await CountAsync(changed, "elsa_engine_journal", "Actor", token) == 0,
                 "a changed physical first revision cannot consume a previously authenticated preparation");
@@ -131,8 +131,8 @@ internal static class InlineRootPromotionChecks
                 (await store.WorkerStore.TakeAsync(0, node, lease, token))?.For(0) ??
                 throw new InvalidOperationException("The fixture could not take the owner fence.");
 
-            ValueTask<Committed> PromoteAsync(Message message, TurnCommit sealedTurn, PartitionFence owned, ProtectRootStartAsync protect) =>
-                store.PromoteInlineRootAsync(scope, message, sealedTurn, owned, lease, TimeSpan.FromHours(1), protect, token);
+            Task<bool> PromoteAsync(TurnCommit sealedTurn, PartitionFence owned, ProtectRootStartAsync protect) =>
+                InlinePromotion.CommitAsync(new ComposedStore(Open), scope, sealedTurn, owned, lease, protect, token);
 
             async Task QualifyLaterNativeAsync()
             {
@@ -318,7 +318,7 @@ internal static class InlineRootPromotionChecks
                         "the second short Delay still has no physical checkpoint or receipt");
                     await WaitForAsync(receipt);
                     Check(await admitted.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
-                        checkpoint?.Row?.Revision == 3 && checkpoint?.HasInlineCreator() == true &&
+                        checkpoint?.Row?.Revision == 3 && checkpoint?.StoresInMemoryActor() == true &&
                         firstCreator?.Binding() is { } birth && birth.Reference == reference && offered?.Actor.Id == reference,
                         "the normal owned batch promotes logical revision three under the original authenticated creator");
                     var local = firstCreator!;
@@ -1081,7 +1081,7 @@ internal static class InlineRootPromotionChecks
             }
 
             (Message Creator, TurnCommit Turn) Sealed(string operation, long revision) =>
-                InlinePromotion.Sealed(issuer, scope, "workflow", operation, revision);
+                InlinePromotion.Sealed(issuer, scope, "workflow", operation, revision, lease);
 
             // The presence read of an executable: the host's, or the shared read inside a SQLite transaction.
             async Task<bool?> PresentAsync(string executable)

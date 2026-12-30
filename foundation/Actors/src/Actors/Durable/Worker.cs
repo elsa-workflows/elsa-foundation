@@ -1462,8 +1462,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (bytes > MaxPendingInlineRootBytes - _memory.PendingInlineRootBytes) return null;
         var receipt = new TaskCompletionSource<InlineRootResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var local = creator with { Start = start with { FoundationInlineTenant = binding.Tenant } };
-        var witness = issuer is null ? null : new InlineRootCreatorWitness(issuer, local, Remaining);
-        if (!_memory.PendingInlineRoots.TryAdd(binding.Actor, new(partition, receipt, witness, bytes))) return null;
+        var origin = issuer is null ? null : new InMemoryStart(local, Remaining);
+        if (!_memory.PendingInlineRoots.TryAdd(binding.Actor, new(partition, receipt, origin, bytes))) return null;
         _memory.PendingInlineRootBytes += bytes;
         _memory.QueuedInlineRoots.Enqueue(new(generation, local, partition, fence.Epoch, material, receipt));
         return receipt.Task;
@@ -3278,10 +3278,10 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private static bool HasUnissuedPrivateKind(TurnOutcome unit) =>
         unit.Sent.Exists(Kinds.IsUnissuedPrivate);
 
-    private InlineRootCreatorWitness? PendingPromotion(TurnOutcome unit)
+    private InMemoryStart? PendingPromotion(TurnOutcome unit)
     {
         if (unit.Expected is not null || unit.Row?.FoundationInlineBirth is null) return null;
-        lock (_turnSync) return _memory.PendingInlineRoots.GetValueOrDefault(unit.Instance)?.Witness;
+        lock (_turnSync) return _memory.PendingInlineRoots.GetValueOrDefault(unit.Instance)?.Start;
     }
 
     /// <summary>
@@ -3377,6 +3377,12 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         var prior = _memory.Deliveries.All.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == unit.Instance && !unit.Consumed.Contains(i)
                      && !unit.Cancelled.Contains(i.Message.InboxKey) && unit.HeldJobResults?.ContainsKey(i) != true)
             .OrderBy(i => i.InboxOrder).ThenByDescending(i => i.CompletedOrder).ToList();
+        // An actor that ended takes nothing any more. One that parks keeps its messages for a recovery.
+        if (unit is { OpensPark: false, Row: { Status: not InstanceStatus.Running } })
+        {
+            unit.Cancelled.AddRange(prior.Select(item => item.Message.InboxKey));
+            return;
+        }
         foreach (var item in prior)
         {
             unit.Promoted.Add(item.Message.InboxKey);
