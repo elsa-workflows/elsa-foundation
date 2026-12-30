@@ -16,6 +16,7 @@ import sys
 from xml.etree import ElementTree
 
 from new_mess import COMMENT_OR_LITERAL, blank, blobs, block_end, git, is_production, moves, read_blobs
+from test_results import NS
 
 TYPE_FOLDERS = {"Models", "Services", "Contracts", "Helpers", "Extensions", "Requests", "Responses",
                 "Endpoints", "Controllers", "Handlers", "Validators"}
@@ -152,11 +153,54 @@ def declarations(source: str) -> Iterator[Declaration]:
 
 @dataclass(frozen=True)
 class ProtectedContract:
-    """A tested registration is valid only for the exact fixture, including project and generated inputs."""
+    """A tested registration is valid only for its exact project and sources."""
     project: str
     namespace: str
     name: str
     inputs: frozenset[tuple[str, str]]
+
+
+def protected_operations(path: str, head: str) -> list[dict]:
+    """Read observations emitted after the application tests have asserted the effects of each call."""
+    run = ElementTree.parse(path).getroot()
+    summary = run.find("t:ResultSummary", NS)
+    counters = run.find("t:ResultSummary/t:Counters", NS)
+    results = run.findall("t:Results/t:UnitTestResult", NS)
+    if (summary is None or summary.get("outcome") != "Completed" or counters is None
+            or counters.get("total") != str(len(results)) or counters.get("passed") != str(len(results))
+            or any(counters.get(key, "0") != "0" for key in ("failed", "error", "aborted", "timeout", "notExecuted"))
+            or any(info.get("outcome") == "Error" for info in run.iterfind(".//t:RunInfo", NS))
+            or any(result.get("outcome") != "Passed" for result in results)):
+        raise ValueError("Protected operation results require a complete passing TRX run")
+
+    observations = defaultdict(dict)
+    marker = "Elsa.ProtectedOperation "
+    for result in results:
+        for line in result.findtext("t:Output/t:StdOut", "", NS).splitlines():
+            if not line.strip().startswith(marker):
+                continue
+            record = json.loads(line.strip().removeprefix(marker))
+            if (not isinstance(record, dict) or record.get("head") != head or record.get("scope") != "production"
+                    or not all(isinstance(record.get(key), str) and record[key].strip()
+                               for key in ("project", "contract", "operation"))):
+                raise ValueError("Expected production operation results for the reviewed revision")
+            group = record["project"], record["contract"], record["operation"]
+            registration, outcome = record.get("registration"), record.get("outcome")
+            if (registration not in ("default", "replacement") or outcome not in ("granted", "denied")
+                    or type(record.get("authorizations")) is not int or record["authorizations"] != 1
+                    or type(record.get("invocations")) is not int or record["invocations"] != int(outcome == "granted")
+                    or type(record.get("mutations")) is not int or record["mutations"] < 0
+                    or outcome == "denied" and record["mutations"]):
+                raise ValueError("Expected one authorization and no invocation or mutation on denial")
+            case = registration, outcome
+            execution = result.get("executionId")
+            if not execution or case in observations[group] or execution in observations[group].values():
+                raise ValueError("Expected a distinct passing test for each authorization case")
+            observations[group][case] = execution
+    if not observations or any(len(cases) != 4 for cases in observations.values()):
+        raise ValueError("Expected grant and denial for the default and replacement of each protected operation")
+    return [dict(project=project, contract=contract, operation=operation, executions=sorted(cases.values()))
+            for (project, contract, operation), cases in sorted(observations.items())]
 
 
 class Layout:
@@ -215,6 +259,31 @@ class Layout:
     @property
     def linked_owners(self) -> dict[str, list[str]]:
         return {source: sorted({project for project, _ in links}) for source, links in sorted(self.linked.items())}
+
+    def declares_operation(self, proof: ProtectedContract, operation: str) -> bool:
+        # Match a method declaration directly inside the interface. An invocation in
+        # a default implementation or a member of a nested type is not that method.
+        method = re.compile(r"(?:^|[;}])\s*(?:\[[^\]]+\]\s*)*(?:(?:public|new|abstract|unsafe)\s+)*"
+                            r"(?!(?:record|class|interface|struct|delegate|enum)\b)"
+                            r"(?:global::)?(?:[\w.]+(?:\s*<[^;{}=]+>)?|\([^;{}=]+\))[\[\]?]*\s+@?"
+                            + re.escape(operation) + r"\s*(?:<[^;{}()=]+>)?\s*\(")
+        exposed = declared = False
+        for path in self.declarations.get((proof.namespace, proof.name), []):
+            owner = self.owners[path]
+            if not is_production(path) or not owner or str(owner.path) != proof.project:
+                continue
+            source = self.sources[path]
+            for subject, match in zip(self.subjects[path], TYPE.finditer(source), strict=True):
+                if (subject.namespace != proof.namespace or subject.name != proof.name or match["kind"] != "interface"
+                        or "partial" not in match["modifiers"].split()):
+                    continue
+                exposed |= bool(subject.contract)
+                if source[match.end():match.end() + 1] != "{":
+                    continue
+                body = source[match.end() + 1:block_end(source, match.end())]
+                declared |= any(body[:member.end()].count("{") == body[:member.end()].count("}")
+                                for member in method.finditer(body))
+        return exposed and declared
 
     def implementations(self, name: str) -> list[str]:
         """Include indirect implementations through an abstract base."""
@@ -344,7 +413,7 @@ def changes(base: Layout, head: Layout, moved: dict[str, str]) -> list[Finding]:
     return result
 
 
-def read_layouts(commits: list[str]) -> Iterator[Layout]:
+def read_layouts(commits: list[str], *, base_operations=(), head_operations=()) -> Iterator[Layout]:
     trees = []
     for commit in commits:
         tree = blobs(commit)
@@ -354,15 +423,37 @@ def read_layouts(commits: list[str]) -> Iterator[Layout]:
                       or (path.endswith(".csproj") and is_backend_test(path))
                       or (path.endswith((".csproj", "EXTENSION_POINTS.md")) and PurePosixPath(path).parent in folders)})
     texts = read_blobs(sorted({blob for tree in trees for blob in tree.values()}), errors="surrogateescape")
-    for commit, tree in zip(commits, trees):
+    for index, (commit, tree) in enumerate(zip(commits, trees)):
         for path, blob in tree.items():
             if re.search(r"[\udc80-\udcff]", texts[blob]):
                 raise ValueError(f"{commit}:{path} is not valid UTF-8")
-        yield Layout({path: texts[blob] for path, blob in tree.items()})
+        inputs = {path: texts[blob] for path, blob in tree.items()}
+        operations = head_operations if index == len(commits) - 1 else base_operations
+        if not operations:
+            yield Layout(inputs)
+            continue
+        snapshot = frozenset(inputs.items())
+        proofs = []
+        for item in operations:
+            namespace, _, name = item["contract"].rpartition(".")
+            proofs.append(ProtectedContract(item["project"], namespace, name, snapshot))
+        layout = Layout(inputs, protected=tuple(proofs))
+        for proof, item in zip(proofs, operations, strict=True):
+            if not layout.declares_operation(proof, item["operation"]):
+                raise ValueError("Protected results do not identify a declared operation in the tested project")
+        yield layout
 
 
 def revision(ref: str) -> str:
     return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").decode().strip()
+
+
+def proof_for(paths: list[str] | None, commit: str | None) -> list[dict]:
+    if not paths:
+        return []
+    if not commit or len(paths) != 1:
+        raise ValueError("Supply one protected results file per reviewed revision")
+    return protected_operations(paths[0], commit)
 
 
 def main() -> int:
@@ -371,25 +462,29 @@ def main() -> int:
     mode.add_argument("--base", help="Report new findings compared with this revision.")
     mode.add_argument("--full", action="store_true", help="Report all findings at the head revision.")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--protected-results", action="append", help="Passing production authorization tests in TRX format at head.")
+    parser.add_argument("--base-protected-results", action="append", help="Passing authorization tests at the base revision.")
     parser.add_argument("--json", action="store_true", help="Write structured evidence instead of CI annotations.")
     arguments = parser.parse_args()
     try:
         head = revision(arguments.head)
+        base = None if arguments.full else revision(arguments.base)
+        operations = proof_for(arguments.protected_results, head)
+        previous_operations = proof_for(arguments.base_protected_results, base)
         if arguments.full:
-            base = None
-            current, = read_layouts([head])
+            current, = read_layouts([head], head_operations=operations)
             result = findings(current)
         else:
-            base = revision(arguments.base)
-            previous, current = read_layouts([base, head])
+            previous, current = read_layouts([base, head], base_operations=previous_operations, head_operations=operations)
             result = changes(previous, current, moves(base, head))
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, ElementTree.ParseError, subprocess.CalledProcessError) as error:
         print(f"Layout check incomplete: {error}", file=sys.stderr)
         return 2
 
     if arguments.json:
         print(json.dumps({"mode": "full" if arguments.full else "change", "head": head, "base": base,
-                          "linkedOwners": current.linked_owners, "findings": [asdict(item) for item in result]}, indent=2))
+                          "linkedOwners": current.linked_owners, "protected": operations, "baseProtected": previous_operations,
+                          "findings": [asdict(item) for item in result]}, indent=2))
     else:
         for item in result:
             print(f"::error file={item.path}::[{item.rule}] {item.subject} ({item.owner or 'unresolved'}) "
