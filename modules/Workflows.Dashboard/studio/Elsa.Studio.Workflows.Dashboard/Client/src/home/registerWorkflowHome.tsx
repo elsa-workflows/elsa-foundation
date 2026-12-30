@@ -1,132 +1,106 @@
-import React, { createElement } from "react";
-import {
-  evaluateBackendRequirements,
-  hasHomeRunDetailOpened,
-  homeWidgetIds,
-  lazyComponent,
-  preloadWhenIdle,
-  registerHomeWidget,
-  type ElsaStudioModuleApi
-} from "@elsa-workflows/studio-sdk";
-import { homeHasRun, homeHasWorkflow, loadNeedsAttention, loadRecentRuns, loadRecentWorkflows } from "./homeData";
+import { homeWidgetIds, lazyComponent, preloadWhenIdle, registerHomeWidget, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { createWorkflowPath, homeHasRun, homeHasWorkflow, loadNeedsAttention, loadRecentRuns, loadRecentWorkflows, type HomeRunSummary, type HomeWorkflowSummary, type NeedsAttentionSnapshot } from "./homeData";
 import { getStartedSteps, type GetStartedSnapshot } from "./getStartedSteps";
-import { HomeTaskGroup } from "./HomeTaskGroup";
+import { createWorkflowsPermission } from "./useMayCreateWorkflows";
 import "./home.css";
 
 const GetStartedWidget = lazyComponent(() => import("./GetStartedWidget").then(module => ({ default: module.GetStartedWidget })));
-const QuickActionsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.QuickActionsWidget })));
 const RecentWorkflowsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.RecentWorkflowsWidget })));
 const RecentRunsWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.RecentRunsWidget })));
 const NeedsAttentionWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.NeedsAttentionWidget })));
-const TasksWidget = lazyComponent(() => import("./HomeListWidget").then(module => ({ default: module.TasksWidget })));
 
 const moduleId = "Elsa.Studio.Workflows.Dashboard";
+const designApi = { id: "elsa.api.workflow-design", contractVersion: "1" };
+const runtimeApi = { id: "elsa.api.runtime", contractVersion: "1" };
 
-/** Workflow Home content: the workflow task group above the grid and the core workflow widgets. */
+/** Workflow content on Home: the New workflow button and the core workflow widgets. */
 export function registerWorkflowHome(api: ElsaStudioModuleApi) {
-  api.homeSections.add({
-    id: "workflows.tasks",
+  api.homeActions.add({
+    id: "workflows.create",
     moduleId,
-    order: 10,
+    label: "New workflow",
+    path: createWorkflowPath,
+    requiresPermission: createWorkflowsPermission,
     requiresFeature: "workflows",
-    component: () => <HomeTaskGroup api={api} />
+    requiresBackend: [designApi]
   });
 
   registerHomeWidget<GetStartedSnapshot>(api, {
     id: homeWidgetIds.getStarted,
-    requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1"},{id:"elsa.api.runtime",contractVersion:"1"}],
+    requiresBackend: [designApi, runtimeApi],
     moduleId,
-    title: "Get started",
-    description: "Create a workflow, run it, and see what happened.",
+    title: "Create your first workflow",
+    description: "The first steps, until you have a workflow and a run.",
     core: true,
-    defaultVisible: true,
     defaultSize: "L",
     supportedSizes: ["L", "wide"],
     load: async ({ signal }) => ({
-      definitionExists: await homeHasWorkflow(api, signal),
-      runExists: await homeHasRun(api, signal),
-      runDetailOpened: hasHomeRunDetailOpened()
-    } satisfies GetStartedSnapshot),
-    isComplete: snapshot => getStartedSteps(snapshot).every(step => step.done),
+      definitionExists: await unlessForbidden(homeHasWorkflow(api, signal)),
+      runExists: await unlessForbidden(homeHasRun(api, signal))
+    }),
+    isComplete: snapshot => snapshot !== undefined && getStartedSteps(snapshot).every(step => step.done),
     component: GetStartedWidget
   });
 
-  registerHomeWidget(api, {
-    id: homeWidgetIds.quickActions,
-    requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1"}],
-    moduleId,
-    title: "Quick actions",
-    description: "Shortcuts for your workflows.",
-    core: true,
-    requiresFeature: "workflows",
-    defaultVisible: true,
-    defaultSize: "M",
-    supportedSizes: ["S", "M", "wide"],
-    component: () => createElement(QuickActionsWidget, {
-      activitiesAvailable: evaluateBackendRequirements(api.backendSession, [{ id: "elsa.api.activity-design", contractVersion: "1" }]).state === "available",
-      runtimeAvailable: evaluateBackendRequirements(api.backendSession, [{ id: "elsa.api.runtime", contractVersion: "1" }]).state === "available"
-    })
-  });
-
-  registerHomeWidget(api, {
-    id: homeWidgetIds.recentWorkflows,
-    requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1"}],
-    moduleId,
-    title: "Recent workflows",
-    description: "The latest workflow definitions.",
-    core: true,
-    requiresFeature: "workflows",
-    defaultVisible: true,
-    defaultSize: "M",
-    supportedSizes: ["S", "M", "wide"],
-    minimumRefreshIntervalMs: 60_000,
-    load: ({ signal }) => loadRecentWorkflows(api, signal),
-    component: RecentWorkflowsWidget
-  });
-
-  registerHomeWidget(api, {
-    id: homeWidgetIds.recentRuns,
-    requiresBackend: [{id:"elsa.api.runtime",contractVersion:"1"}],
-    moduleId,
-    title: "Recent runs",
-    description: "The latest workflow executions and their status.",
-    core: true,
-    requiresFeature: "workflows",
-    defaultVisible: true,
-    defaultSize: "M",
-    supportedSizes: ["M", "wide", "L"],
-    minimumRefreshIntervalMs: 60_000,
-    load: ({ signal }) => loadRecentRuns(api, signal),
-    component: RecentRunsWidget
-  });
-
-  registerHomeWidget(api, {
+  registerHomeWidget<NeedsAttentionSnapshot>(api, {
     id: homeWidgetIds.needsAttention,
-    requiresBackend: [{id:"elsa.api.runtime",contractVersion:"1"}],
+    requiresBackend: [runtimeApi],
     moduleId,
     title: "Needs attention",
     description: "Runs that failed or wait for a retry.",
     core: true,
     requiresFeature: "workflows",
-    defaultVisible: true,
-    defaultSize: "M",
-    supportedSizes: ["S", "M", "wide", "L"],
+    frameless: true,
+    defaultSize: "L",
+    supportedSizes: ["M", "wide", "L"],
     minimumRefreshIntervalMs: 60_000,
     load: ({ signal }) => loadNeedsAttention(api, signal),
     component: NeedsAttentionWidget
   });
 
-  registerHomeWidget(api, {
-    id: homeWidgetIds.tasks,
+  registerHomeWidget<HomeRunSummary[]>(api, {
+    id: homeWidgetIds.recentRuns,
+    requiresBackend: [runtimeApi],
     moduleId,
-    title: "Tasks",
-    description: "Open assigned work in the Tasks inbox.",
+    title: "Recent runs",
+    description: "The latest workflow runs and their status.",
+    link: { label: "All runs", path: "/workflows/instances" },
     core: true,
-    requiresFeature: "user-tasks",
-    defaultVisible: true,
-    defaultSize: "M",
-    supportedSizes: ["S", "M", "wide"],
-    component: TasksWidget
+    requiresFeature: "workflows",
+    defaultSize: "wide",
+    supportedSizes: ["M", "wide", "L"],
+    minimumRefreshIntervalMs: 60_000,
+    load: ({ signal }) => loadRecentRuns(api, signal),
+    isEmpty: runs => !runs?.length,
+    emptyState: { description: "Runs appear here once a workflow has run." },
+    component: RecentRunsWidget
   });
-  preloadWhenIdle(GetStartedWidget, QuickActionsWidget, RecentWorkflowsWidget, RecentRunsWidget, NeedsAttentionWidget, TasksWidget);
+
+  registerHomeWidget<HomeWorkflowSummary[]>(api, {
+    id: homeWidgetIds.recentWorkflows,
+    requiresBackend: [designApi],
+    moduleId,
+    title: "Recent workflows",
+    description: "The workflows that changed last.",
+    link: { label: "All workflows", path: "/workflows/definitions" },
+    core: true,
+    requiresFeature: "workflows",
+    defaultSize: "S",
+    supportedSizes: ["S", "M", "wide"],
+    minimumRefreshIntervalMs: 60_000,
+    load: ({ signal }) => loadRecentWorkflows(api, signal),
+    isEmpty: workflows => !workflows?.length,
+    emptyState: { description: "Workflows you create appear here." },
+    component: RecentWorkflowsWidget
+  });
+  preloadWhenIdle(GetStartedWidget, RecentWorkflowsWidget, RecentRunsWidget, NeedsAttentionWidget);
+}
+
+async function unlessForbidden<T>(request: Promise<T>): Promise<T | undefined> {
+  try {
+    return await request;
+  } catch (error) {
+    if ((error as { status?: number }).status === 403) return undefined;
+    throw error;
+  }
 }

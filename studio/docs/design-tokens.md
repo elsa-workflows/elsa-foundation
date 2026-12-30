@@ -2,10 +2,10 @@
 
 Every Studio screen and every module styles against one set of CSS variables, `--studio-*`, defined in
 [`ui/src/tokens.css`](../ui/src/tokens.css). A module that uses only these variables follows light, dark
-and high contrast, and the host's brand color, without rules of its own.
+and high contrast, every theme and the host's brand color, without rules of its own.
 
-Studio has one look. A user picks the mode, a host picks a brand color, and nobody picks a theme
-([ADR 0024](adr/0024-give-studio-one-look.md)).
+A user picks the mode and the theme. A theme is a set of values for these tokens and changes nothing else
+([ADR 0024](adr/0024-give-studio-one-look.md)). A host can [add its own](themes.md).
 
 ## Rules for module CSS
 
@@ -91,6 +91,7 @@ accent for it: a host's brand color replaces the accent, and a red one would mak
 | --- | --- | --- |
 | `--studio-font-ui` | Inter | Everything except code |
 | `--studio-font-display` | Same as `--studio-font-ui` | Titles |
+| `--studio-font-label` | Same as `--studio-font-ui` | Small headings in capitals |
 | `--studio-font-mono` | JetBrains Mono | Code, ids, expressions |
 | `--studio-page-title-size` | 20px | Page title |
 | `--studio-section-title-size` | 15px | Section, dialog and card titles |
@@ -118,8 +119,14 @@ makes a row taller.
 
 ### Navigation
 
-`--studio-nav-*` belongs to the shell. It has its own background, so these tokens don't combine with
-the surface and text tokens.
+These tokens belong to the shell. The sidebar has its own background, so they don't combine with the surface and text
+tokens. A theme sets them; a module doesn't use them.
+
+| Token | Use |
+| --- | --- |
+| `--studio-nav-bg` | Sidebar background |
+| `--studio-nav-text`, `--studio-nav-muted` | Text and icons on it, for the current and the other areas |
+| `--studio-nav-active`, `--studio-nav-active-text` | Background and text of the current area |
 
 ## Modes
 
@@ -130,6 +137,7 @@ follows the operating system's contrast and color scheme preferences while they 
 | --- | --- |
 | `data-theme-mode` | `light` or `dark`. High contrast is `dark`. |
 | `data-theme-appearance` | `light`, `dark` or `high-contrast` |
+| `data-studio-theme` | The theme's id, after the ids of the built-in themes it starts from. Absent in high contrast. Only a theme's own stylesheet matches on it. |
 
 ## Brand color
 
@@ -141,8 +149,8 @@ pair `--studio-action-primary-bg` with `--studio-action-primary-fg`, never with 
 ## Outside Studio
 
 A page that uses the shared components without the Studio host imports
-`@elsa-workflows/studio-ui/styles.css`, or `tokens.css` for the variables alone. It gets the light mode by
-default. Set the two attributes above for another mode, and set `--studio-brand` together with the attribute
+`@elsa-workflows/studio-ui/styles.css`, or `tokens.css` for the variables of the default theme alone. It gets the light mode by
+default. Set `data-theme-mode` and `data-theme-appearance` for another mode, and set `--studio-brand` together with the attribute
 `data-studio-brand` on `<html>` for a brand color. The page gives its `body` the background `--studio-bg`
 and the color `--studio-text`. It loads the Inter and JetBrains Mono fonts itself;
 without them the system fonts are used.

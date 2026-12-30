@@ -289,12 +289,6 @@ if (args.Contains("--park-drain-cascade-check"))
     await ActorScenarios.ParkDrainCascade((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
-if (args.Contains("--foundation-value-check"))
-{
-    var failed = false;
-    await FoundationValueChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
-    return failed ? 1 : 0;
-}
 if (args.Contains("--delayed-delete-check"))
 {
     var failed = false;
@@ -393,7 +387,7 @@ if (args.Contains("--public-owner-check"))
 
 if (args.Contains("--digest-check")) return DigestCheck();
 if (args.Contains("--lease-check")) return await ActorScenarios.Lease(flaws, ContractNativeChecks.Run,
-    ContractNativeChecks.CheckRecoveryTimers, NativeScenarios.Cascade, FoundationValueChecks.Run);
+    ContractNativeChecks.CheckRecoveryTimers, NativeScenarios.Cascade, RecordedContributionChecks.Run);
 if (args.Contains("--job-trial-check")) return await ContractActorWorkload.RunJobTrialChecks(count, flaws);
 if (args.Contains("--landed-check")) return LandedChecks.Run();
 if (args.Contains("--placement-check")) return ActorScenarios.Placement(flaws);

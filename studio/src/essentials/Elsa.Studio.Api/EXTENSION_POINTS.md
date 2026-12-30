@@ -44,12 +44,12 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Register: during `register(api)`. A top-level entry without a placement is route-only. Navigation is discoverability, not an authorization boundary; routes keep their own gates.
 - Known implementations: every first-party Studio module; the areas are described in [Navigation](../../../docs/module-ui.md#navigation).
 
-### Home widgets and sections (SDK — Elsa.Studio.Hosting)
+### Home widgets and actions (SDK — Elsa.Studio.Hosting)
 
 - Kind: Contributor; the shell's Home at `/` (also `/dashboard` and `/overview`) is in every Studio flavor and is not replaceable.
-- Widgets: `studio.dashboard.widgets` (`api.homeWidgets`, alias `api.dashboardWidgets`). Register with `registerHomeWidget(api, { id, moduleId, title, defaultSize?, supportedSizes?, load?, settings?, isEmpty?, isComplete?, requiresFeature?, requiresBackend?, permissions?, component })`. The shell owns the frame, loading, refresh, timeout, the saved layout (`/_elsa/studio/home-layout`, with a device fallback) and the empty state.
-- Sections: `studio.home.sections` (`api.homeSections.add({ id, moduleId, order?, requiresFeature?, requiresBackend?, component })`). Fixed content above the grid, outside the saved layout.
-- Known implementations: `Elsa.Studio.Workflows.Dashboard` (the workflow task group section, the core Get started, Quick actions, Recent workflows, Recent runs, Needs attention and Tasks widgets, and the portfolio and run-health widgets), `Elsa.Studio.Attention` (`attention.queue`). All cross-domain. `Elsa.Studio.Dashboard` contributes no Home content; its saved dashboards and questions are their own routes.
+- Widgets: `studio.dashboard.widgets` (`api.homeWidgets`, alias `api.dashboardWidgets`). Register with `registerHomeWidget(api, { id, moduleId, title, description?, link?, frameless?, defaultSize?, supportedSizes?, load?, settings?, isEmpty?, isComplete?, requiresFeature?, requiresBackend?, permissions?, component })`. The shell owns the frame, loading, refresh, timeout, the saved layout (`/_elsa/studio/home-layout`, with a device fallback) and the empty state.
+- Actions: `studio.home.actions` (`api.homeActions.add({ id, moduleId, label, path, order?, requiresPermission?, requiresFeature?, requiresBackend? })`). Buttons in the header that start something new; left out while a checklist widget is open.
+- Known implementations: `Elsa.Studio.Workflows.Dashboard` (the New workflow action, the core Get started, Needs attention, Recent runs and Recent workflows widgets, and the portfolio and run-health widgets), `Elsa.Studio.Attention` (`attention.queue`). All cross-domain. `Elsa.Studio.Dashboard` contributes no Home content; its saved dashboards and questions are their own routes.
 
 ### Expression scope preservation (SDK — Elsa.Studio.Hosting)
 

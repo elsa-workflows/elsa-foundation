@@ -43,8 +43,8 @@ interface Window {
   axe: {
     run: (root?: unknown, options?: object) => Promise<{ violations: AxeViolation[] }>;
   };
-  __homeDashboardRequests?: string[];
-  __homeDashboardLayouts?: unknown[];
+  __homeRequests?: string[];
+  __homeLayouts?: unknown[];
 }
 
 declare const process: NodeJS.Process;

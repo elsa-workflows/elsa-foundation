@@ -39,16 +39,13 @@ export interface HomeLayoutDocument {
   updatedAt?: string;
 }
 
+/** The layout without a server. The server has the same one, in `StudioHomeLayout.BuiltInValue`. */
 export const builtInHomeLayout: HomeLayoutValue = {
   widgets: [
     { id: homeWidgetIds.getStarted, size: "full", visible: true },
-    { id: "workflows.run-health", size: "full", visible: true },
-    { id: "workflows.portfolio", size: "medium", visible: true },
-    { id: homeWidgetIds.quickActions, size: "medium", visible: true },
-    { id: homeWidgetIds.needsAttention, size: "medium", visible: true },
-    { id: homeWidgetIds.recentRuns, size: "medium", visible: true },
-    { id: homeWidgetIds.recentWorkflows, size: "medium", visible: true },
-    { id: homeWidgetIds.tasks, size: "medium", visible: true }
+    { id: homeWidgetIds.needsAttention, size: "full", visible: true },
+    { id: homeWidgetIds.recentRuns, size: "wide", visible: true },
+    { id: homeWidgetIds.recentWorkflows, size: "small", visible: true }
   ]
 };
 
@@ -82,8 +79,7 @@ export function defaultHomeLayoutDocument(): HomeLayoutDocument {
 
 export function reconcileHomeLayout(
   layout: HomeLayoutValue,
-  contributions: StudioDashboardWidgetContribution[],
-  _excludedWidgetIds: ReadonlySet<string> = new Set()
+  contributions: StudioDashboardWidgetContribution[]
 ): HomeLayoutValue {
   const known = new Map(contributions.map(widget => [widget.id, widget]));
   const widgets: HomeWidgetLayoutEntry[] = [];

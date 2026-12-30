@@ -53,7 +53,7 @@ export function stubApi(): ElsaStudioModuleApi {
     routes: makeRegistry(),
     dashboardWidgets: widgets,
     homeWidgets: widgets,
-    homeSections: makeRegistry(),
+    homeActions: makeRegistry(),
     dashboardRecordLinks: makeRegistry(),
     settingEditors: makeRegistry()
   } as unknown as ElsaStudioModuleApi;

@@ -168,7 +168,6 @@ static Elsa.Studio.Preferences.Core.StudioHomeLayout.Normalize(System.Text.Json.
 static Elsa.Studio.Preferences.Core.StudioHomeLayout.NormalizeSize(string? size) -> string!
 static readonly Elsa.Studio.Preferences.Core.StudioHomeLayout.AllowedSizes -> System.Collections.Generic.IReadOnlyList<string!>!
 static readonly Elsa.Studio.Preferences.Core.StudioHomeLayout.BuiltInValue -> System.Text.Json.JsonElement
-static readonly Elsa.Studio.Preferences.Core.StudioHomeLayout.CoreWidgetIds -> System.Collections.Generic.IReadOnlySet<string!>!
 virtual Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.CurrentSchemaVersion.get -> int
 virtual Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.Migrate(System.Text.Json.JsonElement value, int fromSchemaVersion) -> System.Text.Json.JsonElement?
 virtual Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.Validate(System.Text.Json.JsonElement value) -> bool

@@ -600,8 +600,6 @@ internal sealed partial class EfStore
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
         var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
-        // This store has no table for values a turn keeps outside its state.
-        if (turn.FoundationValues is not null) throw RootShape();
         var recalls = turn.FoundationSelfRecalls;
         if (recalls is not null && (RootSelfIssuer is null || turn.Expected is null ||
             recalls.Any(key => SelfActor(key) != root.Actor) ||
