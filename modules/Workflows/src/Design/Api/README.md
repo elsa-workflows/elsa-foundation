@@ -63,9 +63,16 @@ workflow runs can't check that and answers 501.
 ### Deleting workflows
 
 `DELETE .../definitions/{definitionId}`, and deleting a folder together with its workflows, move workflows to the recycle bin.
-Published ones are unpublished first, so their triggers no longer start them; runs in progress go on to their end. That also
-requires `workflows/publishing:manage` (403 without it). When unpublishing fails, for instance because another source owns the
-slot, nothing is deleted and the answer is 409 with the reason. A restored workflow is not published until someone publishes it.
+Published ones are then unpublished, so their triggers no longer start them; runs in progress go on to their end. That also
+requires `workflows/publishing:manage` (403 without it). A workflow that another source put in service is not deleted: 409.
+
+| Answer | Deleted | Unpublished |
+|---|---|---|
+| 204, or 200 for a folder | yes | yes |
+| 4xx | no | no |
+| 500 saying that the deletion is done | yes | not all of them: new runs can still start. Restoring and deleting again retries, and so does a restart of the server. |
+
+A restored workflow is not published until someone publishes it.
 
 ## Expression tooling
 

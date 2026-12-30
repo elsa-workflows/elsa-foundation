@@ -7,6 +7,12 @@ the ledger is now Runtime-owned as `IWorkflowActivationAuthority`. Publishing ow
 and publication records and reaches the ledger through `IWorkflowActivationCoordinator`; it does not
 own or persist a parallel publication-slot authority.
 
+Deletion amendment (2026-12-30, [#7807](https://github.com/elsa-workflows/elsa-foundation/pull/7807)). **Status: proposed, waits for the owner's decision.** Soft-deleting a definition
+unpublishes it. Before, the HTTP routes, timers and event triggers of a deleted workflow kept starting runs, while the
+workflow was no longer visible in Studio, and its route stayed taken for others. Design commits the deletion first and
+Publishing unpublishes afterwards under the definition's lock, so a refused deletion takes nothing out of service. Shell start
+repeats the unpublish when a process stopped in between. Runs in progress keep their artifact and finish.
+
 Standalone ingress amendment (2026-11-06, #3582). **Status: accepted for scoped implementation after bounded M0 design review under the owner's delivery authorization.**
 The owner authorized standalone trigger delivery on 5 November and selected serving-slot following,
 retained accepted work, configurable async HTTP admission and resource-owned invocation grants in
@@ -141,8 +147,9 @@ active for the same definition when their trigger claims satisfy cardinality rul
 not generate an implicit side-by-side slot name, and repeated ordinary publishes do not accumulate
 unnamed active publications.
 
-Soft-deleting or restoring a Design definition does not change its publication slots. Studio may offer
-a coordinated user flow, but Design deletion and Publishing unpublish remain separate operations.
+Soft-deleting a Design definition also unpublishes it from every slot, and a soft-deleted definition
+cannot be published. Restoring it changes no slot: it starts again once someone publishes it. (Until the
+amendment of 2026-12-30, deletion left the slots as they were.)
 
 ### Policy resolution is deterministic
 
@@ -249,7 +256,8 @@ artifact for as long as their execution record is retained.
 6. A failed or losing candidate leaves prior slot authority and serving behavior unchanged.
 7. Publication identity and lifecycle never change immutable artifact identity.
 8. Source references and serving projections reflect slot authority; they do not create authority.
-9. Definition soft deletion does not implicitly unpublish.
+9. A soft-deleted definition has no active publication, except between the commit of its deletion and the unpublish that
+   follows it. Restoring the definition does not publish it.
 10. Replaced publications do not affect executions already pinned to their artifact.
 
 ## Considered Options

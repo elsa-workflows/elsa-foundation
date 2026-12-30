@@ -102,9 +102,10 @@ and compensation. A losing or failed candidate cannot make the old publication i
 The publish, restore and unpublish handlers hold the lock `WorkflowDesignPersistenceLockKeys.DefinitionKey`, and so does the
 permanent deletion of a definition or a version. A publish and a restore refuse a version that is gone and a workflow in the
 recycle bin, and a permanent deletion refuses what is published, so a workflow doesn't end up serving without its definition.
-Moving a workflow to the recycle bin takes no lock: it unpublishes before and after, which also covers a publish that was
-already running. Code that activates a stored definition in another
-way takes the same lock. When the lock is lost with its database connection, the work stops where it can; a commit that is
+Moving a workflow to the recycle bin commits without that lock and then takes it to unpublish. A publish that was already
+running is so undone, and a later one is refused. Shell start unpublishes a deleted workflow that stayed in service because
+the process stopped in between. Code that activates a stored definition in another way takes the same lock and makes the same
+check. When the lock is lost with its database connection, the work stops where it can; a commit that is
 under way at that moment can still land.
 
 A publish that stops before the runtime's switch leaves a `Candidate`. The next activation of the slot records it as `Failed`

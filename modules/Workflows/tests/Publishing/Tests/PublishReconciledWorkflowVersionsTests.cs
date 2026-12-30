@@ -449,7 +449,9 @@ public sealed class PublishReconciledWorkflowVersionsTests
         public List<string> Unpublished { get; } = [];
         public bool Fails { get; init; }
 
-        public Task UnpublishAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default)
+        public Task EnsureCanUnpublishAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task UnpublishDeletedAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken = default)
         {
             if (Fails)
                 throw new InvalidOperationException("The slot is owned by another source.");

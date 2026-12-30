@@ -86,7 +86,7 @@ internal sealed class PublishReconciledWorkflowVersions(
     private async Task UnpublishDeleted(WorkflowVersionSourceClaim claim, CancellationToken cancellationToken)
     {
         if (await definitionStore.FindByIdAsync(claim.DefinitionId, cancellationToken) is { DeletedAt: not null })
-            await unpublisher.UnpublishAsync([claim.DefinitionId], cancellationToken);
+            await unpublisher.UnpublishDeletedAsync([claim.DefinitionId], cancellationToken);
     }
 
     private async Task PublishLatestVersion(WorkflowVersionSourceClaim claim, CancellationToken cancellationToken)
@@ -215,7 +215,7 @@ internal sealed class PublishReconciledWorkflowVersions(
     {
         logger.LogError(
             exception,
-            "Publish-on-reconcile: workflow definition '{DefinitionId}' was deleted by source '{SourceId}', but unpublishing it failed, so its triggers can still start it. The next reconciliation tries again.",
+            "Publish-on-reconcile: workflow definition '{DefinitionId}' was deleted by source '{SourceId}', but unpublishing it failed, so its triggers can still start it. The next reconciliation or restart tries again.",
             claim.DefinitionId, claim.SourceId);
     }
 

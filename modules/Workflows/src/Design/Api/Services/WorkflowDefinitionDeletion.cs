@@ -11,30 +11,25 @@ internal sealed class WorkflowDefinitionDeletion(
     IWorkflowDefinitionUnpublisher? unpublisher = null)
 {
     /// <summary>
-    /// Unpublishes the definitions before <paramref name="delete"/>: when that fails, nothing is deleted, and when the deletion
-    /// fails, no deleted workflow is in service.
+    /// Runs <paramref name="delete"/>, which commits the deletion, and then unpublishes. In this order a refused deletion takes
+    /// nothing out of service, and a publish that is still running is either refused or undone.
     /// </summary>
     public async Task DeleteAsync(HttpContext http, IReadOnlyCollection<string> definitionIds, Func<Task> delete, CancellationToken cancellationToken)
     {
-        if (await PublishedAsync(definitionIds, cancellationToken) is { Length: > 0 } published)
+        if (unpublisher is null || definitionIds.Count == 0)
         {
-            if (!await WorkflowLibraryAccess.AllowsAsync(http, WorkflowDesignPermissions.ManagePublishing, null, cancellationToken))
-                throw new WorkflowLibraryAuthorizationException("Deleting a published workflow also unpublishes it, and you don't have permission to do that.");
-            await unpublisher!.UnpublishAsync(published, cancellationToken);
+            await delete();
+            return;
         }
 
+        var states = await publicationStates.ListByDefinitionIdsAsync(definitionIds, cancellationToken);
+        if (states.Values.Any(summary => summary.State == WorkflowDefinitionPublicationState.Published) &&
+            !await WorkflowLibraryAccess.AllowsAsync(http, WorkflowDesignPermissions.ManagePublishing, null, cancellationToken))
+            throw new WorkflowLibraryAuthorizationException("Deleting a published workflow also unpublishes it, and you don't have permission to do that.");
+        await unpublisher.EnsureCanUnpublishAsync(definitionIds, cancellationToken);
+
         await delete();
-
-        // A publish that was already running can have finished in between. A later one is refused, because the workflow is deleted.
-        if (await PublishedAsync(definitionIds, CancellationToken.None) is { Length: > 0 } republished)
-            await unpublisher!.UnpublishAsync(republished, CancellationToken.None);
+        // The deletion is committed: a caller that goes away must not leave the workflow in service.
+        await unpublisher.UnpublishDeletedAsync(definitionIds, CancellationToken.None);
     }
-
-    private async Task<string[]> PublishedAsync(IReadOnlyCollection<string> definitionIds, CancellationToken cancellationToken) =>
-        unpublisher is null
-            ? []
-            : (await publicationStates.ListByDefinitionIdsAsync(definitionIds, cancellationToken))
-                .Where(entry => entry.Value.State == WorkflowDefinitionPublicationState.Published)
-                .Select(entry => entry.Key)
-                .ToArray();
 }

@@ -82,8 +82,8 @@ export function WorkflowFolderDeletionDialog({ context, folder, onClose, onDelet
       {error ? <StudioAlert tone="danger">{error} <StudioButton size="sm" disabled={busy || loading} onClick={() => void reload()}>Reload preview</StudioButton></StudioAlert> : null}
       {preview ? <>
         <p>This folder contains {count} active {count === 1 ? "workflow" : "workflows"}.
-          {count > 0 ? ` ${deleteWorkflows ? `They will be deleted and can be restored from the Recycle bin. Restored workflows will appear in ${destination}.` : `They will be moved to ${destination}.`}` : ""}</p>
-        {deleteWorkflows ? <p>Published workflows will also be unpublished: runs in progress finish, but no new ones start.</p> : null}
+          {count > 0 ? ` ${deleteWorkflows ? `${count === 1 ? "It" : "They"} will be deleted and can be restored from the Recycle bin. ${count === 1 ? "It will then" : "Restored workflows will"} appear in ${destination}.` : `${count === 1 ? "It" : "They"} will be moved to ${destination}.`}` : ""}</p>
+        {deleteWorkflows ? <p>Published workflows will also be unpublished: runs in progress finish, but no new ones start. After restoring, publish them again to start new runs.</p> : null}
         {preview.deletedWorkflowCount > 0 ? <p>{preview.deletedWorkflowCount} already deleted {preview.deletedWorkflowCount === 1 ? "workflow will" : "workflows will"} be moved to {destination} and remain restorable.</p> : null}
         {preview.childFolderCount > 0 ? <p>{preview.childFolderCount} {preview.childFolderCount === 1 ? "subfolder will" : "subfolders will"} move to {preview.parent ? `the parent folder “${preview.parent.name}”` : "the top level"}. Their hierarchy and workflows will be preserved.</p> : null}
         {count > 0 ? <label className="wf-folder-delete-choice"><input type="checkbox" checked={deleteWorkflows} disabled={busy} onChange={event => setDeleteWorkflows(event.target.checked)} /> Also delete {count === 1 ? "the workflow" : `the ${count} workflows`} directly in this folder</label> : null}

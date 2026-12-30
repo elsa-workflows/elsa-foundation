@@ -7,9 +7,9 @@ using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Publishing.Core.Requests;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -105,7 +105,7 @@ internal sealed class PublishWorkflowRequestHandler(
         CancellationToken cancellationToken)
     {
         var version = await GetVersionAsync(versions, request.VersionId, cancellationToken);
-        DeletedWorkflowRefusal.ThrowIfDeleted(version);
+        await DeletedWorkflowRefusal.ThrowIfDeletedAsync(versions, request.VersionId, cancellationToken);
         var expressionValidation = await ExpressionDraftSemanticValidation.ValidateSafelyAsync(
             validator,
             version.State,

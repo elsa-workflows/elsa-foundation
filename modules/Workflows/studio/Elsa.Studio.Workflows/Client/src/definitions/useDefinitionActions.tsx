@@ -14,7 +14,7 @@ const workflows = (count: number) => `${count} ${count === 1 ? "workflow" : "wor
 function deletionMessage(definitions: readonly WorkflowDefinitionSummary[]) {
   const published = definitions.filter(definition => definition.publicationState === "published").length;
   if (!published) return "You can restore deleted workflows from the Recycle bin.";
-  const subject = definitions.length === 1 ? "This workflow is" : `${workflows(published)} of these ${published === 1 ? "is" : "are"}`;
+  const subject = definitions.length === 1 ? "This workflow is" : `${published} of these workflows ${published === 1 ? "is" : "are"}`;
   return `${subject} published. Deleting also unpublishes: runs in progress finish, but no new ones start. After restoring from the Recycle bin, publish again to start new runs.`;
 }
 

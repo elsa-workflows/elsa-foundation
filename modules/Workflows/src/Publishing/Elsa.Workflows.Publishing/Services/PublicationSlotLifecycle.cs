@@ -189,7 +189,7 @@ internal sealed class PublicationSlotRestorer(
             throw new PublicationSlotNotFoundException("The retired publication does not belong to the selected logical slot.");
         if (await versionStore.FindByIdAsync(prior.WorkflowDefinitionVersionId, cancellationToken) is null)
             throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionVersion), prior.WorkflowDefinitionVersionId);
-        DeletedWorkflowRefusal.ThrowIfDeleted(await versionStore.GetWithDefinitionAsync(prior.WorkflowDefinitionVersionId, cancellationToken));
+        await DeletedWorkflowRefusal.ThrowIfDeletedAsync(versionStore, prior.WorkflowDefinitionVersionId, cancellationToken);
         var material = await PublicationSlotMaterialReader.FindAsync(executableStore, prior.ArtifactId, cancellationToken);
         var executable = material is not null ? material.NativeWorkflow
             : await executableStore.FindAsync(prior.ArtifactId, cancellationToken);

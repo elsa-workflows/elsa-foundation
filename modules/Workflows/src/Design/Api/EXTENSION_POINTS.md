@@ -24,7 +24,7 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 | `IWorkflowDefinitionAuthorizer` | Core — `Elsa.Workflows.Design.Core` | `HttpWorkflowDefinitionAuthorizer` (`.Api`) | A host replaces current per-definition read/manage authority. Select one scoped implementation; duplicates fail startup and missing/ambiguous authority refuses resource access. |
 | Command interfaces (`IUpdateDraftCommand` + 5 lifecycle) | Core — `Elsa.Workflows.Design.Persistence.Core` | EF Core command implementations (`.Persistence.EntityFrameworkCore`) | You want different mutation/lifecycle behaviour while keeping the built-in `IWorkflowDefinitionLookup`. |
 | `IWorkflowDefinitionPublicationStateLookup` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `NullWorkflowDefinitionPublicationStateLookup` (`Elsa.Workflows.Design.Api.Services`); Publishing replaces with `WorkflowDefinitionPublicationStateLookup` | Publishing is composed and definition list/detail views should distinguish Retracted and Retired from Published. Design-only hosts keep the null-object and leave `publicationState` unset. |
-| `IWorkflowDefinitionUnpublisher` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowDefinitionUnpublisher` | Another publishing system puts workflows in service. It must take a deleted workflow out of service everywhere. Without one, a deletion unpublishes nothing. |
+| `IWorkflowDefinitionUnpublisher` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowDefinitionUnpublisher` | Another publishing system puts workflows in service. It must take a deleted workflow out of service everywhere, also when a publish was still running during the deletion. Without one, a deletion unpublishes nothing. |
 | `IWorkflowVersionDeletionGuard` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowVersionDeletionGuard` | Something else can use a workflow version. Call the built-in check too, because only one guard is asked. Without a guard, deleting a version answers 501. |
 | `IWorkflowLibraryStore` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `EfWorkflowLibraryStore` (`Elsa.Workflows.Design.Persistence.EntityFrameworkCore`) | A host replaces the durable, tenant-scoped organization and bounded workflow-library read/write backend. |
 | `IWorkflowLibraryCommands` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowLibraryCommands` (internal, this package); duplicates fail configuration and shell startup | A host replaces the library organization commands other domains (such as the assistant) call through Workflows Design Core. A replacement decides the assistant's library writes; the HTTP endpoints keep the built-in decisions. |
@@ -137,8 +137,9 @@ Default removal moves direct workflow membership (including deleted workflows) a
 to the surviving parent/top level. Descendant paths/depths change, while hierarchy and workflow
 identities remain intact. Name collisions reject the entire operation. The opt-in marks only
 active, directly assigned workflows soft-deleted; already deleted facts, tags, favorites, authored
-content, immutable versions, publication and runtime are preserved. Every move/deletion audit fact
-commits with the mutation. Stale previews and provider failures cannot leave partial changes.
+content, immutable versions and runs are preserved. Every move/deletion audit fact commits with the
+mutation. Stale previews and provider failures cannot leave partial changes. The API unpublishes the
+deleted workflows after that commit (`IWorkflowDefinitionUnpublisher`).
 
 ### `IWorkflowLibraryStore` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
 

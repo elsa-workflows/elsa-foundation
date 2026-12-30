@@ -74,6 +74,7 @@ public class WorkflowsPublishingFeature : IShellFeature
         // back into line on every node (#2223).
         services.TryAddScoped<OccupiedActivationSlots>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStartupTask, CompleteInterruptedPublicationsStartupTask>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStartupTask, UnpublishDeletedWorkflowsStartupTask>());
         services.TryAddScoped<WorkflowPublicationPreflightReader>();
         services.TryAddScoped<PublicationSnapshotReviewService>();
         if (!services.Any(service => service.ServiceType == typeof(IPublicationSnapshotReviewStore)))

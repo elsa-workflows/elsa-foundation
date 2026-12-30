@@ -127,7 +127,7 @@ Rules that keep deployments deterministic:
 4. **Restarts are no-ops** for unchanged files (`(definitionId, SemVer sort key)` existence check; with
    `PublishOnReconcile`, the publication-slot pre-check).
 5. **`"deleted": true`** soft-deletes a *source-owned* definition (never a Studio-authored one); deleted
-   definitions are never published.
+   definitions are never published, and one that was published is unpublished. Runs in progress finish.
 
 ## Constitutional basis
 
