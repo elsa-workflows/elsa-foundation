@@ -236,6 +236,9 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
 
     private sealed class CanaryPermissionResourceHandler(IHttpContextAccessor accessor) : IPermissionResourceHandler
     {
+        // The canary can refuse a whole request, never specific names within a list.
+        public bool MayRestrictIndividualResources(string permission) => false;
+
         public ValueTask<PermissionEvaluationResult?> EvaluateAsync(
             PermissionEvaluationContext context,
             CancellationToken cancellationToken = default)

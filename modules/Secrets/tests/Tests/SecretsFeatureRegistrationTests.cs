@@ -32,7 +32,7 @@ public sealed class SecretsFeatureRegistrationTests
         Assert.IsType<InMemorySecretRecordStore>(provider.GetRequiredService<ISecretRecordStore>());
         Assert.Contains(provider.GetServices<ISecretStore>(), x => x is EncryptedSecretStore);
         Assert.Contains(provider.GetServices<ISecretStore>(), x => x is ConfigurationSecretStore);
-        var validator = Assert.Single(provider.GetServices<DefaultWritableSecretStoreValidator>());
+        var validator = Assert.Single(provider.GetServices<SecretsStartupValidator>());
         Assert.Contains(provider.GetServices<IHostedService>(), service => ReferenceEquals(service, validator));
         Assert.Contains(provider.GetServices<IShellInitializer>(), service => ReferenceEquals(service, validator));
         var secretDescriptor = provider.GetServices<IExpressionDescriptorProvider>()
