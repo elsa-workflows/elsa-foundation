@@ -18,23 +18,28 @@ public sealed class MemberReportTests
         Assert.Equal(Report(Orders).GetHashCode(), Report(copy).GetHashCode());
     }
 
-    public static TheoryData<ReadabilityEntry> Differences =>
-    [
-        new("customers", "OrdersModule", ["1", "2"], "db-a"),
-        new("orders", "SalesModule", ["1", "2"], "db-a"),
-        new("orders", null, ["1", "2"], "db-a"),
-        new("orders", "OrdersModule", ["2", "1"], "db-a"),
-        new("orders", "OrdersModule", ["1"], "db-a"),
-        new("orders", "OrdersModule", ["1", "2"], "db-b"),
-        new("orders", "OrdersModule", ["1", "2"]),
-        new("orders", "OrdersModule", ["1", "2"], "db-a", observedFinalizedVersion: "1"),
-        new("orders", "OrdersModule", ["1", "2"], "db-a", moduleActive: false)
-    ];
-
     [Theory]
-    [MemberData(nameof(Differences))]
-    public void Any_difference_in_an_entry_makes_a_different_report(ReadabilityEntry different) =>
+    [InlineData("customers", "OrdersModule", "db-a")]
+    [InlineData("orders", "SalesModule", "db-a")]
+    [InlineData("orders", null, "db-a")]
+    [InlineData("orders", "OrdersModule", "db-b")]
+    [InlineData("orders", "OrdersModule", null)]
+    [InlineData("orders", "OrdersModule", "db-a", "1")]
+    [InlineData("orders", "OrdersModule", "db-a", null, false)]
+    public void Any_difference_in_an_entry_makes_a_different_report(
+        string family, string? efModule, string? databaseIdentity, string? observedFinalizedVersion = null, bool moduleActive = true)
+    {
+        var different = new ReadabilityEntry(family, efModule, Orders.ReadableVersions, databaseIdentity, observedFinalizedVersion, moduleActive);
         Assert.NotEqual(Report(Orders), Report(different));
+    }
+
+    [Fact]
+    public void Reordering_readable_versions_changes_the_report() =>
+        Assert.NotEqual(Report(Orders), ReportWithVersions("2", "1"));
+
+    [Fact]
+    public void Removing_a_readable_version_changes_the_report() =>
+        Assert.NotEqual(Report(Orders), ReportWithVersions("1"));
 
     [Fact]
     public void An_unknown_report_differs_from_every_known_one()
@@ -89,6 +94,9 @@ public sealed class MemberReportTests
         Assert.Contains(typeof(ConformanceReadabilitySource).FullName!, refusal.Message, StringComparison.Ordinal);
         Assert.Contains(typeof(SecondSource).FullName!, refusal.Message, StringComparison.Ordinal);
     }
+
+    private static MemberReport ReportWithVersions(params string[] versions) =>
+        Report(new ReadabilityEntry(Orders.Family, Orders.EfModule, versions, Orders.DatabaseIdentity));
 
     private static MemberReport Report(ReadabilityEntry entry) => new(new ReadabilitySection([entry]));
 
