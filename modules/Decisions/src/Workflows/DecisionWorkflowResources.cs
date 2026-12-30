@@ -86,48 +86,87 @@ internal sealed class DecisionWorkflowResources(IServiceProvider services)
     internal static DecisionInvocationException Missing() => new("disclosure-unavailable", "The exact decision-dependent material cannot be authorized for disclosure.");
 }
 
-internal sealed class DecisionWorkflowResourceHandler(IServiceProvider services, DecisionWorkflowResources resources) : IPermissionResourceHandler
+internal sealed class DecisionWorkflowResourceHandler(
+    IServiceProvider services,
+    DecisionWorkflowResources resources) : IPermissionResourceHandler
 {
-    public async ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken ct = default)
+    public bool MayRestrictIndividualResources(string permission) => DisclosureFor(permission) is not null;
+
+    public async ValueTask<PermissionEvaluationResult?> EvaluateAsync(
+        PermissionEvaluationContext context, CancellationToken cancellationToken = default)
     {
-        // Domain permission checks recurse through the canonical service with an asset ID resource;
-        // this handler never handles those requests, preserving resource-denial precedence.
-        if (context.Permission.StartsWith("decisions:", StringComparison.Ordinal)) return null;
+        // Nested decision checks pass an asset ID. Only workflow source and execution state carry decision material.
+        if (context.Resource is not (WorkflowArtifactClosure or WorkflowExecutionState) ||
+            DisclosureFor(context.Permission) is not { } disclosure)
+            return null;
+
         IReadOnlyList<DecisionWorkflowResources.RequiredGrant> required;
-        var source = false;
         try
         {
             switch (context.Resource)
             {
-                case WorkflowArtifactClosure closure when context.Permission == "workflows/publishing:read":
-                    required = DecisionWorkflowResources.FromClosure(closure); source = true; break;
-                case WorkflowExecutionState state when context.Permission is "workflows/activity-executions:inspect-values" or "workflows/activity-executions:resolve-value-payloads":
-                    required = await resources.FromStateAsync(state.PinnedExecutable, ct); break;
-                default: return null;
+                case WorkflowArtifactClosure closure when disclosure == Disclosure.Source:
+                    required = DecisionWorkflowResources.FromClosure(closure);
+                    break;
+                case WorkflowExecutionState state when disclosure == Disclosure.ExecutionValues:
+                    required = await resources.FromStateAsync(state.PinnedExecutable, cancellationToken);
+                    break;
+                default:
+                    return null;
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception error) when (!DatabaseFailures.IsTemporary(error)) { return PermissionEvaluationResult.Denied("Exact decision-dependent material is unavailable."); }
-        if (required.Count == 0) return null;
+        catch (Exception exception) when (exception is not OperationCanceledException && !DatabaseFailures.IsTemporary(exception))
+        {
+            return PermissionEvaluationResult.Denied("Exact decision-dependent material is unavailable.");
+        }
+
+        if (required.Count == 0)
+            return null;
+
         var tenants = context.Principal.FindAll(IdentityClaimTypes.TenantId).ToArray();
         if (tenants.Length != 1 || string.IsNullOrWhiteSpace(tenants[0].Value) ||
             context.TenantId is not null && context.TenantId != tenants[0].Value)
             return PermissionEvaluationResult.Denied("A canonical tenant is required for decision disclosure.");
+
         var authorization = services.GetRequiredService<IPermissionAuthorizationService>();
         foreach (var resource in required.Distinct())
         {
-            if (resource.TenantId != tenants[0].Value) return PermissionEvaluationResult.Denied("The decision material belongs to another tenant.");
-            foreach (var permission in Grants(source, resource.IsProtected))
-                if (!(await authorization.AuthorizeAsync(new(context.Principal, permission, resource.TenantId, resource.AssetId), ct)).Succeeded)
+            if (resource.TenantId != tenants[0].Value)
+                return PermissionEvaluationResult.Denied("The decision material belongs to another tenant.");
+
+            foreach (var permission in Grants(disclosure, resource.IsProtected))
+            {
+                var request = new PermissionEvaluationContext(context.Principal, permission, resource.TenantId, resource.AssetId);
+                var result = await authorization.AuthorizeAsync(request, cancellationToken);
+                if (!result.Succeeded)
                     return PermissionEvaluationResult.Denied("The reader cannot disclose this decision source or value.");
+            }
         }
-        // Never grant the workflow permission: its ordinary evaluator and other handlers still decide.
+
+        // The workflow evaluator and other handlers still decide whether the workflow permission is granted.
         return null;
     }
-    private static IEnumerable<string> Grants(bool source, bool sensitive)
+
+    private static Disclosure? DisclosureFor(string permission) => PermissionKey.Normalize(permission) switch
+    {
+        "WORKFLOWS/PUBLISHING:READ" => Disclosure.Source,
+        "WORKFLOWS/ACTIVITY-EXECUTIONS:INSPECT-VALUES" or
+        "WORKFLOWS/ACTIVITY-EXECUTIONS:RESOLVE-VALUE-PAYLOADS" => Disclosure.ExecutionValues,
+        _ => null
+    };
+
+    private static IEnumerable<string> Grants(Disclosure disclosure, bool sensitive)
     {
         yield return DecisionPermissions.Read;
-        if (source) yield return DecisionPermissions.Source;
-        if (sensitive) yield return DecisionPermissions.SensitiveValues;
+        if (disclosure == Disclosure.Source)
+            yield return DecisionPermissions.Source;
+        if (sensitive)
+            yield return DecisionPermissions.SensitiveValues;
+    }
+
+    private enum Disclosure
+    {
+        Source,
+        ExecutionValues
     }
 }

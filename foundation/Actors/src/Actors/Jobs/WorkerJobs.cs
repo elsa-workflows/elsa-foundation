@@ -89,7 +89,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             else if (generatedBirth) generated = new(actor.Fingerprint, null);
 
             if (await ReadTicketAsync(jobs, job, stored, ct) is not { } message ||
-                RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
+                RootJobTicket.Read(message, job.Actor, actor.Model) is not { } ticket) return null;
             var state = actor.Model == stateForActorType ? await jobs.ReadActorStateAsync(job, ct) : null;
             return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom,
                 ticket.Pool ?? JobPool.Default);
@@ -331,7 +331,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             !Matches(stored, grant) || stored.EnteredAt is not null || !MatchesBirth(actor, generated) ||
             await ReadTicketAsync(jobs, job, stored, token) is not { } message ||
             expectedPayload is not null && message.Payload != expectedPayload ||
-            RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
+            RootJobTicket.Read(message, job.Actor, actor.Model) is not { } ticket) return null;
         var now = await jobs.ReadTimeAsync(token);
         return now < stored.LeaseUntil && now < stored.Deadline ? (new(Binding(actor, generated), message.Target, ticket, stored.FailedAttempts), now) : null;
     }

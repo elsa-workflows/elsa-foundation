@@ -16,6 +16,10 @@ using Elsa.Api.Capabilities;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Events;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Core.Security;
+using Microsoft.Extensions.Logging.Abstractions;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
+using Elsa.Foundation.Identity.Security;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
@@ -194,9 +198,10 @@ public sealed class EngineRunListTests
 
     /// <summary>A shell with retained Actor workflow reads and the request's persistence scope.</summary>
     private static ServiceProvider Shell(Reads reads, PersistenceAccessContext access, IActivityInspectionContextAsync? authorization = null,
-        IWorkflowExecutableSourceReferenceStore? references = null)
+        IWorkflowExecutableSourceReferenceStore? references = null, IAuditEventSink? audit = null)
     {
         var services = new ServiceCollection();
+        if (audit is not null) services.AddSingleton(audit);
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         if (references is not null) services.AddSingleton(references);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(access));
@@ -247,8 +252,10 @@ public sealed class EngineRunListTests
         var reader = new EngineRunReader(ordinary, executables, new Access(HostTenant),
             new EngineTestRuns(new EngineRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
             new RetainedTestScopeStore(record));
+        var audit = new CapturedAudit();
         var results = new EnginePublishedActivityTestRunReader(reader, new EngineActivityTimeline(ordinary),
-            new HidesRuns(), new EngineRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([driver])));
+            new HidesRuns(), new EngineRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([driver])),
+            new WorkflowValueAccessAudit(new AuditEventPublisher([audit], TimeProvider.System, NullLogger<AuditEventPublisher>.Instance), new HidesRuns()));
 
         var evidence = await results.ReadAsync(record,
             new(requestedKind, "activity-source", "activity-artifact", "activity-definition", "activity-v1"), CancellationToken.None);
@@ -260,10 +267,12 @@ public sealed class EngineRunListTests
             Assert.Equal("Accepted", evidence?.Outcome);
             Assert.Equal("benign", evidence?.Outputs?.GetProperty("echo").GetString());
             Assert.Equal("in the blob store", evidence?.Outputs?.GetProperty("receipt").GetString());
+            Assert.Equal(("workflow-values.run", "bound-actor"), Assert.Single(audit.Items.Select(item => (item.Action, item.Target))));
         }
         else
         {
             Assert.Null(evidence);
+            Assert.Empty(audit.Items);
         }
     }
 
@@ -1393,7 +1402,8 @@ public sealed class EngineRunListTests
     {
         var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
             { Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal() } };
-        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore());
+        var audit = new CapturedAudit();
+        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore(), audit: audit);
         await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(Compiled.ExecutableOf("orders@1", "orders",
             Compiled.Sequence("root", Compiled.WriteLine("greet", Compiled.VariableRead("text", "v-token",
                 policy: new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: sensitive))))));
@@ -1408,9 +1418,36 @@ public sealed class EngineRunListTests
             Assert.Equal(sensitive, incident.SensitiveInputs);
             Assert.Equal(sensitive, !(incident.Message ?? "").Contains("hunter2", StringComparison.Ordinal));
         });
+        // The other step was only read to decide what to withhold.
+        Assert.Equal(["workflow-values.run", "workflow-values.step"], audit.Items.Select(item => item.Action));
+        Assert.Equal("f1", audit.Items[1].Detail["ActivityExecutionId"]);
         // The container's incident is on the container, in the run's list and on the selected step.
         Assert.Equal(["greet", "root"], run.Incidents.Select(incident => incident.ExecutableNodeId));
         Assert.Equal("root", Assert.Single(run.Selection.Execution.Incidents).ExecutableNodeId);
+    }
+
+    [Fact]
+    public async Task A_page_that_shows_correlation_ids_and_an_opened_step_are_each_audited_once()
+    {
+        var correlated = Views.Select(view => view.Header.Ref.Id is "run-1" or "run-4" ? view with
+        {
+            Header = view.Header with
+            {
+                Labels = new Dictionary<string, string>(view.Header.Labels) { [Native.NativeLabels.CorrelationId] = "private-canary" }
+            }
+        } : view).ToArray();
+        var reads = new Reads(correlated) { Journal = new Dictionary<string, JournalEntry[]> { ["run-4"] = FaultedJournal() } };
+        var audit = new CapturedAudit();
+        using var shell = Shell(reads, HostTenant, audit: audit);
+        using var scope = shell.CreateScope();
+
+        await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25));
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>().GetAsync(new("run-4", "f2"), CancellationToken.None));
+
+        Assert.Equal([("workflow-values.list", "workflow-runs"), ("workflow-values.step", "run-4")], audit.Items.Select(item => (item.Action, item.Target)));
+        Assert.Equal("run-4,run-1", audit.Items[0].Detail["WorkflowExecutionIds"]);
+        Assert.Equal("f2", audit.Items[1].Detail["ActivityExecutionId"]);
+        Assert.DoesNotContain("private-canary", JsonSerializer.Serialize(audit.Items), StringComparison.Ordinal);
     }
 
     [Fact]

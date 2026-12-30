@@ -1,6 +1,8 @@
 using Elsa.Api.AspNetCore;
 using MinimalEndpoints;
 using Elsa.Foundation.Identity.Core.Authentication;
+using Elsa.Foundation.Identity.Core.Security;
+using Elsa.Foundation.Identity.Security;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 using Microsoft.AspNetCore.Antiforgery;
@@ -101,6 +103,7 @@ public static class AspNetCoreIdentityApi
         var isFormFlow = !string.IsNullOrEmpty(request.ReturnUrl);
         if (RequiresAntiforgery(context) && !await IsAntiforgeryValidAsync(context))
         {
+            await AuditAsync(context, AuditEventOutcome.Denied, SignInOutcome.Refused("antiforgery-refused"));
             if (isFormFlow)
             {
                 await RedirectToLoginWithErrorAsync(context, request.ReturnUrl);
@@ -112,8 +115,18 @@ public static class AspNetCoreIdentityApi
         }
 
         var options = context.RequestServices.GetRequiredService<IOptions<AspNetCoreIdentityOptions>>().Value;
-        var outcome = await context.RequestServices.GetRequiredService<IIdentitySignInService>()
-            .PasswordSignInAsync(request.Username, request.Password, request.TenantId, context.RequestAborted);
+        SignInOutcome outcome;
+        try
+        {
+            outcome = await context.RequestServices.GetRequiredService<IIdentitySignInService>()
+                .PasswordSignInAsync(request.Username, request.Password, request.TenantId, context.RequestAborted);
+        }
+        catch
+        {
+            await AuditAsync(context, AuditEventOutcome.Failure, SignInOutcome.Refused("sign-in-unavailable"));
+            throw;
+        }
+        await AuditAsync(context, outcome.Succeeded ? AuditEventOutcome.Success : AuditEventOutcome.Denied, outcome);
         if (!outcome.Succeeded)
         {
             if (isFormFlow)
@@ -135,6 +148,17 @@ public static class AspNetCoreIdentityApi
 
         await Results.Json(outcome.Session!, AspNetCoreIdentityJsonContext.WireContext.AuthSession).ExecuteAsync(context);
     }
+
+    // Without the name that was typed in, because people type their password there by mistake.
+    private static Task AuditAsync(HttpContext context, AuditEventOutcome result, SignInOutcome outcome) =>
+        context.RequestServices.GetRequiredService<AuditEventPublisher>().PublishAsync(
+            AuditEventCategory.Authentication, "signin.complete", result,
+            actor: outcome.Succeeded ? outcome.User!.Id : "anonymous", target: outcome.User?.Id ?? "unknown", outcome.User?.TenantId,
+            new Dictionary<string, string>
+            {
+                ["Result"] = outcome.Result,
+                ["Provider"] = context.RequestServices.GetRequiredService<IOptions<AspNetCoreIdentityOptions>>().Value.ProviderId
+            });
 
     private static async Task<LoginRequest?> ReadLoginRequestAsync(HttpContext context)
     {

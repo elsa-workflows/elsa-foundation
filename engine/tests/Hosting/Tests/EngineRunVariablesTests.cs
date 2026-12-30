@@ -473,8 +473,22 @@ public sealed partial class EngineRunVariablesTests
     }
 
     /// <summary>The foundation's reads over fixed runs, each with its committed state.</summary>
-    private sealed class Reads(params (ActorView View, string? State)[] runs) : IActorReads, IActorCommittedStateReads, IActorTerminalOutputReads
+    private sealed class Reads(params (ActorView View, string? State)[] runs) : IActorReads, IActorCommittedStateReads, IActorTerminalOutputReads, IActorRecordedValues
     {
+        public byte[]? RecordedValue { get; init; }
+
+        public ValueTask<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(BoundScope scope, ActorRef actor, string activityExecution,
+            CancellationToken token = default) => ValueTask.FromResult<IReadOnlyList<ActorRecordedValue>>([]);
+
+        public ValueTask<ActorRecordedValuePayload?> ReadRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision,
+            int ordinal, string subject, string correlation, CancellationToken token = default) =>
+            ValueTask.FromResult(RecordedValue is null ? null : new ActorRecordedValuePayload(ActorRecordedValueStatus.Recorded, RecordedValue));
+
+        public ValueTask<bool> EraseRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision, int ordinal,
+            CancellationToken token = default) => throw new NotSupportedException();
+
+        public ValueTask<int> ExpireRecordedValuesAsync(BoundScope scope, CancellationToken token = default) => throw new NotSupportedException();
+
         public ActorTerminalOutput? TerminalOutput { get; init; }
 
         public ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt, bool includeValues,
@@ -533,6 +547,6 @@ public sealed partial class EngineRunVariablesTests
         public ValueTask<bool> CanInspectSensitiveValuesAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(values);
         public ValueTask<bool> CanResolveSensitiveValuePayloadsAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            ValueTask.FromResult(values);
     }
 }

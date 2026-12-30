@@ -118,11 +118,11 @@ D4); the async contexts are the only request authorization contexts.
 
 ## Events
 
-### `AuthEvent`
+### `AuditEvent`
 
-- **Kind:** Audit event abstraction (record emitted through `IAuthEventSink`; no concrete dispatcher is selected in this PR).
-- **Purpose:** Authentication, authorization, identity-resource, and credential lifecycle changes publish structured, non-sensitive audit details.
-- **Known implementations:** none yet in this PR. Provider/management modules emit events through `IAuthEventSink`; audit infrastructure supplies the sink *(cross-domain)*.
+- **Kind:** Audit event, published through `AuditEventPublisher` to every registered `IAuditEventSink`.
+- **Purpose:** Sign-ins, changes to identities and credentials, and access to workflow values leave a record of who did what to which target, without credentials, tokens or values.
+- **Known implementations:** `LoggingAuditEventSink` in `Elsa.Foundation.Identity` writes each event to the host's log, category `Elsa.Audit`. Register another `IAuditEventSink` to send them elsewhere as well. See [audit events](../../../../docs/reference/audit-events.md).
 
 ---
 

@@ -18,8 +18,6 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     private readonly bool rootHeldReplies;
     private readonly ContributionRules? primaryContributions;
     private readonly ContributionRules? auxiliaryContributions;
-    private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
-    private bool rootTimedJobSettlement => rootTimedJobClock is not null;
     // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
     internal Action<int>? WakeQueued;
     internal Action<string>? WakeRunning;
@@ -30,7 +28,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     internal bool OwnsQualifiedWorkerResults(Elsa.Actors.Durable.FoundationSelfIssuer? issuer) =>
         HoldsRoots && issuer is not null && ReferenceEquals(issueSelf, issuer);
     internal bool AcceptsQualifiedWorkerCallback(ActorCore.ActorHeader header, string? parent) =>
-        rootJobHandle is not null && rootTimedJobSettlement && RootActor(header.Type) is { } handler &&
+        rootJobHandle is not null && RootActor(header.Type) is { } handler &&
         !handler.Withholds(header with { Parent = RootParent(header.Tenant, parent, 1) });
     private Elsa.Actors.Durable.InMemoryStore store => inMemory ?? throw new NotSupportedException("This provider does not implement this foundation operation.");
 
@@ -46,15 +44,14 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     }
 
     internal ActorAdapter(IRootDispatchHeaders roots, ActorCore.IActorType actor, Elsa.Actors.Durable.FoundationSelfIssuer? issueSelf = null,
-        Func<string, string>? rootJobHandle = null,
-        Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
+        Func<string, string>? rootJobHandle = null, bool rootHeldReplies = false,
         ActorCore.IActorType? auxiliaryActor = null, (Elsa.Actors.Durable.Requests Requests, string Node)? local = null,
         ReadOnlySpan<ContributionRule> supported = default)
     {
         (primaryContributions, auxiliaryContributions) = RequireRootActors(actor, auxiliaryActor, supported);
-        (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
+        (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootHeldReplies,
             this.auxiliaryActor, this.local) =
-            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, auxiliaryActor, local);
+            (roots, actor, issueSelf, rootJobHandle, rootHeldReplies, auxiliaryActor, local);
     }
 
     internal static (ContributionRules? Primary, ContributionRules? Auxiliary) RequireRootActors(
@@ -89,7 +86,6 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         roots?.ValidateInlineMaterial?.Invoke(spec, material) == true;
 
     bool Elsa.Actors.Durable.IActorType.SupportsTrialWithdrawal => roots is null;
-    Func<CancellationToken, ValueTask<long>>? Elsa.Actors.Durable.IActorType.RootTimedJobPublicationClock => rootTimedJobClock;
 
     bool Elsa.Actors.Durable.IActorType.AuthorizesTrialWithdrawal(Elsa.Actors.Durable.InstanceRow? row, Elsa.Actors.Durable.Message message, Elsa.Actors.Durable.Message? creator)
     {
@@ -163,7 +159,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     private static bool CapturesParkArrival(Elsa.Actors.Durable.Delivery delivery) => !delivery.Message.IsControl && !delivery.IsWorkerJobCompletion;
 
     public bool SingleMessage(Elsa.Actors.Durable.Message message) => message.Kind is ActorCore.Kinds.ChildFinished or Elsa.Actors.Durable.Kinds.JobDeadline ||
-        rootTimedJobSettlement && message.FoundationJobResult;
+        HoldsRoots && message.FoundationJobResult;
 
     public bool SelectsAlone(string? model, Elsa.Actors.Durable.InstanceRow? row, Elsa.Actors.Durable.Delivery delivery) =>
         RefusesAuxiliaryInput(row, delivery) || SettlesEndedChildNotice(row, delivery.Message) ||
@@ -542,8 +538,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         if (roots is not null)
         {
             if (rootJobHandle is null || RootActor(type) is not { } handler ||
-                job is not Elsa.Actors.Durable.JobContext { FoundationRoot: { } bound, Creation: 1 } ||
-                (job.Deadline is not null) != rootTimedJobSettlement)
+                job is not Elsa.Actors.Durable.JobContext { FoundationRoot: { } bound, Creation: 1, Deadline: not null })
                 throw new NotSupportedException("This root job needs a bound, registered actor reference.");
             return (approvedHost ?? handler).ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
         }

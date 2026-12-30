@@ -359,6 +359,7 @@ Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyNameFormatter.Forma
 Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyNameFormatter.TryParse(string! policyName, out string! permission) -> bool
 Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler
 Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler.EvaluateAsync(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult?>
+Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler.MayRestrictIndividualResources(string! permission) -> bool
 Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes
 Elsa.Foundation.Identity.Core.Authorization.Permission
 Elsa.Foundation.Identity.Core.Authorization.Permission.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.Permission!
@@ -912,38 +913,40 @@ Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.SupportsRevocation.
 Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.SupportsRevocation.init -> void
 Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.SupportsTokenIssuance.get -> bool
 Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.SupportsTokenIssuance.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent
-Elsa.Foundation.Identity.Core.Security.AuthEvent.<Clone>$() -> Elsa.Foundation.Identity.Core.Security.AuthEvent!
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Actor.get -> string!
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Actor.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.AuthEvent(string! Id, System.DateTimeOffset Timestamp, Elsa.Foundation.Identity.Core.Security.AuthEventCategory Category, string! Actor, string! Target, Elsa.Foundation.Identity.Core.Security.AuthEventOutcome Outcome, string? TenantId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Detail) -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Category.get -> Elsa.Foundation.Identity.Core.Security.AuthEventCategory
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Category.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Deconstruct(out string! Id, out System.DateTimeOffset Timestamp, out Elsa.Foundation.Identity.Core.Security.AuthEventCategory Category, out string! Actor, out string! Target, out Elsa.Foundation.Identity.Core.Security.AuthEventOutcome Outcome, out string? TenantId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Detail) -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Detail.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Detail.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Equals(Elsa.Foundation.Identity.Core.Security.AuthEvent? other) -> bool
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Id.get -> string!
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Id.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Outcome.get -> Elsa.Foundation.Identity.Core.Security.AuthEventOutcome
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Outcome.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Target.get -> string!
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Target.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.TenantId.get -> string?
-Elsa.Foundation.Identity.Core.Security.AuthEvent.TenantId.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Timestamp.get -> System.DateTimeOffset
-Elsa.Foundation.Identity.Core.Security.AuthEvent.Timestamp.init -> void
-Elsa.Foundation.Identity.Core.Security.AuthEventCategory
-Elsa.Foundation.Identity.Core.Security.AuthEventCategory.Authentication = 0 -> Elsa.Foundation.Identity.Core.Security.AuthEventCategory
-Elsa.Foundation.Identity.Core.Security.AuthEventCategory.Authorization = 1 -> Elsa.Foundation.Identity.Core.Security.AuthEventCategory
-Elsa.Foundation.Identity.Core.Security.AuthEventCategory.CredentialLifecycle = 3 -> Elsa.Foundation.Identity.Core.Security.AuthEventCategory
-Elsa.Foundation.Identity.Core.Security.AuthEventCategory.IdentityChange = 2 -> Elsa.Foundation.Identity.Core.Security.AuthEventCategory
-Elsa.Foundation.Identity.Core.Security.AuthEventOutcome
-Elsa.Foundation.Identity.Core.Security.AuthEventOutcome.Denied = 1 -> Elsa.Foundation.Identity.Core.Security.AuthEventOutcome
-Elsa.Foundation.Identity.Core.Security.AuthEventOutcome.Failure = 2 -> Elsa.Foundation.Identity.Core.Security.AuthEventOutcome
-Elsa.Foundation.Identity.Core.Security.AuthEventOutcome.Success = 0 -> Elsa.Foundation.Identity.Core.Security.AuthEventOutcome
-Elsa.Foundation.Identity.Core.Security.IAuthEventSink
-Elsa.Foundation.Identity.Core.Security.IAuthEventSink.EmitAsync(Elsa.Foundation.Identity.Core.Security.AuthEvent! authEvent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Core.Security.AuditEvent
+Elsa.Foundation.Identity.Core.Security.AuditEvent.<Clone>$() -> Elsa.Foundation.Identity.Core.Security.AuditEvent!
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Action.get -> string!
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Action.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Actor.get -> string!
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Actor.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.AuditEvent(string! Id, System.DateTimeOffset Timestamp, Elsa.Foundation.Identity.Core.Security.AuditEventCategory Category, string! Action, string! Actor, string! Target, Elsa.Foundation.Identity.Core.Security.AuditEventOutcome Outcome, string? TenantId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Detail) -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Category.get -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Category.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Deconstruct(out string! Id, out System.DateTimeOffset Timestamp, out Elsa.Foundation.Identity.Core.Security.AuditEventCategory Category, out string! Action, out string! Actor, out string! Target, out Elsa.Foundation.Identity.Core.Security.AuditEventOutcome Outcome, out string? TenantId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Detail) -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Detail.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Detail.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Equals(Elsa.Foundation.Identity.Core.Security.AuditEvent? other) -> bool
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Id.get -> string!
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Id.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Outcome.get -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Outcome.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Target.get -> string!
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Target.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.TenantId.get -> string?
+Elsa.Foundation.Identity.Core.Security.AuditEvent.TenantId.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Timestamp.get -> System.DateTimeOffset
+Elsa.Foundation.Identity.Core.Security.AuditEvent.Timestamp.init -> void
+Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEventCategory.Authentication = 0 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEventCategory.CredentialLifecycle = 2 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEventCategory.DataAccess = 3 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEventCategory.IdentityChange = 1 -> Elsa.Foundation.Identity.Core.Security.AuditEventCategory
+Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
+Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Denied = 1 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
+Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Failure = 2 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
+Elsa.Foundation.Identity.Core.Security.AuditEventOutcome.Success = 0 -> Elsa.Foundation.Identity.Core.Security.AuditEventOutcome
+Elsa.Foundation.Identity.Core.Security.IAuditEventSink
+Elsa.Foundation.Identity.Core.Security.IAuditEventSink.EmitAsync(Elsa.Foundation.Identity.Core.Security.AuditEvent! auditEvent) -> System.Threading.Tasks.ValueTask
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.set -> void
@@ -1144,9 +1147,9 @@ override Elsa.Foundation.Identity.Core.Ownership.OwnershipConfiguration.ToString
 override Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.ToString() -> string!
-override Elsa.Foundation.Identity.Core.Security.AuthEvent.Equals(object? obj) -> bool
-override Elsa.Foundation.Identity.Core.Security.AuthEvent.GetHashCode() -> int
-override Elsa.Foundation.Identity.Core.Security.AuthEvent.ToString() -> string!
+override Elsa.Foundation.Identity.Core.Security.AuditEvent.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Core.Security.AuditEvent.GetHashCode() -> int
+override Elsa.Foundation.Identity.Core.Security.AuditEvent.ToString() -> string!
 static Elsa.Foundation.Identity.Core.Authentication.AuthSession.operator !=(Elsa.Foundation.Identity.Core.Authentication.AuthSession? left, Elsa.Foundation.Identity.Core.Authentication.AuthSession? right) -> bool
 static Elsa.Foundation.Identity.Core.Authentication.AuthSession.operator ==(Elsa.Foundation.Identity.Core.Authentication.AuthSession? left, Elsa.Foundation.Identity.Core.Authentication.AuthSession? right) -> bool
 static Elsa.Foundation.Identity.Core.Authentication.AuthenticationChallengeMetadata.operator !=(Elsa.Foundation.Identity.Core.Authentication.AuthenticationChallengeMetadata? left, Elsa.Foundation.Identity.Core.Authentication.AuthenticationChallengeMetadata? right) -> bool
@@ -1260,5 +1263,5 @@ static Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.ExternalOidc
 static Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.FoundationReference.get -> Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities!
 static Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.operator !=(Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities? left, Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities? right) -> bool
 static Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities.operator ==(Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities? left, Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities? right) -> bool
-static Elsa.Foundation.Identity.Core.Security.AuthEvent.operator !=(Elsa.Foundation.Identity.Core.Security.AuthEvent? left, Elsa.Foundation.Identity.Core.Security.AuthEvent? right) -> bool
-static Elsa.Foundation.Identity.Core.Security.AuthEvent.operator ==(Elsa.Foundation.Identity.Core.Security.AuthEvent? left, Elsa.Foundation.Identity.Core.Security.AuthEvent? right) -> bool
+static Elsa.Foundation.Identity.Core.Security.AuditEvent.operator !=(Elsa.Foundation.Identity.Core.Security.AuditEvent? left, Elsa.Foundation.Identity.Core.Security.AuditEvent? right) -> bool
+static Elsa.Foundation.Identity.Core.Security.AuditEvent.operator ==(Elsa.Foundation.Identity.Core.Security.AuditEvent? left, Elsa.Foundation.Identity.Core.Security.AuditEvent? right) -> bool

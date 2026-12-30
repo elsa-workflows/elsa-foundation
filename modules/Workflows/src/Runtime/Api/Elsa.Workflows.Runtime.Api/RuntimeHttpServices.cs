@@ -6,6 +6,7 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Api.Services;
+using Elsa.Workflows.Runtime.Api.ValueAccess;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,6 +41,7 @@ internal static class RuntimeHttpServices
         services.TryAddScoped<HttpContextActivityExecutionInspectionAuthorizationContext>();
         services.TryAddScoped<IActivityInspectionContextAsync>(sp => sp.GetRequiredService<HttpContextActivityExecutionInspectionAuthorizationContext>());
         services.EnsureReplacementContract<IActivityInspectionContextAsync, HttpContextActivityExecutionInspectionAuthorizationContext>();
+        services.TryAddScoped<WorkflowValueAccessAudit>();
         services.AddPermissionContributor<TPermissionContributor>();
     }
 }

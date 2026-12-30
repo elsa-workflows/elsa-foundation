@@ -87,6 +87,13 @@ public sealed record CurrentSubjectPermissionResult(CurrentSubjectPermissionStat
 
 public interface IPermissionResourceHandler
 {
+    /// <summary>
+    /// Return false only when this handler cannot hide individual items for the requested permission.
+    /// Collection queries use this declaration to decide whether they need a visibility filter.
+    /// The normal permission check still runs. Compare keys using <see cref="PermissionKey.Normalize"/>.
+    /// </summary>
+    bool MayRestrictIndividualResources(string permission) => true;
+
     ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default);
 }
 

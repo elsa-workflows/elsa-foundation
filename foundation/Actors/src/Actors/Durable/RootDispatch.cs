@@ -416,7 +416,7 @@ internal sealed partial class ActorAdapter
         if (input.Row is not null && input.Taken is [var command] && command.Durable && IsRootControl(command.Message) &&
             command.Message.Target.Id == input.Actor) return null;
 
-        if (rootJobHandle is not null && rootTimedJobSettlement && input.Row is { } bound && input.Taken is [{ Durable: true } job] &&
+        if (rootJobHandle is not null && input.Row is { } bound && input.Taken is [{ Durable: true } job] &&
             Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(job.Message, bound)) return null;
 
         foreach (var delivery in input.Taken)
@@ -498,19 +498,19 @@ internal sealed partial class ActorAdapter
 
     private void RequireRootOutcome(Elsa.Actors.Durable.TurnOutcome outcome, Elsa.Actors.Durable.InstanceRow? previous, Elsa.Actors.Durable.Message input)
     {
-        var inline = roots?.SupportsInlineStarts == true &&
+        var inline = roots!.SupportsInlineStarts &&
             (input.Start?.FoundationInlineTenant is not null || previous?.FoundationInlineBirth is not null);
         if (inline && outcome.Row is null && !outcome.Durable &&
             outcome.Status is Elsa.Actors.Durable.InstanceStatus.Finished or Elsa.Actors.Durable.InstanceStatus.Faulted or Elsa.Actors.Durable.InstanceStatus.Cancelled)
             return;
-        if (roots is not null && outcome.Sent.Any(IsAuthoredPublication))
+        if (outcome.Sent.Any(IsAuthoredPublication))
         {
             // The store binds these effects in the same transaction as the checkpoint, using the qualified wait rows.
             outcome.FoundationRootPublications = outcome.Sent.Where(IsAuthoredPublication).ToArray();
             outcome.Sent.RemoveAll(IsAuthoredPublication);
         }
 
-        if (roots?.SupportsChildren == true && outcome.Sent.Any(IsChildEffect))
+        if (roots!.SupportsChildren && outcome.Sent.Any(IsChildEffect))
         {
             // The qualified writer commits these rows. Their recipients obtain the stored envelope through polling.
             outcome.FoundationRootChildSends = outcome.Sent.Where(IsChildEffect).ToArray();
@@ -518,10 +518,10 @@ internal sealed partial class ActorAdapter
             if (outcome.Row is { } childRow) outcome.Row = childRow with { CustomHandles = null };
         }
 
-        var childCascade = roots?.SupportsChildren == true &&
+        var childCascade = roots!.SupportsChildren &&
             outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled, Jobs: null, Children: null } &&
             outcome.FoundationCascade is { Entries.Children.IsEmpty: false, Input: null };
-        var workerCascade = roots is not null && !outcome.OpensPark &&
+        var workerCascade = !outcome.OpensPark &&
             outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Finished or Elsa.Actors.Durable.InstanceStatus.Faulted or Elsa.Actors.Durable.InstanceStatus.Cancelled, Jobs: null } &&
             outcome.FoundationCascade is { Input: null, Entries.Jobs.IsEmpty: false };
         if ((childCascade || workerCascade) && outcome.Row is { Cascade: not null } opening)
@@ -530,40 +530,38 @@ internal sealed partial class ActorAdapter
             outcome.Sent.RemoveAll(message => message.Kind == Elsa.Actors.Durable.Kinds.Cascade);
             outcome.Row = opening with { Cascade = null };
         }
-        var timedFault = outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Faulted } && rootTimedJobSettlement &&
+        var timedFault = outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Faulted } &&
             previous is not null && !outcome.OpensPark &&
             outcome.Consumed is [{ Durable: true, Message: var result }] &&
             Elsa.Actors.Durable.RootJobTicket.IsRecordedResult(result, previous) &&
             result.Read<Elsa.Actors.Durable.JobFinished>() is { Error: JobResultEncoding.DeadlineError, Result: null };
         var terminated = previous is not null && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled } &&
             (input.Kind == Elsa.Actors.Durable.Kinds.Terminate && IsRootControl(input) ||
-                roots?.SupportsChildren == true && input.FoundationRootChildInput);
-        // A store that settles timed jobs commits a model's Faulted end, as the
-        // in-memory reference does: its held callers are answered with that end (ReplySender.Release).
-        var faulted = rootTimedJobSettlement && !outcome.OpensPark && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Faulted };
-        // A store whose roots end Cancelled commits the model's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.
+                roots!.SupportsChildren && input.FoundationRootChildInput);
+        // A model's Faulted end is committed, as the in-memory reference does: its held callers are answered with that end (ReplySender.Release).
+        var faulted = !outcome.OpensPark && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Faulted };
+        // The model's own Cancelled end, a step's Cancel (#6739), is committed as a Terminate is.
         // Its cascade must name the committed child registry without the children whose final notice this turn consumes
         // (#6923), whether any child remains or none does. A child the turn itself started is withdrawn before the outcome is sealed.
-        var cancelled = roots is not null && !terminated && !outcome.OpensPark &&
+        var cancelled = !terminated && !outcome.OpensPark &&
             outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Cancelled } cancelling && !IsRootControl(input) &&
             CascadesResidualChildren(outcome, previous, cancelling);
         // A Faulted end issues no job: a job its own turn started is dropped before the store sees it (its ticket and deadline
         // were never sent), and so is the generation it took.
         if (faulted && previous?.Jobs is null && outcome.Row is { } ended)
         {
-            if (outcome.Sent.Count != 0 && Elsa.Actors.Durable.RootJobTicket.StartsTimedJobs(outcome.Sent, ended.Id, ended.Model, roots is not null)) outcome.Sent.Clear();
+            if (outcome.Sent.Count != 0 && Elsa.Actors.Durable.RootJobTicket.StartsTimedJobs(outcome.Sent, ended.Id, ended.Model)) outcome.Sent.Clear();
             if (outcome.Sent.Count == 0) outcome.Row = ended with { Jobs = null, NextJobGeneration = previous?.NextJobGeneration ?? 0 };
         }
         // A Terminate, or any end of the model's own, settles the root's outstanding timed jobs in its terminal commit.
         var finished = !outcome.OpensPark && outcome.Row is { Status: Elsa.Actors.Durable.InstanceStatus.Finished };
-        var settlesJobs = (terminated || cancelled || faulted || finished) && rootTimedJobSettlement && previous is { Jobs: not null } &&
+        var settlesJobs = (terminated || cancelled || faulted || finished) && previous is { Jobs: not null } &&
             outcome.Row is { Jobs: null, Cascade: null, Children: null } &&
             outcome.FoundationCascade is { Entries.Children.IsEmpty: true, Entries.Jobs.IsEmpty: false, Input: null } && outcome.Sent.Count == 0;
         if (outcome.Row is not { } next ||
             next.Status is not (Elsa.Actors.Durable.InstanceStatus.Running or Elsa.Actors.Durable.InstanceStatus.Finished) && !timedFault && !terminated && !faulted && !cancelled ||
             !SupportsSends(next) ||
             outcome.Held.Count != 0 || (issueSelf is null && outcome.CancelledRows.Any()) ||
-            roots is null && (outcome.Subscribed.Count != 0 || outcome.Unsubscribed.Count != 0) ||
             outcome.Replied.Count != 0 && !SupportsExplicitRootReply(outcome) ||
             // Emitted output is live: the owner releases it to the callers it holds for the root, whichever turn consumed
             // their delivery, and drops it when it holds none (ReplySender.Release), as the in-memory reference does.
@@ -579,17 +577,11 @@ internal sealed partial class ActorAdapter
 
         bool SupportsSends(Elsa.Actors.Durable.InstanceRow row)
         {
-            if (!rootTimedJobSettlement || issueSelf is null)
-                return rootTimedJobSettlement && Elsa.Actors.Durable.RootJobTicket.StartsTimedPair(outcome.Sent, row.Id, row.Model) ||
-                    outcome.Sent.All(message => SupportedSend(message, row));
             var jobSends = outcome.Sent.Where(Elsa.Actors.Durable.RootJobTicket.IsTimedSend).ToArray();
-            return (jobSends.Length == 0 || Elsa.Actors.Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots is not null)) &&
-                outcome.Sent.Where(message => !Elsa.Actors.Durable.RootJobTicket.IsTimedSend(message)).All(message => SupportedSend(message, row));
+            return (jobSends.Length == 0 || Elsa.Actors.Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model)) &&
+                outcome.Sent.Where(message => !Elsa.Actors.Durable.RootJobTicket.IsTimedSend(message))
+                    .All(message => issueSelf is not null && Elsa.Actors.Durable.FoundationSelfSend.IsSelfInput(message, row.Id, row.Creation));
         }
-
-        bool SupportedSend(Elsa.Actors.Durable.Message message, Elsa.Actors.Durable.InstanceRow row) =>
-            rootJobHandle is not null && message.HasIssuedTicket && Elsa.Actors.Durable.RootJobTicket.Read(message, row.Id, row.Model) is not null ||
-            issueSelf is { } issuer && Elsa.Actors.Durable.FoundationSelfSend.IsSelfInput(message, row.Id, row.Creation);
     }
 
     /// <summary>Whether a cancelling turn's cascade names, in order, the stored registry less the final notices it consumes.</summary>
@@ -600,7 +592,7 @@ internal sealed partial class ActorAdapter
 
     private TurnOutcome? TimeOutRootJob(TurnInput input)
     {
-        if (!rootTimedJobSettlement || input.Row is not { Status: InstanceStatus.Running, Creation: 1 } row ||
+        if (!HoldsRoots || input.Row is not { Status: InstanceStatus.Running, Creation: 1 } row ||
             input.Taken is not [{ Durable: true, Message: { Kind: Kinds.JobDeadline, Due: { } due } deadline }] ||
             deadline.Read<JobDeadline>().Key is not { } key || JobRegistry.Generation(row, key) is not { } generation ||
             deadline.WithoutTicketAuthority() != RootJobTicket.Deadline(row.Id, key, generation, due)) return null;

@@ -119,7 +119,7 @@ public sealed class ReceiptCleanup(bool server, bool mySql)
         var actor = new ProbeActor();
         var roots = store.BindOwner();
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
-            rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            rootJobHandle: store.RootJobHandle);
         var workerOptions = new WorkerOptions { Partitions = 1, Lease = TimeSpan.FromSeconds(40) };
         await using var owner = Worker.ForNode("receipt-owner", store, adapter, workerOptions);
         await owner.GainSetAsync([0], token);

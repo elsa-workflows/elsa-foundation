@@ -499,7 +499,7 @@ public sealed class AssignmentChecks
             static OfferedWorkerJob Carry(Grant grant) => OfferedWorkerJob.Read(new OfferedWorkerJob(grant.Job, grant.Attempt).ToReference());
 
             var lost = await AssignAsync(0, TimeSpan.FromSeconds(1));
-            while (await offerStore.ReadRootTimedJobPublicationTimeAsync(token) <= lost.LeaseUntil) await Task.Delay(20, token);
+            while (await offerStore.WorkerJobs.ReadWorkerTimeAsync(token) <= lost.LeaseUntil) await Task.Delay(20, token);
             Check(await workers.ReadOfferedWorkerDispatchAsync(Carry(lost), null, token) is null && await TakeOfferAsync(Carry(lost)) is null &&
                 await workers.TryExpireWorkerGrantAsync(lost, token), "an offer that nobody used ends with its lease");
 
@@ -572,13 +572,13 @@ public sealed class AssignmentChecks
             await UpdateAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = FALSE WHERE "Id" = {sibling.Actor}""");
 
             var available = (await RetryStateAsync(job)).AvailableAt!.Value;
-            while (await retryStore.ReadRootTimedJobPublicationTimeAsync(token) < available) await Task.Delay(20, token);
+            while (await retryStore.WorkerJobs.ReadWorkerTimeAsync(token) < available) await Task.Delay(20, token);
             Check((await workers.ReadQueuedWorkerJobsAsync(queue, 0, null, 24, token)).Jobs.Any(queued => queued.Job == job),
                 "the job waits for a worker again after the delay");
             var second = await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) ?? throw new InvalidOperationException("Missing second grant.");
             Check(second.AttemptNumber == 2 && second.Deadline == first.Deadline && await retryStore.TryEnterWorkerJobAsync(second, token) is not null,
                 "the next attempt keeps the deadline");
-            while (await retryStore.ReadRootTimedJobPublicationTimeAsync(token) <= second.LeaseUntil) await Task.Delay(20, token);
+            while (await retryStore.WorkerJobs.ReadWorkerTimeAsync(token) <= second.LeaseUntil) await Task.Delay(20, token);
             Check(await workers.TryRetryWorkerJobAsync(second, TimeSpan.Zero, token) == RetryWorkerJob.Refused &&
                 await workers.TryExpireWorkerGrantAsync(second, token) &&
                 await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: null, Slot: null },
@@ -618,7 +618,7 @@ public sealed class AssignmentChecks
             var workerRoots = await BindCallbackStoreAsync(workerStore);
             var headers = workerStore.WorkerHeaders(workerRoots);
             var adapter = new ActorAdapter(headers, actor, workerStore.RootSelfIssuer,
-                rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: workerStore.RootJobHandle);
             var queued = jobs.Select(job => new Identity(Tenant, job.Partition, job.Actor, job.Creation, JobKey, job.Generation)).ToArray();
             Task<Grant?> AssignAsync(Identity job, int priorAttempt, TimeSpan? lease = null) =>
                 workerStore.TryGrantWorkerJobAsync(job, "completion-worker", 2, lease ?? TimeSpan.FromMinutes(1), token, priorAttempt);
@@ -647,7 +647,7 @@ public sealed class AssignmentChecks
                 }
             };
             var withholdingAdapter = new ActorAdapter(headers, withholdingActor, workerStore.RootSelfIssuer,
-                rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: workerStore.RootJobHandle);
             var withheld = await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, withholdingAdapter, token);
             var unspent = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
             Check(withheld is null && withholdingActor.Entries == 0 &&
@@ -671,9 +671,9 @@ public sealed class AssignmentChecks
                 return "staged value";
             };
             var foreign = new ActorAdapter(headers, actor, store.RootSelfIssuer,
-                rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: workerStore.RootJobHandle);
             var wrongModel = new ActorAdapter(headers, new FixtureActor(type: "another-model"), workerStore.RootSelfIssuer,
-                rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: workerStore.RootJobHandle);
             Check(await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, foreign, token) is null &&
                 await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, wrongModel, token) is null &&
                 await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, "another-worker", adapter, token) is null &&
@@ -766,10 +766,10 @@ public sealed class AssignmentChecks
             await using var successor = await TakeAsync(successorStore, successorStore, "after-staging");
             Check(successor.EpochOf(0) > epoch, "a fresh owner on the same store takes the next fence");
             var binding = Bind(successorStore, successor);
-            while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= b.LeaseUntil) await Task.Delay(20, token);
+            while (await successorStore.WorkerJobs.ReadWorkerTimeAsync(token) <= b.LeaseUntil) await Task.Delay(20, token);
             var heldResult = await PendingAsync(b.Job);
             var latePage = await successorStore.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
-            Check(await successorStore.ReadRootTimedJobPublicationTimeAsync(token) < b.Deadline &&
+            Check(await successorStore.WorkerJobs.ReadWorkerTimeAsync(token) < b.Deadline &&
                 heldResult == JobResultEncoding.Payload(callbackFailure!) && latePage.Grants.SequenceEqual([b]) && latePage.Next == b.Job &&
                 !await workerStore.WorkerJobs.TryExpireWorkerGrantAsync(b, token) &&
                 await workerStore.WorkerJobs.TryRenewWorkerGrantAsync(b, TimeSpan.FromSeconds(30), token) is null &&
@@ -800,7 +800,7 @@ public sealed class AssignmentChecks
 
             Check(await workerStore.TryEnterWorkerJobAsync(spare, token) is not null &&
                 await PendingAsync(spare.Job) is null, "the refilled worker entered and died before writing a result");
-            while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= spare.LeaseUntil) await Task.Delay(20, token);
+            while (await successorStore.WorkerJobs.ReadWorkerTimeAsync(token) <= spare.LeaseUntil) await Task.Delay(20, token);
             var expired = await successorStore.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
             Check(expired.Grants.Length == 0 && expired.Next is null && await PendingAsync(spare.Job) is null &&
                 await AcceptAsync(successor, binding, spare) == ResultDisposition.Refused &&
@@ -823,7 +823,7 @@ public sealed class AssignmentChecks
                 }
             };
             var heldAdapter = new ActorAdapter(headers, heldActor, workerStore.RootSelfIssuer,
-                rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: workerStore.RootJobHandle);
             var heldRun = Task.Run(() => workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, heldAdapter, token), token);
             await reached.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
             Console.WriteLine("predicate held before spending replacement");
@@ -858,7 +858,7 @@ public sealed class AssignmentChecks
             var coldWorker = Store();
             var coldRoots = await BindCallbackStoreAsync(coldWorker);
             var coldAdapter = new ActorAdapter(coldWorker.WorkerHeaders(coldRoots), actor, coldWorker.RootSelfIssuer,
-                rootJobHandle: coldWorker.RootJobHandle, rootTimedJobClock: coldWorker.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: coldWorker.RootJobHandle);
             Check(await AcceptAsync(cold, coldBinding, a) == ResultDisposition.AlreadyAccepted &&
                 await AcceptAsync(cold, coldBinding, b) == ResultDisposition.AlreadyAccepted &&
                 await AcceptAsync(cold, coldBinding, replacement) == ResultDisposition.Refused && actor.Applied.Count == 2 &&
@@ -883,7 +883,7 @@ public sealed class AssignmentChecks
                 await workerStore.TryEnterWorkerJobAsync(cutoff, token) is not null &&
                 await workerStore.WorkerJobs.StageWorkerCompletionAsync(cutoff, success, token) == Stage.Staged,
                 "the cutoff control saves a valid result before its original deadline");
-            while (await coldStore.ReadRootTimedJobPublicationTimeAsync(token) < cutoff.Deadline)
+            while (await coldStore.WorkerJobs.ReadWorkerTimeAsync(token) < cutoff.Deadline)
                 await Task.Delay(20, token);
             var cutoffPage = await coldStore.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
             Check(cutoff.LeaseUntil == cutoff.Deadline && cutoffPage.Grants.Length == 0 &&
@@ -952,7 +952,7 @@ public sealed class AssignmentChecks
                     }
                 };
                 var checkingAdapter = new ActorAdapter(headers, checking, workerStore.RootSelfIssuer,
-                    rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                    rootJobHandle: workerStore.RootJobHandle);
                 var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
                 var pending = Task.Run(() => workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, checkingAdapter, token), token);
                 try
@@ -1141,7 +1141,7 @@ public sealed class AssignmentChecks
                 Check(receipt is { Slot: null, ReceiptUntil: not null }, "accepted result released its slot and retained the exact receipt");
                 if (cascadeCut == "expired")
                 {
-                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) < receipt.ReceiptUntil!.Value)
+                    while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < receipt.ReceiptUntil!.Value)
                         await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                     Check(await store.SweepWorkerReceiptAsync(Tenant, token), "only the expired receipt was removed");
                 }
@@ -1268,7 +1268,7 @@ public sealed class AssignmentChecks
                     SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "elsa_engine_partition" p
                     LEFT JOIN "elsa_engine_node" n ON n."Id" = p."Owner" WHERE p."Id" = 0
                     """).SingleAsync(token);
-                while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
+                while (await store.WorkerJobs.ReadWorkerTimeAsync(token) <= heldUntil)
                     await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                 var replayStore = Store();
                 var replayProxy = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
@@ -1424,7 +1424,7 @@ public sealed class AssignmentChecks
                         SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "elsa_engine_partition" p
                         LEFT JOIN "elsa_engine_node" n ON n."Id" = p."Owner" WHERE p."Id" = 0
                         """).SingleAsync(token);
-                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
+                    while (await store.WorkerJobs.ReadWorkerTimeAsync(token) <= heldUntil)
                         await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                     var recovered = Store();
                     var recoveryProxy = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
@@ -1714,7 +1714,7 @@ public sealed class AssignmentChecks
                 remaining.LeaseUntil == sibling.LeaseUntil,
                 "terminal commit removes only the target's grant and pair without changing the entered sibling");
             var refill = await AssignAsync(jobs[2], "job-c");
-            Check(refill is { Slot: 1 } && await store.ReadRootTimedJobPublicationTimeAsync(token) < ended.LeaseUntil &&
+            Check(refill is { Slot: 1 } && await store.WorkerJobs.ReadWorkerTimeAsync(token) < ended.LeaseUntil &&
                 await store.TryEnterWorkerJobAsync(ended, token) is null && !await store.WorkerJobs.TryExpireWorkerGrantAsync(ended, token),
                 "the queued sibling can refill the invalidated slot immediately and the old attempt cannot return");
         }
@@ -1882,7 +1882,7 @@ public sealed class AssignmentChecks
 
                 async Task WaitUntilDeadlineAsync()
                 {
-                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) < grant.Deadline) await Task.Delay(20, token);
+                    while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < grant.Deadline) await Task.Delay(20, token);
                 }
             }
         }
@@ -1900,7 +1900,7 @@ public sealed class AssignmentChecks
             else Submit();
             var hint = await owner.RunAsync(token);
             Check(response is not null && atIdleCutoff is null && hint == TimeSpan.Zero &&
-                await store.ReadRootTimedJobPublicationTimeAsync(token) < grant.Deadline,
+                await store.WorkerJobs.ReadWorkerTimeAsync(token) < grant.Deadline,
                 afterIntake ? "an arrival at the idle cutoff requests an immediate next pass" :
                     "a queued result before the idle pass also requests an immediate next pass");
             for (var pass = 0; pass < 8 && !actor.AppliedDeadline.ContainsKey(target.Id); pass++)
@@ -1990,7 +1990,7 @@ public sealed class AssignmentChecks
             await using var db = Open();
             var partition = await db.Partitions.AsNoTracking().SingleAsync(row => row.Id == fence.Partition, token);
             var lease = await db.Nodes.AsNoTracking().SingleAsync(row => row.Id == node, token);
-            var now = await backing.ReadRootTimedJobPublicationTimeAsync(token);
+            var now = await backing.WorkerJobs.ReadWorkerTimeAsync(token);
             Check(shift is not null && partition.Owner == node && partition.Epoch == fence.Epoch &&
                 now < lease.LeaseUntil && now < grant.Deadline,
                 "the local lease expires after dequeue with the physical owner epoch and deadline still valid");
@@ -2022,7 +2022,7 @@ public sealed class AssignmentChecks
             async Task<AdmissionRow> RowAsync(Grant grant) => (await ReadAssignmentsAsync()).Single(row => row.Actor == grant.Job.Actor);
             async Task WaitForLeaseAsync(Grant grant)
             {
-                while (await store.ReadRootTimedJobPublicationTimeAsync(token) < grant.LeaseUntil)
+                while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < grant.LeaseUntil)
                     await Task.Delay(20, token);
             }
 
@@ -2107,7 +2107,7 @@ public sealed class AssignmentChecks
                         WHERE "Tenant" = {losing.Job.Tenant} AND "Actor" = {losing.Job.Actor}
                         FOR UPDATE
                         """).ToArrayAsync(token);
-                Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < losing.LeaseUntil,
+                Check(await store.WorkerJobs.ReadWorkerTimeAsync(token) < losing.LeaseUntil,
                     "the competing provider lock begins while the old assignment is still eligible");
                 delayed = await ObserveBlockedAttemptAsync(() => RenewAsync(losing, extension));
                 await WaitForLeaseAsync(losing);
@@ -2192,14 +2192,14 @@ public sealed class AssignmentChecks
             var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
             var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
             if (verifyRenewal)
-                Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil &&
+                Check(await store.WorkerJobs.ReadWorkerTimeAsync(token) < a.LeaseUntil &&
                     await store.WorkerJobs.TryRenewWorkerGrantAsync(a, TimeSpan.FromMilliseconds(1), token) == a &&
                     (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
                     "a job that has started keeps its grant while the workflow is suspended");
-            Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) &&
+            Check(await store.WorkerJobs.ReadWorkerTimeAsync(token) < a.LeaseUntil && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) &&
                 await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
                 "suspension disallows entry and result delivery without expiring a valid worker lease early");
-            while (await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil) await Task.Delay(20, token);
+            while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < a.LeaseUntil) await Task.Delay(20, token);
             Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token),
                 "the expired exact attempt releases its slot once while the executing actor remains suspended");
             var refill = await store.TryGrantWorkerJobAsync(Job(jobs[2]), "refill-sibling", 2, TimeSpan.FromSeconds(2), token);
@@ -2211,7 +2211,7 @@ public sealed class AssignmentChecks
                 (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
                 await AssignAsync(jobs[0], "withheld") is null,
                 "only the worker attempt changes, an independent sibling refills the slot, and new work stays withheld during suspension");
-            while (await store.ReadRootTimedJobPublicationTimeAsync(token) < refill!.LeaseUntil) await Task.Delay(20, token);
+            while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < refill!.LeaseUntil) await Task.Delay(20, token);
             Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(refill!, token), "the temporary sibling grant releases capacity before resume");
             await OperateAsync(ActorCore.Kinds.Resume, suspended: false);
             var replacement = await AssignAsync(jobs[0], "replacement-after-resume");
@@ -2264,7 +2264,7 @@ public sealed class AssignmentChecks
                             "rollback restores the exact slots and timed pair before the fenced commit retries");
                     });
                 var due = queued[identity.Generation].Deadline;
-                while (await store.ReadRootTimedJobPublicationTimeAsync(token) < due) await Task.Delay(20, token);
+                while (await store.WorkerJobs.ReadWorkerTimeAsync(token) < due) await Task.Delay(20, token);
                 if (!timely)
                     await DriveAsync(owner, async () => (await ReadTimedJobAsync(identity)) is [{ Kind: Kinds.JobFinished }]);
                 var result = (await ReadTimedJobAsync(identity)).Single();
@@ -2325,7 +2325,7 @@ public sealed class AssignmentChecks
                 "an admitted grant exists before entry and a different worker cannot use it");
             Check(await backing.TryEnterWorkerJobAsync(lost, token) is { } entered && entered < lost.LeaseUntil &&
                 !await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token), "a live entered worker's lease cannot be invalidated early");
-            while (await backing.ReadRootTimedJobPublicationTimeAsync(token) < lost.LeaseUntil) await Task.Delay(20, token);
+            while (await backing.WorkerJobs.ReadWorkerTimeAsync(token) < lost.LeaseUntil) await Task.Delay(20, token);
             Check(await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token) && !await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token) &&
                 await backing.TryEnterWorkerJobAsync(lost, token) is null,
                 "the provider lease invalidates the attempt and releases its slot once without replaying it");
@@ -2372,7 +2372,7 @@ public sealed class AssignmentChecks
                 await SettleAsync(healthy, error) == ResultDisposition.Refused &&
                 !await backing.SweepWorkerReceiptAsync(Tenant, token),
                 "an identical lost reply replays while changes are refused and early cleanup keeps the acknowledgement");
-            while (await backing.ReadRootTimedJobPublicationTimeAsync(token) < accepted.ReceiptUntil!.Value) await Task.Delay(20, token);
+            while (await backing.WorkerJobs.ReadWorkerTimeAsync(token) < accepted.ReceiptUntil!.Value) await Task.Delay(20, token);
             Check(await SettleAsync(healthy, success) == ResultDisposition.Refused &&
                 await backing.SweepWorkerReceiptAsync(Tenant, token) && !await backing.SweepWorkerReceiptAsync(Tenant, token) &&
                 (await TimedRowsAsync(healthy)).SequenceEqual([Kinds.JobFinished]),
@@ -2522,7 +2522,7 @@ public sealed class AssignmentChecks
             await backing.PrepareOwnerAsync(token);
             var roots = backing.BindOwner();
             var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
-                rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
+                rootJobHandle: backing.RootJobHandle);
             var settings = new WorkerOptions { Lease = lease ?? TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };
             if (monotonic is not null) settings = settings with { Monotonic = monotonic };
             var worker = new Worker(node, 0, writer, adapter, settings);

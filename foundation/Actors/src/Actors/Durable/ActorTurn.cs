@@ -59,7 +59,6 @@ internal sealed partial class ActorAdapter
         private readonly IRootDispatchHeaders? _roots;
         private readonly Elsa.Actors.Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
-        private readonly bool _rootTimedJobs;
         private readonly string? _primaryChildType;
         private TurnContributions.Builder? _contributions;
         private Elsa.Actors.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
@@ -85,7 +84,6 @@ internal sealed partial class ActorAdapter
             _roots = owner.roots;
             _issueSelf = owner.issueSelf;
             _rootJobHandle = owner.rootJobHandle;
-            _rootTimedJobs = owner.rootTimedJobSettlement;
             _primaryChildType = owner.auxiliaryActor is null ? null : owner.actor.Type;
             _input = input;
             Now = input.Services.Now;
@@ -200,8 +198,6 @@ internal sealed partial class ActorAdapter
         public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null, string? pool = null)
         {
             HeaderLimits.RequireName(key, nameof(key), preservesCodeUnits: true);
-            if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobs)
-                throw new NotSupportedException("This store supports only untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
             try { _turn.StartJobWithPayload(key, arguments, deadline, pool, boundMessage: true); }

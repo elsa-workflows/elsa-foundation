@@ -20,7 +20,7 @@ public sealed class LinkRemovalFailureHttpTests : ExternalAuthenticationHttpTest
         var fault = new LinkRemovalFailure(acknowledgementLost); var events = new CapturedSecurityEvents();
         await using var host = await HttpHost.Start(services =>
         {
-            services.AddSingleton<IAuthEventSink>(events);
+            services.AddSingleton<IAuditEventSink>(events);
             services.AddDbContext<IdentityIamSqliteDbContext>((_, builder) => builder.AddInterceptors(fault));
         });
         using var administrator = host.Browser(); using var company = host.Browser(); using var partner = host.Browser();
@@ -39,7 +39,7 @@ public sealed class LinkRemovalFailureHttpTests : ExternalAuthenticationHttpTest
         Assert.Equal(acknowledgementLost ? 1 : 2, after.GetProperty("items").GetArrayLength());
         Assert.Equal(acknowledgementLost, after.GetProperty("catalogRevision").GetString() != state.GetProperty("catalogRevision").GetString());
         Assert.Equal(user, (await Session(partner)).Subject);
-        Assert.Contains(events.Items, item => item.Detail["action"] == "link.remove" && item.Outcome == AuthEventOutcome.Failure && item.Detail["result"] == "storage-outcome-unavailable");
+        Assert.Contains(events.Items, item => item.Action == "link.remove" && item.Outcome == AuditEventOutcome.Failure && item.Detail["Result"] == "storage-outcome-unavailable");
         Assert.DoesNotContain("unlink-private-canary", JsonSerializer.Serialize(events.Items), StringComparison.Ordinal);
         if (!acknowledgementLost)
         {

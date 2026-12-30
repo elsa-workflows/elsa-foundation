@@ -63,8 +63,8 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
         Physical.ReadJournalAsync(partition, after, take, cancellationToken);
     public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default) =>
         Physical.SweepAsync(cancellationToken);
-    public ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token) =>
-        Physical.ReadRootTimedJobPublicationTimeAsync(token);
+    public ValueTask<long> ReadTimeAsync(CancellationToken token) =>
+        Physical.WorkerJobs.ReadWorkerTimeAsync(token);
 
     public string IssueSelf(string origin, long revision, int ordinal, long? due) =>
         FoundationSelfSend.Issue(Physical.RootSelfIssuer!.Handle, origin, revision, ordinal, due);
@@ -118,7 +118,7 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
         bool useChildHandles = true, bool contributions = true) =>
         new(new ActorAdapter(useChildHandles ? Physical.WorkerHeaders(binding.Owner) : new EfStore.RootHeaders(binding.Owner),
             actor, issueSelf ? Physical.RootSelfIssuer : null, Physical.RootJobHandle,
-            Physical.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: heldReplies, supported: contributions ? mappings.Select(m => m.Rule).ToArray() : []));
+            rootHeldReplies: heldReplies, supported: contributions ? mappings.Select(m => m.Rule).ToArray() : []));
 
     public static long StableContentBytes(string family, string stored, string header, byte[]? wire, string? jobs, int reserve, long growth) =>
         EfStore.StableContentBytes(family, stored, header, wire, jobs, reserve, growth);

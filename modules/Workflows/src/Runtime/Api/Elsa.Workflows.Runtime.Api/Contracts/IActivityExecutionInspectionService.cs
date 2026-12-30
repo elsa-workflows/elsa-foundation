@@ -10,4 +10,7 @@ namespace Elsa.Workflows.Runtime.Api.Handlers;
 internal interface IActivityExecutionInspectionService
 {
     Task<ActivityExecutionInspectionView?> GetAsync(GetActivityExecution request, CancellationToken cancellationToken);
+
+    /// <summary>The same view for a decision about something else. The caller shows nothing of it, so it leaves no audit event.</summary>
+    Task<ActivityExecutionInspectionView?> ConsultAsync(GetActivityExecution request, CancellationToken cancellationToken);
 }
