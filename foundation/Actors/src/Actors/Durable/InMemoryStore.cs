@@ -15,21 +15,6 @@ namespace Elsa.Actors.Durable;
 /// </summary>
 internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
-    private readonly StringComparer _foundationEventEquality = StringComparer.Ordinal;
-
-    internal InMemoryStore(int partitions, Func<long> clock, Flaw flaws, StringComparer foundationEventEquality,
-        StringComparer? foundationCallerEquality = null)
-        : this(partitions, clock, flaws)
-    {
-        _foundationEventEquality = foundationEventEquality;
-        if (foundationCallerEquality is not null) _foundationCallerBindings = new(foundationCallerEquality);
-        var pairs = EqualityComparer<(string Key, string Id)>.Create(
-            (a, b) => foundationEventEquality.Equals(a.Key, b.Key) && foundationEventEquality.Equals(a.Id, b.Id),
-            pair => HashCode.Combine(foundationEventEquality.GetHashCode(pair.Key), foundationEventEquality.GetHashCode(pair.Id)));
-        _foundationEvents = new(pairs);
-        _foundationEventReceipts = new(pairs);
-    }
-
     public Func<long> FoundationClock => clock;
 
     public bool CommitClockAvailable { get; set; } = true;
@@ -106,22 +91,8 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
     private Dictionary<(string Key, string Id), EventRow> EventsFor(EventRow @event) =>
         @event.Tenant is null ? EventRows : _foundationEvents;
 
-    private StringComparer EventEquality(EventRow publication) =>
-        publication.Tenant is null ? StringComparer.Ordinal : _foundationEventEquality;
-
-    private EventRoute MatchRoute(EventRow publication, SubscriptionRow wait) =>
-        new(publication, wait) { FoundationKeyEquality = EventEquality(publication) };
-
-    private SubscriptionRow? RegisteredSubscription(SubscriptionRow requested)
-    {
-        if (_subscriptions.TryGetValue(requested, out var stored) && stored.Tenant == requested.Tenant)
-            return stored;
-        if (requested.Tenant is null || _foundationEventEquality == StringComparer.Ordinal) return null;
-
-        return Subscriptions.FirstOrDefault(wait => wait.Tenant == requested.Tenant &&
-            wait.Instance == requested.Instance && _foundationEventEquality.Equals(wait.Key, requested.Key) &&
-            _foundationEventEquality.Equals(wait.Wait, requested.Wait));
-    }
+    private SubscriptionRow? RegisteredSubscription(SubscriptionRow requested) =>
+        _subscriptions.TryGetValue(requested, out var stored) && stored.Tenant == requested.Tenant ? stored : null;
 
     public Dictionary<(int Partition, long Position), JournalRow> Journal { get; } = [];
     public List<string> Ghost { get; } = [];
@@ -407,10 +378,8 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                             foreach (var (key, planned) in plannedSubscriptionSlots.ToArray())
                                 if (turn.Unsubscribe && planned.Instance == turn.Instance || turn.Unsubscribed.Any(removal =>
                                     removal.Tenant == planned.Tenant && removal.Instance == planned.Instance &&
-                                    (removal.Tenant is null
-                                        ? removal.Key == planned.Key && removal.Wait == planned.Wait
-                                        : removal.Creation == planned.Creation && _foundationEventEquality.Equals(removal.Key, planned.Key) &&
-                                            _foundationEventEquality.Equals(removal.Wait, planned.Wait))))
+                                    removal.Key == planned.Key && removal.Wait == planned.Wait &&
+                                    (removal.Tenant is null || removal.Creation == planned.Creation)))
                                     plannedSubscriptionSlots.Remove(key);
                     }
                     if (turn.Unsubscribe) clearedWaits?.Add(turn.Instance);
@@ -912,7 +881,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
             Subscriptions.Where(wait => wait.Tenant is null && wait.Key == request.Key)
                 .OrderBy(wait => wait.Instance, StringComparer.Ordinal).ThenBy(wait => wait.Wait, StringComparer.Ordinal);
         var deliveries = waits
-            .Select(wait => MatchRoute(request, wait).Delivery(partitions, replyTo)).ToArray();
+            .Select(wait => new EventRoute(request, wait).Delivery(partitions, replyTo)).ToArray();
         if (deliveries.Length == 0 && requiresWait) return null;
 
         foreach (var delivery in deliveries) ValidateEventIdentity(delivery);
@@ -968,7 +937,6 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     return;
                 }
                 if (previous.FoundationIncarnation is not null && previous.Start == start) return;
-                row = row with { Key = previous.Key, Wait = previous.Wait };
             }
             if (start is null) return;
 
@@ -1046,7 +1014,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
         if (subscription.Start is null && targetTenant != subscription.Tenant)
             throw new StoreException(Failure.Definite, "The subscription's scope does not own the target creation.");
         if (_subscriptions.TryGetValue(subscription, out var previous) && previous.Tenant != subscription.Tenant &&
-            !SubscriptionWasRemoved(previous, removed, cleared) && RegisteredSubscription(subscription) is null)
+            !SubscriptionWasRemoved(previous, removed, cleared))
             throw ConflictingSubscriptionScope();
     }
 
@@ -1070,7 +1038,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
             var waits = stored.Tenant is { } tenant ? FoundationWaits(tenant, stored.Key) :
                 Subscriptions.Where(wait => wait.Tenant is null && wait.Key == stored.Key)
                     .OrderBy(wait => wait.Instance, StringComparer.Ordinal);
-            return new(waits.Select(wait => MatchRoute(stored, wait)).ToList());
+            return new(waits.Select(wait => new EventRoute(stored, wait)).ToList());
         }
     }
 
@@ -1082,14 +1050,11 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
             var selected = waits.Select(w => RegisteredSubscription(w) is { } stored &&
                     stored.Creation == w.Creation ? stored : null)
                 .OfType<SubscriptionRow>().ToHashSet();
-            var registered = Subscriptions.Where(selected.Contains).ToArray();
-            var raw = registered.Where(s => s.Tenant is null).ToLookup(s => s.Key, StringComparer.Ordinal);
-            var bound = registered.Where(s => s.Tenant is not null).ToLookup(s => s.Key, _foundationEventEquality);
+            var registered = Subscriptions.Where(selected.Contains).ToLookup(s => (s.Tenant, s.Key));
             return new((from e in EventRows.Values.Concat(FoundationEvents.Values) orderby e.Id
                 where e.KeepUntil >= now
-                from s in (e.Tenant is null ? raw[e.Key] : bound[e.Key])
-                where e.Tenant == s.Tenant
-                select MatchRoute(e, s)).ToList());
+                from s in registered[(e.Tenant, e.Key)]
+                select new EventRoute(e, s)).ToList());
         }
     }
 

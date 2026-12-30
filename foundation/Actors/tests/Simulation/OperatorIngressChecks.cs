@@ -34,7 +34,7 @@ internal static class OperatorIngressChecks
         var cross = await operators.SendAsync(foreign, exact, "foreign-operator", ActorCore.Kinds.Suspend);
         check(unbound.Outcome == ActorCore.AdmissionOutcome.Refused && cross.Outcome == ActorCore.AdmissionOutcome.Refused,
             "control admission requires the trusted host's authority in the exact tenant");
-        check((await operators.SendAsync(scope, new ActorCore.Target.Key("INVOICE"), "suspend", ActorCore.Kinds.Suspend)).Actor == reference,
+        check((await operators.SendAsync(scope, new ActorCore.Target.Key("Invoice"), "suspend", ActorCore.Kinds.Suspend)).Actor == reference,
             "authorized key-based control admission resolves the exact life");
         await ordinary.SendAsync(scope, exact, "ordinary", "ordinary");
         await operators.SendAsync(scope, exact, "migrate", ActorCore.Kinds.Migrate);

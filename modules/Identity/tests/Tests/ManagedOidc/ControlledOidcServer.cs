@@ -30,6 +30,7 @@ internal sealed class ControlledOidcServer(TimeProvider clock) : IAsyncDisposabl
     public string TokenScenario { get; set; } = "valid";
     public string Authentication { get; set; } = "client_secret_basic";
     public string Subject { get; set; } = "opaque-Subject";
+    public string[] Roles { get; set; } = ["external-admin"];
     public bool RedirectDiscovery { get; set; }
     public bool DelayDiscovery { get; set; }
     public bool RotateOnToken { get; set; }
@@ -127,7 +128,7 @@ internal sealed class ControlledOidcServer(TimeProvider clock) : IAsyncDisposabl
             ["iss"] = Issuer, ["sub"] = grant.Subject, ["aud"] = ClientId,
             ["iat"] = issuedAt.ToUnixTimeSeconds(), ["nbf"] = now.AddSeconds(-1).ToUnixTimeSeconds(),
             ["exp"] = now.AddMinutes(5).ToUnixTimeSeconds(), ["nonce"] = grant.Nonce,
-            ["email"] = "ada@example.test", ["email_verified"] = true, ["name"] = "Ada", ["roles"] = new[] { "external-admin" }
+            ["email"] = "ada@example.test", ["email_verified"] = true, ["name"] = "Ada", ["roles"] = Roles
         };
         switch (TokenScenario)
         {

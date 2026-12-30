@@ -57,6 +57,9 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
         _run = (await EngineWorkerClusterNode.ExecuteAsync(http, "jobs", token)).WorkflowExecutionId!;
     }
 
+    /// <summary>The host is told to stop. Nothing has stopped the engine yet.</summary>
+    internal void AnnounceStop() => _app!.Lifetime.StopApplication();
+
     internal async Task<(ActorStatus Status, string? Fault)> WaitForEndAsync()
     {
         await using var scope = await _app!.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(EngineWorkerClusterNode.Scope);
@@ -71,12 +74,18 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
     }
 
     /// <summary>Waits until the failed job waits for its next attempt.</summary>
-    internal async Task WaitForRetryAsync()
+    internal Task WaitForRetryAsync() => WaitForJobAsync("FailedAttempts = 1 AND AvailableAt IS NOT NULL");
+
+    /// <summary>Waits until a job waits for a host after another one has finished.</summary>
+    internal Task WaitForNextJobAsync() => WaitForJobAsync(
+        "Slot IS NULL AND ReceiptUntil IS NULL AND EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE ReceiptUntil IS NOT NULL)");
+
+    private async Task WaitForJobAsync(string condition)
     {
         await using var connection = new SqliteConnection($"Data Source={Path.Combine(directory.FullName, "engine.db")};Pooling=False;Mode=ReadOnly");
         await connection.OpenAsync(deadline.Token);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE FailedAttempts = 1 AND AvailableAt IS NOT NULL)";
+        command.CommandText = $"SELECT EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE {condition})";
         while (await command.ExecuteScalarAsync(deadline.Token) is not 1L) await Task.Delay(20, deadline.Token);
     }
 

@@ -140,7 +140,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
                 var node = $"{_host.Node}-local-{index}";
                 owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));
             }
-            return new LocalOwners(owners, workers);
+            return new LocalOwners(owners, workers, settings);
 
             ServerHostedService Create(string node, ServerDirectRequests requests) =>
                 new(OpenDatabase, node, settings.Actor, settings.EndProcess, logger: logger, requests: requests,

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Microsoft.Graph.Models;
@@ -53,6 +55,8 @@ public sealed class CreateEvent(
             var attendees = GraphPayloads.Attendees(Attendees);
             var body = new Event
             {
+                // Graph creates one event for every attempt that sends the same id.
+                TransactionId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(context.EffectKey)).AsSpan(0, 16)).ToString(),
                 Subject = Subject,
                 Start = GraphPayloads.DateTime(Start, timeZone),
                 End = GraphPayloads.DateTime(End, timeZone),

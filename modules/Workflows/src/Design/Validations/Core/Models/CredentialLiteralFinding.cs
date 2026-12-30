@@ -19,19 +19,26 @@ public static class CredentialLiteralFinding
 
     /// <summary>
     /// What the credential-literal rule refuses in <paramref name="state"/>, the binding of <paramref name="input"/> on node
-    /// <paramref name="nodeId"/>: any value of a credential input but a secret reference, and the credential entries of a map.
+    /// <paramref name="nodeId"/>: any value of a credential input but a secret reference, the credential entries of a map, and a
+    /// map that can't be read.
     /// </summary>
     public static IEnumerable<ValidationError> Find(string nodeId, InputDefinition input, ArgumentState state)
     {
         if (input.IsCredential == true && !CredentialInputBinding.IsAccepted(isCredential: true, state))
             yield return For(nodeId, input.ReferenceKey, input.Name);
 
-        if (CredentialMapBinding.FindCredentialKeys(input.CredentialKeys, state) is { Count: > 0 } keys)
-            yield return new(
-                Path: $"{nodeId}/inputs/{input.ReferenceKey}",
-                Type: CredentialInputBinding.RuleId,
-                Message: $"{CredentialInputBinding.RuleId}: input '{input.Name}' on activity '{nodeId}' sets a credential ({string.Join(", ", keys)}). " +
-                    "Remove it and select a connection on the activity, so that the credential stays out of the workflow.");
+        var keys = CredentialMapBinding.FindCredentialKeys(input.CredentialKeys, state);
+        if (keys is { Count: 0 })
+            yield break;
+
+        var problem = keys is null
+            ? "contains text that can't be read (half of a surrogate pair), so it can't be checked for credentials. Remove that text."
+            : $"sets a credential ({string.Join(", ", keys)}). " +
+              "Remove it and select a connection on the activity, so that the credential stays out of the workflow.";
+        yield return new(
+            Path: $"{nodeId}/inputs/{input.ReferenceKey}",
+            Type: CredentialInputBinding.RuleId,
+            Message: $"{CredentialInputBinding.RuleId}: input '{input.Name}' on activity '{nodeId}' {problem}");
     }
 
     /// <summary>

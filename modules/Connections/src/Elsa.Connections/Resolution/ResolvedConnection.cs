@@ -9,7 +9,7 @@ namespace Elsa.Connections.Resolution;
 
 internal sealed class ResolvedConnection(
     ConnectionDocument document,
-    AllowedHostsPolicy hosts,
+    IConnectionTypeProvider type,
     IAuthenticationSchemeProvider? scheme,
     IConnectionCredentialSourceRegistry credentials) : IResolvedConnection
 {
@@ -22,7 +22,7 @@ internal sealed class ResolvedConnection(
     public int Version { get; } = document.State.Version;
     public string? IncarnationId { get; } = string.IsNullOrWhiteSpace(document.Definition.IncarnationId) ? null : document.Definition.IncarnationId;
     public IReadOnlyDictionary<string, string> Settings { get; } = new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase);
-    public AllowedHostsPolicy Hosts => hosts;
+    public AllowedHostsPolicy Hosts => type.ResolveHosts(Settings);
 
     public async ValueTask<SensitiveValue> GetSensitiveAsync(string fieldName, CancellationToken cancellationToken = default)
     {
@@ -43,7 +43,7 @@ internal sealed class ResolvedConnection(
             SourceKind = field.SourceKind,
             SecretName = field.SecretName,
             NamedCredentialName = field.NamedCredentialName,
-            Destinations = ConnectionDestinations.Of(fieldName, hosts, scheme, Settings)
+            Destinations = ConnectionDestinations.Of(fieldName, type, scheme, Settings)
         }, cancellationToken);
     }
 

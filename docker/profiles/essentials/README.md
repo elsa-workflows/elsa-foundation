@@ -120,6 +120,9 @@ again by itself, at least once a minute, and is ready as soon as the cause is go
 `/health/ready` answers 200. [When a host doesn't get ready](../../../docs/host-feeds/failure-modes.md#a-shell-that-fails-to-activate-at-boot)
 says how to find the cause.
 
+Give a host at least 40 seconds to stop, with `stop_grace_period: 40s` or `docker stop --time 40`: Docker kills it after 10 seconds
+otherwise. [Stopping a host](../../../docs/host-feeds/clustering.md) says what it does in that time, and what to set in Kubernetes.
+
 A host that is told to stop while the database doesn't answer can't finish its work. Let Docker or your orchestrator kill it after the
 usual grace period. Like after a crash, nothing is lost: another host goes on with its work once its leases have run out.
 

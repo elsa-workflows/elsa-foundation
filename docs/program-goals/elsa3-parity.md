@@ -22,7 +22,7 @@ features. Decisions: [ADR 0085](../adr/0085-elsa-3-parity-identity-administratio
 ## In scope
 
 - The identity management API and Studio Security area on the existing IAM contracts.
-- External OIDC provisioning and several providers, with integrator policies assigning saved existing Elsa roles; external group-to-role mappings are excluded for now.
+- External OIDC provisioning and several providers, with integrator policies assigning saved existing Elsa roles; the settings of a host can also map a claim to an existing role for one session. Mappings that save memberships are excluded.
 - Request tenant resolution and the Elsa 3 identity import.
 - Operator controls and the modules ADR 0085 D10 accepts.
 

@@ -25,6 +25,8 @@ public sealed class AddReaction(
     [Required]
     public string EmojiName { get; set; } = "";
 
+    private static readonly HashSet<string> AlreadyThere = [SlackErrorCodes.AlreadyReacted];
+
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
@@ -35,8 +37,9 @@ public sealed class AddReaction(
                 ["timestamp"] = Ts,
                 ["name"] = EmojiName.Trim().Trim(':')
             };
+            // The reaction is there, which is all this activity is for. An attempt that runs again after a crash finds its own.
             await CreateClient()
-                .PostJsonAsync(SlackApi.AddReaction, body, Connection, context.CancellationToken)
+                .PostJsonAsync(SlackApi.AddReaction, body, Connection, context.CancellationToken, AlreadyThere)
                 .ConfigureAwait(false);
             return Complete(ActivityUnit.Value);
         }

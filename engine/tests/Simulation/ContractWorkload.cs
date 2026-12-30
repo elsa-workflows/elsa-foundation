@@ -79,11 +79,11 @@ internal static class ContractWorkload
             {
                 var scope = ContractScopes.Bind(tenant);
                 var spec = new ActorCore.StartSpec(Model, key);
-                trace.Add($"open {tenant}/{key} and retry its start with alternate casing");
+                trace.Add($"open {tenant}/{key} and retry its start");
                 var opened = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
                 Require(opened.Outcome == ActorCore.AdmissionOutcome.Accepted && opened.Actor.HasValue,
                     $"start {tenant}/{key} did not return an opaque ref");
-                var duplicate = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Key(key.ToUpperInvariant(), spec), "start", ActorCore.Kinds.Start);
+                var duplicate = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
                 Require(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && duplicate.Actor == opened.Actor,
                     $"retry of {tenant}/{key} did not return the pinned ref");
                 _subjects.Add(new(scope, key, opened.Actor!.Value));
@@ -162,7 +162,7 @@ internal static class ContractWorkload
         private async Task Send(Subject subject, bool keyed, long? due = null)
         {
             var token = Next();
-            ActorCore.Target target = keyed ? new ActorCore.Target.Key(subject.CallerKey.ToLowerInvariant()) : new ActorCore.Target.Ref(subject.Reference);
+            ActorCore.Target target = keyed ? new ActorCore.Target.Key(subject.CallerKey) : new ActorCore.Target.Ref(subject.Reference);
             var kind = due.HasValue ? Timer : Credit;
             ActorCore.AddOptions? options = due.HasValue ? new(DueAt: due) : null;
             trace.Add($"send {token} {kind} to {subject.Scope.Tenant}/{subject.CallerKey} ({(keyed ? "key" : "ref")}) due {due}");

@@ -7,10 +7,10 @@ internal static class FoundationKeyIngressChecks
 {
     public static async Task Run(Action<bool, string> check)
     {
-        await ConcurrentStarts(StringComparer.OrdinalIgnoreCase, "other-op", "input", check);
-        await ConcurrentStarts(StringComparer.OrdinalIgnoreCase, "first-op", "input", check);
-        await ConcurrentStarts(StringComparer.OrdinalIgnoreCase, "first-op", "conflict", check);
-        await ConcurrentStarts(StringComparer.Ordinal, "first-op", "input", check);
+        await ConcurrentStarts("Invoice", "other-op", "input", check);
+        await ConcurrentStarts("Invoice", "first-op", "input", check);
+        await ConcurrentStarts("Invoice", "first-op", "conflict", check);
+        await ConcurrentStarts("invoice", "first-op", "input", check);
 
         const long initial = 1_700_700_000_000;
         var now = initial;
@@ -25,23 +25,23 @@ internal static class FoundationKeyIngressChecks
         check(wrongKind.Outcome == ActorCore.AdmissionOutcome.Refused && extraPayload.Outcome == ActorCore.AdmissionOutcome.Refused &&
             store.Messages.Count == 0, "a keyed root requires the ordinary Start shape and leaves no provisional creator");
         var first = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-1", ActorCore.Kinds.Start, options: options);
-        var retry = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE", spec), "op-1", ActorCore.Kinds.Start, options: options);
-        var foreign = await edge.SendAsync(other, new ActorCore.Target.Key("invoice", spec), "op-1", ActorCore.Kinds.Start, options: options);
-        var conflict = await edge.SendAsync(scope, new ActorCore.Target.Key("invoice", spec with { Input = "different" }), "op-1", ActorCore.Kinds.Start, options: options);
-        var upper = await edge.SendAsync(scope, new ActorCore.Target.Key("invoice", spec), "OP-1", ActorCore.Kinds.Start, options: options);
+        var retry = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-1", ActorCore.Kinds.Start, options: options);
+        var foreign = await edge.SendAsync(other, new ActorCore.Target.Key("Invoice", spec), "op-1", ActorCore.Kinds.Start, options: options);
+        var conflict = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec with { Input = "different" }), "op-1", ActorCore.Kinds.Start, options: options);
+        var upper = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "OP-1", ActorCore.Kinds.Start, options: options);
         var reference = first.Actor!.Value;
         var oldAddress = store.Messages.Values.Single(row => row.Message.Start?.Creation is not null &&
             store.ReferenceFor(scope.Tenant, new(row.Message.Target.Id, 1)) == reference.Id).Message.Target;
-        var equivalent = first.Outcome == ActorCore.AdmissionOutcome.Accepted &&
+        var oneReceipt = first.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             retry is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var same } && same == reference &&
             foreign.Actor != reference && conflict is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null, Reason: ActorCore.RefusalReason.Conflict } &&
             upper is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Repeat };
-        check(equivalent, "equivalent key spellings share one start receipt, with distinct tenants and exact operation tokens");
-        if (!equivalent) return;
+        check(oneReceipt, "a key has one start receipt, with distinct tenants and exact operation tokens");
+        if (!oneReceipt) return;
 
-        var key = new ActorCore.Target.Key("invoice");
+        var key = new ActorCore.Target.Key("Invoice");
         var firstCommand = await edge.SendAsync(scope, key, "cmd-1", "note", "one");
-        var firstRetry = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE"), "cmd-1", "note", "one");
+        var firstRetry = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice"), "cmd-1", "note", "one");
         var second = await edge.SendAsync(scope, key, "CMD-1", "note", "two");
         var malformed = await edge.SendAsync(scope, key, "nul\0\uD800", "note", "three");
         var wire = store.Messages.Values.Where(row => row.Message.Target == oldAddress && row.Message.Kind == "note")
@@ -69,34 +69,34 @@ internal static class FoundationKeyIngressChecks
         check(store.AddFoundationMessage(scope.Tenant, reference.Id, "trusted-retirement", Kinds.Delete) == true,
             "the ended keyed fixture admitted its trusted retirement command");
         await Pump(owner);
-        var tooSoon = await edge.SendAsync(scope, new ActorCore.Target.Key("iNvOiCe", spec), "op-2", ActorCore.Kinds.Start, options: options);
+        var tooSoon = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-2", ActorCore.Kinds.Start, options: options);
         check(tooSoon is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Repeat },
             "the original key's reuse window protects the retired run");
 
         now += 41;
         await store.SweepAsync();
-        var recreated = await edge.SendAsync(scope, new ActorCore.Target.Key("iNvOiCe", spec), "op-2", ActorCore.Kinds.Start, options: options);
+        var recreated = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-2", ActorCore.Kinds.Start, options: options);
         now += 41;
-        var pending = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE", spec), "op-3", ActorCore.Kinds.Start, options: options);
+        var pending = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-3", ActorCore.Kinds.Start, options: options);
         check(pending is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Repeat },
             "a pending successor keeps the binding after its reuse window even while the previous retirement is still visible");
         await Pump(owner);
-        var replay = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE"), "cmd-1", "note", "one");
+        var replay = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice"), "cmd-1", "note", "one");
         check(recreated is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } next } && next != reference &&
             store.ReadFoundationActor(scope.Tenant, next.Id).Actor is { Row: { Creation: 2, State: "[\"input\"]" } row } &&
             row.Id == oldAddress.Id && replay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var old } && old == reference,
             "recreating a key keeps its original placement and an old admitted operation cannot reach the successor");
     }
 
-    private static async Task ConcurrentStarts(StringComparer equality, string secondOperation, string secondInput,
+    private static async Task ConcurrentStarts(string secondKey, string secondOperation, string secondInput,
         Action<bool, string> check)
     {
         const int partitions = 1024;
         const long now = 1_700_700_000_000;
         var scope = ContractScopes.Bind("a");
-        var store = new InMemoryStore(partitions, () => now, Flaw.None, StringComparer.Ordinal, equality);
+        var store = new InMemoryStore(partitions, () => now);
         var attempts = new[] { (Key: "Invoice", Operation: "first-op", Input: "input"),
-            (Key: "invoice", Operation: secondOperation, Input: secondInput) };
+            (Key: secondKey, Operation: secondOperation, Input: secondInput) };
         var independentAddresses = attempts.Select(attempt =>
         {
             var name = scope.Tenant + "_" + attempt.Key;
@@ -118,17 +118,17 @@ internal static class FoundationKeyIngressChecks
         var admissions = await Task.WhenAll(pending);
         var accepted = admissions.Select((receipt, index) => (receipt, index))
             .Where(entry => entry.receipt.Outcome == ActorCore.AdmissionOutcome.Accepted).ToArray();
-        var folds = equality.Equals(attempts[0].Key, attempts[1].Key);
-        var expected = folds ? 1 : 2;
+        var sameKey = secondKey == attempts[0].Key;
+        var expected = sameKey ? 1 : 2;
         var creators = store.Messages.Values.Select(row => row.Message).Where(message => message.Kind == Kinds.Start).ToArray();
-        var correctlyPlaced = independentAddresses[0].Partition != independentAddresses[1].Partition &&
+        var correctlyPlaced = (sameKey || independentAddresses[0].Partition != independentAddresses[1].Partition) &&
             accepted.Length == expected && creators.Length == expected &&
             accepted.All(entry => creators.Any(message => message.Target == independentAddresses[entry.index] &&
                 message.TargetCreation == 1 && store.ReferenceFor(scope.Tenant, new(message.Target.Id, 1)) == entry.receipt.Actor?.Id));
-        check(correctlyPlaced, $"KB-1 {Label()} uses exactly {expected} winning spelling and placement pairs");
+        check(correctlyPlaced, $"KB-1 {Label()} admits exactly {expected} starts, each at the address of its own key");
         if (!correctlyPlaced) return;
 
-        if (folds)
+        if (sameKey)
         {
             var winner = accepted[0];
             var loser = admissions[1 - winner.index];
@@ -161,7 +161,7 @@ internal static class FoundationKeyIngressChecks
         check(store.Instances.Count == expected && store.Instances.Values.All(row => row.Creation == 1),
             $"KB-1 {Label()} commits exactly {expected} creation-one actor rows through their real owners");
 
-        string Label() => folds ? $"folded ({secondOperation}, {secondInput})" : "ordinal control";
+        string Label() => sameKey ? $"one key ({secondOperation}, {secondInput})" : "two keys that differ in case only";
     }
 
     private static async Task Pump(IScopeActivation activation)

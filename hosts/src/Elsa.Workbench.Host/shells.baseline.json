@@ -26,6 +26,7 @@
           "ConnectionsDesign": {},
           "WorkflowsDesignApi": {},
           "WorkflowDesignValidations": {},
+          "WorkflowSecretWarnings": {},
           "ActivitiesDesignApi": {},
           "ActivitiesGraphDesign": {},
           "ActivitiesGraphRuntimeHosting": {},

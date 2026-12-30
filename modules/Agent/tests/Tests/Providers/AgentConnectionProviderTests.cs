@@ -16,6 +16,14 @@ namespace Elsa.Agent.Tests.Providers;
 
 public sealed partial class AgentConnectionProviderTests
 {
+    [Fact]
+    public void The_model_endpoint_is_reported_so_that_moving_it_needs_the_bind_secret_permission()
+    {
+        var type = new AgentModelConnectionTypeProvider("fixture", "agent-fixture");
+
+        Assert.Equal([new("https://models.example:8443/v1")], type.EndpointsOf(new Dictionary<string, string> { ["endpoint"] = "https://models.example:8443/v1" }));
+    }
+
     [Theory]
     [InlineData("anthropic")]
     [InlineData("azure-openai")]

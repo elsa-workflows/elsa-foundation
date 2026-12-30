@@ -2,18 +2,18 @@ using Elsa.Actors.Addressing;
 
 namespace Elsa.Actors.Durable;
 
-/// <summary>Shared admission decisions for an exact caller-key binding and the observed creation at its address.</summary>
+/// <summary>Admission decisions for a caller key's binding and the observed creation at the key's address.</summary>
 internal static class FoundationKeyAdmission
 {
     internal enum Outcome { Accepted, Duplicate, Repeat, Missing, Conflict, ObligationOutstanding, Invalid }
     internal sealed record Receipt(Outcome Outcome, string? Reference = null);
-    internal sealed record Binding(InstanceRef Address, long Creation, string Reference, long ReuseAfter);
+    internal sealed record Binding(long Creation, string Reference, long ReuseAfter);
     internal readonly record struct Head(long Creation, bool Retired, bool HasCascadeObligation);
     internal readonly record struct StartPlan(Outcome Outcome, CreationStart? Creation = null, long ReuseAfter = 0);
 
     internal static string QualifiedName(string tenant, string key) => tenant + "_" + key;
 
-    internal static InstanceRef ProposedAddress(string qualifiedName, int partitions) =>
+    internal static InstanceRef AddressOf(string qualifiedName, int partitions) =>
         InstanceRef.In(InstanceRef.Spread(qualifiedName, partitions), qualifiedName);
 
     internal static bool FitsRequest(string key, string operation, string kind, string? payload, StartSpec? start) =>

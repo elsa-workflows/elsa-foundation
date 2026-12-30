@@ -830,6 +830,7 @@
           "Elsa.Foundation.DataProtection.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.PacedCalls.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Secrets.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Studio.Preferences.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
@@ -1016,6 +1017,21 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.pacedcalls.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
+      },
+      "elsa.pacedcalls.persistence.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.PacedCalls.Core": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
         }
       },
       "elsa.persistence.core": {

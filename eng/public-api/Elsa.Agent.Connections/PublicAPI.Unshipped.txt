@@ -7,6 +7,7 @@ Elsa.Agent.Connections.AgentConnectionModelProvider.SupportsResultSchemaAsync(El
 Elsa.Agent.Connections.AgentModelConnectionTypeProvider
 Elsa.Agent.Connections.AgentModelConnectionTypeProvider.AgentModelConnectionTypeProvider(string! providerKey, string! connectionTypeName) -> void
 Elsa.Agent.Connections.AgentModelConnectionTypeProvider.Descriptor.get -> Elsa.Connections.Core.Types.ConnectionTypeDescriptor!
+Elsa.Agent.Connections.AgentModelConnectionTypeProvider.EndpointsOf(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! settings) -> System.Collections.Generic.IReadOnlyList<System.Uri!>!
 Elsa.Agent.Connections.AgentModelConnectionTypeProvider.ProviderKey.get -> string!
 Elsa.Agent.Connections.AgentModelConnectionTypeProvider.ResolveHosts(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! settings) -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
 Elsa.Agent.Connections.AgentModelConnectionTypeProvider.TestAsync(Elsa.Connections.Core.Resolution.IResolvedConnection! connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Connections.Core.Types.ConnectionTestResult!>!

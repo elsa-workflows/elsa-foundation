@@ -16,7 +16,7 @@ internal sealed partial class InMemoryStore
         IReadOnlyList<ParkSubscriptionRecipe> recipes, long bytes)
     {
         var subscriptions = new List<SubscriptionRow>(recipes.Count);
-        var distinct = new Dictionary<string, HashSet<string>>(_foundationEventEquality);
+        var distinct = new HashSet<(string Key, string Wait)>();
         if (recipes.Any(recipe => recipe.Keep)) bytes += CatchUpTicketAllowance;
         foreach (var recipe in recipes)
         {
@@ -25,9 +25,7 @@ internal sealed partial class InMemoryStore
                 return null;
             bytes += recipe.Keep ? KeepingRestoreAllowance : SubscriptionRestoreAllowance;
             if (bytes > ParkLimits.MaxRestoreBytes) return null;
-            if (!distinct.TryGetValue(recipe.Key, out var waits))
-                distinct.Add(recipe.Key, waits = new(_foundationEventEquality));
-            if (!waits.Add(recipe.Wait)) return null;
+            if (!distinct.Add((recipe.Key, recipe.Wait))) return null;
             subscriptions.Add(new(tenant + "_" + recipe.Key, row.Id, recipe.Wait, Creation: row.Creation)
                 { Tenant = tenant, FoundationKeepsEvents = recipe.Keep });
         }

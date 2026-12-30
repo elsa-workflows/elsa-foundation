@@ -16,11 +16,25 @@ namespace Elsa.Workflows.Design.Validations.Core.Credentials;
 /// </remarks>
 internal static class CredentialMapBinding
 {
-    /// <summary>Those of <paramref name="credentialKeys"/> that <paramref name="state"/> sets, spelled as the activity declares them.</summary>
-    public static IReadOnlyList<string> FindCredentialKeys(IReadOnlyList<string>? credentialKeys, ArgumentState? state) =>
-        credentialKeys is { Count: > 0 } && state?.Value?.Value is { } value
-            ? [.. credentialKeys.Where(key => Sets(value, key))]
-            : [];
+    /// <summary>
+    /// Those of <paramref name="credentialKeys"/> that <paramref name="state"/> sets, spelled as the activity declares them,
+    /// or null when the map can't be read, so nobody can tell.
+    /// </summary>
+    public static IReadOnlyList<string>? FindCredentialKeys(IReadOnlyList<string>? credentialKeys, ArgumentState? state)
+    {
+        if (credentialKeys is not { Count: > 0 } || state?.Value?.Value is not { } value)
+            return [];
+
+        try
+        {
+            return [.. credentialKeys.Where(key => Sets(value, key))];
+        }
+        // Valid JSON can escape half a surrogate pair. That is no text, and JsonElement says so only when it is read.
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     private static bool Sets(JsonElement value, string key) => value.ValueKind switch
     {

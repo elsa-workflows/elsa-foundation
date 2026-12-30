@@ -20,6 +20,7 @@ internal static class SlackErrorCodes
     public const string AccountInactive = "account_inactive";
     public const string MissingScope = "missing_scope";
     public const string UsersNotFound = "users_not_found";
+    public const string AlreadyReacted = "already_reacted";
     public const string RateLimited = "rate_limited";
     public const string InvalidInput = "invalid_input";
     public const string InvalidResponse = "invalid_response";

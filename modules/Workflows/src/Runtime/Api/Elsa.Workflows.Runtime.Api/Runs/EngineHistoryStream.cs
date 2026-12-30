@@ -105,14 +105,15 @@ internal static class EngineHistoryStream
 
         async Task<int?> CurrentStatusAsync(WorkflowExecutionState workflow)
         {
+            var sessionRoles = SessionRoles.Of(principal);
             // Use the route's original resource for its grant and the authorized run for structure.
             // The reader invokes this before journal access and again against the verified run before disclosure.
             await using var scope = context.RequestServices.CreateAsyncScope();
             var current = scope.ServiceProvider.GetRequiredService<ICurrentSubjectPermissionAuthorizer>();
-            var routeGrant = await current.AuthorizeAsync(new(tenant, subject, WorkflowRuntimePermissions.WorkflowRuntimeRead, context), token);
+            var routeGrant = await current.AuthorizeAsync(new(tenant, subject, WorkflowRuntimePermissions.WorkflowRuntimeRead, context) { SessionRoleIds = sessionRoles }, token);
             if (routeGrant.Status != CurrentSubjectPermissionStatus.Granted) return Refusal(routeGrant.Status);
             var structureGrant = await current.AuthorizeAsync(new(tenant, subject,
-                HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission, workflow), token);
+                HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission, workflow) { SessionRoleIds = sessionRoles }, token);
             return structureGrant.Status == CurrentSubjectPermissionStatus.Granted ? null : Refusal(structureGrant.Status);
         }
 

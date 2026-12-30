@@ -24,6 +24,7 @@ internal sealed class RuntimeHistoryOccurrenceAuthorization(IHttpContextAccessor
             string.IsNullOrWhiteSpace(tenants[0]) || string.IsNullOrWhiteSpace(subjects[0]))
             return null; // NameIdentifier/sub may belong to an external provider; only its owner can assert an Elsa UserId.
         var tenant = tenants[0]; var subject = subjects[0];
+        var sessionRoles = SessionRoles.Of(principal);
         if (workflow.TenantId is not null && workflow.TenantId != tenant) throw new RuntimeResourceMissingSignal();
         var names = new[] { WorkflowRuntimePermissions.WorkflowRuntimeRead,
             HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission,
@@ -38,7 +39,7 @@ internal sealed class RuntimeHistoryOccurrenceAuthorization(IHttpContextAccessor
                 if (index < 2) throw new RuntimeResourceMissingSignal();
                 continue;
             }
-            var decision = await current.AuthorizeAsync(new(tenant, subject, names[index], workflow), token);
+            var decision = await current.AuthorizeAsync(new(tenant, subject, names[index], workflow) { SessionRoleIds = sessionRoles }, token);
             if (decision.Status == CurrentSubjectPermissionStatus.Unsupported) return null;
             if (decision.Status == CurrentSubjectPermissionStatus.Denied)
             {

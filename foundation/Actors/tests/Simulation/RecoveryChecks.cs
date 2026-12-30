@@ -632,10 +632,11 @@ public sealed class RecoveryChecks(Func<string, ScenarioActor> create, Func<stri
             store.PlanFoundationSubscriptions(resumed.Row, scope.Tenant, keeping, bytes: 0) is null &&
             store.PlanFoundationSubscriptions(resumed.Row, scope.Tenant, keeping[..^1], bytes: 6657) is null,
             "keeping waits share one catch-up ticket charge and each pay the coverage allowance");
-        var folded = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase);
-        check(folded.PlanFoundationSubscriptions(resumed.Row, scope.Tenant,
-                [new("topic", "wait", false), new("Topic", "WAIT", false)], bytes: 0) is null,
-            "the restore plan refuses waits that collide under the store's ordinary subscription comparison");
+        check(store.PlanFoundationSubscriptions(resumed.Row, scope.Tenant,
+                [new("topic", "wait", false), new("topic", "wait", false)], bytes: 0) is null &&
+            store.PlanFoundationSubscriptions(resumed.Row, scope.Tenant,
+                [new("topic", "wait", false), new("Topic", "wait", false), new("topic", "Wait", false)], bytes: 0) is { Count: 3 },
+            "the restore plan refuses the same wait twice and keeps waits that differ in case only");
         var restored = admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && resumed is { Park: null, Row.Status: InstanceStatus.Running } &&
             store.Subscriptions.SetEquals([initialWait]) &&
             store.Subscriptions.Single() is { Tenant: var tenant, Creation: var creation } && tenant == scope.Tenant && creation == resumed.Row.Creation &&

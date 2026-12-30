@@ -169,8 +169,10 @@ Elsa.Connections.Core.Credentials.CredentialDestinations
 Elsa.Connections.Core.Credentials.CredentialDestinations.<Clone>$() -> Elsa.Connections.Core.Credentials.CredentialDestinations!
 Elsa.Connections.Core.Credentials.CredentialDestinations.AllowInsecureHttp.get -> bool
 Elsa.Connections.Core.Credentials.CredentialDestinations.AllowInsecureHttp.init -> void
-Elsa.Connections.Core.Credentials.CredentialDestinations.CredentialDestinations(Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, bool AllowInsecureHttp) -> void
-Elsa.Connections.Core.Credentials.CredentialDestinations.Deconstruct(out Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, out bool AllowInsecureHttp) -> void
+Elsa.Connections.Core.Credentials.CredentialDestinations.CredentialDestinations(Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, bool AllowInsecureHttp, System.Collections.Generic.IReadOnlyList<System.Uri!>! Endpoints) -> void
+Elsa.Connections.Core.Credentials.CredentialDestinations.Deconstruct(out Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, out bool AllowInsecureHttp, out System.Collections.Generic.IReadOnlyList<System.Uri!>! Endpoints) -> void
+Elsa.Connections.Core.Credentials.CredentialDestinations.Endpoints.get -> System.Collections.Generic.IReadOnlyList<System.Uri!>!
+Elsa.Connections.Core.Credentials.CredentialDestinations.Endpoints.init -> void
 Elsa.Connections.Core.Credentials.CredentialDestinations.Equals(Elsa.Connections.Core.Credentials.CredentialDestinations? other) -> bool
 Elsa.Connections.Core.Credentials.CredentialDestinations.Hosts.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
 Elsa.Connections.Core.Credentials.CredentialDestinations.Hosts.init -> void
@@ -447,6 +449,7 @@ Elsa.Connections.Core.Types.ConnectionTypeDescriptor.SupportedSchemes.init -> vo
 Elsa.Connections.Core.Types.ConnectionTypeNames
 Elsa.Connections.Core.Types.IConnectionTypeProvider
 Elsa.Connections.Core.Types.IConnectionTypeProvider.Descriptor.get -> Elsa.Connections.Core.Types.ConnectionTypeDescriptor!
+Elsa.Connections.Core.Types.IConnectionTypeProvider.EndpointsOf(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! settings) -> System.Collections.Generic.IReadOnlyList<System.Uri!>!
 Elsa.Connections.Core.Types.IConnectionTypeProvider.ResolveHosts(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! settings) -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
 Elsa.Connections.Core.Types.IConnectionTypeProvider.TestAsync(Elsa.Connections.Core.Resolution.IResolvedConnection! connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Connections.Core.Types.ConnectionTestResult!>!
 Elsa.Connections.Core.Types.IConnectionTypeRegistry

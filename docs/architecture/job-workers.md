@@ -39,8 +39,9 @@ Every host runs background jobs, for all workflows of the cluster
    in. The database hands out the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds
    and renews that every 5 seconds while the job runs.
 3. The host saves the result. The workflow's current owner applies it once, whichever host that is.
-4. If the host dies, the job goes to another host when the 15 seconds are over. A host that stops lets its jobs finish for
-   10 seconds and then gives them back at once.
+4. If the host dies, the job goes to another host when the 15 seconds are over. A host that is
+   told to stop takes no more jobs. It lets the running ones finish for a third of `ShutdownTimeoutSeconds`, 10 seconds by default,
+   and then gives them back at once.
 
 | Setting | Default | Meaning |
 |---|---|---|

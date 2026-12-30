@@ -25,7 +25,7 @@ public sealed class OrdinalCollationMigrationTests
     [
         "ExternalAuthentication",
         "ActivitiesDesign", "Engine", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
-        "PublishingSnapshotReview", "Secrets", "Agent", "Assistant", "WorkflowsDesign"
+        "PacedCalls", "PublishingSnapshotReview", "Secrets", "Agent", "Assistant", "WorkflowsDesign"
     ];
 
     /// <summary>
@@ -40,6 +40,11 @@ public sealed class OrdinalCollationMigrationTests
         ("Decisions", "elsa_decisions", "Id"),
         ("Decisions", "elsa_decisions", "OwnerId"),
         ("Decisions", "elsa_decisions", "SchemaVersion"),
+        ("PacedCalls", "elsa_paced_calls", "TenantId"),
+        ("PacedCalls", "elsa_paced_calls", "Id"),
+        ("PacedCalls", "elsa_paced_calls", "Endpoint"),
+        ("PacedCalls", "elsa_paced_endpoints", "TenantId"),
+        ("PacedCalls", "elsa_paced_endpoints", "Endpoint"),
         ("ExternalAuthentication", "identity_authentication_sessions", "Id"),
         ("ExternalAuthentication", "identity_authentication_sessions", "TenantKey"),
         ("ExternalAuthentication", "identity_authentication_sessions", "UserKey"),
