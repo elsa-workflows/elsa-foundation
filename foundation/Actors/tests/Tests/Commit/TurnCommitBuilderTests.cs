@@ -481,9 +481,13 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void A_later_turn_of_an_actor_is_committed_as_the_command_to_continue_it()
     {
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [Row("paid")] };
+        var (first, kept) = (Row("paid"), Row("shipped", message => message with { KeepUntil = 60_000 }));
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [first, kept, InMemory("note")], CommandsOnly = true };
 
-        Assert.IsType<ContinueActor>(Build(turn).Command);
+        var command = Assert.IsType<ContinueActor>(Build(turn).Command);
+
+        Assert.Equal([first.Message, kept.Message], command.Inputs);
+        Assert.True(command.CommandsOnly);
     }
 
     [Theory]
@@ -493,9 +497,13 @@ public sealed class TurnCommitBuilderTests
     public void An_operators_command_to_an_actor_that_is_not_parked_is_committed_as_the_command_to_apply_it(string kind)
     {
         var asked = Row("asked", message => message with { Kind = kind, Operator = new(Selection: null) });
-        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked], CommandsOnly = true };
 
-        Assert.Same(asked.Message, Assert.IsType<ApplyOperatorCommand>(Build(turn).Command).Operator);
+        var command = Assert.IsType<ApplyOperatorCommand>(Build(turn).Command);
+
+        Assert.Same(asked.Message, command.Operator);
+        Assert.Equal(7, command.Revision);
+        Assert.True(command.CommandsOnly);
     }
 
     [Fact]

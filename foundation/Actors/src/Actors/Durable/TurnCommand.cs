@@ -52,12 +52,57 @@ internal abstract class OperatorDecision : TurnCommand
 internal sealed class StartActor : TurnCommand;
 
 /// <summary>A later turn of an actor: the messages it took, the state it has now, and what it sent, started and waits for.</summary>
-internal sealed class ContinueActor : TurnCommand;
+/// <param name="inputs">The messages as they were delivered, in the order in which the actor took them.</param>
+internal sealed class ContinueActor(IReadOnlyList<Message> inputs) : TurnCommand
+{
+    /// <summary>The stored result of a job is always the only one.</summary>
+    public IReadOnlyList<Message> Inputs { get; } = inputs;
+
+    /// <summary>Whether the actor runs but takes nothing but commands now. Its parent can still end it.</summary>
+    public bool CommandsOnly { get; init; }
+
+    /// <summary>Whether <paramref name="turn"/> takes these messages and does nothing that a later turn can't do. A store refuses any other turn.</summary>
+    public bool Covers(TurnCommit turn) =>
+        Inputs.Count > 0 && (Inputs.Count == 1 || !Inputs.Any(input => input.FoundationJobResult)) && !Inputs.Any(input => input.Operator is not null) &&
+        Inputs.Select(input => input.InboxKey).ToHashSet().SetEquals([.. turn.Consumed, .. turn.Done]) && LaterTurn.Covers(turn, this);
+}
 
 /// <summary>Applies an operator's command to an actor that is not parked: suspends it, resumes it or ends it.</summary>
-internal sealed class ApplyOperatorCommand(Message @operator) : TurnCommand
+internal sealed class ApplyOperatorCommand(Message @operator, long revision) : OperatorDecision(@operator, revision)
 {
-    public override Message Operator { get; } = @operator;
+    /// <summary>Whether the actor runs but takes nothing but commands now, because it is suspended or its type withholds its messages.</summary>
+    public bool CommandsOnly { get; init; }
+
+    public override bool Covers(TurnCommit turn) => turn.Expected == Revision && turn.Consumed.Concat(turn.Done).SequenceEqual([Operator.InboxKey]) &&
+        turn.Journal is not null == (Operator.Kind == Kinds.Terminate) && turn.Sent.Count == 0 && LaterTurn.Covers(turn, this) && Operator.Kind switch
+        {
+            Kinds.Terminate => turn.Row?.Status == InstanceStatus.Cancelled,
+            Kinds.Suspend or Kinds.Resume => turn.Row?.Status == InstanceStatus.Running && turn.Row.Suspended == (Operator.Kind == Kinds.Suspend),
+            _ => false
+        };
+}
+
+/// <summary>What a store writes of a later turn. It refuses a turn that did more, so that no effect is lost without a trace.</summary>
+file static class LaterTurn
+{
+    public static bool Covers(TurnCommit turn, TurnCommand command) => turn.Row?.Id == turn.Instance &&
+        turn.Row.Revision == turn.Expected + 1 && (turn.Held?.Count ?? 0) == 0 && turn == Written(turn, command);
+
+    private static TurnCommit Written(TurnCommit turn, TurnCommand command) => new(turn.Instance, turn.Row is { } row ? Written(row) : null, turn.Expected,
+        turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: turn.Row?.Status != InstanceStatus.Running,
+        Held: turn.Held)
+    {
+        Command = command, Header = turn.Header, FoundationSelfRecalls = turn.FoundationSelfRecalls, FoundationCascade = turn.FoundationCascade,
+        FoundationRootChildSends = turn.FoundationRootChildSends, Contributions = turn.Contributions,
+        FoundationRetainedResponse = turn.FoundationRetainedResponse
+    };
+
+    private static InstanceRow Written(InstanceRow row) => new(row.Id, row.Model, row.Definition, row.Status, row.State, row.Revision, row.Parent,
+        Jobs: row.Jobs, History: row.History, Suspended: row.Suspended, Children: row.Children, StateVersion: row.StateVersion, Creation: row.Creation,
+        StartIntent: row.StartIntent, ParentCreation: row.ParentCreation)
+    {
+        NextJobGeneration = row.NextJobGeneration, FoundationNullState = row.FoundationNullState, FoundationDispatchHeader = row.FoundationDispatchHeader
+    };
 }
 
 /// <summary>Settles messages for which the actor runs no turn, so the actor itself does not change.</summary>

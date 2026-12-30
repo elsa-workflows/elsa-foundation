@@ -79,7 +79,7 @@ internal static class NativeChildSettlementCancelChecks
     internal static async Task<Started> StartAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
         ActorCore.IActorReads reads, CancellationToken token)
     {
-        ChildCascadeChecks.CheckGuards();
+        ChildCascadeChecks.CheckDispatch();
         var runtime = new WorkflowRuntime(ingress, reads);
 
         // B finishes while A still runs: the cascade names A alone.

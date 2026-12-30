@@ -120,6 +120,10 @@ internal sealed partial class ActorAdapter
     private bool TakesOnlyCommands(InstanceRow row) =>
         row.Status == InstanceStatus.Running && (row.Suspended || RootActor(row.Model)?.Withholds(RootHeader(row)) == true);
 
+    /// <summary>Whether the actor takes <paramref name="message"/>, an operator's command or its parent's Terminate, while it takes nothing but commands.</summary>
+    internal bool TakesAsOnlyCommand(InstanceRow row, Message message) =>
+        (IsRootControl(message) || message is { FoundationRootChildInput: true, Kind: Kinds.Terminate }) && TakesOnlyCommands(row);
+
     private TurnOutcome? CommandOnParkedRoot(TurnInput input) =>
         roots is not null && input.Row is { Status: InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader.Terminal: null } row &&
         input.Taken is [{ Durable: true, Message: var control } command] && control.Target.Id == row.Id &&
@@ -566,6 +570,7 @@ internal sealed partial class ActorAdapter
             outcome.FoundationCascade is not null && !settlesJobs && !childCascade || outcome.InMemory && !inline)
             throw new NotSupportedException("This provider supports checkpoint, journal and terminal cleanup for ordinary roots.");
         if (outcome.CancelledRows.Any()) outcome.FoundationSelfRecalls = outcome.CancelledRows.ToHashSet();
+        outcome.CommandsOnly = previous is not null && TakesAsOnlyCommand(previous, input);
 
         static bool IsAuthoredPublication(Elsa.Actors.Durable.Message message) => message.FoundationPublish?.Authored is not null;
 

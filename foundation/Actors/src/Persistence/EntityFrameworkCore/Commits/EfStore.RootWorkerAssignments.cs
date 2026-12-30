@@ -27,12 +27,6 @@ internal sealed partial class EfStore
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var assignments = engine.Set<WorkerAssignmentEntity>();
-        // A terminal checkpoint closes the executing actor's registrations, including any outstanding grants.
-        // Origin siblings belong to other executing actors. Accepted acknowledgements survive this cleanup.
-        if (root is RootCheckpoints checkpoints)
-            foreach (var checkpoint in checkpoints.Commands.OfType<RootTurnCheckpoint>())
-                if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null && checkpoint.ChildEffects?.JobPage is null)
-                    await OpenAssignments(engine, checkpoint.Tenant, checkpoint.Current.Actor.Id).ExecuteDeleteAsync(token);
         foreach (var turn in turns)
         {
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
@@ -41,7 +35,7 @@ internal sealed partial class EfStore
             // Promotion carries the same authenticated birth as an ordinary first checkpoint.
             var checkpoint = roots.Commands.Select(command => command is InlineRootCheckpoint promotion ? promotion.First : command)
                 .SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
-                    command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
+                    command is RootTurnCheckpoint next && next.Row.Id == turn.Instance);
             if (checkpoint is null) return false;
             var (tenant, actor, model, definition, starter) = checkpoint switch
             {
@@ -49,8 +43,8 @@ internal sealed partial class EfStore
                     new CreationAddress(first.Row.Id, creator.TargetCreation ?? throw RootShape()), start.Model, start.Definition,
                     creator is { BindFoundationChild: true, Sender: { } sender, SenderCreation: > 0 } && start.Parent is null
                         ? new CreationAddress(sender, creator.SenderCreation) : (CreationAddress?)null),
-                RootTurnCheckpoint { Current: var current } next => (next.Tenant, current.Actor, current.Model, current.Definition,
-                    current.Parent is null && next is { Inputs: [var input], Issue: { } issuer } && FailedStart.Is(issuer, input) ? FailedStart.Starter(input) : null),
+                RootTurnCheckpoint { Row: var row } next => (next.Root.Tenant, new(row.Id, row.Creation), row.Model, row.Definition,
+                    row.Parent is null && next is { Inputs: [var input], Issuer: { } issuer } && FailedStart.Is(issuer, input) ? FailedStart.Starter(input) : null),
                 _ => throw RootShape()
             };
             var partition = new InstanceRef(actor.Id).Partition;

@@ -37,7 +37,7 @@ internal static class RootSelfTimedParkChecks
 
             await store.PrepareOwnerAsync(token);
             var probe = new Probe(rearm);
-            var roots = store.BindWorkerNode(probe.Withholds);
+            var roots = store.BindWorkerNode();
             var adapter = store.Adapter(roots, probe, heldReplies: false, useChildHandles: false, contributions: false);
             var reads = server ? await ProductStore.OpenReadsAsync(store, Open, token)
                 : store.OpenRootReads(await HistoryFixture.OpenCursorAsync(db, token), 8);

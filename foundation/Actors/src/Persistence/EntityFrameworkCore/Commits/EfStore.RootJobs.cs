@@ -45,7 +45,7 @@ internal sealed partial class EfStore
             ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
             : 0;
         if (generation < 0) throw RootShape();
-        ValidateRootJobChange(null, row, turn.Sent, generation);
+        ValidateRootJobChange(row, turn.Sent, generation);
         return EncodeRootSends(root, row, turn.Sent, promotingInline);
     }
 
@@ -84,11 +84,10 @@ internal sealed partial class EfStore
         (new Message(StoredJobId(message.InboxKey), message.Target, message.Kind, message.Payload, message.Sender, Due: message.Due)
             { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsEngineTicket();
 
-    private void ValidateRootJobChange(RootImage? before, InstanceRow row, IReadOnlyList<Message> sends, long initialGeneration = 0)
+    private static void ValidateRootJobChange(InstanceRow row, IReadOnlyList<Message> sends, long generation)
     {
-        var previous = JobRegistry.Read(before?.Jobs);
+        var previous = new List<JobRegistration>();
         var current = JobRegistry.Read(row.Jobs);
-        var generation = before?.NextJobGeneration ?? initialGeneration;
         var started = sends.Where(message => message.Kind == Kinds.Job).ToArray();
         if (started.Length != 0)
         {

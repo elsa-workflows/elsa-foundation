@@ -81,11 +81,10 @@ public class StoreProbe(Func<ActorDb> create, JournalProjection projection, IRea
         internal EfStore.OwnerBinding Owner { get; }
     }
 
-    public Binding BindWorkerNode(Func<ActorCore.ActorHeader, bool>? withholds = null) =>
-        new(Physical.BindWorkerNode(withholds));
+    public Binding BindWorkerNode() => new(Physical.BindOwner());
 
     public Binding BindWorkerNode(ActorCore.IActorType actor, ActorCore.IActorType? auxiliary) =>
-        new(Physical.BindOwner(ActorAdapter.RootWithholding(actor, auxiliary), ContributionMapping.Bind(actor, auxiliary, mappings)));
+        new(Physical.BindOwner(ContributionMapping.Bind(actor, auxiliary, mappings)));
 
     public sealed class BoundOwner
     {
