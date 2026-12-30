@@ -61,21 +61,16 @@ internal sealed partial class InMemoryStore
             return null;
 
         var restoring = turn.FoundationRecoverySubscriptions is not null;
-        var names = new Dictionary<string, HashSet<string>>(_foundationEventEquality);
+        var names = new HashSet<(string Key, string Wait)>();
         foreach (var removal in turn.Unsubscribed)
             if (removal.Tenant is not null && removal.Instance == row.Id && removal.Creation == row.Creation)
-                Reserve(removal);
+                names.Add((removal.Key, removal.Wait));
         var rows = new List<SubscriptionRow>();
         foreach (var subscription in requested)
         {
-            var existing = RegisteredSubscription(subscription);
-            if (Reserve(subscription) && (existing is null || SubscriptionWasRemoved(existing, removed, cleared)))
-            {
-                if (_subscriptions.TryGetValue(subscription, out var exact) &&
-                    exact.Tenant != subscription.Tenant && !SubscriptionWasRemoved(exact, removed, cleared))
-                    throw ConflictingSubscriptionScope();
+            if (names.Add((subscription.Key, subscription.Wait)) &&
+                (RegisteredSubscription(subscription) is not { } existing || SubscriptionWasRemoved(existing, removed, cleared)))
                 rows.Add(subscription with { FoundationIncarnation = Guid.NewGuid(), FoundationRegisteredAt = now });
-            }
             else if (restoring)
                 throw new StoreException(Failure.Definite, "A restored subscription must insert a new registration.");
         }
@@ -95,13 +90,6 @@ internal sealed partial class InMemoryStore
         var first = InboxKey.Issued(FormattableString.Invariant($"{origin}#{row.Revision}.{suffix}"));
         var ticket = new ParkCatchUpTicket(FoundationEventIdentity.CatchUpId(first), 0, CatchUpEntitlement(keeping.Tenant!, now));
         return new(rows, CatchUpMessage(first.Id, row.Id, row.Creation, ticket));
-
-        bool Reserve(SubscriptionRow subscription)
-        {
-            if (!names.TryGetValue(subscription.Key, out var waits))
-                names.Add(subscription.Key, waits = new(_foundationEventEquality));
-            return waits.Add(subscription.Wait);
-        }
     }
 
     private void InsertFoundationSubscriptions(FoundationSubscriptionInsert insert)
@@ -153,7 +141,7 @@ internal sealed partial class InMemoryStore
                 : null;
             if (compactKey is not { } known || !Messages.ContainsKey(known) && !keys.Contains(known))
             {
-                var route = MatchRoute(publication, wait).Delivery(partitions, null, compactKey);
+                var route = new EventRoute(publication, wait).Delivery(partitions, null, compactKey);
                 var inboxKey = route.Message.InboxKey;
                 if (!Messages.ContainsKey(inboxKey) && !keys.Contains(inboxKey))
                 {
@@ -394,7 +382,7 @@ internal sealed partial class InMemoryStore
     }
 
     private bool OwedToCatchUp(EventRow publication) => _foundationCatchUpCoverage.Values.Any(entry =>
-        entry.Wait.Tenant == publication.Tenant && _foundationEventEquality.Equals(entry.Wait.Key, publication.Key) &&
+        entry.Wait.Tenant == publication.Tenant && entry.Wait.Key == publication.Key &&
         entry.Ticket.Entitlement <= publication.KeepUntil);
 
     private void RemoveCatchUpCoverage(SubscriptionRow subscription)
@@ -430,7 +418,7 @@ internal sealed partial class InMemoryStore
         _foundationEvents[key] = publication;
         var tenant = publication.Tenant!;
         if (!_foundationPublicationsByTenant.TryGetValue(tenant, out var keys))
-            _foundationPublicationsByTenant.Add(tenant, keys = new(_foundationEventEquality));
+            _foundationPublicationsByTenant.Add(tenant, keys = new(StringComparer.Ordinal));
         if (!keys.TryGetValue(publication.Key, out var publications))
             keys.Add(publication.Key, publications = new(StringComparer.Ordinal));
         publications.Add(publication.Id, publication);

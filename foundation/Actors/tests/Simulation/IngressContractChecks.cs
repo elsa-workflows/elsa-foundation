@@ -46,13 +46,13 @@ internal static class IngressContractChecks
         var keyedStart = ingress.RequestAsync(scope, key, "start-key", ActorCore.Kinds.Start, null, null, new("key-start", now + 100)).AsTask();
         await Pump(owner);
         var started = await keyedStart.WaitAsync(TimeSpan.FromSeconds(2));
-        var keyedSend = ingress.RequestAsync(scope, new ActorCore.Target.Key("iNVOICE"), "key-call", "ping", "key payload", null,
+        var keyedSend = ingress.RequestAsync(scope, new ActorCore.Target.Key("Invoice"), "key-call", "ping", "key payload", null,
             new("key-ambient", now + 100)).AsTask();
         await Pump(owner);
         var keyedReply = await keyedSend.WaitAsync(TimeSpan.FromSeconds(2));
         check(started.Item is Observation first && keyedReply is
             { Channel: "answer", Item: Observation { Actor: var member, Input: "key payload", Ambient: "key-ambient" } } &&
-            member == first.Actor, "the public keyed request uses the same exact life across spellings");
+            member == first.Actor, "a public request by key reaches the life that the key started");
 
         var miss = await ingress.RequestAsync(foreign, exact, "foreign", "ping", null, null, new(null, now + 100));
         var emptyEvent = new ActorCore.Target.Event("no-start");

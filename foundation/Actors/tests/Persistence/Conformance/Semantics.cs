@@ -801,7 +801,7 @@ internal static class Semantics
             }
         }, Needs: Needs.Events),
 
-        new("events: a stale exact match cannot mutate a replacement even under case-insensitive storage", Level.Required, async c =>
+        new("events: a stale match cannot change the match that replaced it", Level.Required, async c =>
         {
             var lease = await c.Take(0);
             var until = await c.Now() + 60_000;
@@ -831,7 +831,7 @@ internal static class Semantics
             Context.Equal(replacement, (await c.All(0)).Single(), "all five stale operations left the replacement untouched");
         }, Needs: Needs.Events),
 
-        new("events: published and caught-up matches use the provider's canonical stored rows", Level.Required, async c =>
+        new("events: published and caught-up matches come from the stored rows", Level.Required, async c =>
         {
             var now = await c.Now();
             var spec = new StartSpec("probe", "initial");

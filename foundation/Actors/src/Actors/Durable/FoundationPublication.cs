@@ -164,7 +164,7 @@ internal sealed partial class InMemoryStore
             var deliveryKey = new InboxKey(FoundationEventIdentity.DeliveryId(publication, wait, work.Incarnation), InboxKey.EventDeliveryScope, match);
             if (!Messages.ContainsKey(deliveryKey) && !keys.Contains(deliveryKey))
             {
-                var delivery = MatchRoute(publication, wait).Delivery(partitions, null, deliveryKey);
+                var delivery = new EventRoute(publication, wait).Delivery(partitions, null, deliveryKey);
                 ValidateEventIdentity(delivery);
                 var candidateSerial = serial;
                 var write = PrepareEventWrite(delivery, ref candidateSerial);

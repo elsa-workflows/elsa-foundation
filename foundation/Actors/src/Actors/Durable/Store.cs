@@ -395,7 +395,7 @@ public interface IWorkerStore : IActorOwnershipStore
 
     ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default);
 
-    /// <summary>Read canonical persisted rows using this store's correlation and identity equality.</summary>
+    /// <summary>Matches stored events with the stored waits on the same key.</summary>
     ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default);
     ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken cancellationToken = default);
 
@@ -426,27 +426,12 @@ public sealed class EventDelivery
 [Experimental("ELSAEXP001")]
 public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)
 {
-    internal StringComparer? FoundationKeyEquality { get; init; }
-    private (EventRow Event, SubscriptionRow Wait)? StoreJoin { get; init; }
-
-    // A relational join compares these particular stored rows under the database collation.
-    // The ordinary constructor and Foundation routes retain their own key comparison.
-    internal static EventRoute FromLegacyStoreJoin(EventRow publication, SubscriptionRow registration)
-    {
-        if (publication.Key == registration.Key || publication.Tenant is not null ||
-            registration.Tenant is not null || CreationProtocol.Qualified(registration))
-            return new(publication, registration);
-        return new(publication, registration) { StoreJoin = (publication, registration) };
-    }
-
     public EventDelivery Delivery(int partitions = 1, string? replyTo = null)
         => Delivery(partitions, replyTo, null);
 
     internal EventDelivery Delivery(int partitions, string? replyTo, InboxKey? scopedKey)
     {
-        var storedPair = StoreJoin is { } joined && ReferenceEquals(Event, joined.Event) && ReferenceEquals(Wait, joined.Wait);
-        if (Event.Tenant != Wait.Tenant ||
-            !storedPair && !(FoundationKeyEquality ?? StringComparer.Ordinal).Equals(Event.Key, Wait.Key))
+        if (Event.Tenant != Wait.Tenant || Event.Key != Wait.Key)
             throw new ArgumentException("The event and wait must share their key and tenant scope.");
         var delivery = EventRouting.Deliver(Event, Wait, partitions) with { ReplyTo = replyTo };
         if (Event is { Tenant: not null, FoundationIncarnation: { } incarnation })
