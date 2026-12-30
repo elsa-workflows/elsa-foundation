@@ -18,6 +18,7 @@ Elsa.Foundation.Identity
 Elsa.Foundation.Identity.AspNetCoreIdentity
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore
 Elsa.Foundation.Identity.Persistence.EntityFrameworkCore
+Elsa.Locking.Database
 Elsa.Locking.FileSystem
 Elsa.Mediator
 Elsa.Primitives.Hosting

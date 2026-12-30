@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Elsa.Actors.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using StoredMessage = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.MessageEntity;
@@ -247,7 +248,8 @@ internal sealed partial class EfStore
     public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
     {
         if (partitions.Count == 0) return new([], 0);
-        return await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
+        var takenOver = 0;
+        var owned = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
         {
             var (now, takeable, expired) = await ReadAndRenewAsync(db, partitions, node, lease, abort, token);
             await using var engine = Database.Open(db);
@@ -256,9 +258,13 @@ internal sealed partial class EfStore
             if (taken.Count == 0) return new([], 0);
             foreach (var row in taken) (row.Died, row.Owner, row.Epoch) = (row.Owner is not null && row.Owner != node, node, row.Epoch + 1);
             await engine.SaveChangesAsync(token);
-            await CountDeathsAsync(engine, [.. taken.Where(row => row.Died).Select(row => row.Id)], token);
+            var died = taken.Where(row => row.Died).Select(row => row.Id).ToArray();
+            await CountDeathsAsync(engine, died, token);
+            takenOver = died.Length;
             return new([.. taken.Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], now);
         });
+        EngineMetrics.LeaseTakeovers.Add(takenOver);
+        return owned;
     }
 
     /// <summary>

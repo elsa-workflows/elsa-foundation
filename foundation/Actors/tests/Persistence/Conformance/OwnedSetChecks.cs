@@ -1,3 +1,5 @@
+using Elsa.Actors.Metrics;
+
 namespace Elsa.Actors.Persistence.Conformance;
 
 /// <summary>
@@ -364,8 +366,10 @@ internal static class OwnedSetChecks
 
         // a's lease runs out; b takes 1 and 2 only. Each trial row at its partition's last epoch gets one more attempt.
         await Task.Delay(PastShort);
+        var takeovers = EngineMetrics.LeaseTakeovers.Count;
         var b = await c.S.TakeAsync([1, 2], "b", Context.Long);
         Context.Equal("1 2", string.Join(" ", Ids(b)), "partitions b took from the dead a");
+        Context.Equal(takeovers + 2, EngineMetrics.LeaseTakeovers.Count, "takeovers after b's take from the dead a");
         async Task Attempts(string when)
         {
             foreach (var (id, p, expected) in new[] { ("t1", 1, 1), ("t2", 2, 1), ("s2", 2, 0), ("old1", 1, 0), ("o3", 3, 0) })
@@ -374,6 +378,9 @@ internal static class OwnedSetChecks
         await Attempts("after b's take from the dead a");
         Context.Equal(2, (await c.S.TakeAsync([1, 2], "b", Context.Long)).Taken.Count, "partitions b took again");
         await Attempts("after b took again");
+        await c.S.ReleaseAsync([.. b.Taken.Select(f => f with { Epoch = f.Epoch + 1 })]);
+        Context.Equal(2, (await c.S.TakeAsync([1, 2], "c", Context.Long)).Taken.Count, "partitions c took after b released them");
+        Context.Equal(takeovers + 2, EngineMetrics.LeaseTakeovers.Count, "takeovers after b took its own partitions and released them to c");
     }
 
     private static async Task LockOrder(Context c)

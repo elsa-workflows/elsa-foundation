@@ -23,7 +23,7 @@ internal static class StoredStateChecks
         Context.That((await reader.LoadAsync([id])).Single() == absent, "physical reload changed absent actor state");
 
         await c.Refused(() => c.Commit(0, lease.Epoch, lease.Position, [Make.Turn(id, literal, expected: 1)]));
-        Context.Equal(absent, (await reader.LoadActorsAsync([id])).Single().Row, "refused commit changed absent actor state");
+        Context.Equal(absent, (await reader.LoadAsync([id])).Single(), "refused commit changed absent actor state");
         Context.Equal(1, (await reader.ReadJournalOfAsync(0, id, 0)).Count, "refused change appended journal history");
 
         await c.Lands(() => c.Commit(0, lease.Epoch, lease.Position + 1, [Make.Turn(id, literal, expected: 1)]));
@@ -48,13 +48,11 @@ internal static class StoredStateChecks
             Context.Equal(row,decoded,"pure opaque state-cell roundtrip");
             await c.Lands(()=>c.Commit(0,lease.Epoch,position,[Make.Turn(id,row)]));position++;
             Context.Equal(row,(await c.S.LoadAsync([id])).Single(),"physical opaque state-cell roundtrip");
-            Context.Equal(row,(await c.S.LoadActorsAsync([id])).Single().Row,"actor lookup opaque state-cell roundtrip");
         }
         var identity=Make.Row("g0/key/700",1,state:"null",status:InstanceStatus.Finished) with{IdentityOnly=true};
         Context.Equal(identity,StoredState.Restore(identity with{State=StoredState.Encode(identity)}),"pure explicit identity roundtrip");
         await c.Lands(()=>c.Commit(0,lease.Epoch,position,[Make.Turn(identity.Id,identity)]));
         Context.Equal(identity,(await c.S.LoadAsync([identity.Id])).Single(),"physical identity roundtrip");
-        Context.Equal(identity,(await c.S.LoadActorsAsync([identity.Id])).Single().Row,"actor lookup explicit identity roundtrip");
         foreach(var future in new[]{StoredState.Family,StoredState.Family+"3:identity-only",StoredState.Family+"1:identity-only",StoredState.Family+"1:unknown",StoredState.Data+"invalid-escape"})
         {
             try{StoredState.Restore(identity with{State=future});throw new ConformanceException("unknown envelope accepted");}

@@ -231,8 +231,8 @@ Elsa__DataProtection__Certificate__Password: "…"                     # a secre
   PKCS#12 certificate with its private key. A relative path is read from the content root, `/app`. A certificate that
   cannot be loaded, or holds no private key, stops the container at startup, naming the key.
 - **Migrations.** The key table is an EF module of its own. Under `AutoMigrate`, as in the compose stacks, the container
-  creates it as it starts; under `Validate` it refuses to start until `dotnet elsa persistence apply --modules DataProtection.Keys`
-  has created it, like any other module.
+  creates it as it starts; under `Validate` it stays up and not ready until `dotnet elsa persistence apply --modules DataProtection.Keys`
+  has created it, and then gets ready without a restart.
 - **Half a configuration is refused.** Settings under `Elsa__DataProtection__EntityFrameworkCore__` without `Enabled`, and
   a certificate without the key store, stop the container at startup, naming the key.
 - **A cluster without it is warned about.** A host that enables durable cluster membership but keeps its key ring to
@@ -273,7 +273,7 @@ container if you still need its data.
 
 These stacks migrate as they start
 (`Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate`). Under the image's own `Validate` policy a container
-on an empty volume exits as it starts, with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending
+on an empty volume is not ready, and its log says `EF module 'DataProtection.Keys' has pending
 migrations`, until the table exists: run `dotnet elsa persistence apply --host "<host directory>" --modules
 DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` against that file first, or set the policy.
 

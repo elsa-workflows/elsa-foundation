@@ -41,17 +41,6 @@ public sealed record InstanceRow(string Id, string Model, string Definition, Ins
         ? this : this with { FoundationInlineBirth = null, FoundationInlineHeader = null };
 }
 
-/// <summary>A requested spelling, its stored actor identity (or first equivalent candidate if missing), and its snapshot.</summary>
-[Experimental("ELSAEXP001")]
-public sealed record ActorLookup(string Requested, string Canonical, InstanceRow? Row)
-{
-    public static IReadOnlyList<ActorLookup> Ordinal(IReadOnlyCollection<string> ids, IReadOnlyList<InstanceRow> rows)
-    {
-        var found = rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
-        return ids.Select(id => new ActorLookup(id, id, found.GetValueOrDefault(id))).ToList();
-    }
-}
-
 /// <summary>A message row as a poll returns it.</summary>
 [Experimental("ELSAEXP001")]
 public sealed record Stored(Message Message, long Seq, long Seen, int Attempts, long Trial)
@@ -113,13 +102,13 @@ public sealed record JournalRow(int Partition, long Position, string Instance, l
 [Experimental("ELSAEXP001")]
 public sealed record Polled(IReadOnlyList<Stored> Messages, long Now);
 
-// An optional owner read can project bounded ordinal lookups with the inbox page. A null
-// projection leaves the regular load path responsible for resolving the actual requests.
+// An optional owner read can return, with the inbox page, the rows that exist among a bounded set of actor ids it is
+// handed for that page. A null answer leaves the regular load responsible for them.
 internal interface IOwnerPollLookups
 {
     const int MaximumActors = 8;
     bool CanPollLookups { get; }
-    ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
+    ValueTask<(Polled Poll, IReadOnlyList<InstanceRow>? Rows)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
         TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken);
 }
 
@@ -323,6 +312,15 @@ internal interface IDueBacklogStore
 /// <remarks>
 /// Experimental in Elsa 4.0: the storage contract may change in a minor release. A commit may write to several partitions
 /// at once, which a store that spreads partitions over several databases cannot keep.
+/// <para>
+/// A store compares actor ids exactly, code unit by code unit: two ids that differ in case or in an accent name two
+/// actors, and a read by one never returns the row of the other. A store on a database gives its id columns a binary
+/// collation for that. The engine keeps what it has in memory under the id as written and has no notion of two
+/// spellings of one id; the conformance suite checks the rule ("actor addressing"). The one difference a store may
+/// ignore is a space at the end of an id: SQL Server ignores it under every collation, which is why the engine refuses
+/// a name that ends in one (<see cref="FoundationMetadataLimits.FitsName"/>). This is about actor ids; event and
+/// correlation keys are matched by the store itself (<see cref="PublishedMatchesAsync"/>).
+/// </para>
 /// </remarks>
 [Experimental("ELSAEXP001")]
 public interface IWorkerStore : IActorOwnershipStore
@@ -336,7 +334,6 @@ public interface IWorkerStore : IActorOwnershipStore
     bool CreationIdentityAvailable => false;
     /// <summary>Irreversible empty markers for generated physical addresses, independent of positive generations.</summary>
     bool PhysicalRetirementAvailable => false;
-    bool HasActorAliases => false;
 
     /// <summary>
     /// Qualified immutable clock facts in the same atomic commit; unavailable by default. A qualified store returns
@@ -386,11 +383,8 @@ public interface IWorkerStore : IActorOwnershipStore
     /// <summary>Insert the delivery derived from an event and subscription. Repeating the match is idempotent.</summary>
     ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default);
 
+    /// <summary>The rows the store has under exactly these ids. An id without a row is left out.</summary>
     ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
-
-    /// <summary>One load under the provider's actor-key equality. Ordinal providers use their existing indexed read.</summary>
-    async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
-        ActorLookup.Ordinal(ids, await LoadAsync(ids, cancellationToken));
 
     ValueTask PublishAsync(EventRow @event, CancellationToken cancellationToken = default);
 

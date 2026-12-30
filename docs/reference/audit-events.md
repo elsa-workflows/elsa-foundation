@@ -62,6 +62,8 @@ the structure of a run, with every value redacted, causes no data access event.
 | Data investigator | Investigator, `workflows/activity-executions:inspect-values`, `workflows/activity-executions:resolve-value-payloads` |
 | Operator | Investigator, `workflows/runtime:manage` |
 
+Put them in the [settings of the host](identity-configuration.md#roles-in-the-settings).
+
 - An investigator sees structure, status, incidents and history. Values, correlation ids, instance names and failure
   messages are redacted. An operator sees the same and can also cancel, recover and delete runs, and erase
   recorded values without seeing them. Those actions write no audit event.

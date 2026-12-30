@@ -167,8 +167,7 @@ internal static class Semantics
         MarkerInsertChecks.Case,
         BatchIntegrityChecks.Atomic,
         DeleteShapeChecks.Case,
-        AliasMutationChecks.Case,
-        AliasInsertChecks.Case,
+        ForeignRowInsertChecks.Case,
         BatchIntegrityChecks.Capability,
         IdentityMetadataChecks.Case,
         IdentityClockChecks.Case,
@@ -178,18 +177,16 @@ internal static class Semantics
         .. OwnedSetChecks.Cases,
         .. NodeLeaseChecks.Cases,
         .. hostCases,
-        new("actor addressing: an unwritten workflow retains its identity, state and owed job on alias delivery", Level.Required, VirtualActorAliases.Run),
-        new("actor addressing: ids that differ in case are different actors", Level.Required, async c =>
+        new("actor addressing: unwritten workflows whose ids differ in case stay two actors, each with its state and owed job", Level.Required, UnwrittenActorIds.Run),
+        new("actor addressing: ids that differ in case or in an accent are different actors", Level.Required, async c =>
         {
-            var ids = new[] { "0/First", "0/first", "0/New", "0/new" };
+            // Stored: First and cafe. Asked for as well: another spelling of each, and two spellings of an id without a row.
+            var ids = new[] { "0/First", "0/first", "0/cafe", "0/café", "0/New", "0/new" };
             var lease = await c.Take(0);
-            await c.Lands(() => c.Commit(lease, 0, [Make.New(ids[0])]));
-            var routes = (await c.S.LoadActorsAsync(ids)).ToDictionary(r => r.Requested, StringComparer.Ordinal);
-            Context.That(routes.Count == 4 && routes[ids[0]].Row?.Id == ids[0] && routes[ids[2]].Row is null && routes[ids[3]].Row is null,
-                "load lost a requested spelling, known row or missing candidate");
-            Context.Equal(ids[1], routes[ids[1]].Canonical, "another spelling of an actor");
-            Context.Equal(null, routes[ids[1]].Row?.Id, "row of another spelling");
-            Context.Equal(ids[3], routes[ids[3]].Canonical, "another spelling of a missing actor");
+            await c.Lands(() => c.Commit(lease, 0, [Make.New(ids[0]), Make.New(ids[2])]));
+            Context.That((await c.S.LoadAsync([ids[1], ids[3]])).Count == 0, "a read by another spelling returned a row");
+            Context.That((await c.S.LoadAsync(ids)).Select(row => row.Id).Order(StringComparer.Ordinal).SequenceEqual([ids[0], ids[2]]),
+                "a read by every spelling did not return each row once");
         }),
         new("child issuance: the parent pins both exact targets through provider takeover", Level.Required, IssuedChildren.AcrossTakeover),
         new("inbox identity: cold termination consumes all original UTF-16 job tickets and the checkpoint registry", Level.Required, OpaqueTickets.ColdTerminate, Needs: Needs.AnyText),

@@ -152,7 +152,6 @@ internal sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWor
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
-    public bool HasActorAliases => inner.HasActorAliases;
     public bool CommitClockAvailable => inner.CommitClockAvailable;
     public bool OwnedSetsAvailable => inner.OwnedSetsAvailable;
 
@@ -179,14 +178,12 @@ internal sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWor
     public ValueTask<Polled> PollAsync(IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("poll", cancellationToken, token => inner.PollAsync(owned, horizon, limit, token));
     bool IOwnerPollLookups.CanPollLookups => inner is IOwnerPollLookups { CanPollLookups: true };
-    ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
+    ValueTask<(Polled Poll, IReadOnlyList<InstanceRow>? Rows)> IOwnerPollLookups.PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
         TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken) =>
         watchdog.RunAsync("poll and load", cancellationToken,
             token => ((IOwnerPollLookups)inner).PollLookupsAsync(fences, horizon, limit, selectLookups, token));
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("load", cancellationToken, token => inner.LoadAsync(ids, token));
-    public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
-        watchdog.RunAsync("load", cancellationToken, token => inner.LoadActorsAsync(ids, token));
     public ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("heartbeat", cancellationToken, token => inner.NodeHeartbeatAsync(node, lease, window, token));
     public ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default) =>

@@ -59,7 +59,7 @@ def restore(container, folder):
 def start_host(container, image, folder, postgres):
     address = f"http://127.0.0.1:{free_port()}"
     elsa, engine = (f"Host=127.0.0.1;Port={postgres.port};Username=postgres;Password=upgrade;Database={database}" for database in DATABASES)
-    run("docker", "run", "--detach", "--name", container, "--network", "host", "--volume", f"{folder / 'shells.json'}:/app/shells.json:ro",
+    run("docker", "run", "--detach", "--name", container, "--network", "host",
         "--env-file", folder / "hosts.env", "--env", f"ASPNETCORE_URLS={address}", "--env", "Elsa__Cluster__Membership__HostId=upgraded",
         "--env", f"ConnectionStrings__Elsa={elsa}", "--env", f"Elsa__DataProtection__EntityFrameworkCore__ConnectionString={elsa}",
         "--env", f"CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString={engine}", image)

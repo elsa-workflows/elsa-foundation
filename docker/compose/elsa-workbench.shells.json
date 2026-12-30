@@ -33,7 +33,9 @@
           "DiagnosticsStructuredLogs": {},
           "Events": {},
           "Expressions": {},
-          "FileSystemDistributedLocking": {},
+          "DatabaseDistributedLocking": {
+            "Provider": "PostgreSql"
+          },
           "Assistant": {},
           "AssistantApi": {},
           "FoundationIdentityAbstractions": {},

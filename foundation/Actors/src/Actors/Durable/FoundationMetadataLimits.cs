@@ -30,7 +30,7 @@ public static class FoundationMetadataLimits
 
     // The default UTF-8 fallback counts an unpaired UTF-16 code unit as three bytes. The permitted
     // key paths preserve the original code units separately; ordinary text has to round-trip.
-    // SQL Server and MySQL ignore a space at the end when they compare, so two names must not differ in only that.
+    // SQL Server ignores a space at the end when it compares, under every collation, so two names must not differ in only that.
     public static bool FitsName(string value, bool preservesCodeUnits = false) =>
         !value.EndsWith(' ') && Fits(value, NameBytes, preservesCodeUnits);
 
