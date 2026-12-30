@@ -11,8 +11,9 @@ public sealed class SecretRecordStoreListRequestTests
     public void Name_filters_reject_invalid_names_and_oversized_selections()
     {
         Assert.Throws<InvalidSecretException>(() => SecretNameFilter.Except(["not valid"]));
-        var oversized = Enumerable.Range(0, SecretRecordStoreListRequest.MaximumFacetValues + 1).Select(index => index.ToString()).ToArray();
+        var oversized = Enumerable.Range(0, SecretNameFilter.MaximumNames + 1).Select(index => $"secret.{index}").ToArray();
         Assert.Throws<ArgumentOutOfRangeException>(() => SecretNameFilter.Only(oversized));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SecretNameFilter.Except(oversized));
     }
 
     [Fact]

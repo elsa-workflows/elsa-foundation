@@ -3,13 +3,16 @@ namespace Elsa.Secrets.Core.Persistence;
 /// <summary>A snapshot of the names to include or exclude before counting and paging a tenant's records.</summary>
 public sealed class SecretNameFilter
 {
+    /// <summary>Maximum number of names supplied to either an inclusion or exclusion filter.</summary>
+    public const int MaximumNames = 1_000;
+
     private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
 
     private SecretNameFilter(IReadOnlyCollection<string> names, bool exclude)
     {
         ArgumentNullException.ThrowIfNull(names);
-        if (names.Count > SecretRecordStoreListRequest.MaximumFacetValues)
-            throw new ArgumentOutOfRangeException(nameof(names), "The secret name filter is too large.");
+        if (names.Count > MaximumNames)
+            throw new ArgumentOutOfRangeException(nameof(names), $"A secret name filter accepts at most {MaximumNames} names.");
 
         foreach (var name in names)
         {

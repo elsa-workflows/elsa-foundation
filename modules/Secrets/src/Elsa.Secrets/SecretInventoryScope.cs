@@ -16,7 +16,10 @@ internal sealed class SecretInventoryScope(
         _ => throw new InvalidOperationException("Register only one ISecretNameVisibility policy for Secrets browsing.")
     };
 
-    internal static bool MayRestrictNames(IPermissionResourceHandler handler) =>
+    public IReadOnlyList<Type> GetHandlersMissingPolicy() =>
+        _policy is null ? handlers.Where(MayRestrictNames).Select(handler => handler.GetType()).ToArray() : [];
+
+    private static bool MayRestrictNames(IPermissionResourceHandler handler) =>
         handler.MayRestrictIndividualResources(SecretsPermissions.Read);
 
     // Both inventory queries exclude deleted records, so each selected name can contribute at most one row.

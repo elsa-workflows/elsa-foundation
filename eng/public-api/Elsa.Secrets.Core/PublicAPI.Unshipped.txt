@@ -412,6 +412,7 @@ Elsa.Secrets.Core.Types.SecretValidationResult.SecretValidationResult() -> void
 Elsa.Secrets.Core.Types.SecretValidationResult.Succeeded.get -> bool
 Elsa.Secrets.Core.Types.SecretValidationResult.Succeeded.set -> void
 const Elsa.Secrets.Core.Encryption.SecretEncryptionKey.LegacyKeyId = "legacy" -> string!
+const Elsa.Secrets.Core.Persistence.SecretNameFilter.MaximumNames = 1000 -> int
 const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumFacetValues = 64 -> int
 const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumSearchLength = 256 -> int
 const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumTake = 250 -> int

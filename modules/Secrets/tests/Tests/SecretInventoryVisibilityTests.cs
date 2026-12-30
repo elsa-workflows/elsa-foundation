@@ -117,16 +117,20 @@ public sealed class SecretInventoryVisibilityTests
         Assert.Empty(visibility.Tenants);
     }
 
-    [Fact]
-    public async Task Two_policies_are_rejected_instead_of_choosing_one()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Startup_rejects_two_visibility_policies_even_without_logging(bool withLogger)
     {
         var services = new ServiceCollection().AddSecrets();
         services.AddScoped<ISecretNameVisibility>(_ => new FixedSecretVisibility(SecretNameFilter.All));
         services.AddScoped<ISecretNameVisibility>(_ => new FixedSecretVisibility(SecretNameFilter.Only([])));
+        if (withLogger)
+            services.AddSingleton<ILogger<SecretsStartupValidator>>(new RecordingLogger<SecretsStartupValidator>());
         await using var provider = services.BuildServiceProvider(validateScopes: true);
-        await using var scope = provider.CreateAsyncScope();
+        var validator = provider.GetRequiredService<SecretsStartupValidator>();
 
-        var error = Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<SecretInventoryScope>());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => validator.StartAsync(CancellationToken.None));
         Assert.Contains(nameof(ISecretNameVisibility), error.Message);
     }
 }

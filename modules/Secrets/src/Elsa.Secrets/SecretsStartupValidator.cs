@@ -1,5 +1,4 @@
 using CShells.Lifecycle;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +13,6 @@ internal sealed class SecretsStartupValidator(
     IOptions<SecretsOptions> options,
     ISecretStoreRegistry stores,
     IServiceScopeFactory scopes,
-    IServiceProviderIsService registrations,
     ILogger<SecretsStartupValidator>? logger = null) : IHostedService, IShellInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken = default) => StartAsync(cancellationToken);
@@ -23,17 +21,16 @@ internal sealed class SecretsStartupValidator(
     {
         cancellationToken.ThrowIfCancellationRequested();
         DefaultWritableSecretStore.GetRequiredWritable(stores, options.Value.DefaultWritableStoreName);
-        if (logger is null || registrations.IsService(typeof(ISecretNameVisibility)))
-            return;
 
         await using var scope = scopes.CreateAsyncScope();
-        foreach (var handler in scope.ServiceProvider.GetServices<IPermissionResourceHandler>())
-        {
-            if (SecretInventoryScope.MayRestrictNames(handler))
-                logger.LogWarning(
-                    "Secrets browsing is unavailable. {Handler} may restrict individual names. Register {Policy} to filter the query before paging.",
-                    handler.GetType().FullName, nameof(ISecretNameVisibility));
-        }
+        var inventory = scope.ServiceProvider.GetRequiredService<SecretInventoryScope>();
+        if (logger is null)
+            return;
+
+        foreach (var handler in inventory.GetHandlersMissingPolicy())
+            logger.LogWarning(
+                "Secrets browsing is unavailable. {Handler} may restrict individual names. Register {Policy} to filter the query before paging.",
+                handler.FullName, nameof(ISecretNameVisibility));
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
