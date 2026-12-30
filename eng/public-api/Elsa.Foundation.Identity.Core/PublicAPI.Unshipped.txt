@@ -359,6 +359,7 @@ Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyNameFormatter.Forma
 Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyNameFormatter.TryParse(string! policyName, out string! permission) -> bool
 Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler
 Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler.EvaluateAsync(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult?>
+Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler.MayRestrictIndividualResources(string! permission) -> bool
 Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes
 Elsa.Foundation.Identity.Core.Authorization.Permission
 Elsa.Foundation.Identity.Core.Authorization.Permission.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.Permission!
