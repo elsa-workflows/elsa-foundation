@@ -58,7 +58,7 @@ public sealed class AzureSignIn : IHostingStartup
 }
 ```
 
-The Dockerfile keeps every file that the base image already has:
+The `NuGet.config` beside them names the feed with your Elsa version: nuget.org, or for a preview [Elsa's own feed](try-a-preview.md#add-your-own-activities) as well. The Dockerfile keeps every file that the base image already has:
 
 ```dockerfile
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
@@ -160,6 +160,6 @@ ALTER ROLE db_datawriter ADD MEMBER [elsa-app];
 GRANT VIEW DEFINITION TO [elsa-app]; -- the engine checks its indexes at start
 ```
 
-To apply the migrations, start one host as `elsa-migrator` with the policy `AutoMigrate`, and let it become ready.
+To apply the migrations, start one host as `elsa-migrator` with the policy `AutoMigrate`, and stop it once it is ready. The other hosts keep `Validate`. In an image of your own, `dotnet-elsa` can't do this, because it doesn't load the added package.
 
 The database needs the [two settings of any SQL Server database](sql-server-and-mysql.md#sql-server).
