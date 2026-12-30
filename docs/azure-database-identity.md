@@ -15,6 +15,69 @@ Use two identities, each with its own Kubernetes service account:
 | `elsa-migrator` | The job that applies migrations | Create and change tables |
 | `elsa-app` | The hosts, with the [`Validate` policy](../foundation/Persistence/src/EntityFrameworkCore/README.md#choosing-the-policy-operator-setting) | Read and write rows |
 
+## Add it to your host
+
+Elsa's hosts and images don't contain the Azure libraries. The package `Elsa.Persistence.AzureIdentity` adds them.
+
+### In your own app or host
+
+Reference the package. For Azure SQL that is all. For PostgreSQL, also register it:
+
+```csharp
+builder.Services.AddAzureDatabaseIdentity();
+```
+
+### In your own image
+
+The host's own stores connect before it loads any feature package, so this package can't come from a package feed. Add it to an image [on the Foundation base image](../docker/profiles/README.md#build-your-own-image-on-the-foundation-base-image) with a small project that .NET loads [at start](https://learn.microsoft.com/aspnet/core/fundamentals/host/platform-specific-configuration). `AzureSignIn.csproj` names the package in the version that the image's `package-versions.json` lists:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Elsa.Persistence.AzureIdentity" Version="[<version>]" />
+  </ItemGroup>
+</Project>
+```
+
+`AzureSignIn.cs`:
+
+```csharp
+using Elsa.Persistence.AzureIdentity;
+using Microsoft.AspNetCore.Hosting;
+
+[assembly: HostingStartup(typeof(AzureSignIn))]
+
+public sealed class AzureSignIn : IHostingStartup
+{
+    public void Configure(IWebHostBuilder builder) =>
+        builder.ConfigureServices(services => services.AddAzureDatabaseIdentity());
+}
+```
+
+The Dockerfile keeps every file that the base image already has:
+
+```dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+COPY AzureSignIn.csproj AzureSignIn.cs NuGet.config /src/
+RUN dotnet publish /src/AzureSignIn.csproj -c Release -o /out
+
+FROM elsaworkflows/elsa-foundation-host:<version>
+USER root
+COPY --from=build /out /tmp/azure
+RUN cp -r --update=none /tmp/azure/. /app/ && rm -rf /tmp/azure
+USER $APP_UID
+ENV ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=AzureSignIn
+ENTRYPOINT ["tini", "--", "dotnet", "exec", "--additional-deps", "/app/AzureSignIn.deps.json", "Elsa.Foundation.Host.dll"]
+```
+
+### With another source of passwords
+
+`AddAzureDatabaseIdentity` takes any `TokenCredential`, and uses `DefaultAzureCredential` without one. For another cloud's short-lived passwords, register your own [`IPostgreSqlDataSources`](../foundation/Persistence/src/Core/README.md#postgresql-connections-without-a-password) in the same place. That needs no Azure package.
+
 ## PostgreSQL
 
 The host must already use PostgreSQL. Both hosts use SQLite until you choose another engine:
@@ -24,11 +87,10 @@ The host must already use PostgreSQL. Both hosts use SQLite until you choose ano
 - The workflow engine (`WorkflowsRuntimeHosting`) and the token store (`FoundationIdentityOpenIddict`) don't follow that setting. Set `Provider` on them too, and leave the engine's `SqlitePath` empty.
 - A feature that names its own `Provider` or `ConnectionString` in the shell file keeps it. Change or clear the ones that still name SQLite.
 
-1. Turn it on in the host, `Elsa.Foundation.Host` or `Elsa.Workbench.Host`, and leave the password out of every connection string. The user name is the name of the identity.
+1. Leave the password out of every connection string. The user name is the name of the identity.
 
    ```json
-   "ConnectionStrings": { "Elsa": "Host=<server>.postgres.database.azure.com;Database=elsa;Username=elsa-app;SslMode=VerifyFull" },
-   "Elsa": { "Persistence": { "AzureIdentity": { "Enabled": true } } }
+   "ConnectionStrings": { "Elsa": "Host=<server>.postgres.database.azure.com;Database=elsa;Username=elsa-app;SslMode=VerifyFull" }
    ```
 
    Set the environment variable `AZURE_TOKEN_CREDENTIALS` to `WorkloadIdentityCredential` or `ManagedIdentityCredential`. The host then tries only that one, and a wrong setup fails at once with a clear error.
@@ -76,7 +138,7 @@ PostgreSQL checks the token when a connection opens. A connection that is open s
 
 ## Azure SQL
 
-There is nothing to turn on. The connection string selects the identity, and the driver renews its tokens:
+The connection string selects the identity, and the driver renews its tokens:
 
 ```text
 Server=<server>.database.windows.net;Database=elsa;Authentication=Active Directory Workload Identity;User ID=<client id>
@@ -98,14 +160,6 @@ ALTER ROLE db_datawriter ADD MEMBER [elsa-app];
 GRANT VIEW DEFINITION TO [elsa-app]; -- the engine checks its indexes at start
 ```
 
+To apply the migrations, start one host as `elsa-migrator` with the policy `AutoMigrate`, and let it become ready.
+
 The database needs the [two settings of any SQL Server database](sql-server-and-mysql.md#sql-server).
-
-## In your own app or host
-
-Add the package `Elsa.Persistence.AzureIdentity`. For Azure SQL that is all. For PostgreSQL, also register it:
-
-```csharp
-builder.Services.AddAzureDatabaseIdentity();
-```
-
-It takes any `TokenCredential` from `Azure.Identity`. Without one it uses `DefaultAzureCredential`. Another cloud's short-lived passwords work the same way: register your own [`IPostgreSqlDataSources`](../foundation/Persistence/src/Core/README.md#postgresql-connections-without-a-password).
