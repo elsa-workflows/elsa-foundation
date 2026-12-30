@@ -11,6 +11,7 @@ import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPrope
 import { toActivityDescriptor } from "../../editor/useWorkflowEditorData";
 import type { ActivityCatalogItem, ActivityNode, ArgumentType, ScriptBodyWriteSet, VisibleVariableView, WorkflowDefinitionState } from "../../workflow-model/workflowTypes";
 import { referenceTypeFits } from "../variableReferenceInput";
+import { chosenVariable, offeredVariables, pickVariable, variableField } from "./pickVariable";
 
 // Spec 1231 FR-036: variable-reference inputs bind a declared variable in scope; the panel shows the node's
 // may-write set and the marker for an activity that may write any visible variable.
@@ -95,18 +96,11 @@ function renderPanel(
   return container;
 }
 
-function select(container: HTMLElement, option: string) {
-  const element = container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!;
-  element.value = option;
-  flushSync(() => element.dispatchEvent(new Event("change", { bubbles: true })));
-}
-
 describe("variable-reference inputs", () => {
   it("offers only the declared variables visible at the node, with no other syntax", () => {
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] });
 
-    const options = [...container.querySelectorAll(".wf-variable-picker option")].map(option => option.textContent);
-    expect(options).toEqual(["Select a variable…", "Counter · workflow", "Total · container"]);
+    expect(offeredVariables(container).map(option => option.textContent)).toEqual(["Counter", "Total container"]);
     expect(container.querySelector('[aria-label$="expression syntax"]')).toBeNull();
     expect(container.querySelector("textarea, input[type='text']")).toBeNull();
   });
@@ -115,7 +109,7 @@ describe("variable-reference inputs", () => {
     const onChange = vi.fn();
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] }, { onChange });
 
-    select(container, "sequence-1::total-key");
+    pickVariable(container, "Total");
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0].Target).toEqual({
@@ -128,7 +122,7 @@ describe("variable-reference inputs", () => {
     const onChange = vi.fn();
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] }, { onChange });
 
-    select(container, "workflow::counter-key");
+    pickVariable(container, "Counter");
 
     expect(onChange.mock.calls[0][0].Target.expression).toEqual({
       type: "Variable",
@@ -142,9 +136,9 @@ describe("variable-reference inputs", () => {
       { inputs: [referenceInput("Target", "ReadWrite")] },
       { activity: node({ Target: bound("counter-key", "workflow") }), onChange }
     );
-    expect(container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!.value).toBe("workflow::counter-key");
+    expect(chosenVariable(container)).toBe("Counter");
 
-    select(container, "");
+    pickVariable(container, "No variable");
 
     expect(onChange.mock.calls[0][0].Target).toEqual({ typeName: "Int32", expression: { type: "Variable", value: null } });
   });
@@ -153,9 +147,7 @@ describe("variable-reference inputs", () => {
     const onChange = vi.fn();
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] }, { readOnly: true, onChange });
 
-    expect(container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!.disabled).toBe(true);
-    select(container, "workflow::counter-key");
-    expect(onChange).not.toHaveBeenCalled();
+    expect(variableField(container).disabled).toBe(true);
   });
 
   it("notes a stored binding of another syntax and replaces it with the picked variable", () => {
@@ -167,13 +159,13 @@ describe("variable-reference inputs", () => {
 
     expect(container.querySelector('.wf-property-row [role="note"]')?.textContent)
       .toBe("Bound with JavaScript; this input accepts only a declared variable. Pick one to replace it.");
-    const picker = container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!;
-    expect(picker.value).toBe("");
+    const picker = variableField(container);
+    expect(picker.textContent).toBe("No variable");
     // The note is part of the select's accessible description, so a screen reader hears it with the select.
     const noteId = container.querySelector('.wf-property-row [role="note"]')!.id;
     expect(picker.getAttribute("aria-describedby")?.split(" ")).toContain(noteId);
 
-    select(container, "workflow::counter-key");
+    pickVariable(container, "Counter");
     expect(onChange.mock.calls[0][0].Target.expression.type).toBe("Variable");
   });
 
@@ -189,7 +181,7 @@ describe("variable-reference inputs", () => {
   it("describes the select with its direction", () => {
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] });
 
-    const element = container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!;
+    const element = variableField(container);
     const describedBy = element.getAttribute("aria-describedby");
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy!)?.textContent).toBe("reads and writes");
@@ -213,10 +205,8 @@ describe("variable-reference inputs", () => {
       }
     );
 
-    const offered = [...container.querySelectorAll<HTMLOptionElement>(".wf-variable-picker select option")]
-      .map(option => option.value)
-      .filter(value => value !== "");
-    expect(offered).toEqual(["workflow::counter-key"]);
+    expect(offeredVariables(container).map(option => option.textContent)).toEqual(["Counter"]);
+    expect(document.querySelector('[role="dialog"] p')?.textContent).toBe("1 variable has another type.");
   });
 
   it("judges type fit as publish does: open types fit anything, collection kinds must match", () => {
@@ -241,8 +231,7 @@ describe("variable-reference inputs", () => {
         variables: [{ referenceKey: "bag-key", name: "Bag", scopeId: "workflow", isWorkflowScope: true }]
       }
     );
-    expect([...withAny.querySelectorAll<HTMLOptionElement>(".wf-variable-picker select option")].map(option => option.value))
-      .toContain("workflow::bag-key");
+    expect(offeredVariables(withAny).map(option => option.textContent)).toEqual(["Bag"]);
 
     const none = renderPanel(
       { inputs: [referenceInput("Target", "ReadWrite")] },
@@ -267,8 +256,8 @@ describe("variable-reference inputs", () => {
       }
     );
 
-    const picker = container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!;
-    expect(picker.selectedOptions[0].textContent).toBe("Counter (type does not fit)");
+    const picker = variableField(container);
+    expect(picker.textContent).toBe("Counter (type does not fit)");
     const note = [...container.querySelectorAll('.wf-property-row [role="note"]')].find(item => item.textContent?.includes("does not fit"))!;
     expect(note.textContent).toContain("Counter");
     expect(note.textContent).toContain("Pick a compatible variable.");
@@ -289,8 +278,8 @@ describe("variable-reference inputs", () => {
   });
 
   it.each([
-    ["error", "Variable scope information could not be loaded. The current target is preserved."],
-    ["unavailable", "Variable scope information is unavailable. The current target is preserved."]
+    ["error", "Variable scope information could not be loaded. The current variable is preserved."],
+    ["unavailable", "Variable scope information is unavailable. The current variable is preserved."]
   ] as const)("keeps the binding and flags nothing when the scope analysis is %s", (scopeStatus, message) => {
     const container = renderPanel(
       { inputs: [referenceInput("Target", "ReadWrite")] },
@@ -303,9 +292,9 @@ describe("variable-reference inputs", () => {
       }
     );
 
-    const picker = container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!;
+    const picker = variableField(container);
     expect(picker.disabled).toBe(true);
-    expect(picker.selectedOptions[0].textContent).toBe("Counter");
+    expect(picker.textContent).toBe("Counter");
     expect(container.querySelector(".wf-variable-picker")?.textContent).toContain(message);
     expect(container.querySelector(".wf-variable-writes")?.textContent).toBe("May write: Counter");
   });
@@ -314,7 +303,7 @@ describe("variable-reference inputs", () => {
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] }, { variables: [] });
 
     expect(container.querySelector(".wf-variable-picker .wf-variable-picker-note")?.textContent)
-      .toBe("No variables are visible here. Declare one on the workflow or a container scope.");
+      .toBe("No variables are visible here.");
   });
 
   it("does not call a binding out of scope in the picker while the scope analysis is loading", () => {
@@ -329,7 +318,7 @@ describe("variable-reference inputs", () => {
       }
     );
 
-    expect(container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!.selectedOptions[0].textContent).toBe("Counter");
+    expect(chosenVariable(container)).toBe("Counter");
   });
 
   it("flags a may-write variable whose type no longer fits", () => {
@@ -357,7 +346,7 @@ describe("variable-reference inputs", () => {
       }
     );
 
-    expect(container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!.selectedOptions[0].textContent)
+    expect(chosenVariable(container))
       .toBe("Gone (not visible from this scope)");
   });
 
@@ -384,9 +373,7 @@ describe("variable-reference inputs", () => {
     // the panel renders exactly that set, never every declaration in the workflow state.
     const container = renderPanel({ inputs: [referenceInput("Target", "ReadWrite")] }, { activity: target, workflowState });
 
-    const options = [...container.querySelectorAll(".wf-variable-picker option")].map(option => option.textContent);
-    expect(options).toEqual(["Select a variable…", "Counter · workflow", "Total · container"]);
-    expect(options.some(option => option?.includes("Sibling"))).toBe(false);
+    expect(offeredVariables(container).map(option => option.textContent)).toEqual(["Counter", "Total container"]);
   });
 
   it("keeps reference inputs out of an editor contribution's bulk literal write and its input values", () => {
@@ -476,7 +463,7 @@ describe("may-write set", () => {
     const onChange = vi.fn();
     const container = renderPanel({ inputs: [{ ...referenceInput("Target", "ReadWrite"), isReadOnly: true }] }, { onChange });
 
-    expect(container.querySelector<HTMLSelectElement>(".wf-variable-picker select")!.disabled).toBe(true);
+    expect(variableField(container).disabled).toBe(true);
   });
 
   it("shows nothing when no ReadWrite reference is bound", () => {

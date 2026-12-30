@@ -34,7 +34,8 @@ import {
   writeLine
 } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
 import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
-import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { ActivityCatalogItem, ActivityNode, VariableDefinition, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { variableReferenceContribution } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableReferenceContribution";
 import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { activityGraphLayoutFromDesign } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDocumentAdapter";
@@ -51,8 +52,11 @@ const persistFixture = Boolean(adaptivePorts || collectionSlotsFixture || bpmnDe
   || new URLSearchParams(window.location.search).has("runtime-summary"));
 const adaptiveStorageKey = `adaptive-ports:${window.location.search}`;
 
+/** Steps that can read variables and write their result to one. */
+const stepVariablesFixture = new URLSearchParams(window.location.search).has("step-variables");
 const writeLineCatalog: ActivityCatalogItem = {
   ...writeLine,
+  ...(stepVariablesFixture ? { outputs: [{ name: "StatusCode", displayName: "Status code", typeName: "Int32?", isBrowsable: true }] } : {}),
   inputs: [{
     referenceKey: "text",
     name: "Text",
@@ -263,7 +267,7 @@ function activityGraphSequenceValue(): StudioActivityDefinitionImplementationEdi
   };
 }
 
-const expressionEditors: StudioExpressionEditorContribution[] = [{
+const expressionEditors: StudioExpressionEditorContribution[] = [variableReferenceContribution, {
   id: "browser.javascript-expression-editor",
   supports: context => context.syntax === "JavaScript",
   surfaces: { inline: JavaScriptInlineEditor, expanded: JavaScriptExpandedEditor }
@@ -444,6 +448,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
                 id: "elsa.api.workflow-design",
                 contractVersion: "1",
                 links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" },
+                  ...(stepVariablesFixture ? [{ rel: "scoped-variable-analysis", href: "design/workflows/scoped-variables" }] : []),
                   ...(persistFixture ? [{ rel: "workflow-drafts", href: "design/workflows/drafts/{draftId}", templated: true }] : []),
                   ...(staleValidationsFixture ? [{ rel: "workflow-draft-validations", href: "design/workflows/drafts/{draftId}/validations", templated: true }] : [])]
               },
@@ -494,7 +499,8 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           return {
             items: [
               { type: "Literal", displayName: "Literal", editingMode: "literal" },
-              { type: "JavaScript", displayName: "JavaScript", editingMode: "text" }
+              { type: "JavaScript", displayName: "JavaScript", editingMode: "text" },
+              ...(stepVariablesFixture ? [{ type: "Variable", displayName: "Variable", editingMode: "reference" }] : [])
             ]
           };
         }
@@ -567,7 +573,12 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         if (runCanvas && url === "/publishing/test-runs/editor-test/waits") return { waits: [] };
         throw new Error(`Unexpected editor fixture request: ${url}`);
       },
-      postJson: async (url: string) => {
+      postJson: async (url: string, body: unknown) => {
+        if (stepVariablesFixture && url === "/design/workflows/scoped-variables") {
+          await new Promise(resolve => setTimeout(resolve, 200));
+          const { variables = [] } = (body as { state: WorkflowDraft["state"] }).state;
+          return { shadowingWarnings: [], visibleVariables: (variables as VariableDefinition[]).map(({ referenceKey, name, type }) => ({ referenceKey, name, type, scopeId: "workflow", isWorkflowScope: true })) };
+        }
         if (runCanvas && url === "/publishing/draft-options") return { options: [] };
         return {};
       },

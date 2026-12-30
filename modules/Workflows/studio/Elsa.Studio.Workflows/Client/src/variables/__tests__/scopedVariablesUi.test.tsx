@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor } from "@elsa-workflows/studio-sdk";
 import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPropertiesPanel";
 import { variableReferenceContribution } from "../variableReferenceContribution";
+import { VariableReferenceEditor } from "../VariableReferenceEditor";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
+import { chosenVariable, offeredVariables, pickVariable, variableField } from "./pickVariable";
 import { chooseFieldAction } from "../../__tests__/fieldMenu";
 
 let active: { root: Root; container: HTMLElement } | null = null;
@@ -103,7 +105,7 @@ describe("variable picker", () => {
           inputs: [{ ...descriptor.inputs[0], typeName: options.typeName, collectionKind: options.collectionKind }]
         } : descriptor}
         editors={[]}
-        expressionEditors={[variableReferenceContribution]}
+        expressionEditors={[{ ...variableReferenceContribution, surfaces: { inline: VariableReferenceEditor } }]}
         expressionDescriptors={[{ type: "Variable", displayName: "Variable", editingMode: "reference" }]}
         expressionDescriptorStatus="ready"
         descriptorStatus="ready"
@@ -119,38 +121,31 @@ describe("variable picker", () => {
     return { container, onChange };
   }
 
-  it("uses the registered Contribution to rank compatible Variables before disabled incompatible Variables", () => {
+  const offered = (container: HTMLElement) => offeredVariables(container).map(option => option.textContent);
+
+  it("offers the variables that fit and counts the others", () => {
     const { container } = renderPicker();
-    const groups = [...container.querySelectorAll("optgroup")];
-    expect(groups.map(group => group.label)).toEqual(["Compatible variables", "Other variables"]);
-    expect(groups[0].textContent).toContain("Count");
-    const incompatible = groups[1].querySelector("option");
-    expect(incompatible?.textContent).toContain("Message");
-    expect(incompatible?.textContent).toContain("String");
-    expect(incompatible?.disabled).toBe(true);
+    expect(offered(container)).toEqual(["Count Int32"]);
+    expect(document.querySelector('[role="dialog"] p')?.textContent).toBe("1 variable has another type.");
+    setInputValue(document.querySelector<HTMLInputElement>('[role="dialog"] [role="combobox"]')!, "message");
+    expect(document.querySelector('[role="dialog"] p')?.textContent).toBe("Message has another type, so it doesn't fit here.");
   });
 
   it("lets any activity select scalar and object variables for a nullable JSON input", () => {
     const { container } = renderPicker({ typeName: "System.Text.Json.JsonElement?" });
-    const options = [...container.querySelectorAll<HTMLOptionElement>("optgroup option")];
-    expect(options).toHaveLength(2);
-    expect(options.every(option => !option.disabled)).toBe(true);
+    expect(offered(container)).toEqual(["Count Int32", "Message String"]);
     chooseFieldAction(container, "Show conversion");
     expect(container.querySelector(".wf-conversion-expected-type")?.textContent).toBe("Expected type: JSON?");
   });
 
   it("does not widen scalar variables into JSON collection inputs described by element alias", () => {
     const { container } = renderPicker({ typeName: "System.Text.Json.JsonElement", collectionKind: "Array" });
-    const options = [...container.querySelectorAll<HTMLOptionElement>("optgroup option")];
-    expect(options).toHaveLength(2);
-    expect(options.every(option => option.disabled)).toBe(true);
+    expect(offered(container)).toEqual([]);
   });
 
   it("does not offer arrays for HashSet inputs because that can remove duplicates", () => {
     const { container } = renderPicker({ typeName: "Int32", collectionKind: "HashSet", variableCollectionKind: "Array" });
-    const options = [...container.querySelectorAll<HTMLOptionElement>("optgroup option")];
-    expect(options).toHaveLength(2);
-    expect(options.every(option => option.disabled)).toBe(true);
+    expect(offered(container)).toEqual([]);
   });
 
   it("keeps distinct fully-qualified aliases incompatible even when their short names match", () => {
@@ -161,10 +156,7 @@ describe("variable picker", () => {
         { referenceKey: "k5", name: "Shipping order", scopeId: "workflow", isWorkflowScope: true }
       ]
     });
-    const options = [...container.querySelectorAll<HTMLOptionElement>("optgroup option")];
-
-    expect(options.find(option => option.textContent?.includes("Sales order"))?.disabled).toBe(false);
-    expect(options.find(option => option.textContent?.includes("Shipping order"))?.disabled).toBe(true);
+    expect(offered(container)).toEqual(["Sales order Order"]);
   });
 
   it("writes a structured scope-aware reference when a compatible Variable is selected", () => {
@@ -173,11 +165,9 @@ describe("variable picker", () => {
       visibleVariables[0]
     ];
     const { container, onChange } = renderPicker({ reference: null, variables });
-    const select = container.querySelector<HTMLSelectElement>("select")!;
-    expect(select.labels[0].textContent).toBe("Source");
+    expect(variableField(container).labels[0].textContent).toBe("Source");
 
-    select.value = "node-c::k2";
-    flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+    pickVariable(container, "Inner");
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       source: expect.objectContaining({
@@ -186,20 +176,14 @@ describe("variable picker", () => {
     }));
   });
 
-  it("preserves an unresolved reference as a selected repair option", () => {
+  it("keeps an unresolved reference until the author picks another variable", () => {
     const { container, onChange } = renderPicker({
       reference: { referenceKey: "missing", declaringScopeId: "old-scope" }
     });
-    const select = container.querySelector<HTMLSelectElement>("select")!;
-
-    expect(select.value).toBe("old-scope::missing");
-    expect(select.selectedOptions[0].textContent).toContain("not visible from this scope");
-    expect(select.selectedOptions[0].disabled).toBe(true);
-    expect(select.disabled).toBe(false);
+    expect(chosenVariable(container)).toBe("missing (not visible from this scope)");
     expect(onChange).not.toHaveBeenCalled();
 
-    select.value = "workflow::k1";
-    flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+    pickVariable(container, "Count");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       source: expect.objectContaining({
         expression: { type: "Variable", value: { referenceKey: "k1", declaringScopeId: "workflow" } }
@@ -209,10 +193,10 @@ describe("variable picker", () => {
 
   it("disables changes while loading without erasing the current reference", () => {
     const { container } = renderPicker({ status: "loading", variables: [] });
-    const select = container.querySelector<HTMLSelectElement>("select")!;
-
-    expect(select.disabled).toBe(true);
-    expect(select.value).toBe("workflow::k1");
+    // The field keeps the focus that a choice gives it.
+    expect(variableField(container).getAttribute("aria-disabled")).toBe("true");
+    expect(offeredVariables(container)).toEqual([]);
+    expect(chosenVariable(container)).toBe("Count");
     expect(container.textContent).toContain("Loading visible variables");
   });
 
@@ -220,7 +204,7 @@ describe("variable picker", () => {
     const retry = vi.fn();
     const { container, onChange } = renderPicker({ status: "error", variables: [], retry });
 
-    expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("workflow::k1");
+    expect(chosenVariable(container)).toBe("Count");
     expect(container.textContent).toContain("Variable scope information could not be loaded");
     clickButton([...container.querySelectorAll("button")].find(button => button.textContent === "Retry")!);
     expect(retry).toHaveBeenCalledTimes(1);
@@ -245,7 +229,7 @@ describe("variable picker", () => {
     );
 
     expect(container.textContent).toContain("current value is preserved and read-only");
-    expect(container.querySelector("select")).toBeNull();
+    expect(variableField(container)).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 });
