@@ -40,6 +40,7 @@ Looking ahead: the [engine walkthrough](https://vowful-mustard-pd8t.here.now/) i
 
 ## Operate it
 
+- [Monitor an Elsa host](monitoring.md): sending the metrics of a host to Prometheus, Azure Monitor or another OpenTelemetry tool, and the alerts worth having.
 - [Foundation host package feeds](foundation-host-feeds.md): pointing `Elsa.Foundation.Host` at a directory or remote NuGet feed, and why a wildcard include pattern finds nothing on a remote feed.
 - [Secrets key rotation](secrets-key-rotation.md): rotating the key that protects stored secrets.
 
