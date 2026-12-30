@@ -25,8 +25,19 @@ internal sealed class AzurePostgreSqlDataSources(TokenCredential credential) : I
         var builder = new NpgsqlDataSourceBuilder(connectionString);
         if (builder.ConnectionStringBuilder is not { Password: null, Passfile: null }) return null;
         builder.UsePasswordProvider(
-            _ => credential.GetToken(Scope, CancellationToken.None).Token,
-            async (_, cancellationToken) => (await credential.GetTokenAsync(Scope, cancellationToken)).Token);
+            _ =>
+            {
+                try { return credential.GetToken(Scope, CancellationToken.None).Token; }
+                catch (Exception error) { throw NoToken(error); }
+            },
+            async (_, cancellationToken) =>
+            {
+                try { return (await credential.GetTokenAsync(Scope, cancellationToken)).Token; }
+                catch (Exception error) when (error is not OperationCanceledException) { throw NoToken(error); }
+            });
         return builder.Build();
     }
+
+    // Npgsql calls an I/O error temporary, so Elsa tries again, as when the database itself is away. Any other type counts as a defect.
+    private static IOException NoToken(Exception error) => new("Azure gave no access token for the database.", error);
 }

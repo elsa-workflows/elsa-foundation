@@ -34,8 +34,9 @@ public static class DatabaseFailures
             // Busy or locked.
             "SqliteException" => Read("SqliteErrorCode") is 5 or 6,
             // From class 20 on, the connection is lost. The rest: a timeout, a lost lock, a database that starts, stops or lacks memory, and the
-            // limits of Azure SQL. A login also fails (18456) while its database starts or stops.
-            "SqlException" => Read("Class") is >= 20 || Read("Number") is -2 or 701 or 921 or 922 or 942 or 1205 or 1222 or 4060 or 6005 or 8645 or
+            // limits of Azure SQL. A login also fails (18456) while its database starts or stops. The driver itself reports 0, among others
+            // when Azure gives it no access token.
+            "SqlException" => Read("Class") is >= 20 || Read("Number") is -2 or 0 or 701 or 921 or 922 or 942 or 1205 or 1222 or 4060 or 6005 or 8645 or
                 8651 or 10928 or 10929 or 17142 or 18401 or 18456 or 40197 or 40501 or 40613 or 49918 or 49919 or 49920,
             // Too many connections, an unreachable or stopping server, a lost connection, a lost lock, a timeout.
             "MySqlException" => failure.InnerException is IOException || Read("Number") is 1040 or 1042 or 1053 or 1158 or 1159 or 1160 or 1161 or

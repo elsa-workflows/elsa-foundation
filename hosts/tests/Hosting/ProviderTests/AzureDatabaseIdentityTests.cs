@@ -1,6 +1,7 @@
 using Azure.Core;
 using Elsa.Hosting.Tests;
 using Elsa.Persistence.AzureIdentity;
+using Elsa.Primitives.Exceptions;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -41,25 +42,37 @@ public sealed class AzureDatabaseIdentityTests : IAsyncLifetime
             """, "elsa");
         await using (var migrating = CreateApp("elsa_migrator", migrator))
             await migrating.MigrateElsaAsync(token);
+        ChangingWorkflow.Answer = "old";
         await using var first = CreateApp("elsa_app", app);
         await using var second = CreateApp("elsa_app", app);
         await Task.WhenAll(first.StartAsync(token), second.StartAsync(token));
         await RunOnBothAsync();
 
-        await ExecuteAsync("ALTER ROLE elsa_app PASSWORD 'second-token'");
-        await RunOnBothAsync();
         var listeners = await CountListenersAsync();
         Assert.NotEqual(0, listeners);
 
-        // No token at all: every session is gone and none can be opened.
+        // The next token: every session is cut, and a new one can't sign in with the first token.
+        app.Token = "second-token";
+        await ExecuteAsync("ALTER ROLE elsa_app PASSWORD 'second-token'");
+        await EndSessionsAsync();
+        await UntilAsync(RunOnBothAsync);
+        // No token at all, for longer than the pause of the loops that work in the background.
         app.Token = null;
         await EndSessionsAsync();
-        await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(first));
+        await Task.Delay(TimeSpan.FromSeconds(5), token);
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(first));
+        Assert.True(DatabaseFailures.IsTemporary(failure), failure.ToString());
 
         app.Token = "second-token";
         await UntilAsync(RunOnBothAsync);
         // The sessions that wake the other app stay open outside the pool, so they have to come back by themselves.
         await UntilAsync(async () => Assert.True(await CountListenersAsync() >= listeners));
+        // So does the loop that looks for what other hosts publish.
+        ChangingWorkflow.Answer = "new";
+        await using var newRelease = CreateApp("elsa_app", app);
+        await newRelease.StartAsync(token);
+        await UntilAsync(async () => Assert.Equal("new",
+            (await first.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: token)).Output));
 
         async Task RunOnBothAsync()
         {
@@ -107,7 +120,7 @@ public sealed class AzureDatabaseIdentityTests : IAsyncLifetime
     private TestApp CreateApp(string role, StandInCredential credential)
     {
         var connection = new NpgsqlConnectionStringBuilder(_database.GetConnectionString()) { Database = "elsa", Username = role, Password = null };
-        return new(elsa => elsa.UsePostgreSql(connection.ConnectionString).AddActivity<PriceOrder>().AddWorkflow<OrderWorkflow>(),
+        return new(elsa => elsa.UsePostgreSql(connection.ConnectionString).AddActivity<PriceOrder>().AddWorkflow<OrderWorkflow>().AddWorkflow<ChangingWorkflow>(),
             services => services.AddAzureDatabaseIdentity(credential));
     }
 

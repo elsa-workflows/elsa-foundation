@@ -65,7 +65,7 @@ Run it a second time with `--modules Engine` instead of `--all`, which leaves th
 
 ### When a token expires
 
-PostgreSQL checks the token when a connection opens. A connection that is open stays usable, and each new one gets a token that is still valid. When Azure can't give a token, new connections fail as they do when the database is away. The host tries again, and goes on when tokens are back.
+PostgreSQL checks the token when a connection opens. A connection that is open stays usable, and each new one gets a token that is still valid. When Azure can't give a token, new connections fail as they do when the database is away: a request gets a 503, and the background work tries again until tokens are back. A wrong identity looks the same, so read the first error in the log.
 
 ## Azure SQL
 
