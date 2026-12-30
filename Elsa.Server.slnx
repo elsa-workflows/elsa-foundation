@@ -209,6 +209,7 @@
   <Folder Name="/foundation/Hosting/" />
   <Folder Name="/foundation/Hosting/src/">
     <Project Path="foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+    <Project Path="foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
   </Folder>
   <Folder Name="/foundation/Hosting/tests/">
     <Project Path="foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj" />
@@ -507,6 +508,7 @@
   </Folder>
   <Folder Name="/modules/Connections/" />
   <Folder Name="/modules/Connections/src/">
+    <Project Path="modules/Connections/src/AzureIdentity/Elsa.Connections.AzureIdentity.csproj" />
     <Project Path="modules/Connections/src/Core/Elsa.Connections.Core.csproj" />
     <Project Path="modules/Connections/src/Design/Elsa.Connections.Design.csproj" />
     <Project Path="modules/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />

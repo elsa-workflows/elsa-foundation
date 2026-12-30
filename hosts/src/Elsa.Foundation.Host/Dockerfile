@@ -59,6 +59,7 @@ COPY foundation/Events/src/Core/Elsa.Events.Core.csproj foundation/Events/src/Co
 COPY foundation/Expressions/src/Core/Elsa.Expressions.Core.csproj foundation/Expressions/src/Core/packages.lock.json foundation/Expressions/src/Core/
 COPY foundation/DataProtection/src/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj foundation/DataProtection/src/EntityFrameworkCore/packages.lock.json foundation/DataProtection/src/EntityFrameworkCore/
 COPY foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj foundation/Hosting/src/Elsa.Foundation.Hosting/packages.lock.json foundation/Hosting/src/Elsa.Foundation.Hosting/
+COPY foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj foundation/Hosting/src/Metrics/packages.lock.json foundation/Hosting/src/Metrics/
 COPY foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj foundation/Identity/src/Core/packages.lock.json foundation/Identity/src/Core/
 COPY foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj foundation/Identity/src/Elsa.Foundation.Identity/packages.lock.json foundation/Identity/src/Elsa.Foundation.Identity/
 COPY modules/Identity/src/OpenIddict/EntityFrameworkCore/Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj modules/Identity/src/OpenIddict/EntityFrameworkCore/packages.lock.json modules/Identity/src/OpenIddict/EntityFrameworkCore/
@@ -69,7 +70,6 @@ COPY foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj foundation/Modul
 COPY foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj foundation/Modularity/src/EntityFrameworkCore/packages.lock.json foundation/Modularity/src/EntityFrameworkCore/
 COPY foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj foundation/Modularity/src/Nuplane/packages.lock.json foundation/Modularity/src/Nuplane/
 COPY foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj foundation/Persistence/src/EntityFrameworkCore/packages.lock.json foundation/Persistence/src/EntityFrameworkCore/
-COPY foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj foundation/Persistence/src/AzureIdentity/packages.lock.json foundation/Persistence/src/AzureIdentity/
 COPY foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj foundation/Persistence/src/Core/packages.lock.json foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj foundation/Persistence/src/Schema/packages.lock.json foundation/Persistence/src/Schema/
 COPY foundation/Pipelines/src/Core/Elsa.Pipelines.Core.csproj foundation/Pipelines/src/Core/packages.lock.json foundation/Pipelines/src/Core/
@@ -101,6 +101,7 @@ COPY foundation/Events/src/Core/ foundation/Events/src/Core/
 COPY foundation/Expressions/src/Core/ foundation/Expressions/src/Core/
 COPY foundation/DataProtection/src/EntityFrameworkCore/ foundation/DataProtection/src/EntityFrameworkCore/
 COPY foundation/Hosting/src/Elsa.Foundation.Hosting/ foundation/Hosting/src/Elsa.Foundation.Hosting/
+COPY foundation/Hosting/src/Metrics/ foundation/Hosting/src/Metrics/
 COPY foundation/Identity/src/Core/ foundation/Identity/src/Core/
 COPY foundation/Identity/src/Elsa.Foundation.Identity/ foundation/Identity/src/Elsa.Foundation.Identity/
 COPY modules/Identity/src/OpenIddict/EntityFrameworkCore/ modules/Identity/src/OpenIddict/EntityFrameworkCore/
@@ -112,7 +113,6 @@ COPY foundation/Modularity/src/EntityFrameworkCore/ foundation/Modularity/src/En
 COPY foundation/Modularity/src/Nuplane/ foundation/Modularity/src/Nuplane/
 COPY foundation/Modularity/src/Planning/ foundation/Modularity/src/Planning/
 COPY foundation/Persistence/src/EntityFrameworkCore/ foundation/Persistence/src/EntityFrameworkCore/
-COPY foundation/Persistence/src/AzureIdentity/ foundation/Persistence/src/AzureIdentity/
 COPY foundation/Persistence/src/Core/ foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/ foundation/Persistence/src/Schema/
 COPY foundation/Pipelines/src/Core/ foundation/Pipelines/src/Core/

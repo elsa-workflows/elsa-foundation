@@ -56,7 +56,6 @@ using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Elsa.Modularity.Nuplane.Extensions;
 using Elsa.Modularity.Nuplane.Services;
-using Elsa.Persistence.AzureIdentity;
 using Elsa.Primitives.Hosting;
 using Elsa.Secrets.Attention;
 using Elsa.Serialization.Newtonsoft;
@@ -123,10 +122,6 @@ builder.Configuration
     .AddCommandLine(args);
 var configuration = builder.Configuration;
 WorkbenchRuntimeProfile.Configure(configuration, builder.Environment, args);
-
-// Databases that sign in with an Azure identity instead of a password. The host's own stores need it before any package loads.
-if (configuration.GetValue<bool>("Elsa:Persistence:AzureIdentity:Enabled"))
-    builder.Services.AddAzureDatabaseIdentity();
 
 // Opt-in cold-start phase instrument. Null unless Elsa:Boot:PhaseTiming:Enabled is set, so the host
 // registers no boot services and pays nothing when the switch is off. When on, the timeline is a root singleton

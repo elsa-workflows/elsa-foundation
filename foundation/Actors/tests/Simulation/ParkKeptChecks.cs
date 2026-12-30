@@ -1116,7 +1116,6 @@ internal static class ParkKeptChecks
         await CheckRecoverKeptEvents(count: 1, revoke: false, check, repeatPublication: true);
         await CheckRecoverKeptEvents(count: 1, revoke: false, check, retryBeforeOpen: true);
         await CheckRecoverKeptEvents(count: 1, revoke: false, check, zeroWindow: true);
-        await CheckRecoverKeptEvents(count: 4096, revoke: false, check, probePageWork: true);
         await CheckFailedCatchUp(check, recoverAfterFailure: false);
         await CheckFailedCatchUp(check, recoverAfterFailure: true);
         await CheckFailedCatchUp(check, recoverAfterFailure: false, delayedResponse: true);
@@ -1411,13 +1410,12 @@ internal static class ParkKeptChecks
             { Tenant = scope.Tenant });
 
     private static async Task CheckRecoverKeptEvents(int count, bool revoke, Action<bool, string> check, bool byteCut = false,
-        bool sweepBackstep = false, bool repeatPublication = false, bool probePageWork = false,
+        bool sweepBackstep = false, bool repeatPublication = false,
         bool retryBeforeOpen = false, bool zeroWindow = false)
     {
         const long initial = 1_701_400_030_200;
         var now = initial;
-        var comparisons = probePageWork ? new EventKeyComparisons() : null;
-        var store = new InMemoryStore(1, () => now, Flaw.None, comparisons ?? StringComparer.Ordinal);
+        var store = new InMemoryStore(1, () => now);
         var probe = new KeepingRecoveryProbe();
         var scope = ContractScopes.Bind("recover-kept-event");
         var verifyCollisions = count == 171;
@@ -1446,7 +1444,7 @@ internal static class ParkKeptChecks
         await ingress.SendAsync(scope, target, "fault", "fault");
         await Pump(owner);
         var parked = await new ActorList(store, 10).GetAsync(scope, target.Actor);
-        var publisher = new ActorCore.Target.Event(probePageWork ? "Approval" : "approval");
+        var publisher = new ActorCore.Target.Event("approval");
         string[] expected = [.. Enumerable.Range(0, count).Select(index => $"owed-{index:D4}")];
         foreach (var eventId in expected)
             await StoreMatchedEvent(store, scope, publisher.CorrelationKey, eventId,
@@ -1543,7 +1541,6 @@ internal static class ParkKeptChecks
                 CheckCatchUpCollision(store, worker.Fences.Single(), step, successorCollision, Unchanged, "page successor", check);
                 CheckCatchUpCollision(store, worker.Fences.Single(), step, generated with { Kind = "ordinary" }, Unchanged, "event delivery", check);
             }
-            var comparisonsBefore = comparisons?.Count ?? 0;
             await worker.PollAsync();
             await worker.FlushAsync();
             await worker.MeetAsync();
@@ -1556,13 +1553,6 @@ internal static class ParkKeptChecks
                 nextPage.Entitlement == originalTicket.ParkCatchUp.Entitlement;
             check(paged, byteCut ? "a single event above the byte allowance goes alone in its fenced catch-up step" :
                 "one fenced catch-up step commits a bounded page and a distinct successor with the same entitlement");
-            if (comparisons is not null)
-            {
-                var used = comparisons.Count - comparisonsBefore;
-                check(paged && used <= 2 * ParkLimits.PageRows + 4,
-                    $"a folded-key page over 4,096 events uses its index ({used} equality probes)");
-                return;
-            }
             if (!paged) return;
 
             var oldFence = worker.Fences.Single();
@@ -3426,19 +3416,6 @@ internal static class ParkKeptChecks
         public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
         public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
-    }
-
-    private sealed class EventKeyComparisons : StringComparer
-    {
-        public int Count { get; private set; }
-        public override int Compare(string? left, string? right) => OrdinalIgnoreCase.Compare(left, right);
-        public override int GetHashCode(string value) => OrdinalIgnoreCase.GetHashCode(value);
-
-        public override bool Equals(string? left, string? right)
-        {
-            Count++;
-            return OrdinalIgnoreCase.Equals(left, right);
-        }
     }
 
     private sealed class RestorePlanProbe : ActorCore.IActorType

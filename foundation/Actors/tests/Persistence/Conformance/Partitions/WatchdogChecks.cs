@@ -28,7 +28,7 @@ public static class WatchdogChecks
         ("counting retake", s => s.RetakeAsync([new(0, 1, 0)], "n", Lease, countDeaths: true).AsTask()),
         ("poll", s => s.PollAsync(0, 1, Lease, 1).AsTask()),
         ("set poll", s => s.PollAsync([], Lease, 1).AsTask()), ("load", s => s.LoadAsync([]).AsTask()),
-        ("actor load", s => s.LoadActorsAsync([]).AsTask()), ("node heartbeat", s => s.NodeHeartbeatAsync("n", Lease, Lease).AsTask()),
+        ("node heartbeat", s => s.NodeHeartbeatAsync("n", Lease, Lease).AsTask()),
         ("membership heartbeat", s => s.HeartbeatAsync("n", Lease).AsTask()),
     ];
 

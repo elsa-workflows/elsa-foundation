@@ -74,18 +74,11 @@ internal static class LeaseChecks
         await GenerationSamplingChecks.Run(Check);
         await CheckLoadAfterEviction(Check);
         await CheckLoadDuringUnrelatedEvictions(Check);
-        await CheckMissingAliasDuringLoad(Check);
         await CheckConcurrentProcessDeaths(Check);
-        await CheckAliasLoadProgress(Check);
-        await CheckChangedAliasSnapshot(Check);
-        await CheckResidentAliasBirth(Check);
-        await CheckSettledAliasMiss(Check);
-        await CheckComparedBirths(Check);
+        await CheckPolledStarts(Check);
         await CheckRecreatedNeighbors(Check);
-        await CheckFutureMintedName(Check);
-        await CheckMergedSpellings(Check);
         await CheckStarterAmbient(Check);
-        await CheckEphemeralDuringAliasRetry(Check);
+        await CheckEphemeralDuringLoad(Check);
         const string id = "0/subject";
         long time = 100;
         var store = new InMemoryStore(1, () => time);
@@ -344,40 +337,7 @@ internal static class LeaseChecks
         reply.SetResult();
         await lookup;
         check(owner.Evicted == 16 && !owner.NeedsLoad && owner.Ready.Contains(requested.Id) && wire.LoadCalls == 1,
-            "unrelated evictions preserve the pending ordinal lookup and its delivery");
-    }
-
-    private static async Task CheckMissingAliasDuringLoad(Action<bool, string> check)
-    {
-        foreach (var capacity in new[] { 0, 1 })
-        {
-            var store = new InMemoryStore(1, () => 100);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("alias-read", 0, wire, new WorkflowInstance([new Counter()]),
-                new() { MaxInstances = capacity, Monotonic = () => 100 });
-            await new DurableHost([owner]).ActivateAsync(0);
-            var requested = InstanceRef.In(0, "novel");
-            var actual = InstanceRef.In(0, "NOVEL");
-            owner.Post(new("pending", requested, "wake"));
-            var reply = new TaskCompletionSource();
-            wire.AfterLoad = _ => reply.Task;
-            var missing = owner.LoadAsync();
-            owner.Post(new("create", actual, "add", Json.Write(new Add("one")), Start: Counter.Spec), fresh: true);
-            owner.RunTurn(actual.Id);
-            await owner.FlushAsync();
-            var evicted = owner.Instances.All(s => s.Id != actual.Id);
-            owner.Post(new("after-commit", requested, "add", Json.Write(new Add("two"))));
-            reply.SetResult();
-            await missing;
-            var retry = owner.NeedsLoad;
-            await owner.LoadAsync();
-            owner.RunTurn(actual.Id);
-            await owner.FlushAsync();
-            var row = store.Instances[actual.Id];
-            check(evicted == (capacity == 0) && retry && wire.LoadCalls == 2 && row.Revision == 2 &&
-                Json.Read<CounterState>(row.State).Ids.SequenceEqual(["create", "after-commit"]) && !owner.Messages.Any(),
-                $"a fresh equivalent spelling invalidates an earlier miss, evicted={evicted}, retried={retry}, revision={row.Revision}");
-        }
+            "unrelated evictions preserve the pending lookup and its delivery");
     }
 
     private static async Task CheckConcurrentProcessDeaths(Action<bool, string> check)
@@ -404,132 +364,24 @@ internal static class LeaseChecks
             $"both lethal-job owners stop before a completion can advance either row: stopped={stopped}, settlement={result ?? "healthy"}");
     }
 
-    private static async Task CheckAliasLoadProgress(Action<bool, string> check)
-    {
-        foreach (var mode in new[] { "existing", "alternate-spelling", "missing" })
-        {
-            var store = new InMemoryStore(1, () => 100);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("arrival", 0, wire, new WorkflowInstance([new Counter()]),
-                new() { MaxInstances = 0, Monotonic = () => 100 });
-            await new DurableHost([owner]).ActivateAsync(0);
-            var target = InstanceRef.In(0, "established");
-            var requested = mode == "alternate-spelling" ? InstanceRef.In(0, "ESTABLISHED") : target;
-            if (mode != "missing")
-            {
-                owner.Post(new("seed", target, "add", Json.Write(new Add("seed")), Start: Counter.Spec), fresh: true);
-                owner.RunTurn(target.Id);
-                await owner.FlushAsync();
-            }
-            var input = new Message("durable", requested, "add", Json.Write(new Add("work")), Start: mode == "missing" ? Counter.Spec : null);
-            await store.AddAsync(input);
-            await owner.PollAsync();
-            var arrivals = 0;
-            wire.AfterLoad = _ =>
-            {
-                var other = InstanceRef.In(0, $"other-{++arrivals}");
-                owner.Post(new($"other-{arrivals}", other, "add", Json.Write(new Add("arrived")), Start: Counter.Spec), fresh: true);
-                return Task.CompletedTask;
-            };
-            for (var pass = 0; pass < 3 && store.Messages.ContainsKey(input.InboxKey); pass++) await owner.RunAsync();
-            var applied = store.Instances.GetValueOrDefault(target.Id);
-            var reads = wire.LoadCalls;
-            var progressed = applied is not null && Json.Read<CounterState>(applied.State).Ids.SequenceEqual(
-                mode == "missing" ? ["durable"] : new[] { "seed", "durable" });
-            wire.AfterLoad = null;
-            await owner.RunAsync();
-            await owner.RunAsync();
-            check(progressed && reads == 2 && arrivals == 2 && store.Instances.Count == 3 && !owner.Messages.Any(),
-                $"durable {mode} target advances during unrelated alias arrivals: reads={reads}, target revision={applied?.Revision}, drained rows={store.Instances.Count}");
-        }
-    }
-
-    private static async Task CheckChangedAliasSnapshot(Action<bool, string> check)
-    {
-        var store = new InMemoryStore(1, () => 100);
-        var wire = DelayedCommit.CaseInsensitive(store);
-        await using var owner = new Worker("alias-snapshot", 0, wire, new WorkflowInstance([new Counter()]),
-            new() { MaxInstances = 0, Monotonic = () => 100 });
-        await new DurableHost([owner]).ActivateAsync(0);
-        var canonical = InstanceRef.In(0, "SAVED");
-        var alias = InstanceRef.In(0, "saved");
-        owner.Post(new("first", canonical, "add", Json.Write(new Add("first")), Start: Counter.Spec), fresh: true);
-        owner.RunTurn(canonical.Id);
-        await owner.FlushAsync();
-        owner.Post(new("update", canonical, "add", Json.Write(new Add("update"))));
-        await owner.LoadAsync();
-        owner.Post(new("alias", alias, "add", Json.Write(new Add("alias"))));
-        var reply = new TaskCompletionSource();
-        wire.AfterLoad = _ => reply.Task;
-        var stale = owner.LoadAsync(); // sees the persisted r1 through the alternate spelling
-        owner.RunTurn(canonical.Id);
-        await owner.FlushAsync(); // installs and evicts r2
-        owner.Post(new("after", alias, "add", Json.Write(new Add("after"))));
-        reply.SetResult();
-        await stale;
-        var retried = owner.NeedsLoad;
-        await owner.LoadAsync();
-        var installed = owner.Instances.Single(i => i.Id == canonical.Id).Row?.Revision;
-        owner.RunTurn(canonical.Id);
-        await owner.FlushAsync();
-        var row = store.Instances[canonical.Id];
-        check(retried && installed == 2 && row.Revision == 3 && Json.Read<CounterState>(row.State).Ids.SequenceEqual(["first", "update", "alias", "after"]),
-            $"a positive alias lookup cannot restore a committed and evicted predecessor: retried={retried}, installed={installed}, final={row.Revision}");
-    }
-
-    private static async Task CheckResidentAliasBirth(Action<bool, string> check)
-    {
-        foreach (var order in new[] { "commit-before-read", "commit-during-read", "reply-before-commit" })
-        foreach (var capacity in new[] { 0, 3 })
-        {
-            var store = new InMemoryStore(1, () => 100);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("resident", 0, wire, new WorkflowInstance([new Counter()]),
-                new() { MaxInstances = capacity, Monotonic = () => 100 });
-            await new DurableHost([owner]).ActivateAsync(0);
-            var lower = InstanceRef.In(0, "novel");
-            var upper = InstanceRef.In(0, "NOVEL");
-            owner.Post(new("future", lower, "wake", Due: 100_000));
-            await owner.LoadAsync();
-            owner.Post(new("create", upper, "add", Json.Write(new Add("first")), Start: Counter.Spec), fresh: true);
-            owner.RunTurn(upper.Id);
-            owner.Post(new("unrelated", InstanceRef.In(0, "other"), "wake", Due: 100_000));
-            if (order == "commit-before-read") await owner.FlushAsync();
-            var release = new TaskCompletionSource();
-            wire.AfterLoad = _ => release.Task;
-            var read = owner.LoadAsync();
-            if (order == "commit-during-read") await owner.FlushAsync();
-            if (order == "reply-before-commit") { release.SetResult(); await read; await owner.FlushAsync(); }
-            owner.Post(new("after", upper, "add", Json.Write(new Add("second"))));
-            if (!release.Task.IsCompleted) { release.SetResult(); await read; }
-            for (var pass = 0; pass < 4; pass++) await owner.RunAsync();
-            var result = store.Instances[upper.Id];
-            check(result.Revision == 2 && Json.Read<CounterState>(result.State).Ids.SequenceEqual(["create", "after"]) &&
-                !owner.Messages.Any(m => m.Id == new Message("after", upper, "add").InboxKey),
-                $"a resident alias miss preserves the real birth and following input: {order}, capacity={capacity}, revision={result.Revision}");
-        }
-    }
-
     private static async Task CheckStarterAmbient(Action<bool, string> check)
     {
-        foreach (var alias in new[] { false, true })
         foreach (var posted in new[] { false, true })
         {
             long time = 100;
             var store = new InMemoryStore(1, () => time);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("ambient", 0, wire, new WorkflowInstance([new Http(0, (_, _) => new((object?)null))]),
+            await using var owner = new Worker("ambient", 0, store, new WorkflowInstance([new Http(0, (_, _) => new((object?)null))]),
                 new() { Monotonic = () => time });
             await new DurableHost([owner]).ActivateAsync(0);
-            var id = InstanceRef.In(0, "ACTOR"); var route = alias ? InstanceRef.In(0, "actor") : id;
+            var id = InstanceRef.In(0, "actor");
             owner.Post(new("start", id, Kinds.Start, Start: Http.Spec(Http.Wait) with { Creation = new(1, 0, "g1") }),
                 fresh: true, ambient: Http.StarterAmbient(id, 1, 0));
             await Pump(owner);
-            var future = new Message("future", route, Kinds.Start, TargetCreation: 2, Due: time + 2000,
+            var future = new Message("future", id, Kinds.Start, TargetCreation: 2, Due: time + 2000,
                 Start: Http.Spec(Http.Respond) with { Creation = new(2, 1, "g2") });
             if (posted) owner.Post(future, ambient: Http.StarterAmbient(id, 2, 0));
             else { await store.AddAsync(future); await owner.PollAsync(); }
-            owner.Post(new("join", route, "resume", TargetCreation: 1));
+            owner.Post(new("join", id, "resume", TargetCreation: 1));
             await Pump(owner); time += 350; await Pump(owner);
             var first = store.Instances[id.Id];
             owner.Post(new("retire", id, Kinds.Delete, TargetCreation: 1)); await Pump(owner);
@@ -538,7 +390,7 @@ internal static class LeaseChecks
             check(first.Creation == 1 && first.Status == InstanceStatus.Finished &&
                 Json.Read<HttpState>(first.State).Ambient.SequenceEqual(["seen@0", "seen@0", "seen@0"]) &&
                 next.Creation == 2 && Json.Read<HttpState>(next.State).Ambient.SequenceEqual(posted ? ["seen@0"] : Array.Empty<string>()),
-                $"ambient follows the selected creator across a resume and a pending successor, alias={alias}, local successor={posted}");
+                $"ambient follows the selected creator across a resume and a pending successor, local successor={posted}");
         }
 
         static async Task Pump(Worker owner)
@@ -547,58 +399,13 @@ internal static class LeaseChecks
         }
     }
 
-    private static async Task CheckSettledAliasMiss(Action<bool, string> check)
-    {
-        foreach (var delivery in new[] { "posted", "polled", "due", "before-ack" })
-        foreach (var capacity in new[] { 0, 3 })
-        {
-            long time = 100;
-            var store = new InMemoryStore(1, () => time);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("completed-miss", 0, wire, new WorkflowInstance([new Counter()]),
-                new() { MaxInstances = capacity, Monotonic = () => time });
-            await new DurableHost([owner]).ActivateAsync(0);
-            var lower = InstanceRef.In(0, "novel");
-            var actual = InstanceRef.In(0, "NOVEL");
-            var after = new Message("after", lower, "add", Json.Write(new Add("second")));
-            owner.Post(delivery == "due" ? after with { Due = time + 50 } : new("future", lower, "wake", Due: time + 5_000));
-            await owner.RunAsync();
-            var resident = owner.Instances.Any(s => s.Id == lower.Id && s.Row is null);
-            owner.Post(new("create", actual, "add", Json.Write(new Add("first")), Start: Counter.Spec), fresh: true);
-            owner.RunTurn(actual.Id);
-            wire.DelayNext = delivery == "before-ack";
-            var flush = owner.FlushAsync();
-            if (delivery == "before-ack") await wire.Landed.Task;
-            else await flush;
-            var birth = store.Instances[actual.Id].Revision;
-            var dormant = !owner.NeedsLoad && wire.LoadCalls == 1;
-            if (delivery == "due") time += 50;
-            else if (delivery == "polled") { await store.AddAsync(after); await owner.PollAsync(); }
-            else owner.Post(after);
-            var needsRead = owner.NeedsLoad;
-            if (delivery == "before-ack")
-            {
-                await owner.LoadAsync();
-                owner.RunTurn(lower.Id);
-                wire.Reply.SetResult();
-                await flush;
-            }
-            for (var pass = 0; pass < 4; pass++) await owner.RunAsync();
-            var row = store.Instances[actual.Id];
-            check(resident && birth == 1 && dormant && needsRead && row.Revision == 2 &&
-                Json.Read<CounterState>(row.State).Ids.SequenceEqual(["create", "after"]) &&
-                !owner.Messages.Any(m => m.Id == after.InboxKey) && (!store.Messages.TryGetValue(after.InboxKey, out var input) || input.Done),
-                $"completed alias miss revalidates {delivery} work after physical birth, capacity={capacity}, dormant={dormant}, requested={needsRead}, revision={row.Revision}");
-        }
-    }
-
-    private static async Task CheckComparedBirths(Action<bool, string> check)
+    private static async Task CheckPolledStarts(Action<bool, string> check)
     {
         foreach (var traffic in new[] { false, true })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("compared", 0, wire, new WorkflowInstance([new Counter()]),
+            var wire = new DelayedCommit(store);
+            await using var owner = new Worker("polled", 0, wire, new WorkflowInstance([new Counter()]),
                 new() { MaxBatch = 500, PollLimit = 500, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
             Message Start(string name) => new(name, InstanceRef.In(0, name), "add", Json.Write(new Add(name)), Start: Counter.Spec);
@@ -619,37 +426,9 @@ internal static class LeaseChecks
             var complete = waiting.All(m => store.Instances.TryGetValue(m.Target.Id, out var row) && row.Revision == 1 &&
                 Json.Read<CounterState>(row.State).Ids.SequenceEqual([m.Id]) && store.Messages.GetValueOrDefault(m.InboxKey) is not { Done: false });
             var fresh = !traffic || store.Instances.Count == 3;
-            check(complete && fresh && wire.LoadCalls - reads == 1,
-                $"distinct compared starts complete in two ordinary passes, traffic={traffic}, completed={complete}, rows={store.Instances.Count}, additional lookups={wire.LoadCalls - reads}");
-        }
-    }
-
-    private static async Task CheckFutureMintedName(Action<bool, string> check)
-    {
-        foreach (var durable in new[] { false, true })
-        foreach (var mode in new[] { "new input spelling", "physical spelling", "pending future Start" })
-        {
-            var store = new InMemoryStore(1, () => 100);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            await using var owner = new Worker("future-start", 0, wire, new WorkflowInstance([new Counter()]), new() { Monotonic = () => 100 });
-            await new DurableHost([owner]).ActivateAsync(0);
-            var physical = InstanceRef.In(0, "novel"); var minted = InstanceRef.In(0, "NOVEL");
-            owner.Post(new("future-wake", physical, "wake", Due: 100_000));
-            await owner.RunAsync();
-            var planned = new Message("planned", minted, Kinds.Start, Start: Counter.Spec, Due: 90_000);
-            if (mode != "new input spelling") owner.Post(planned, fresh: true);
-            await store.AddAsync(new("creator", physical, "add", Json.Write(new Add("first")), Start: Counter.Spec));
-            await owner.PollAsync();
-            for (var pass = 0; pass < 3; pass++) await owner.RunAsync();
-            var actualBirth = store.Instances[physical.Id].Revision == 1;
-            var target = mode == "physical spelling" ? physical : minted;
-            var after = new Message("after", target, "add", Json.Write(new Add("second")));
-            if (durable) { await store.AddAsync(after); await owner.PollAsync(); } else owner.Post(after);
-            for (var pass = 0; pass < 3; pass++) await owner.RunAsync();
-            var row = store.Instances[physical.Id];
-            check(actualBirth && store.Instances.Count == 1 && row.Revision == 2 && Json.Read<CounterState>(row.State).Ids.SequenceEqual(["creator", "after"]) &&
-                store.Messages.GetValueOrDefault(after.InboxKey) is not { Done: false } && (mode == "new input spelling" || owner.Messages.Any(i => i.Id == planned.InboxKey)),
-                $"ordinary input observes an equivalent birth before the minted Start is due, {mode}, durable={durable}, revision={row.Revision}");
+            // With traffic the one start is for an id whose lookup already found no row: the owner starts it without asking again.
+            check(complete && fresh && wire.LoadCalls - reads == (traffic ? 0 : 1),
+                $"polled starts complete in two ordinary passes, with one lookup for those not looked up yet, traffic={traffic}, completed={complete}, rows={store.Instances.Count}, additional lookups={wire.LoadCalls - reads}");
         }
     }
 
@@ -658,7 +437,7 @@ internal static class LeaseChecks
         foreach (var mode in new[] { "no traffic", "early target", "late target" })
         {
             var store = new InMemoryStore(1, () => 100);
-            var wire = DelayedCommit.CaseInsensitive(store);
+            var wire = new DelayedCommit(store);
             await using var owner = new Worker("reuse", 0, wire, new WorkflowInstance([new Counter()]), new() { MaxInstances = 100, Monotonic = () => 100 });
             await new DurableHost([owner]).ActivateAsync(0);
             var neighbors = Enumerable.Range(0, 3).Select(n => InstanceRef.In(0, $"middle-{n}")).ToArray();
@@ -702,55 +481,14 @@ internal static class LeaseChecks
             check(correct && store.Instances.GetValueOrDefault(victim.Id) is { Revision: 1 } row && Json.Read<CounterState>(row.State).Ids.SequenceEqual(["waiting"]) &&
                 store.Messages.GetValueOrDefault(input.InboxKey) is not { Done: false } && wire.LoadCalls - reads == 1 &&
                 neighbors.All(id => store.Instances[id.Id].Creation == (mode == "no traffic" ? 1 : 5)),
-                $"qualified recreations preserve progress at an unrelated physical key, {mode}, waiting applied={store.Instances.ContainsKey(victim.Id)}, lookups={wire.LoadCalls - reads}");
+                $"qualified recreations preserve progress at an unrelated id, {mode}, waiting applied={store.Instances.ContainsKey(victim.Id)}, lookups={wire.LoadCalls - reads}");
         }
     }
 
-    private static async Task CheckMergedSpellings(Action<bool, string> check)
-    {
-        foreach (var keepPhysical in new[] { false, true })
-        {
-            long time = 100;
-            var store = new InMemoryStore(1, () => time);
-            var wire = DelayedCommit.CaseInsensitive(store);
-            var lookup = wire.AliasLookup!;
-            string[] requested = [];
-            wire.AliasLookup = names => { requested = [.. names]; return lookup(names); };
-            await using var owner = new Worker("rekey", 0, wire, new WorkflowInstance([new Counter()]), new() { MaxInstances = 0, Monotonic = () => time });
-            await new DurableHost([owner]).ActivateAsync(0);
-            var names = new[] { "role", "ROLE", "rOLE", "Role" }.Select(name => InstanceRef.In(0, name)).ToArray();
-            var actual = names[^1];
-            Message AddAt(string key, InstanceRef id, long? due = null) => new(key, id, "add", Json.Write(new Add(key)), Due: due, TargetCreation: 1);
-            for (var i = 0; i < names.Length - 1; i++) owner.Post(AddAt($"due-{i}", names[i], time + 1));
-            await owner.RunAsync(); // one absent canonical group with two known aliases
-            owner.Post(AddAt("birth", actual) with { Start = Counter.Spec with { Creation = new(1, 0, "first") } }, fresh: true);
-            if (keepPhysical) owner.Post(AddAt("pinned", actual, time + 1));
-            await owner.RunAsync();
-            owner.Post(AddAt("resolve", names[0])); await owner.RunAsync();
-            var reads = wire.LoadCalls;
-            for (var i = 0; i < names.Length; i++) owner.Post(AddAt($"hot-{i}", names[i]));
-            await owner.RunAsync(); time++; await owner.RunAsync();
-            var ids = Json.Read<CounterState>(store.Instances[actual.Id].State).Ids;
-            var hot = reads == wire.LoadCalls && ids.Distinct().Count() == ids.Count && ids.Count == (keepPhysical ? 10 : 9);
-            // After eviction every spelling must reach the provider under its original name.
-            for (var i = 0; i < names.Length; i++) owner.Post(AddAt($"again-{i}", names[i]));
-            await owner.RunAsync();
-            var cold = requested.ToHashSet().SetEquals(names.Select(id => id.Id));
-            owner.Post(new("stop", names[1], Kinds.Terminate, TargetCreation: 1)); await owner.RunAsync();
-            owner.Post(new("erase", names[2], Kinds.Delete, TargetCreation: 1)); await owner.RunAsync();
-            owner.Post(new("reborn", names[0], "add", Json.Write(new Add("new")), TargetCreation: 2,
-                Start: Counter.Spec with { Creation = new(2, 1, "next") })); await owner.RunAsync();
-            var row = store.Instances[actual.Id];
-            check(hot && cold && row.Creation == 2 && row.Revision == 1 && Json.Read<CounterState>(row.State).Ids.SequenceEqual(["reborn"]) &&
-                store.Instances.Count == 1 && !owner.Messages.Any(),
-                $"rekeying retains every hot alias, evicts the entire group and recreates one actor; cached physical={keepPhysical}, hot={hot}, original lookups={cold}");
-        }
-    }
-
-    private static async Task CheckEphemeralDuringAliasRetry(Action<bool, string> check)
+    private static async Task CheckEphemeralDuringLoad(Action<bool, string> check)
     {
         var store = new InMemoryStore(1, () => 100);
-        var wire = DelayedCommit.CaseInsensitive(store);
+        var wire = new DelayedCommit(store);
         await using var owner = new Worker("inline", 0, wire, new WorkflowInstance([new Counter(), new Sequence()]),
             new() { MaxInstances = 0, Monotonic = () => 100 });
         await new DurableHost([owner]).ActivateAsync(0);
@@ -768,9 +506,9 @@ internal static class LeaseChecks
         await owner.RunAsync();
         await owner.RunAsync();
         var row = store.Instances[target.Id];
-        check(standalone && arrivals == 2 && wire.LoadCalls == 2 && wire.CommitCalls == 2 &&
+        check(standalone && arrivals == 1 && wire.LoadCalls == 1 && wire.CommitCalls == 2 &&
             row.Revision == 2 && store.Instances.Count == 1 && !owner.Messages.Any() && !owner.NeedsLoad,
-            $"minted inline Ephemeral actors finish without their own read or commit during a positive retry: standalone={standalone}, lookups={wire.LoadCalls}, commits={wire.CommitCalls}, arrivals={arrivals}");
+            $"an inline Ephemeral actor finishes without a read or commit of its own, also one that arrives during a lookup: standalone={standalone}, lookups={wire.LoadCalls}, commits={wire.CommitCalls}, arrivals={arrivals}");
     }
 
     private static async Task CheckLoadAfterEviction(Action<bool, string> check)

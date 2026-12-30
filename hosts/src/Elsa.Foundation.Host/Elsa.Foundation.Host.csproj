@@ -19,6 +19,7 @@
     <ProjectReference Include="../../../foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="../../../foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
     <ProjectReference Include="../../../foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+    <ProjectReference Include="../../../foundation/Hosting/src/Metrics/Elsa.Foundation.Hosting.Metrics.csproj" />
 
     <!-- CShells: AddCShellsAspNetCore, MapShells, per-shell IMiddlewareShellFeature (auto re-composed per
          generation on reload — hot, no restart). Brings CShells.Abstractions + CShells.AspNetCore.Abstractions
@@ -102,8 +103,6 @@
     <!-- Root token storage serves every shell that opts into OpenIddict. Its shell feature arrives from the feed. -->
     <ProjectReference Include="../../../modules/Identity/src/OpenIddict/EntityFrameworkCore/Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj" />
-    <!-- Signs in to a database with an Azure identity. Here and not in a package, because the host's own stores connect before packages load. -->
-    <ProjectReference Include="../../../foundation/Persistence/src/AzureIdentity/Elsa.Persistence.AzureIdentity.csproj" />
     <!-- Keep the IdentityModel contracts shared with feed-loaded authentication packages at the ASP.NET auth version. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <!-- The package runtime shares Microsoft.Extensions assemblies carried by the host. Keep HTTP diagnostics on one version. -->

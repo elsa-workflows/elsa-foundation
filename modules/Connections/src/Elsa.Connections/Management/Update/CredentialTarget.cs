@@ -1,6 +1,9 @@
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Credentials;
 using Elsa.Connections.Http;
 
 namespace Elsa.Connections.Management.Update;
@@ -11,60 +14,27 @@ namespace Elsa.Connections.Management.Update;
 /// </summary>
 internal static class CredentialTarget
 {
-    public static bool Changes(ConnectionDocument document, IDictionary<string, string> nextSettings)
+    public static bool Changes(ConnectionDocument document, IDictionary<string, string> nextSettings,
+        IConnectionTypeProvider type, IAuthenticationSchemeProvider scheme)
     {
-        if (!HasBoundExistingCredential(document))
-            return false;
+        var previous = new Dictionary<string, string>(document.Definition.Settings, StringComparer.OrdinalIgnoreCase);
+        var next = new Dictionary<string, string>(nextSettings, StringComparer.OrdinalIgnoreCase);
+        return document.Definition.SecretFields.Any(field => IsBoundFromElsewhere(field.Value) &&
+            (!DestinationsEqual(Destinations(field.Key, previous), Destinations(field.Key, next)) ||
+             // The destinations of a scheme that already uses plain HTTP elsewhere don't show that the requests start to.
+             HttpConnectionHostGuard.AllowsInsecureHttp(previous) != HttpConnectionHostGuard.AllowsInsecureHttp(next)));
 
-        return !SettingEquals(document.Definition.Settings, nextSettings, HttpConnectionSettingKeys.AllowedHosts)
-            || !OriginsEqual(document.Definition.Settings, nextSettings)
-            || !InsecureFlagsEqual(document.Definition.Settings, nextSettings);
+        CredentialDestinations Destinations(string fieldName, Dictionary<string, string> settings) =>
+            ConnectionDestinations.Of(fieldName, type, scheme, settings);
     }
 
-    private static bool HasBoundExistingCredential(ConnectionDocument document)
-    {
-        foreach (var field in document.Definition.SecretFields.Values)
-        {
-            if (!string.IsNullOrWhiteSpace(field.NamedCredentialName) ||
-                string.Equals(field.SourceKind, ConnectionCredentialSourceKinds.NamedCredential, StringComparison.OrdinalIgnoreCase))
-                return true;
+    private static bool IsBoundFromElsewhere(ConnectionSecretField field) =>
+        !string.IsNullOrWhiteSpace(field.NamedCredentialName) || !string.IsNullOrWhiteSpace(field.SecretName) && !field.IsOwnedSecret;
 
-            if (!string.IsNullOrWhiteSpace(field.SecretName) && !field.IsOwnedSecret)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool OriginsEqual(IDictionary<string, string> previous, IDictionary<string, string> next)
-    {
-        var hasPrevious = TryBaseUri(previous, out var previousUri);
-        var hasNext = TryBaseUri(next, out var nextUri);
-        if (hasPrevious && hasNext)
-            return !HttpOrigin.IsCrossOrigin(previousUri, nextUri);
-        return hasPrevious == hasNext;
-    }
-
-    private static bool InsecureFlagsEqual(IDictionary<string, string> previous, IDictionary<string, string> next) =>
-        AllowInsecure(previous) == AllowInsecure(next);
-
-    private static bool SettingEquals(IDictionary<string, string> previous, IDictionary<string, string> next, string key)
-    {
-        previous.TryGetValue(key, out var left);
-        next.TryGetValue(key, out var right);
-        return string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool AllowInsecure(IDictionary<string, string> settings) =>
-        settings.TryGetValue(HttpConnectionSettingKeys.AllowInsecureHttp, out var flag) &&
-        bool.TryParse(flag, out var allowed) &&
-        allowed;
-
-    private static bool TryBaseUri(IDictionary<string, string> settings, out Uri uri)
-    {
-        uri = null!;
-        return settings.TryGetValue(HttpConnectionSettingKeys.BaseUrl, out var baseUrl) &&
-            !string.IsNullOrWhiteSpace(baseUrl) &&
-            Uri.TryCreate(baseUrl, UriKind.Absolute, out uri!);
-    }
+    // Another port can be another service, so endpoints are compared by origin and not only by host.
+    private static bool DestinationsEqual(CredentialDestinations previous, CredentialDestinations next) =>
+        previous.AllowInsecureHttp == next.AllowInsecureHttp &&
+        previous.Hosts.Hosts.SequenceEqual(next.Hosts.Hosts, StringComparer.OrdinalIgnoreCase) &&
+        previous.Endpoints.Count == next.Endpoints.Count &&
+        previous.Endpoints.Zip(next.Endpoints).All(pair => !HttpOrigin.IsCrossOrigin(pair.First, pair.Second));
 }

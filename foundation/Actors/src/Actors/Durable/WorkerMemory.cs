@@ -37,7 +37,7 @@ internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights,
 
     // ---- the instances in memory ----
     public readonly InstanceCache Instances = new(flaws);
-    public bool Loading, AliasesChangedDuringLoad, RetryAliases;
+    public bool Loading;
 
     // ---- turns and their commit ----
     public readonly PassTurnSchedule PassTurns = new(turnWeights);

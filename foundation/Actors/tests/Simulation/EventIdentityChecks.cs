@@ -12,9 +12,8 @@ public static class EventIdentityChecks
         foreach (var fill in new[] { '\u0001', '<' })
             await AtNameLimits(fill, check);
         await NativePublicationBoundary(check, create);
-        await PublicationReuse(StringComparer.OrdinalIgnoreCase, check);
-        await PublicationReuse(StringComparer.Ordinal, check);
-        await PublicationReuse(StringComparer.Ordinal, check, slowConsumer: true);
+        await PublicationReuse(check);
+        await PublicationReuse(check, slowConsumer: true);
         await UnsettledTicket(check);
         await CheckAuthoredStep(loseAfter: false, check);
         await CheckAuthoredStep(loseAfter: true, check);
@@ -39,7 +38,7 @@ public static class EventIdentityChecks
         await FoundationEventSendChecks.KeepingSubscription(check);
         await FoundationEventSendChecks.KeepingSubscriptionBatch(check);
         await FoundationEventSendChecks.StartRegistrationCatchUp(check);
-        await FoldedRegistration(check);
+        await ExactRegistration(check);
         await LegacyTicket(doneDelivery: false, check);
         await LegacyTicket(doneDelivery: true, check);
     }
@@ -163,15 +162,15 @@ public static class EventIdentityChecks
             "one byte above the authored payload limit parks the producer without committing a publication ticket");
     }
 
-    private static async Task PublicationReuse(StringComparer equality, Action<bool, string> check, bool slowConsumer = false)
+    private static async Task PublicationReuse(Action<bool, string> check, bool slowConsumer = false)
     {
         var now = 1_701_400_050_000L;
-        var folds = equality == StringComparer.OrdinalIgnoreCase;
-        var label = slowConsumer ? "slow consumer" : folds ? "folded" : "ordinal";
-        var store = new InMemoryStore(1, () => now, Flaw.None, equality)
+        const string key = "events_Order-7";
+        var label = slowConsumer ? "slow consumer" : "prompt consumer";
+        var store = new InMemoryStore(1, () => now)
             { IngressDeduplicationWindow = TimeSpan.FromMilliseconds(20) };
         var scope = ContractScopes.Bind("events");
-        var probe = new Probe(folds ? [("Order-7", "wait"), ("ORDER-7", "WAIT")] : [("Order-7", "wait")]);
+        var probe = new Probe([("Order-7", "wait")]);
         var worker = Owner("first", store, probe);
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
@@ -180,54 +179,42 @@ public static class EventIdentityChecks
         await Pump(active);
 
         var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
-        if (!folds)
-        {
-            await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E", ActorCore.Kinds.Event, "unmatched", options);
-            await MatchPending(worker);
-            check(!store.Messages.Values.Any(row => row.Message.Kind == Kinds.Event),
-                $"{label}: equivalent-looking correlation spellings remain distinct");
-        }
-
-        var firstKey = folds ? "order-7" : "Order-7";
-        var first = await edge.SendAsync(scope, new ActorCore.Target.Event(firstKey), "E", ActorCore.Kinds.Event, null, options);
-        var retry = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), folds ? "e" : "E", ActorCore.Kinds.Event, "retry", options);
+        await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E", ActorCore.Kinds.Event, "unmatched", options);
         await MatchPending(worker);
-        var original = store.FoundationEvents[("events_" + firstKey, "E")];
+        check(!store.Messages.Values.Any(row => row.Message.Kind == Kinds.Event),
+            $"{label}: an event whose key differs in case only does not reach the wait");
+
+        var first = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "E", ActorCore.Kinds.Event, null, options);
+        var retry = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "E", ActorCore.Kinds.Event, "retry", options);
+        await MatchPending(worker);
+        var original = store.FoundationEvents[(key, "E")];
         var rows = store.Messages.Values.Where(row => row.Message.Kind == Kinds.Event).ToArray();
         check(first.Outcome == ActorCore.AdmissionOutcome.Accepted && retry.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             rows is [{ }] && original is { FoundationIncarnation: not null, Payload: null },
-            $"{label}: an in-window retry retains the stored spelling, incarnation and payload");
+            $"{label}: an in-window retry retains the stored incarnation and payload");
         if (rows.Length != 1) return;
 
         var oldKey = rows[0].Message.InboxKey;
         var waits = store.Subscriptions.ToArray();
-        if (folds)
-        {
-            check(waits is [{ Key: "events_Order-7", Wait: "wait" }],
-                "folded: equivalent actor subscriptions keep the first stored wait");
-            waits = waits.Select(wait => wait with { Key = "events_ORDER-7", Wait = "WAIT" }).ToArray();
-        }
-
         var catchUp = await store.KeptMatchesAsync(waits);
         check(catchUp is [var route] && route.Delivery().Message.InboxKey == oldKey && !(await store.AddEventAsync(route.Delivery())).Added,
-            $"{label}: catch-up uses the publication's stored spelling when deriving its digest");
+            $"{label}: catch-up derives the delivery key that the publisher derived");
         if (!slowConsumer) await Pump(active);
         now += 21;
-        var beforeSweep = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), folds ? "e" : "E",
+        var beforeSweep = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "E",
             ActorCore.Kinds.Event, "premature replacement", options);
         check(beforeSweep.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
-            store.FoundationEvents[("events_" + firstKey, "E")] == original &&
+            store.FoundationEvents[(key, "E")] == original &&
             store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == 1,
             $"{label}: an unswept publication remains the receipt after the keep window");
         await store.SweepAsync();
-        check(!store.FoundationEvents.ContainsKey(("events_" + firstKey, "E")) &&
+        check(!store.FoundationEvents.ContainsKey((key, "E")) &&
             store.Messages.GetValueOrDefault(oldKey) is { } oldRow && oldRow.Done == !slowConsumer,
             $"{label}: the sweep preserves the old delivery while it removes its expired publication");
 
-        var nextKey = folds ? "Order-7" : firstKey;
-        var next = await edge.SendAsync(scope, new ActorCore.Target.Event(nextKey), "E", ActorCore.Kinds.Event, "", options);
+        var next = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "E", ActorCore.Kinds.Event, "", options);
         await MatchPending(worker);
-        var renewed = store.FoundationEvents[("events_" + nextKey, "E")];
+        var renewed = store.FoundationEvents[(key, "E")];
         var pending = store.Messages.Values.Where(row => row.Message.Kind == Kinds.Event && !row.Done && row.Message.InboxKey != oldKey).ToArray();
         check(next.Outcome == ActorCore.AdmissionOutcome.Accepted && renewed.FoundationIncarnation != original.FoundationIncarnation &&
             pending is [var row] && row.Message.EventMatch != oldKey.Match && row.Message.Id != oldKey.Id,
@@ -244,53 +231,32 @@ public static class EventIdentityChecks
         check(observed is [{ Id: "E", Payload: null }, { Id: "E", Payload: "" }] &&
             observed.All(item => item.Key == "Order-7" && item.Wait == "wait"),
             $"{label}: a successor sees the continuing wait apply each incarnation once and preserves null versus empty");
-        if (folds)
-        {
-            await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "remove", "unsubscribe");
-            await Pump(replacement);
-            check(store.Subscriptions.Count == 0 &&
-                store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row.Status == InstanceStatus.Running,
-                "folded: an actor can unsubscribe its stored key and wait through equivalent spellings");
-        }
     }
 
-    private static async Task FoldedRegistration(Action<bool, string> check)
+    private static async Task ExactRegistration(Action<bool, string> check)
     {
         var now = 1_701_400_070_000L;
-        var store = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase);
+        var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("events");
         var probe = new Probe([]);
         var worker = Owner("registration", store, probe);
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         await edge.SetStartAsync(scope, "Order-7", "wait", new(probe.Type, "first"));
-        await edge.SetStartAsync(scope, "order-7", "WAIT", new(probe.Type, "replacement"));
-        await edge.SendAsync(scope, new ActorCore.Target.Event("ORDER-7"), "E1", ActorCore.Kinds.Event, "content");
+        await edge.SetStartAsync(scope, "order-7", "wait", new(probe.Type, "other key"));
+        await edge.SetStartAsync(scope, "Order-7", "wait", new(probe.Type, "replacement"));
+        await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "E1", ActorCore.Kinds.Event, "content");
         await Pump(active);
-        check(store.Subscriptions.ToArray() is [{ Key: "events_Order-7", Wait: "wait", Start.Definition: "replacement" }] &&
-            store.ReadFoundationActors(scope.Tenant).Actors is [{ Header.TypeData: "replacement" }],
-            "folded start registration replaces one binding, keeps its identity and starts the replacement");
-
-        await edge.SetStartAsync(scope, "ORDER-7", "Wait", null);
-        await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E2", ActorCore.Kinds.Event, "later");
-        await Pump(active);
-        check(store.Subscriptions.Count == 0 && store.ReadFoundationActors(scope.Tenant).Actors.Count == 1,
-            "folded start removal takes effect for subsequent publications with an equivalent spelling");
-
-        now++;
-        await edge.SetStartAsync(scope, "Order-7", "wait", new(probe.Type, "before shadow"));
-        var raw = new SubscriptionRow("events_ORDER-7", "", "wait", new(probe.Type, "raw"));
-        await store.SubscribeAsync(raw);
-        await edge.SetStartAsync(scope, "ORDER-7", "wait", new(probe.Type, "after shadow"));
         check(store.Subscriptions.Count == 2 &&
-            store.Subscriptions.Single(wait => wait.Tenant == scope.Tenant).Start?.Definition == "after shadow",
-            "a raw exact alias cannot shadow replacement of an equivalent scoped wait");
-        await edge.SetStartAsync(scope, "ORDER-7", "wait", null);
-        await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E3", ActorCore.Kinds.Event, "after removal");
+            store.ReadFoundationActors(scope.Tenant).Actors is [{ Header.TypeData: "replacement" }],
+            "a start registration replaces only the one with its exact key, and an event starts only that one");
+
+        await edge.SetStartAsync(scope, "Order-7", "wait", null);
+        await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "E2", ActorCore.Kinds.Event, "later");
         await Pump(active);
-        check(store.Subscriptions.ToArray() is [var remaining] && remaining == raw &&
+        check(store.Subscriptions.ToArray() is [{ Key: "events_order-7", Start.Definition: "other key" }] &&
             store.ReadFoundationActors(scope.Tenant).Actors.Count == 1,
-            "a raw exact alias survives removal of the equivalent scoped wait without starting a second Foundation actor");
+            "removing a start registration leaves the one whose key differs in case only");
     }
 
     private static async Task MatchPending(Worker worker)
@@ -892,7 +858,6 @@ public static class EventIdentityChecks
                     turn.Publish(waits[0].Key, message.Payload is null ? limitPayload : limitPayload + "<", TimeSpan.FromMinutes(1));
                 if (message.Kind == "fault") throw new InvalidOperationException("The fixture parks the wait.");
                 if (message.Kind == "end-model") turn.End(ActorCore.ActorStatus.Finished);
-                if (message.Kind == "unsubscribe") turn.Unsubscribe("order-7", "WAIT");
                 if (message.Kind == ActorCore.Kinds.Start && (!separatePublisher || turn.Header.TypeData == "subscriber"))
                     foreach (var (key, wait) in waits) turn.Subscribe(key, wait, keep: restoreKeep ?? true);
                 if (message.Event is { } delivery)

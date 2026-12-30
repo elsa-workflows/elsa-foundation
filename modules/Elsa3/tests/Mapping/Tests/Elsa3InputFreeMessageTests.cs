@@ -80,6 +80,14 @@ public sealed class Elsa3InputFreeMessageTests
         AssertRefusedWithout(result, Elsa3ImportDiagnosticCodes.UnsupportedShape, "SENTINEL");
     }
 
+    [Fact]
+    public async Task The_javascript_parse_message_does_not_quote_a_word_of_dollar_signs()
+    {
+        var result = await ConvertExpressionAsync("JavaScript", "return 'x' $$$;");
+
+        AssertRefusedWithout(result, Elsa3ImportDiagnosticCodes.UnsupportedShape, "$$$");
+    }
+
     [Theory]
     [InlineData("{% SENTINEL %}")]
     [InlineData("{% assign x = 'x'SENTINEL' %}")]

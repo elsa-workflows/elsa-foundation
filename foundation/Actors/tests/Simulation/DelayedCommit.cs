@@ -3,15 +3,6 @@ namespace Elsa.Actors.Simulation;
 // Delay a successful commit's response, after the inner store has actually committed.
 internal sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
 {
-    internal static DelayedCommit CaseInsensitive(InMemoryStore store) => new(store)
-    {
-        AliasLookup = names => names.Select(name =>
-        {
-            var row = store.Instances.Values.SingleOrDefault(r => string.Equals(r.Id, name, StringComparison.OrdinalIgnoreCase));
-            return new ActorLookup(name, row?.Id ?? names.First(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)), row);
-        }).ToList()
-    };
-
     public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsCascadePages => inner.SupportsCascadePages;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
@@ -101,13 +92,10 @@ internal sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
     }
     public ValueTask<bool> AddAsync(Message message, CancellationToken ct = default) => inner.AddAsync(message, ct);
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken ct = default) => inner.AddEventAsync(delivery, ct);
-    public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default) => inner.LoadAsync(ids, ct);
-    public Func<IReadOnlyCollection<string>, IReadOnlyList<ActorLookup>>? AliasLookup;
-    public bool HasActorAliases => AliasLookup is not null || inner.HasActorAliases;
-    public async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default)
+    public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default)
     {
         LoadCalls++;
-        var rows = AliasLookup?.Invoke(ids) ?? await inner.LoadActorsAsync(ids, ct);
+        var rows = await inner.LoadAsync(ids, ct);
         if (AfterLoad is not null) await AfterLoad(ct);
         return rows;
     }

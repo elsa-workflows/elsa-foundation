@@ -26,14 +26,14 @@ internal sealed class HttpConnectionTypeProvider : IConnectionTypeProvider
             hosts.AddRange(allowed.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         }
 
-        if (settings.TryGetValue(HttpConnectionSettingKeys.BaseUrl, out var baseUrl) &&
-            Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
-        {
-            hosts.Add(uri.IdnHost);
-        }
-
+        hosts.AddRange(EndpointsOf(settings).Select(endpoint => endpoint.IdnHost));
         return new AllowedHostsPolicy(AllowedHostsPolicy.UserDeclaredKind, hosts);
     }
+
+    public IReadOnlyList<Uri> EndpointsOf(IReadOnlyDictionary<string, string> settings) =>
+        settings.TryGetValue(HttpConnectionSettingKeys.BaseUrl, out var baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var endpoint)
+            ? [endpoint]
+            : [];
 
     public Task<ConnectionTestResult> TestAsync(IResolvedConnection connection, CancellationToken cancellationToken = default)
     {

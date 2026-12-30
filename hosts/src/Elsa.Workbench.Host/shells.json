@@ -173,6 +173,7 @@
           "Tasks": {},
           "WorkflowsDesignApi": {},
           "WorkflowDesignValidations": {},
+          "WorkflowSecretWarnings": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
