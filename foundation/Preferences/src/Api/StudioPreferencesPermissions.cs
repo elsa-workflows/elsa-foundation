@@ -17,7 +17,7 @@ internal sealed class StudioPreferencesPermissionContributor : IPermissionContri
 
     public IEnumerable<Permission> Contribute() =>
     [
-        new(StudioPreferencesPermissions.Read, "Read Studio preferences", "Studio", "Read personal Studio preference documents."),
+        new(StudioPreferencesPermissions.Read, "Read Studio preferences", "Studio", "Read personal Studio preference documents and the ones that apply to every user."),
         new(
             StudioPreferencesPermissions.Write,
             "Write Studio preferences",

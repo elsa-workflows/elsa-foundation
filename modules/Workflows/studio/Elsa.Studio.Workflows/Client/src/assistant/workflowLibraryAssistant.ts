@@ -1,7 +1,9 @@
 import type { StudioAssistantClientExecutionResult, StudioAssistantContextAttachment, StudioAssistantPreparedInvocation } from "@elsa-workflows/studio-sdk";
 import { hashJson } from "@elsa-workflows/studio-sdk";
 import { appliedTagFilters, type WorkflowDefinitionBrowseLocation } from "../definitions/workflowDefinitionBrowseLocation";
-import type { CreateWorkflowDraft } from "../editor/editorTypes";
+import { getCompositionKind } from "../editor/editorHelpers";
+import { starterRootKinds, type CreateWorkflowDraft } from "../editor/editorTypes";
+import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { getCreateMetadataEdits } from "../definitions/create/createWorkflowMetadata";
 
 /**
@@ -196,7 +198,8 @@ export function applyListStateChange(location: WorkflowDefinitionBrowseLocation,
 }
 
 /** Applies a frozen prefill to the open create dialog's draft. Creating the workflow remains the user's Create action. */
-export function applyCreateDialogPrefill(draft: CreateWorkflowDraft, change: unknown, templates: Array<CreateDialogTemplate & { content?: CreateWorkflowDraft["templateContent"] }>): CreateWorkflowDraft | null {
+export function applyCreateDialogPrefill(draft: CreateWorkflowDraft, change: unknown, templates: Array<CreateDialogTemplate & { content?: CreateWorkflowDraft["templateContent"] }>,
+  catalog: ActivityCatalogItem[]): CreateWorkflowDraft | null {
   if (!change || typeof change !== "object" || Array.isArray(change)) return null;
   const value = change as { name?: unknown; description?: unknown; rootActivityVersionId?: unknown; templateId?: unknown };
   if (Object.keys(value).some(key => !["name", "description", "rootActivityVersionId", "templateId"].includes(key)) || typeof value.name !== "string" || !value.name.trim()) return null;
@@ -206,7 +209,11 @@ export function applyCreateDialogPrefill(draft: CreateWorkflowDraft, change: unk
   metadataEdited.name = true;
   if (typeof value.description === "string") metadataEdited.description = true;
   const next: CreateWorkflowDraft = { ...draft, metadataEdited, name: value.name, ...(typeof value.description === "string" ? { description: value.description } : {}) };
-  if (typeof value.rootActivityVersionId === "string") { next.rootActivityVersionId = value.rootActivityVersionId; delete next.templateId; delete next.templateContent; delete next.starter; }
+  if (typeof value.rootActivityVersionId === "string") {
+    next.rootActivityVersionId = value.rootActivityVersionId; delete next.templateId; delete next.templateContent;
+    const kind = getCompositionKind(catalog.find(activity => activity.activityVersionId === value.rootActivityVersionId));
+    if (!starterRootKinds.some(starterKind => starterKind === kind)) delete next.starter;
+  }
   if (typeof value.templateId === "string") {
     const template = templates.find(item => item.id === value.templateId);
     if (!template?.content) return null;

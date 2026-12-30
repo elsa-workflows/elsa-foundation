@@ -3,7 +3,7 @@ import { compareSemVer, parseSemVer } from "../../shared/semver";
 import { createActivityNode, sequenceStructureKind } from "../../workflow-model/workflowAdapter";
 import { flowchartStructureKind } from "../../workflow-model/flowchartStartNode";
 import { createNodeId, getCompositionKind, getCreateRootActivity } from "../../editor/editorHelpers";
-import type { CreateWorkflowKind } from "../../editor/editorTypes";
+import { starterRootKinds } from "../../editor/editorTypes";
 
 interface StarterStep {
   activityType: string;
@@ -60,12 +60,10 @@ export const workflowStarters: readonly WorkflowStarter[] = [
   }
 ];
 
-/** The containers that can hold a starter's steps. */
-export const starterRootKinds: readonly CreateWorkflowKind[] = ["flowchart", "sequence"];
-
+/** The selected container, or the default one when the selected one can't hold a starter's steps. */
 export function getStarterRoot(selectedVersionId: string | null, catalog: ActivityCatalogItem[]) {
-  const root = getCreateRootActivity(selectedVersionId, catalog);
-  return starterRootKinds.some(kind => kind === getCompositionKind(root)) ? root : undefined;
+  return [getCreateRootActivity(selectedVersionId, catalog), getCreateRootActivity(null, catalog)]
+    .find(root => starterRootKinds.some(kind => kind === getCompositionKind(root)));
 }
 
 /** Why a starter can't be used on this server, or undefined when all its activities are available. */

@@ -84,11 +84,11 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
   registerCleanup(async () => {
     await openTemplates();
     await page.getByRole("button", { name: "Manage", exact: true }).click();
-    const showAll = page.getByRole("menuitem", { name: "Show all in New workflow", exact: true });
+    const showAll = page.getByRole("menuitem", { name: "Show all for everyone", exact: true });
     if (await showAll.isEnabled()) await showAll.click();
   });
   await page.getByRole("button", { name: "Actions for HTTP request and response", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Hide from New workflow", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Hide for everyone", exact: true }).click();
   await expect(row("HTTP request and response")).toContainText("Hidden");
   await expect(row("Hello world")).toContainText("Ready");
   await capture(page, info, "templates-one-hidden");
@@ -96,12 +96,12 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
   expect(await offered()).toContain("Hello world");
   expect(await offered()).not.toContain("HTTP request and response");
   await openTemplates();
-  await chooseForAll("Hide all from New workflow");
+  await chooseForAll("Hide all for everyone");
   await expect(row("Hello world")).toContainText("Hidden");
   await openDialog();
   expect((await offered()).filter(name => ["Blank workflow", "Hello world", "HTTP request and response"].includes(name))).toEqual(["Blank workflow"]);
   await capture(page, info, "starting-point-all-hidden");
   await openTemplates();
-  await chooseForAll("Show all in New workflow");
+  await chooseForAll("Show all for everyone");
   await expect(row("Hello world")).toContainText("Ready");
 }

@@ -95,13 +95,13 @@ describe("built-in templates", () => {
     putJson: vi.fn(async (_path: string, body: { value: { hidden: string[] } }, _options: unknown) => stored = { revision: "next", value: body.value })
   };
   const signIn = () => setStudioRuntime({ hostId: "studio", identity: { subject: "ada" } } as unknown as ElsaStudioModuleApi["runtime"]);
-  const openBuiltIn = async () => {
+  const openBuiltIn = async (opened = () => expect(host.textContent).toContain("Hello world")) => {
     flushSync(() => root.unmount());
     root = createRoot(host);
     show(http);
     await vi.waitFor(() => expect(host.textContent).toContain("1 template"));
     flushSync(() => [...host.querySelectorAll<HTMLElement>("button, [role=tab]")].find(item => item.textContent?.startsWith("Built-in"))!.click());
-    await vi.waitFor(() => expect(host.textContent).toContain("Hello world"));
+    await vi.waitFor(opened);
   };
   const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === label);
 
@@ -112,8 +112,8 @@ describe("built-in templates", () => {
     await openBuiltIn();
     await vi.waitFor(() => expect(http.getJson).toHaveBeenCalled());
     stored = { revision: "7", value: { hidden: ["other"] } };
-    await vi.waitFor(() => { click("Actions for Hello world"); expect(menuItem("Hide from New workflow")).toBeDefined(); });
-    flushSync(() => menuItem("Hide from New workflow")!.click());
+    await vi.waitFor(() => { click("Actions for Hello world"); expect(menuItem("Hide for everyone")).toBeDefined(); });
+    flushSync(() => menuItem("Hide for everyone")!.click());
     await vi.waitFor(() => expect(host.textContent).toContain("Hidden"));
     expect(http.putJson).toHaveBeenCalledWith(route, { schemaVersion: 1, value: { hidden: ["other", "hello-world"] } },
       { headers: { "X-Elsa-Studio-Host-Id": "studio", "If-Match": '"7"' } });
@@ -123,21 +123,30 @@ describe("built-in templates", () => {
     signIn();
     http.putJson.mockRejectedValueOnce(new Error("The server is offline."));
     await openBuiltIn();
-    await vi.waitFor(() => { click("Actions for Hello world"); expect(menuItem("Hide from New workflow")).toBeDefined(); });
-    flushSync(() => menuItem("Hide from New workflow")!.click());
+    await vi.waitFor(() => { click("Actions for Hello world"); expect(menuItem("Hide for everyone")).toBeDefined(); });
+    flushSync(() => menuItem("Hide for everyone")!.click());
     await vi.waitFor(() => expect(host.textContent).toContain("The change could not be saved. The server is offline."));
     expect(host.textContent).not.toContain("Hidden");
   });
 
+  it("reports that the hidden ones could not be read instead of showing them as offered, and recovers on refresh", async () => {
+    signIn();
+    http.getJson.mockRejectedValueOnce(new StudioHttpError(500, "Unavailable"));
+    await openBuiltIn(() => expect(host.textContent).toContain("Unavailable"));
+    expect(host.textContent).not.toContain("Hello world");
+    click("Try again");
+    await vi.waitFor(() => expect(host.textContent).toContain("Hello world"));
+  });
+
   it.each([
-    ["a user without the permission", () => { signIn(); auth.permissions = [workflowPermissions.read, workflowPermissions.manage]; }],
+    ["a user without the permission", () => { signIn(); auth.permissions = ["studio/preferences:read", workflowPermissions.read, workflowPermissions.manage]; }],
     ["a Studio without sign-in", () => undefined]
   ])("offers no hiding to %s", async (_who, arrange) => {
     arrange();
     await openBuiltIn();
     click("Actions for Hello world");
     expect(menuItem("New workflow from template")).toBeDefined();
-    expect(menuItem("Hide from New workflow")).toBeUndefined();
+    expect(menuItem("Hide for everyone")).toBeUndefined();
     if (!auth.permissions) expect(http.getJson).not.toHaveBeenCalled();
   });
 });

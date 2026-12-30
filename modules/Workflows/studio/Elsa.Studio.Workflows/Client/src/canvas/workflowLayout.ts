@@ -4,7 +4,7 @@
  * the @xyflow/react model and `defaultPosition` in workflowAdapter.ts.
  */
 
-import { defaultNodeWidth, flowchartColumnGap, readSavedNodeWidth } from "./nodeWidth";
+import { defaultNodeWidth, getColumnGap, readSavedNodeWidth } from "./nodeWidth";
 
 export type LayoutMode = "flowchart" | "sequence" | "bpmn";
 
@@ -25,7 +25,6 @@ export interface LayoutPosition {
   y: number;
 }
 
-const BPMN_COLUMN_GAP = 80;
 const ROW_STEP = 140;
 
 export function computeAutoLayout(
@@ -97,7 +96,7 @@ function layoutFlowchart(
     return [node.id, readSavedNodeWidth(node.width) ??
       (measuredWidth && Number.isFinite(measuredWidth) && measuredWidth > 0 ? measuredWidth : defaultNodeWidth)] as const;
   }));
-  const columnGap = mode === "bpmn" ? BPMN_COLUMN_GAP : flowchartColumnGap;
+  const columnGap = getColumnGap(mode);
   const columnX = new Map<number, number>();
   let x = 0;
   for (const column of [...columns.keys()].sort((a, b) => a - b)) {

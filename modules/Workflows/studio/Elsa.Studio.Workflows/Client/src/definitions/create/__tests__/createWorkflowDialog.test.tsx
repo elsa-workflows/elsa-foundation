@@ -193,7 +193,7 @@ describe("template metadata defaults", () => {
   it("preserves an explicit empty assistant prefill and restores inherited ownership when that prefill is undone", async () => {
     const dialog = await editableDialog();
     const original = dialog.current();
-    const prefilled = applyCreateDialogPrefill(original, { name: "Custom workflow", description: "", templateId: "one" }, templates)!;
+    const prefilled = applyCreateDialogPrefill(original, { name: "Custom workflow", description: "", templateId: "one" }, templates, [])!;
     dialog.replace(prefilled);
     dialog.select("two");
     expect(dialog.current()).toMatchObject({ name: "Custom workflow", description: "" });
@@ -232,6 +232,16 @@ describe("built-in starters", () => {
     await editableDialog(blank, null);
     expect(options()).toEqual(["blank", ...templates.map(template => template.id)]);
     expect(modal().querySelector('[aria-label="Starting point"]')!.getAttribute("aria-busy")).toBe("true");
+  });
+
+  const containers = [["sequence-v1", "Sequence"], ["bpmn-v1", "BPMN Process"]].map(([activityVersionId, displayName]) =>
+    ({ ...flowchartActivity(), activityVersionId, activityTypeKey: activityVersionId, displayName }));
+  it.each([["sequence-v1", "http"], ["bpmn-v1", undefined]])("after the assistant picks %s as the container, the chosen one is %s", async (rootActivityVersionId, starter) => {
+    const dialog = await editableDialog();
+    dialog.select("http");
+    dialog.replace(applyCreateDialogPrefill(dialog.current(), { name: "Orders", rootActivityVersionId }, templates, containers)!);
+    expect(dialog.current().rootActivityVersionId).toBe(rootActivityVersionId);
+    expect(dialog.current().starter).toBe(starter);
   });
 
   it("lets the user pick a flowchart or a sequence for one, and nothing for a saved template", async () => {

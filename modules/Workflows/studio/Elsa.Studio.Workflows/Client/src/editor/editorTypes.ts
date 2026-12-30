@@ -20,6 +20,9 @@ export interface CreateWorkflowDraft {
   metadataEdited?: { name: boolean; description: boolean };
 }
 
+/** The containers that can hold a starter's steps. */
+export const starterRootKinds: readonly CreateWorkflowKind[] = ["flowchart", "sequence"];
+
 export const createWorkflowRootOptions: { value: CreateWorkflowKind; label: string; hint: string }[] = [
   { value: "flowchart", label: "Flowchart", hint: "Free-form graph of connected activities." },
   { value: "sequence", label: "Sequence", hint: "Ordered list of activities that run top to bottom." },

@@ -6,7 +6,8 @@ import type { ChildSlot } from "../workflow-model/workflowAdapter";
 import { flowchartEdges, getActivityDesignerSupport, getActivityDisplay, getChildSlots, resolveScope } from "../workflow-model/workflowAdapter";
 import { shortTypeName } from "../shared/workflowFormatting";
 import { groupByCategory } from "../activities/categoryGrouping";
-import { defaultNodeWidth, flowchartColumnGap, readSavedNodeWidth } from "../canvas/nodeWidth";
+import type { GraphCanvasMode } from "../canvas/useGraphCanvasInteractions";
+import { defaultNodeWidth, getColumnGap, readSavedNodeWidth } from "../canvas/nodeWidth";
 import { workflowSidePanelMaximizedStorageKey } from "./constants";
 import type { ActivityPaletteGroup, CreateWorkflowKind, WorkflowEditorError, WorkflowErrorInput, WorkflowGraphConnection, WorkflowMetadataSuggestion, WorkflowSidePanel } from "./editorTypes";
 import { resolveActivityLabel } from "../activities/activityPresentation";
@@ -445,8 +446,8 @@ export function createNodeId(activity: ActivityCatalogItem) {
   return `${base}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
-export function rightOf(node: Node) {
-  return { x: node.position.x + (readSavedNodeWidth(node.width) ?? defaultNodeWidth) + flowchartColumnGap, y: node.position.y };
+export function rightOf(node: Node, mode: GraphCanvasMode) {
+  return { x: node.position.x + (readSavedNodeWidth(node.width) ?? defaultNodeWidth) + getColumnGap(mode), y: node.position.y };
 }
 
 export function insertSequenceNodeAfter<T extends Record<string, unknown>>(nodes: Node<T>[], sourceNodeId: string, node: Node<T>) {
@@ -454,7 +455,7 @@ export function insertSequenceNodeAfter<T extends Record<string, unknown>>(nodes
   if (sourceIndex < 0) return [...nodes, node];
 
   const source = nodes[sourceIndex];
-  const position = rightOf(source);
+  const position = rightOf(source, "sequence");
   // Sequence persistence sorts activities by x-position, so make room before inserting; otherwise a
   // middle insertion would tie with its successor and be saved after that successor.
   const horizontalSpacing = position.x - source.position.x;

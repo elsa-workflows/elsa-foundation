@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StudioHttpError, useMay, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { getStudioRuntime } from "../shared/studioRuntime";
 
+const readPreferences = "studio/preferences:read";
 const route = "/_elsa/studio/preferences/workflow-starters/default";
 const manageDefaults = "studio/preferences/defaults:manage";
 const none: ReadonlySet<string> = new Set();
@@ -32,17 +33,20 @@ async function saveHidden(context: StudioEndpointContext, ids: readonly string[]
 
 /**
  * The built-in starters that an administrator has hidden for everyone. `hidden` is null while that is unknown. When it can't
- * be read, all starters are offered. The server keeps the choice only for signed-in users.
+ * be read, all starters are offered. The server keeps the choice only for signed-in users that may read preferences.
  */
 export function useHiddenStarters(context: StudioEndpointContext, enabled = true) {
-  const mayManageDefaults = useMay()(manageDefaults);
+  const may = useMay();
+  const canRead = signedIn() && may(readPreferences);
   const queryClient = useQueryClient();
   const queryKey = ["workflow-hidden-starters", context.baseUrl];
-  const query = useQuery({ queryKey, enabled: enabled && signedIn(), staleTime: 0, retry: false, queryFn: () => readDocument(context) });
-  const hidden = query.data ? new Set(query.data.value.hidden) : signedIn() && query.isPending ? null : none;
+  const query = useQuery({ queryKey, enabled: enabled && canRead, staleTime: 0, retry: false, queryFn: () => readDocument(context) });
+  const hidden = query.data ? new Set(query.data.value.hidden) : canRead && query.isPending ? null : none;
   return {
     hidden: hidden as ReadonlySet<string> | null,
-    canChange: mayManageDefaults && query.isSuccess,
+    canChange: may(manageDefaults) && query.isSuccess,
+    error: query.error,
+    async refresh() { if (canRead) await query.refetch(); },
     async setHidden(ids: readonly string[], hide: boolean) {
       queryClient.setQueryData(queryKey, await saveHidden(context, ids, hide));
     }

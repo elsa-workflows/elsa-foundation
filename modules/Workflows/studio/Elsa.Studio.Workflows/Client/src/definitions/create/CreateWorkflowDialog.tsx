@@ -5,10 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import type { StudioAssistantRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
-import { type CreateWorkflowDraft, type WorkflowMetadataSuggestion } from "../../editor/editorTypes";
+import { starterRootKinds, type CreateWorkflowDraft, type WorkflowMetadataSuggestion } from "../../editor/editorTypes";
 import { getCreateRootActivity, parseWorkflowMetadataSuggestion } from "../../editor/editorHelpers";
 import { WorkflowRootRadioCards } from "./WorkflowRootCards";
-import { getStarterAvailabilityReason, getStarterRoot, starterRootKinds, workflowStarters } from "./workflowStarters";
+import { getStarterAvailabilityReason, getStarterRoot, workflowStarters } from "./workflowStarters";
 import { getCreateMetadataEdits } from "./createWorkflowMetadata";
 
 export function CreateWorkflowDialog({ context, title = "New workflow", draft, catalog, catalogState = "ready", catalogError = "", hiddenStarters, creating, submitError = "", ai, suggestMetadataAction, onChange, onClose, onRetryCatalog = () => {}, onSubmit, onTemplates }: {
@@ -106,7 +106,6 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
       description: edited.description ? draft.description : defaults.description,
       metadataEdited: edited,
       starter: starter?.id,
-      rootActivityVersionId: starter && !getStarterRoot(draft.rootActivityVersionId, catalog) ? null : draft.rootActivityVersionId,
       templateId: selected?.id,
       templateContent: selected ? structuredClone(selected.content) : undefined
     });
@@ -262,7 +261,7 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
         <span className="studio-field-label">Root activity</span>
         <WorkflowRootRadioCards
           catalog={catalog}
-          value={draft.rootActivityVersionId}
+          value={rootActivity?.activityVersionId ?? null}
           availabilityKnown={catalogState === "ready"}
           kinds={selectedStarter ? starterRootKinds : undefined}
           onChange={rootActivityVersionId => onChange({ ...draft, rootActivityVersionId })}

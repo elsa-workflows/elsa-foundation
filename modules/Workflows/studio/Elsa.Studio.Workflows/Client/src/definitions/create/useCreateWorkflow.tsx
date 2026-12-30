@@ -67,7 +67,7 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
     controller: assistant, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
     describe: "Filled in the open New workflow dialog; create the workflow with its Create action.",
     build: (value, client) => value && templates !== null ? createDialogAttachment(value, offered, client) : null,
-    apply: change => draft ? applyCreateDialogPrefill(draft, change, offered) : null,
+    apply: change => draft ? applyCreateDialogPrefill(draft, change, offered, activities) : null,
     current: () => draft,
     restore: setDraft
   });

@@ -40,7 +40,7 @@ export function WorkflowTemplatesPage(props: Props) {
   const [templateId, setTemplateId] = useState(() => new URLSearchParams(window.location.search).get("template"));
   const [dialog, setDialog] = useState<{ kind: "template" | "workflow"; draft: CreateWorkflowDraft } | null>(null);
   const [view, setView] = useState<"saved" | "built-in">("saved");
-  const { hidden: hiddenStarters, canChange: mayHideStarters, setHidden } = useHiddenStarters(context, !templateId);
+  const { hidden: hiddenStarters, canChange: mayHideStarters, setHidden, error: hiddenError, refresh: refreshHidden } = useHiddenStarters(context, !templateId);
   const searchInput = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const queryKey = ["workflow-templates", context.baseUrl];
@@ -74,7 +74,7 @@ export function WorkflowTemplatesPage(props: Props) {
     controller: props.assistant, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
     describe: "Filled in the open New workflow dialog; create the workflow with its Create action.",
     build: (draft, client) => draft && dialog?.kind === "workflow" ? createDialogAttachment(draft, dialogTemplates, client) : null,
-    apply: change => dialog?.kind === "workflow" ? applyCreateDialogPrefill(dialog.draft, change, dialogTemplates) : null,
+    apply: change => dialog?.kind === "workflow" ? applyCreateDialogPrefill(dialog.draft, change, dialogTemplates, catalog) : null,
     current: () => dialog?.draft ?? null,
     restore: draft => setDialog(current => current && draft ? { ...current, draft } : current)
   });
@@ -144,16 +144,18 @@ export function WorkflowTemplatesPage(props: Props) {
     notice: error && !dialog ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(""); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null
   };
   return <>
-    {view === "built-in" ? <StudioCollectionPage {...page} items={loaded ? workflowStarters.filter(starter => matchesSearch(starter, query)) : []} getKey={starter => starter.id}
+    {view === "built-in" ? <StudioCollectionPage {...page} loading={library.isFetching || !hiddenStarters}
+      error={loadError ?? hiddenError?.message} onRefresh={async () => { await Promise.all([library.refetch(), refreshHidden()]); }}
+      items={loaded && hiddenStarters && !hiddenError ? workflowStarters.filter(starter => matchesSearch(starter, query)) : []} getKey={starter => starter.id}
       manageItems={mayHideStarters ? [
-        { id: "hide-all", label: "Hide all from New workflow", disabled: busy || workflowStarters.every(isHidden), onSelect: () => void hideStarters(workflowStarters, true) },
-        { id: "show-all", label: "Show all in New workflow", disabled: busy || !workflowStarters.some(isHidden), onSelect: () => void hideStarters(workflowStarters, false) }
+        { id: "hide-all", label: "Hide all for everyone", disabled: busy || workflowStarters.every(isHidden), onSelect: () => void hideStarters(workflowStarters, true) },
+        { id: "show-all", label: "Show all for everyone", disabled: busy || !workflowStarters.some(isHidden), onSelect: () => void hideStarters(workflowStarters, false) }
       ] : undefined}
       rowActions={{ getLabel: starter => starter.name, getItems: starter => {
         const reason = getStarterAvailabilityReason(starter, catalog);
         return [
           { id: "use", label: "New workflow from template", disabled: busy || !!reason, title: reason, onSelect: () => beginFromStarter(starter) },
-          ...(mayHideStarters ? [{ id: "hide", label: isHidden(starter) ? "Show in New workflow" : "Hide from New workflow", disabled: busy,
+          ...(mayHideStarters ? [{ id: "hide", label: isHidden(starter) ? "Show for everyone" : "Hide for everyone", disabled: busy,
             onSelect: () => void hideStarters([starter], !isHidden(starter)) }] : [])
         ];
       } }}
