@@ -30,7 +30,7 @@ export const workflowStarters: readonly WorkflowStarter[] = [
     name: "Hello world",
     description: "Writes two lines of text to the console.",
     hint: "Writes two lines to the server's console. Use Test run to try it, without publishing.",
-    steps: [writeLine("Hello World!"), writeLine("Your first workflow just ran.")]
+    steps: [writeLine("Hello world!"), writeLine("Your first workflow just ran.")]
   },
   {
     id: "http",

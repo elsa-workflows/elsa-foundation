@@ -1,7 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { Capture } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
-import { reviewPublication } from "../workflowEditor";
+import { expectSaved, reviewPublication } from "../workflowEditor";
 
 /**
  * A newcomer starts from the built-in examples, as a flowchart and as a sequence, and sees each of them run. An
@@ -54,12 +54,19 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
   await expect(page.locator(".wf-sequence-step")).toHaveCount(2);
   await capture(page, info, "http-sequence");
   await page.setViewportSize(desktop);
+  // A route starts one workflow, and the other projects of this run publish the same example.
+  const route = `hello-${info.project.name}-${Date.now()}`;
+  await page.locator(".wf-sequence-step").first().click();
+  const path = page.getByRole("textbox", { name: "Path", exact: true });
+  await path.fill(`/${route}`);
+  await path.press("Tab");
+  await expectSaved(page);
   await reviewPublication(page);
   await page.getByRole("dialog", { name: "Publish workflow", exact: true }).getByRole("button", { name: "Publish", exact: true }).click({ timeout: 60_000 });
   const published = page.getByRole("dialog", { name: "Published", exact: true });
   await expect(published).toBeVisible({ timeout: 60_000 });
   await published.getByRole("button", { name: "Close", exact: true }).click();
-  const reply = await page.request.post(`${base}/workflows/http/hello`);
+  const reply = await page.request.post(`${base}/workflows/http/${route}`);
   expect(reply.status(), await reply.text()).toBe(200);
   expect(await reply.json()).toEqual({ message: "Hello from Elsa" });
   await page.setViewportSize(viewport);
@@ -69,16 +76,16 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
     await page.getByRole("tab", { name: "Built-in" }).click();
   };
   const chooseForAll = async (name: string) => {
-    await page.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("menuitem", { name, exact: true }).click();
   };
   const row = (name: string) => page.getByRole("row").filter({ hasText: name });
   await openTemplates();
   registerCleanup(async () => {
     await openTemplates();
-    await page.getByRole("button", { name: "More actions", exact: true }).click();
-    const showAll = page.getByRole("menuitem", { name: "Show all built-in templates", exact: true });
-    if (await showAll.isVisible()) await showAll.click();
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    const showAll = page.getByRole("menuitem", { name: "Show all in New workflow", exact: true });
+    if (await showAll.isEnabled()) await showAll.click();
   });
   await page.getByRole("button", { name: "Actions for HTTP request and response", exact: true }).click();
   await page.getByRole("menuitem", { name: "Hide from New workflow", exact: true }).click();
@@ -89,12 +96,12 @@ export async function builtInTemplatesJourney(page: Page, info: TestInfo, captur
   expect(await offered()).toContain("Hello world");
   expect(await offered()).not.toContain("HTTP request and response");
   await openTemplates();
-  await chooseForAll("Hide all built-in templates");
+  await chooseForAll("Hide all from New workflow");
   await expect(row("Hello world")).toContainText("Hidden");
   await openDialog();
   expect((await offered()).filter(name => ["Blank workflow", "Hello world", "HTTP request and response"].includes(name))).toEqual(["Blank workflow"]);
   await capture(page, info, "starting-point-all-hidden");
   await openTemplates();
-  await chooseForAll("Show all built-in templates");
+  await chooseForAll("Show all in New workflow");
   await expect(row("Hello world")).toContainText("Ready");
 }

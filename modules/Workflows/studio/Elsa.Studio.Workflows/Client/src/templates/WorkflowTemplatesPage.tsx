@@ -132,7 +132,6 @@ export function WorkflowTemplatesPage(props: Props) {
     </section>
   );
   const isHidden = (starter: WorkflowStarter) => hiddenStarters?.has(starter.id) === true;
-  const allHidden = workflowStarters.every(isHidden);
   const page = {
     title: "Workflow templates",
     description: "Starting points for new workflows. A workflow made from a template is an independent copy.",
@@ -146,8 +145,10 @@ export function WorkflowTemplatesPage(props: Props) {
   };
   return <>
     {view === "built-in" ? <StudioCollectionPage {...page} items={loaded ? workflowStarters.filter(starter => matchesSearch(starter, query)) : []} getKey={starter => starter.id}
-      manageItems={mayHideStarters ? [{ id: "hide-all", label: allHidden ? "Show all built-in templates" : "Hide all built-in templates", disabled: busy,
-        onSelect: () => void hideStarters(workflowStarters, !allHidden) }] : undefined}
+      manageItems={mayHideStarters ? [
+        { id: "hide-all", label: "Hide all from New workflow", disabled: busy || workflowStarters.every(isHidden), onSelect: () => void hideStarters(workflowStarters, true) },
+        { id: "show-all", label: "Show all in New workflow", disabled: busy || !workflowStarters.some(isHidden), onSelect: () => void hideStarters(workflowStarters, false) }
+      ] : undefined}
       rowActions={{ getLabel: starter => starter.name, getItems: starter => {
         const reason = getStarterAvailabilityReason(starter, catalog);
         return [
