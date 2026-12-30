@@ -295,6 +295,11 @@
           "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.EntityFrameworkCore",
+          "path": "foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.Data.SqlClient",
           "version": "7.0.2"
@@ -448,6 +453,11 @@
       "package_id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.Schema.EntityFrameworkCore",
+          "path": "foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Persistence.EntityFrameworkCore",
@@ -1804,6 +1814,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Actors.Persistence.EntityFrameworkCore.Testing",
+          "path": "foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Events",
           "path": "foundation/Events/src/Elsa.Events/Elsa.Events.csproj"
         },
@@ -2058,6 +2073,16 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Actors.Persistence.EntityFrameworkCore.Testing",
+          "path": "foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Simulation",
+          "path": "foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Hosting",
           "path": "modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj"
         }
@@ -2099,6 +2124,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Engine.Testing",
           "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Simulation",
+          "path": "foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj"
         }
       ]
     },
@@ -2152,6 +2182,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
           "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Simulation",
+          "path": "foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj"
         },
         {
           "type": "external",
@@ -2252,8 +2287,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.Conformance",
-          "path": "engine/tests/Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj"
+          "id": "Elsa.Actors.Persistence.Conformance",
+          "path": "foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj"
         }
       ]
     },
@@ -2271,13 +2306,13 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.SampleActors",
-          "path": "engine/tests/SampleActors/Elsa.Workflows.Engine.SampleActors.csproj"
+          "id": "Elsa.Workflows.Engine.Testing",
+          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Testing",
-          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
+          "id": "Elsa.Actors.Persistence.Conformance",
+          "path": "foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj"
         }
       ]
     },
@@ -2302,6 +2337,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Engine.Persistence.Conformance",
           "path": "engine/tests/Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.EntityFrameworkCore.Testing",
+          "path": "foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj"
         }
       ]
     },
@@ -2343,8 +2383,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Actors.Core",
-          "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj"
+          "id": "Elsa.Actors.Testing",
+          "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj"
         }
       ]
     },
@@ -2379,6 +2419,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Engine.Persistence.Sqlite",
           "path": "engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.EntityFrameworkCore.Testing",
+          "path": "foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj"
         },
         {
           "type": "external",
@@ -2952,6 +2997,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Engine",
           "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Testing",
+          "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj"
         }
       ]
     },
@@ -3001,6 +3051,11 @@
           "type": "internal",
           "id": "Elsa.Actors.Counter",
           "path": "foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Simulation",
+          "path": "foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj"
         }
       ]
     },
@@ -3056,6 +3111,11 @@
           "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Actors.Conformance",
+          "path": "foundation/Actors/tests/Conformance/Elsa.Actors.Conformance.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.NET.Test.Sdk",
           "version": "18.0.0"
@@ -3083,7 +3143,23 @@
       "packable": true,
       "package_id": "Elsa.Actors",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Core",
+          "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        }
+      ]
     },
     {
       "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj",
@@ -3118,6 +3194,268 @@
       ]
     },
     {
+      "path": "foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj",
+      "name": "Elsa.Actors.Persistence.EntityFrameworkCore",
+      "kind": "source",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Persistence.EntityFrameworkCore",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Actors.Persistence.EntityFrameworkCore",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors",
+          "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.Schema.EntityFrameworkCore",
+          "path": "foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Data.SqlClient",
+          "version": "7.0.2"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Data.Sqlite.Core",
+          "version": null
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.Relational",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.SqlServer",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.Sqlite",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "MySql.EntityFrameworkCore",
+          "version": "10.0.9"
+        },
+        {
+          "type": "external",
+          "id": "Npgsql",
+          "version": "10.0.3"
+        },
+        {
+          "type": "external",
+          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+          "version": "10.0.0"
+        },
+        {
+          "type": "external",
+          "id": "SQLitePCLRaw.bundle_e_sqlite3",
+          "version": "3.0.3"
+        },
+        {
+          "type": "external",
+          "id": "System.Security.Cryptography.Pkcs",
+          "version": "9.0.21"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.EntityFrameworkCore",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Memory",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Json",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "MySql.Data",
+          "version": "26.7.0"
+        }
+      ]
+    },
+    {
+      "path": "foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj",
+      "name": "Elsa.Actors.Persistence.Schema.EntityFrameworkCore",
+      "kind": "source",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Persistence.Schema.EntityFrameworkCore",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Actors.Persistence.Schema.EntityFrameworkCore",
+      "line": "B",
+      "edges": [
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.Relational",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Memory",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
+      "path": "foundation/Actors/tests/Conformance/Elsa.Actors.Conformance.csproj",
+      "name": "Elsa.Actors.Conformance",
+      "kind": "test",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Conformance",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Testing",
+          "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        }
+      ]
+    },
+    {
       "path": "foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj",
       "name": "Elsa.Actors.Counter",
       "kind": "test",
@@ -3137,6 +3475,88 @@
       ]
     },
     {
+      "path": "foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj",
+      "name": "Elsa.Actors.Persistence.Conformance",
+      "kind": "test",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Persistence.Conformance",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors",
+          "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Simulation",
+          "path": "foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Testing",
+          "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj"
+        }
+      ]
+    },
+    {
+      "path": "foundation/Actors/tests/Persistence/EntityFrameworkCore/Testing/Elsa.Actors.Persistence.EntityFrameworkCore.Testing.csproj",
+      "name": "Elsa.Actors.Persistence.EntityFrameworkCore.Testing",
+      "kind": "test",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Persistence.EntityFrameworkCore.Testing",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.EntityFrameworkCore",
+          "path": "foundation/Actors/src/Persistence/EntityFrameworkCore/Elsa.Actors.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.Schema.EntityFrameworkCore",
+          "path": "foundation/Actors/src/Persistence/Schema/EntityFrameworkCore/Elsa.Actors.Persistence.Schema.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Persistence.Conformance",
+          "path": "foundation/Actors/tests/Persistence/Conformance/Elsa.Actors.Persistence.Conformance.csproj"
+        }
+      ]
+    },
+    {
+      "path": "foundation/Actors/tests/Simulation/Elsa.Actors.Simulation.csproj",
+      "name": "Elsa.Actors.Simulation",
+      "kind": "test",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Simulation",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors",
+          "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Testing",
+          "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj"
+        }
+      ]
+    },
+    {
       "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj",
       "name": "Elsa.Actors.Testing",
       "kind": "test",
@@ -3150,8 +3570,47 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Actors",
+          "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Actors.Core",
           "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj"
+        }
+      ]
+    },
+    {
+      "path": "foundation/Actors/tests/Tests/Elsa.Actors.Tests.csproj",
+      "name": "Elsa.Actors.Tests",
+      "kind": "test",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors",
+          "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
         }
       ]
     },
