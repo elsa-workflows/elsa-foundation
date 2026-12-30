@@ -63,12 +63,12 @@ internal static class ServerRootParkedOperatorChecks
         Check(await ServerDatabase.IsEmptyAsync(db, stop), "the parked-operator fixture uses an empty database");
         // The ingress turns the owner's refusal into the caller's error; a held caller of a parked root reads "parked".
         Check(ServerRootIngress.RefusalError("Parked") == "parked" && ServerRootIngress.RefusalError("Protected") == "protected" &&
-                ServerRootIngress.RefusalError("ParkOutstanding") == "park outstanding" &&
+                ServerRootIngress.RefusalError("WorkOutstanding") == "work outstanding" &&
                 ServerRootIngress.RefusalError("ResolutionOpen") == "resolution open" &&
                 ServerRootIngress.RefusalError("ProtectionUnavailable") == "protection unavailable" &&
                 ServerRootIngress.RefusalError("StaleSelection") == "stale selection" &&
                 ServerRootIngress.RefusalError("TargetMismatch") == "target" && ServerRootIngress.RefusalError("Ended") == "missing",
-            "the ingress reports a held command refused on a parked root as \"parked\", \"park outstanding\" or \"resolution open\"");
+            "the ingress reports a held command refused on a parked root as \"parked\", \"work outstanding\" or \"resolution open\"");
 
         var tenant = EmbeddedActorTenant.Bind("parked");
         // Each part has its own schema, so any one of them can run alone.
@@ -183,7 +183,7 @@ internal static class ServerRootParkedOperatorChecks
         }
         finally { await main.AlterStoredRowAsync(plannedPark, """ "Children" = NULL """); }
         await main.SettledAsync(planned, "terminate-planned", reason: "outstanding");
-        main.Answered("terminate-planned", "ParkOutstanding");
+        main.Answered("terminate-planned", "WorkOutstanding");
         await main.RetakeAsync();
         // A subscription counts as outstanding too, so the Terminate is refused instead of failing its commit.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -632,7 +632,7 @@ internal static class ServerRootParkedOperatorChecks
             TimedInboxRow[] priorRows = [];
             set.Write = async (writer, batch, token) =>
             {
-                if (batch.Turns.Any(turn => turn.Row is null && turn.OperatorId() == operation))
+                if (batch.Turns.Any(turn => turn.OperatorId() == operation))
                 {
                     before = await set.ImageAsync(root);
                     priorRows = await ReadJobRowsAsync(before.Actor.Id);
@@ -650,25 +650,25 @@ internal static class ServerRootParkedOperatorChecks
             await set.Probe.JobEntered.Task.WaitAsync(stop);
             var running = await set.ImageAsync(root);
             var jobRows = await ReadJobRowsAsync(image.Actor.Id);
-            Check(running is { Revision: 2, Status: InstanceStatus.Running, TerminalRevision: null, Jobs: not null, NextJobGeneration: 1 } &&
+            Check(running is { Revision: 3, Status: InstanceStatus.Running, TerminalRevision: null, Jobs: not null, NextJobGeneration: 1 } &&
                 jobRows.Length == 2 && jobRows.Any(row => row.Kind == ParkedOperatorRows.JobDeadline) && jobRows.Any(row => row.Kind == Kinds.Job) &&
                 before is { Revision: 2, Jobs: not null } && running.Jobs == before.Jobs && jobRows.SequenceEqual(priorRows) &&
                 ParkedOperatorRows.Jobs(running.Jobs) is [{ Key: "work", Generation: var generation }] &&
                 jobRows.All(row => row.Generation == generation) && ReferenceEquals(owner, set.Owner) &&
                 !set.StoodDown && (await set.InputsAsync(root)).All(row => row.Done),
-                "the held compound refusal settles at the exact running revision and preserves the timed job and deadline");
-            set.Answered(operation, "StaleSelection");
+                "the running workflow refuses to end and be deleted once, and keeps the timed job and its deadline");
+            set.Answered(operation, "WorkOutstanding");
 
             Check(await set.SendAsync(root, "ordinary-after-refusal", "ordinary"), "a new ordinary input is admitted after the refusal");
-            var continued = await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 3, Status: InstanceStatus.Running });
+            var continued = await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 4, Status: InstanceStatus.Running });
             Check(set.Probe.Saw(root, "ordinary") && continued.Jobs == running.Jobs &&
                 (await ReadJobRowsAsync(image.Actor.Id)).SequenceEqual(jobRows) && ReferenceEquals(owner, set.Owner) && !set.StoodDown,
                 "the same owner processes the next input with the exact timed pair still pending");
             Check(await set.OperateAsync(root, "terminate-live-job", ActorCore.Kinds.Terminate, set.Selections[root]),
                 "a plain Terminate is admitted after the compound refusal");
-            await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 4, Status: InstanceStatus.Cancelled, Jobs: null });
+            await set.DriveAsync(root, checkpoint => checkpoint is { Revision: 5, Status: InstanceStatus.Cancelled, Jobs: null });
             Check((await ReadJobRowsAsync(image.Actor.Id)).Length == 0, "the plain Terminate settles the retained job and deadline");
-            set.Answered(operation, "StaleSelection");
+            set.Answered(operation, "WorkOutstanding");
 
             async Task<TimedInboxRow[]> ReadJobRowsAsync(string actor)
             {
@@ -743,8 +743,8 @@ internal static class ServerRootParkedOperatorChecks
                     await set.OperateAsync(root, "delete-recorded-result-park", ActorCore.Kinds.Delete, selection, reply: true),
                     "the shipped operator ingress admits controls for the Park with the retained job registration");
                 after = await set.DriveAsync(root, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
-                set.Answered("terminate-recorded-result-park", "ParkOutstanding");
-                set.Answered("delete-recorded-result-park", "ParkOutstanding");
+                set.Answered("terminate-recorded-result-park", "WorkOutstanding");
+                set.Answered("delete-recorded-result-park", "WorkOutstanding");
                 var afterRefusal = await set.StartAsync("after-outstanding-refusal");
                 Check(set.Probe.Saw(afterRefusal, ActorCore.Kinds.Start) && successor.Owns,
                     "the owner processes a new root after replying to the outstanding Terminate");
@@ -1677,7 +1677,7 @@ internal static class ServerRootParkedOperatorChecks
             }
             finally { await set.ExecuteAsync($"""DELETE FROM "elsa_engine_message" WHERE "Id" = 'td-residue-pending'"""); }
             await set.SettledAsync(residue, "td-residue-delete", reason: "outstanding");
-            set.Answered("td-residue-delete", "ParkOutstanding");
+            set.Answered("td-residue-delete", "WorkOutstanding");
 
             // Protected at the last page of a clearing: terminated and kept, the held caller answered "started" at Open only.
             set.Probe.Protects.Add(keptLarge.Id);
@@ -1939,7 +1939,7 @@ internal static class ServerRootParkedOperatorChecks
             }
             finally { await set.ExecuteAsync($"""DELETE FROM "elsa_engine_message" WHERE "Id" = 'del-residue-pending'"""); }
             await set.SettledAsync(residue, "del-residue", reason: "outstanding");
-            set.Answered("del-residue", "ParkOutstanding");
+            set.Answered("del-residue", "WorkOutstanding");
 
             Check(await set.TerminateAsync(probed, "del-probe-terminate"), "a Terminate whose own turn fails is admitted for the probe root");
             await set.DriveAsync(probed, image => image is { Revision: 3, Status: InstanceStatus.Faulted });

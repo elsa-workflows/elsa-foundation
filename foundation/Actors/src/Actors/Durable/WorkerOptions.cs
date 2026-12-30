@@ -27,7 +27,7 @@ internal sealed record WorkerOptions
     /// <summary>
     /// How many idle instances that have ended are kept in memory, per Worker, within <see cref="MaxInstances"/>. An
     /// instance counts once its last commit has landed and nothing waits on it (no input, no caller). Above it
-    /// the ones that ended longest ago are dropped. An ended instance's row is final, so keeping it only answers a message
+    /// the ones that ended longest ago are dropped. An ended instance takes no more turns, so keeping it only answers a message
     /// that comes shortly after the end (a late input, a duplicate start, a job or publication settling its last step)
     /// without a read. This bound is what keeps a host's memory flat whatever the number of runs.
     /// </summary>

@@ -59,10 +59,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             : null;
         var promotion = promotionOf(unit);
         var inMemoryStart = InlinePark(unit, promotion, held);
-        var rootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
-            (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
-                unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
-                ? qualified.Message : null;
         return new TurnCommit(unit.Instance, unit.Row, unit.Expected,
             Has(Flaw.KeepConsumedMessages) ? [] : [.. consumed, .. settled, .. cancelled],
             Has(Flaw.KeepConsumedMessages) ? [] : done.ToList(),
@@ -74,7 +70,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             RootCreator = promotion ?? (unit is { Expected: null, OpensPark: false } &&
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
-            Command = CommandOf(unit, rootOperator, kept, inMemoryStart),
+            Command = CommandOf(unit, kept, inMemoryStart),
             FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
                 (completed.JobDeadline is null || type.RootTimedJobPublicationClock is not null)
@@ -108,25 +104,23 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     /// What kind of turn this was. The order matters: a turn that deletes, parks or answers an operator is that before it is a
     /// start or a continuation. Only a step that the in-memory store alone runs answers null.
     /// </summary>
-    private static TurnCommand? CommandOf(TurnOutcome unit, Message? rootOperator, Dictionary<InboxKey, ParkKeepReason>? kept,
-        InlineParkWitness? inMemoryStart)
+    private static TurnCommand? CommandOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart)
     {
         if (unit.Command is { } decided) return decided;
-        if (unit.FoundationParkedJob is { } result) return new SaveParkedJobResult(result);
-        if (unit.FoundationRootRefusedInput is { } refused) return new RefuseInput(refused);
         var publication = PublicationOf(unit);
         if (publication is not null && !unit.OpensPark)
             return unit.FoundationCatchUpFailed is { } failed ? new FailPublishedEvent(publication, failed.Attempts >= failed.Limit)
                 : new DeliverPublishedEvent(publication, unit.FoundationCatchUpBefore!.Value);
-        if (unit.Delete) return new DeleteActor(rootOperator);
+        if (unit.Delete) return null;
+        var asked = unit.Consumed is [{ Message: { Operator: not null } message }] ? message : null;
         if (unit.Row is null)
         {
             // Only the in-memory store delivers events to a new wait in steps of their own. It reads no command for them.
             var catchesUp = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null;
-            return catchesUp ? null : new SettleWithoutTurn(rootOperator);
+            return catchesUp ? null : new SettleWithoutTurn(asked?.Operator!.RootHeldReply == true ? asked : null);
         }
         if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, inMemoryStart, publication);
-        if (rootOperator is not null) return new ApplyOperatorCommand(rootOperator);
+        if (asked is not null && unit.Row.FoundationDispatchHeader is not null) return new ApplyOperatorCommand(asked);
         return unit.Expected is null ? new StartActor() : new ContinueActor();
     }
 

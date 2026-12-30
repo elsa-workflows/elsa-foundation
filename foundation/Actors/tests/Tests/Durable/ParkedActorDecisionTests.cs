@@ -202,6 +202,33 @@ public sealed class ParkedActorDecisionTests
         Assert.False(page.Covers(Turn(page) with { FoundationRootChildSends = notices }));
     }
 
+    [Fact]
+    public void The_last_page_of_a_clearing_deletes_the_actor_at_the_revision_of_the_park()
+    {
+        var deleted = Owner().DecideOnParkedRoot(Parked, LastPage(failures: 0), now: 0);
+
+        var command = Assert.IsType<DeleteActor>(deleted.Command);
+        Assert.Equal(9, command.Revision);
+        Assert.True(deleted.Row!.Retired);
+    }
+
+    [Fact]
+    public void Only_ending_and_deleting_an_actor_keeps_the_note_that_its_caller_got_no_response()
+    {
+        var noResponse = new RetainedRootResponse("caller", CapturedAt: 100, Present: false, Payload: null);
+        var plain = new DeleteActor(LastPage(failures: 0).Message, 9);
+        var ending = Terminate(Facts).Message;
+        var both = new DeleteActor(ending with { Operator = ending.Operator! with { RootThenDelete = true } }, 9);
+
+        Assert.True(plain.Covers(Deletion(plain)));
+        Assert.False(plain.Covers(Deletion(plain) with { FoundationRetainedResponse = noResponse }));
+        Assert.True(both.Covers(Deletion(both) with { FoundationRetainedResponse = noResponse }));
+        Assert.False(both.Covers(Deletion(both) with { FoundationRetainedResponse = noResponse with { Present = true } }));
+    }
+
+    private static TurnCommit Deletion(DeleteActor command) =>
+        Turn(command) with { Row = Parked with { Retired = true }, Unsubscribe = true, Delete = true };
+
     private static ActorAdapter Owner(params TimerSpec[] timers) => Owner(new Order(timers));
 
     private static ActorAdapter Owner(Order order) => new(new Headers(), order, new FoundationSelfIssuer(Handle));

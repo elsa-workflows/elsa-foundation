@@ -486,7 +486,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         return outcome;
     }
 
-    private static Elsa.Actors.Durable.TurnOutcome RetireAfterTerminate(Elsa.Actors.Durable.Delivery delivery, Elsa.Actors.Durable.InstanceRow prior,
+    private Elsa.Actors.Durable.TurnOutcome RetireAfterTerminate(Elsa.Actors.Durable.Delivery delivery, Elsa.Actors.Durable.InstanceRow prior,
         Elsa.Actors.Durable.TurnOutcome outcome)
     {
         outcome.ReplyTo(delivery, "deleted");
@@ -495,6 +495,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
             ? """["delete"]""" : Elsa.Actors.Durable.Json.Write(new { Outcome = "deleted", Operation = delivery.Message.Id });
         outcome.Header = null;
         outcome.Delete = outcome.Unsubscribe = true;
+        if (roots is not null) outcome.Command = new DeleteActor(delivery.Message, prior.Revision) { CommandsOnly = TakesOnlyCommands(prior) };
         return outcome;
     }
 

@@ -14,6 +14,7 @@ internal sealed partial class EfStore
             RecoverParkedActor recover => new RootParkRecover(root, recover, RootSelfIssuer),
             RefuseOperatorCommand refuse => new OperatorCommandRefusal(root, refuse, RootSelfIssuer),
             EndParkedActor end => new RootParkEnd(root, end, PrepareEndedRelatives(root, turn), RootSelfIssuer),
+            DeleteActor delete => new RootRetirement(root, delete),
             _ => throw RootShape()
         });
     }
@@ -39,11 +40,17 @@ internal sealed partial class EfStore
         internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
     }
 
-    /// <summary>Refuses a command on a parked workflow, or one that names a park which a recovery has ended since.</summary>
+    /// <summary>Refuses an operator's command and records why. The workflow goes on as it was.</summary>
     internal sealed record OperatorCommandRefusal(WorkerRoot Root, RefuseOperatorCommand Decision, FoundationSelfIssuer? SelfIssuer)
         : QualifiedRootCheckpoint(checked(Decision.Revision + 1))
     {
         internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
+    }
+
+    /// <summary>Deletes a workflow. Its deletion takes <paramref name="Position"/> in the journal.</summary>
+    internal sealed record RootRetirement(WorkerRoot Root, DeleteActor Decision, long Position = 0) : QualifiedRootCheckpoint(-1)
+    {
+        internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken token) => DeletionWriter.TrySaveAsync(db, this, token);
     }
 
     /// <summary>Clears what a parked workflow keeps, and ends the workflow when that is all of it.</summary>
