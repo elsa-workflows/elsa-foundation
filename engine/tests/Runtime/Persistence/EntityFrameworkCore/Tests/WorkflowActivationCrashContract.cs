@@ -28,7 +28,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// projection stores and the rows of its trigger-binding projection. The property every scenario holds them to: the slot
 /// names the activation that serves, it alone serves, its rows follow it, its reference is live, and every activation it
 /// replaced is switched off and retired. The engine prepares no recurring-schedule rows for an activation, so the
-/// schedule store is held to its state alone; <see cref="ProjectionSwitchContract"/> holds its rows to its own switch.
+/// schedule store is held to its state alone; <see cref="ProjectionSwitchContract"/> holds its rows to the switch.
 /// </remarks>
 internal static partial class WorkflowActivationCrashContract
 {
@@ -146,8 +146,7 @@ internal static partial class WorkflowActivationCrashContract
         await ActivateAsync(open, "activation-1", "artifact-1");
         await using var node = Start(open());
         var slot = await node.Stores.Authority.FindAsync(DefinitionId, SlotName);
-        await node.PrepareCandidateAsync("activation-2", "artifact-2");
-        await node.Stores.Schedules.DeleteByActivationAsync("activation-2");
+        await node.PrepareCandidateAsync("activation-2", "artifact-2", schedules: false);
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await node.Stores.Switch.TryActivateAsync(
             new(DefinitionId, SlotName, "activation-2", WorkflowActivationSource.Publishing, slot!.Revision, Now)));
@@ -520,9 +519,10 @@ internal static partial class WorkflowActivationCrashContract
 
         /// <summary>
         /// A candidate made by hand, for the scenarios that drive the stores and the switch themselves: its executable, a
-        /// live reference and its prepared projections.
+        /// live reference and its prepared projections. Without <paramref name="schedules"/> its recurring schedules are
+        /// left unprepared, which no switch accepts.
         /// </summary>
-        public async Task PrepareCandidateAsync(string activationId, string artifactId)
+        public async Task PrepareCandidateAsync(string activationId, string artifactId, bool schedules = true)
         {
             await Stores.Executables.SaveAsync(Executable(artifactId));
             await Stores.References.SaveAsync(Reference(artifactId) with
@@ -532,7 +532,8 @@ internal static partial class WorkflowActivationCrashContract
                 SlotId = SlotId
             });
             await Stores.Bindings.PrepareActivationAsync(activationId, [Row(activationId)]);
-            await Stores.Schedules.PrepareActivationAsync(activationId, []);
+            if (schedules)
+                await Stores.Schedules.PrepareActivationAsync(activationId, []);
         }
 
         /// <summary>
@@ -547,17 +548,17 @@ internal static partial class WorkflowActivationCrashContract
             return transition.Slot;
         }
 
-        /// <summary>Switches one activation's projections on and its replaced activation's off, in both stores, as each store's own switch.</summary>
+        /// <summary>Switches one activation's projections on and its replaced activation's off, in each store by itself and without the slot.</summary>
         public async Task SwitchAsync(string activationId, string? replacedActivationId)
         {
-            await Stores.Bindings.ActivateAsync(activationId, replacedActivationId);
-            await Stores.Schedules.ActivateAsync(activationId, replacedActivationId);
+            await Stores.SwitchBindings(activationId, replacedActivationId);
+            await Stores.SwitchSchedules(activationId, replacedActivationId);
         }
 
         public async Task AssertSwitchRefusedAsync(string activationId, string replacedActivationId)
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await Stores.Bindings.ActivateAsync(activationId, replacedActivationId));
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await Stores.Schedules.ActivateAsync(activationId, replacedActivationId));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await Stores.SwitchBindings(activationId, replacedActivationId));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await Stores.SwitchSchedules(activationId, replacedActivationId));
         }
 
         public async Task<string?> SlotActivationAsync() =>
@@ -804,6 +805,15 @@ internal sealed record ActivationStores(
     IWorkflowExecutableStore Executables,
     IAsyncDisposable? Lifetime = null)
 {
+    /// <summary>
+    /// Switches one activation's trigger bindings on and its replaced activation's off, in that store alone. A host
+    /// never does: its switch changes both stores with the slot. The scenarios that hold each store to its own rules do.
+    /// </summary>
+    public required Func<string, string?, Task> SwitchBindings { get; init; }
+
+    /// <summary><see cref="SwitchBindings"/>, for the recurring schedules.</summary>
+    public required Func<string, string?, Task> SwitchSchedules { get; init; }
+
     private static readonly TimeProvider Clock = new FixedTimeProvider(WorkflowActivationCrashContract.Now);
 
     /// <summary>
@@ -830,7 +840,17 @@ internal sealed record ActivationStores(
             bindings,
             schedules,
             references,
-            new InMemoryWorkflowExecutableStore());
+            new InMemoryWorkflowExecutableStore())
+        {
+            SwitchBindings = Switch(bindings),
+            SwitchSchedules = Switch(schedules)
+        };
+
+        static Func<string, string?, Task> Switch(IInMemoryActivationProjection projection) => (activationId, replacedActivationId) =>
+        {
+            ProjectionSteps.Switch(projection, activationId, replacedActivationId);
+            return Task.CompletedTask;
+        };
     }
 
     /// <summary>The EF Core stores over <paramref name="context"/>, which the process owns and disposes.</summary>
@@ -853,6 +873,10 @@ internal sealed record ActivationStores(
             schedules,
             references,
             new EfWorkflowExecutableStore(context, access),
-            context);
+            context)
+        {
+            SwitchBindings = (activationId, replacedActivationId) => ProjectionSteps.SwitchAsync(bindings, scope, activationId, replacedActivationId),
+            SwitchSchedules = (activationId, replacedActivationId) => ProjectionSteps.SwitchAsync(schedules, scope, activationId, replacedActivationId)
+        };
     }
 }

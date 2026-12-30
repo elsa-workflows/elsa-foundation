@@ -24,7 +24,7 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// default: a store that does not implement them does not compile, rather than falling back to at-most-once.
 /// </para>
 /// <para>
-/// <b>Republish (#2198).</b> <see cref="ActivateAsync"/> replaces the replaced activation's schedules atomically, and each
+/// <b>Republish (#2198).</b> The slot's switch to an activation replaces the replaced activation's schedules atomically, and each
 /// activated schedule takes over the cursor of the replaced schedule of the same trigger when that names an occurrence
 /// which fell due before the activation took place, as the store's clock reads it (<see cref="RecurringTriggerSchedule.TakeOverFrom"/>).
 /// The replaced schedules change in the same write, so a claim in flight on one of them is stale from then on.
@@ -66,27 +66,12 @@ public interface IRecurringTriggerScheduleStore
         await RuntimeOperationalStorePagingExtensions.ListAllByActivationAsync(this, activationId, cancellationToken);
 
     /// <summary>
-    /// Activates one activation and deactivates only the explicitly replaced activation. Each activated schedule takes over
-    /// a due, unsettled occurrence from the replaced schedule of the same trigger, judged at the instant of the activation
-    /// (<see cref="RecurringTriggerSchedule.TakeOverFrom"/>).
-    /// </summary>
-    ValueTask ActivateAsync(
-        string activationId,
-        string? replacedActivationId,
-        CancellationToken cancellationToken = default) =>
-        ValueTask.FromException(new NotSupportedException("This recurring-schedule store does not support activation-scoped activation."));
-
-    /// <summary>
     /// Reports where one activation's schedule projection stands, with the same meaning as
     /// <see cref="IWorkflowTriggerBindingStore.FindActivationStateAsync"/>, for an activation with or without schedules.
     /// </summary>
     ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(
         string activationId,
         CancellationToken cancellationToken = default);
-
-    /// <summary>Deletes schedules owned by one activation without affecting another activation of the artifact.</summary>
-    ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) =>
-        ValueTask.FromException(new NotSupportedException("This recurring-schedule store does not support activation-scoped deletion."));
 
     /// <summary>Finds a single schedule by its id, or <c>null</c> if it does not exist.</summary>
     ValueTask<RecurringTriggerSchedule?> FindAsync(string scheduleId, CancellationToken cancellationToken = default);

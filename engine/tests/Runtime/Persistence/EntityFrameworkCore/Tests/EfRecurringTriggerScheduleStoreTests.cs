@@ -62,9 +62,9 @@ public sealed class EfRecurringTriggerScheduleStoreTests
         await store.SaveAsync(schedule);
         await store.PrepareActivationAsync(activation, [schedule]);
         Assert.Equal(schedule.ScheduleId, Assert.Single((await store.ListByActivationPageAsync(new RecurringTriggerScheduleActivationPageQuery(activation))).Items).ScheduleId);
-        await store.ActivateAsync(activation, null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", activation);
         Assert.True(await store.SettleClaimAsync(Assert.Single(await store.ClaimDueAsync(Claim(Now))), Now.AddMinutes(1)));
-        await store.DeleteByActivationAsync(activation);
+        await ProjectionSteps.DeleteAsync(store, "tenant-a", activation);
         Assert.Null(await store.FindAsync(schedule.ScheduleId));
     }
 
@@ -121,13 +121,13 @@ public sealed class EfRecurringTriggerScheduleStoreTests
         Assert.Empty(await ActiveDueAsync(store, "artifact-old"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(old with { Expression = "PT2M" }).AsTask());
 
-        await store.ActivateAsync("publication-old", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "publication-old");
         Assert.Single(await ActiveDueAsync(store, "artifact-old"));
-        await store.ActivateAsync("publication-new", "publication-old");
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "publication-new", "publication-old");
         Assert.True(Assert.Single(await ((IRecurringTriggerScheduleStore)store).ListByActivationAsync("publication-new")).IsActive);
         Assert.All(await ((IRecurringTriggerScheduleStore)store).ListByActivationAsync("publication-old"), x => Assert.False(x.IsActive));
 
-        await store.DeleteByActivationAsync("publication-new");
+        await ProjectionSteps.DeleteAsync(store, "tenant-a", "publication-new");
         Assert.Empty(await ((IRecurringTriggerScheduleStore)store).ListByActivationAsync("publication-new"));
         Assert.Equal(2, (await ((IRecurringTriggerScheduleStore)store).ListByActivationAsync("publication-old")).Count);
         await store.DeleteByArtifactAsync("artifact-old");
@@ -172,7 +172,7 @@ public sealed class EfRecurringTriggerScheduleStoreTests
         row.ContentJson = "not-json";
         await context.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.DeleteByActivationAsync("publication-corrupt").AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProjectionSteps.DeleteAsync(store, "tenant-a", "publication-corrupt"));
         Assert.Equal(1, await context.RecurringTriggerSchedules.CountAsync());
         Assert.Empty(await context.RecurringTriggerScheduleProjectionStates.ToArrayAsync());
     }
@@ -188,14 +188,14 @@ public sealed class EfRecurringTriggerScheduleStoreTests
         var advanced = Schedule("artifact-live", "advance", Now, "publication-live", "slot-live");
         var exhausted = Schedule("artifact-live", "exhaust", Now, "publication-live", "slot-live");
         await store.PrepareActivationAsync("publication-live", [advanced, exhausted]);
-        await store.ActivateAsync("publication-live", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "publication-live");
 
         var claims = await store.ClaimDueAsync(Claim(Now));
         Assert.True(await store.SettleClaimAsync(claims.Single(x => x.Schedule.ScheduleId == advanced.ScheduleId), Now.AddMinutes(1)));
         await store.DeleteAsync(exhausted.ScheduleId);
-        await store.ActivateAsync("publication-live", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "publication-live");
         Assert.Equal(Now.AddMinutes(1), (await store.FindAsync(advanced.ScheduleId))!.NextOccurrence);
-        await store.DeleteByActivationAsync("publication-live");
+        await ProjectionSteps.DeleteAsync(store, "tenant-a", "publication-live");
         Assert.Null(await store.FindAsync(advanced.ScheduleId));
         Assert.Empty(context.RecurringTriggerScheduleProjectionStates);
     }
@@ -210,12 +210,12 @@ public sealed class EfRecurringTriggerScheduleStoreTests
         var store = Store(context, "tenant-a");
         var schedule = Schedule("artifact-live", "node", Now, "publication-live", "slot-live");
         await store.PrepareActivationAsync("publication-live", [schedule]);
-        await store.ActivateAsync("publication-live", null);
+        await ProjectionSteps.SwitchAsync(store, "tenant-a", "publication-live");
         var state = await context.RecurringTriggerScheduleProjectionStates.SingleAsync();
         state.ScheduleFingerprintsJson = "{\"unexpected\":\"hash\"}";
         await context.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.ActivateAsync("publication-live", null).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => ProjectionSteps.SwitchAsync(store, "tenant-a", "publication-live"));
         Assert.True((await store.FindAsync(schedule.ScheduleId))!.IsActive);
     }
 
