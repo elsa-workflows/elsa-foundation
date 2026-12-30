@@ -62,7 +62,8 @@ export function useAppearanceMode(): AppearanceMode {
 
 function getStudioThemeId(): string {
   const themes = getStudioThemes();
-  const offered = (id: string | null | undefined) => themes.find(theme => theme.id === id)?.id;
+  // Ignores case, like the configuration keys the ids come from.
+  const offered = (id: string | null | undefined) => themes.find(theme => theme.id.toLowerCase() === id?.toLowerCase())?.id;
   let stored: string | null | undefined = sessionThemeId;
   try {
     stored ??= window.localStorage.getItem(studioThemeStorageKey);

@@ -1,6 +1,6 @@
 # Create and install a Studio theme
 
-A theme gives Studio another style: colors, corners, shadows, the label font and the logo. Layout, spacing and
+A theme gives Studio another style: colors, corners, shadows, the font of small headings and the logo. Layout, spacing and
 components stay the same ([ADR 0024](adr/0024-give-studio-one-look.md)). Users pick one under **Settings › Appearance**.
 
 Studio ships with Workbench (the default), Rose, Orange, Yellow, Green, Violet and Graphite. You add your own with
@@ -47,7 +47,7 @@ Two settings beside `Themes` decide what users get:
 
 | Setting | Effect |
 |---|---|
-| `Theme` | Theme for users who haven't picked one. Without it that is Workbench, or the first of your own when the built-in ones are off. |
+| `Theme` | Theme for users who haven't picked one. Without it that is Workbench, or the first of your own by id when the built-in ones are off. |
 | `IncludeBuiltInThemes` | `false` offers only your own themes. When that leaves one, Settings doesn't show the choice. Use this to ship Studio in your company's style. |
 
 ## 2. Add a stylesheet
@@ -122,8 +122,8 @@ that references the package `Northstar.StudioTheme` serves them under `/_content
 "StylesheetUrl": "/_content/Northstar.StudioTheme/theme.css"
 ```
 
-The host still defines the theme in its configuration, under the id that the stylesheet matches on. This needs a host you build yourself. The package feeds of a
-published image are for modules.
+The host still defines the theme in its configuration, under the id that the stylesheet matches on. This needs a host
+you build yourself. The package feeds of a published image are for modules.
 
 ## 4. Check it
 

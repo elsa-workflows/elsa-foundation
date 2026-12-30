@@ -60,8 +60,11 @@
   --studio-scrim: rgb(33 24 32 / 0.4);
 }
 
-/* A brand color may be bright, so the sidebar takes more of it to stay visible. */
-html[data-studio-brand][data-studio-theme~="rose"][data-theme-mode="light"] {
+/*
+ * A brand color may be bright, so the sidebar takes more of it to stay visible. `:where` keeps this rule and the
+ * danger colors below as weak as a host theme's own `[data-studio-theme~="…"]` rule, which comes later and wins.
+ */
+[data-studio-theme~="rose"]:where([data-studio-brand]):where([data-theme-mode="light"], [data-studio-theme-preview="light"]) {
   --studio-nav-active: color-mix(in srgb, var(--studio-action-primary-bg) 22%, var(--studio-nav-bg));
 }
 
@@ -117,12 +120,12 @@ html[data-studio-brand][data-studio-theme~="rose"][data-theme-mode="light"] {
 }
 
 /* Toward orange, away from the rose accent: a delete button must not look like a primary one. */
-[data-studio-theme~="rose"]:not([data-studio-brand]) {
+[data-studio-theme~="rose"]:where(:not([data-studio-brand])) {
   --studio-danger: #bf3a0b;
   --studio-danger-fg: #a83308;
 }
 
-[data-studio-theme~="rose"]:not([data-studio-brand]):is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
+[data-studio-theme~="rose"]:where(:not([data-studio-brand])):is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
   --studio-danger: #f2814f;
   --studio-danger-fg: #ffa57e;
 }

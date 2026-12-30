@@ -1,8 +1,8 @@
-import { getStudioRuntimeConfig, type StudioTheme } from "./runtime";
+import { getStudioRuntimeConfig, safeBrandColor, type StudioTheme } from "./runtime";
 
 /** The looks Studio ships. `workbench` is tokens.css itself; themes.css has the token values of the others. */
 const builtInThemes: StudioTheme[] = [
-  { id: "workbench", name: "Workbench", description: "Blue on cool gray, with a dark sidebar." },
+  { id: "workbench", name: "Workbench", description: "Cool gray, with a dark sidebar." },
   { id: "rose", name: "Rose", description: "Rose on faint lavender." },
   { id: "orange", name: "Orange", description: "Bright orange on faint lavender.", baseTheme: "rose", accentColor: "#f97316" },
   { id: "yellow", name: "Yellow", description: "Bright yellow on faint lavender.", baseTheme: "rose", accentColor: "#facc15" },
@@ -17,7 +17,7 @@ export function getStudioThemes(): StudioTheme[] {
   const hostThemes = themes
     // The id goes into a space-separated attribute that stylesheets match on.
     .filter(({ id }) => /^[a-z0-9-]+$/i.test(id) && !findBuiltIn(id))
-    .map(theme => ({ ...theme, accentColor: theme.accentColor ?? findBuiltIn(theme.baseTheme)?.accentColor }));
+    .map(theme => ({ ...theme, accentColor: safeBrandColor(theme.accentColor) ?? findBuiltIn(theme.baseTheme)?.accentColor }));
   return hostThemes.length > 0 && !includeBuiltInThemes ? hostThemes : [...builtInThemes, ...hostThemes];
 }
 
@@ -28,5 +28,5 @@ export function themeAttribute(theme: StudioTheme): string {
 }
 
 function findBuiltIn(id: string | undefined): StudioTheme | undefined {
-  return builtInThemes.find(theme => theme.id === id);
+  return builtInThemes.find(theme => theme.id === id?.toLowerCase());
 }

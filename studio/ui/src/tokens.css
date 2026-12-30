@@ -118,7 +118,7 @@
 }
 
 html[data-theme-mode="dark"],
-[data-studio-theme-preview="dark"] {
+[data-studio-theme][data-studio-theme-preview="dark"] {
   color-scheme: dark;
 
   --studio-canvas: #0c1016;

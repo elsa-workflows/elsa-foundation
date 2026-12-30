@@ -93,7 +93,7 @@ describe("appearance", () => {
   });
 
   it("offers a host's theme on top of a built-in one, with its stylesheet", async () => {
-    await load({ branding: { accentColor: "#0f766e" }, appearance: { theme: "northstar", themes: [{ id: "northstar", name: "Northstar", baseTheme: "yellow", stylesheetUrl: "/northstar.css" }] } });
+    await load({ branding: { accentColor: "#0f766e" }, appearance: { theme: "Northstar", themes: [{ id: "northstar", name: "Northstar", baseTheme: "Yellow", stylesheetUrl: "/northstar.css" }] } });
     const root = document.documentElement;
     expect(root.getAttribute("data-studio-theme")).toBe("rose yellow northstar");
     expect(root.style.getPropertyValue("--studio-brand")).toBe("#facc15");

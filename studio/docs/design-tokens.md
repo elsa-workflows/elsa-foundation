@@ -91,6 +91,7 @@ accent for it: a host's brand color replaces the accent, and a red one would mak
 | --- | --- | --- |
 | `--studio-font-ui` | Inter | Everything except code |
 | `--studio-font-display` | Same as `--studio-font-ui` | Titles |
+| `--studio-font-label` | Same as `--studio-font-ui` | Small headings in capitals |
 | `--studio-font-mono` | JetBrains Mono | Code, ids, expressions |
 | `--studio-page-title-size` | 20px | Page title |
 | `--studio-section-title-size` | 15px | Section, dialog and card titles |
@@ -118,8 +119,14 @@ makes a row taller.
 
 ### Navigation
 
-`--studio-nav-*` belongs to the shell. It has its own background, so these tokens don't combine with
-the surface and text tokens.
+These tokens belong to the shell. The sidebar has its own background, so they don't combine with the surface and text
+tokens. A theme sets them; a module doesn't use them.
+
+| Token | Use |
+| --- | --- |
+| `--studio-nav-bg` | Sidebar background |
+| `--studio-nav-text`, `--studio-nav-muted` | Text and icons on it, for the current and the other areas |
+| `--studio-nav-active`, `--studio-nav-active-text` | Background and text of the current area |
 
 ## Modes
 
@@ -142,8 +149,8 @@ pair `--studio-action-primary-bg` with `--studio-action-primary-fg`, never with 
 ## Outside Studio
 
 A page that uses the shared components without the Studio host imports
-`@elsa-workflows/studio-ui/styles.css`, or `tokens.css` for the variables alone. It gets the light mode by
-default. Set the two attributes above for another mode, and set `--studio-brand` together with the attribute
+`@elsa-workflows/studio-ui/styles.css`, or `tokens.css` for the variables of the default theme alone. It gets the light mode by
+default. Set `data-theme-mode` and `data-theme-appearance` for another mode, and set `--studio-brand` together with the attribute
 `data-studio-brand` on `<html>` for a brand color. The page gives its `body` the background `--studio-bg`
 and the color `--studio-text`. It loads the Inter and JetBrains Mono fonts itself;
 without them the system fonts are used.
