@@ -261,7 +261,7 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
         <span className="studio-field-label">Root activity</span>
         <WorkflowRootRadioCards
           catalog={catalog}
-          value={rootActivity?.activityVersionId ?? null}
+          value={rootActivity?.activityVersionId ?? draft.rootActivityVersionId}
           availabilityKnown={catalogState === "ready"}
           kinds={selectedStarter ? starterRootKinds : undefined}
           onChange={rootActivityVersionId => onChange({ ...draft, rootActivityVersionId })}
