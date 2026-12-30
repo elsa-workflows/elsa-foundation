@@ -1,5 +1,6 @@
 using CShells.Features;
 using Elsa.Locking.Core;
+using Elsa.Persistence.Core.PostgreSql;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Medallion.Threading.MySql;
 using Medallion.Threading.Postgres;
@@ -66,15 +67,18 @@ public class DatabaseLockingFeature : IShellFeature
         services.Replace(ServiceDescriptor.Singleton<IDistributedLockProvider>(serviceProvider =>
         {
             var resolved = ResolveConnectionString(serviceProvider.GetService<IConfiguration>(), connectionString, connectionName);
-            return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved), defaultTimeout,
+            return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved,
+                serviceProvider.GetService<IPostgreSqlDataSources>()), defaultTimeout,
                 serviceProvider.GetRequiredService<ILogger<MedallionDistributedLockProvider>>());
         }));
     }
 
     /// <summary>Builds Medallion's provider for <paramref name="engine"/>; an engine this feature does not know is refused.</summary>
-    internal static Medallion.Threading.IDistributedLockProvider CreateEngineProvider(DatabaseLockEngine engine, string connectionString) =>
+    internal static Medallion.Threading.IDistributedLockProvider CreateEngineProvider(
+        DatabaseLockEngine engine, string connectionString, IPostgreSqlDataSources? dataSources = null) =>
         engine switch
         {
+            DatabaseLockEngine.PostgreSql when dataSources?.Find(connectionString) is { } dataSource => new PostgresDistributedSynchronizationProvider(dataSource),
             DatabaseLockEngine.PostgreSql => new PostgresDistributedSynchronizationProvider(connectionString),
             DatabaseLockEngine.SqlServer => new SqlDistributedSynchronizationProvider(connectionString),
             DatabaseLockEngine.MySql => new MySqlDistributedSynchronizationProvider(connectionString),

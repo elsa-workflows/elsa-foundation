@@ -432,6 +432,12 @@ then the `Provider`, `ConnectionString`, `ConnectionName`, `Schema` and `Pooling
 own options derive from. A value that does not parse is refused, naming its key, with `EfHostConfigurationException`, or
 with the exception the module's contract names, which the reader is constructed with.
 
+## PostgreSQL connections without a password
+
+A replacement contract of `Elsa.Persistence.Core`: `IPostgreSqlDataSources`, of which a host registers at most one. `EfModuleBinding.Apply`
+passes it to `EfRelationalProviderBinding`. Code that binds a context itself passes it too, or that context can't sign in on
+such a host. See the [Core README](../Core/README.md#postgresql-connections-without-a-password).
+
 ## SQLite connection opens
 
 Not an extension point. Every context `EfRelationalProviderBinding` binds to SQLite opens its connections one at a time

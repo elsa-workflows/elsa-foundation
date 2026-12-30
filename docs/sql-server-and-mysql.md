@@ -33,6 +33,8 @@ Without the first one, readers and writers of the engine wait for each other. Wi
 
 To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/EntityFrameworkCore/README.md#putting-elsa-in-its-own-schema-operator-setting), connect as a user whose default schema is that schema. A connection string cannot name a schema on SQL Server, so the host refuses a user with another default schema.
 
+On Azure SQL, a host can [sign in without a password](azure-database-identity.md#azure-sql).
+
 ## MySQL
 
 - Create the database yourself with `CREATE DATABASE elsa;`. Elsa needs no special settings in it.

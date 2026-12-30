@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -78,7 +79,8 @@ public static class EfRelationalProviderBinding
     /// Binds <paramref name="provider"/>, putting the module's tables and its own migrations history table in
     /// <paramref name="schema"/> when one is given, and reading migrations from the assembly EF Core loads by
     /// <paramref name="migrationsAssembly"/>'s name, or from the context's own assembly when none is given. A schema is
-    /// ignored on SQLite, which has none. A module binding reads its migrations from the assembly itself instead, through
+    /// ignored on SQLite, which has none. A PostgreSQL context takes its connections from <paramref name="dataSources"/>
+    /// when the host has them. A module binding reads its migrations from the assembly itself instead, through
     /// <see cref="UseMigrationsFrom"/>.
     /// </summary>
     public static void Use(
@@ -87,8 +89,9 @@ public static class EfRelationalProviderBinding
         string connectionString,
         string historyTableName,
         string? migrationsAssembly = null,
-        string? schema = null) =>
-        Bind(builder, provider, connectionString, historyTableName, Named(migrationsAssembly), schema);
+        string? schema = null,
+        IPostgreSqlDataSources? dataSources = null) =>
+        Bind(builder, provider, connectionString, historyTableName, Named(migrationsAssembly), schema, dataSources);
 
     /// <summary>
     /// Binds <paramref name="provider"/> as <see cref="Use"/> does, reading migrations from
@@ -110,8 +113,9 @@ public static class EfRelationalProviderBinding
         string connectionString,
         string historyTableName,
         Assembly? migrationsAssembly,
-        string? schema = null) =>
-        Bind(builder, provider, connectionString, historyTableName, migrationsAssembly is null ? null : Expression.Constant(migrationsAssembly, typeof(Assembly)), schema);
+        string? schema = null,
+        IPostgreSqlDataSources? dataSources = null) =>
+        Bind(builder, provider, connectionString, historyTableName, migrationsAssembly is null ? null : Expression.Constant(migrationsAssembly, typeof(Assembly)), schema, dataSources);
 
     /// <summary>
     /// Resolves what <see cref="Use"/> and <see cref="UseMigrationsFrom"/> would reflect over for <paramref name="provider"/>
@@ -189,12 +193,16 @@ public static class EfRelationalProviderBinding
         string connectionString,
         string historyTableName,
         ConstantExpression? migrationsAssembly,
-        string? schema)
+        string? schema,
+        IPostgreSqlDataSources? dataSources)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyTableName);
-        Bind(builder, EngineFor(provider), connectionString, historyTableName, migrationsAssembly, schema);
+        var engine = EngineFor(provider);
+        Bind(builder, engine, connectionString, historyTableName, migrationsAssembly, schema);
+        if (engine == PostgreSqlEngine && dataSources is not null)
+            builder.AddInterceptors(new EfPostgreSqlDataSourceInterceptor(dataSources));
     }
 
     /// <param name="migrationsAssembly">

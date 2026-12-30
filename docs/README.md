@@ -12,6 +12,7 @@ Start here if you are a developer who wants to run, understand or contribute to 
 - [Studio themes](../studio/docs/themes.md): create a theme with your own colors and logo, and install it in a Studio host or image. [Branding](../studio/docs/branding.md) covers the product name, the links and the sign-in page.
 - [PostgreSQL tuning](postgresql-tuning.md): one connection string, the defaults it turns on, the settings that override them, and what a host reaches.
 - [SQL Server and MySQL](sql-server-and-mysql.md): selecting either one, and what the database needs first.
+- [Azure databases without a password](azure-database-identity.md): signing in with a managed identity or workload identity.
 
 ## Understand it
 

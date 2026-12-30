@@ -37,7 +37,7 @@ internal sealed class PostgresReplyRelay(Func<ActorDb> create, string node, Post
             try
             {
                 var channel = frames.Channel(node);
-                await using var connection = await CreateListenerAsync(token);
+                await using var connection = await PostgresSession.CreateAsync(create, configure: null, token);
                 await connection.OpenAsync(token);
                 using var reader = frames.Open(channel);
                 connection.Notification += OnNotification;
@@ -74,14 +74,6 @@ internal sealed class PostgresReplyRelay(Func<ActorDb> create, string node, Post
             }
         }
         _ready.TrySetCanceled(token);
-    }
-
-    private async Task<NpgsqlConnection> CreateListenerAsync(CancellationToken token)
-    {
-        await using var db = create();
-        var source = (NpgsqlConnection)db.Database.GetDbConnection();
-        var settings = new NpgsqlConnectionStringBuilder(source.ConnectionString) { Pooling = false, Multiplexing = false };
-        return await source.CloneWithAsync(settings.ConnectionString, token);
     }
 
     protected override async Task PublishAsync(string destination, Reply reply, CancellationToken token)

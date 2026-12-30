@@ -1,18 +1,16 @@
 <!--
-SYNC IMPACT REPORT — 7.0.0 -> 8.0.0 (2026-12-29)
-MAJOR. ADR 0106 changes which code belongs in Core and how modules expose behavior.
-§§2.1–2.2, 2.5–2.6 and 2.20 move from type shape to dependency and activation boundaries.
-§2.6.7 adds protected calls. §§2.8–2.9 and 2.16–2.18 replace mechanical size and reuse tests
-with ownership and provider rules. §§2.21 and 2.23 add evidence for embedded use and distinct risks.
-No section removed. No change to the status of §2.24, governance or package versioning.
-Synchronized with this amendment: derived constitution, glossary, review checklist, plan, spec and task templates.
-Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
-Retain existing automated guards until their replacements and regression fixtures are verified.
+SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-30)
+MAJOR: ADR 0108 removes the mandatory template workflow. Propagate amendments to derived constitutions, guidance and checks.
+The architecture gates and approval rules are unchanged.
+Sipke Schoorstra ratified ADR 0108 on 30 December 2026 on his authority alone, open to dissent from Joey Barten and Frans van Ek.
+ADR 0106 introduced the backend capability and protection rules.
+The complete amendment history through 8.0.0 is preserved in #7800.
+https://github.com/elsa-workflows/elsa-foundation/blob/da92fd0a4c2e9df153894798423e80ebbbd62b4d/.specify/memory/constitution-framework.md#L1-L11
 -->
 
 # Modular Software Design Framework Constitution
 
-**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-29
+**Version:** 9.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-30
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. A section marked draft (§2.24) is **not** covered by it.
 
@@ -239,8 +237,8 @@ Not governed until an amendment settles them. Planned work routes through `docs/
 
 ## Governance
 
-**Amendment process.** A change is proposed as a numbered decision (in this repository an ADR under `docs/adr/`), ratified by consensus of the architects, folded in with a version bump, and propagated in the same change to derived constitutions and the Speckit templates.
+**Amendment process.** A change is proposed as a numbered decision (in this repository an ADR under `docs/adr/`), ratified by consensus of the architects, folded in with a version bump, and propagated in the same change to derived constitutions and affected contributor guidance and checks.
 
 **Versioning** follows §4.2: PATCH for wording, MINOR for a new or materially expanded section, MAJOR for a removed or redefined rule. Each amendment adds a Sync Impact Report at the top; reports before the current MAJOR are dropped (git keeps them). Derived constitutions re-pin on every bump: review the clarification on PATCH, every specialization on MINOR, everything on MAJOR (usually bumping MAJOR too).
 
-**Compliance and review.** A plan or spec passes a Constitution Check that loads this file and the derived constitution and applies both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking. A rule that cannot be applied cleanly is escalated to the architects. Written with `<App>` placeholders, this document can be distributed as-is, versioned independently, or forked.
+**Compliance and review.** Before research and again after design, check the plan or specification, including one recorded in an issue. Load this file and the derived constitution and apply both Gate indexes and [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md). CI enforces what admits mechanical checking. A rule that cannot be applied cleanly is escalated to the architects. Written with `<App>` placeholders, this document can be distributed as-is, versioned independently, or forked.

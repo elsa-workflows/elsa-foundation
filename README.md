@@ -55,7 +55,7 @@ Modules should stay opt-in. A shell composes only the capabilities it needs, and
 
 This repo currently supports two roles:
 
-- **Feature development:** shipping and testing Elsa foundation features through Speckit specs under `specs/`.
+- **Feature development:** shipping and testing Elsa foundation features using [issue-linked plans and verification](CONTRIBUTING.md#plan-feature-work).
 - **Architecture development:** reviewing, revising, and verifying the modular framework constitution and Elsa-specific architecture.
 
 Feature-development workflows remain here for now, but the documentation and operating model are shaped so they can move to a future `elsa-workspace` repository with minimal churn.

@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $catalogPath = Join-Path $repoRoot "docs\skills\catalog.md"
-$manifestPath = Join-Path $repoRoot ".specify\integrations\claude.manifest.json"
+$manifestPath = Join-Path $repoRoot "tools\skills\claude.manifest.json"
 $skillsRoot = Join-Path $repoRoot ".claude\skills"
 
 function To-RepoPath {
@@ -77,7 +77,7 @@ if (-not (Test-Path -LiteralPath $catalogPath)) {
     throw "Missing catalog: docs/skills/catalog.md"
 }
 if (-not (Test-Path -LiteralPath $manifestPath)) {
-    throw "Missing Claude manifest: .specify/integrations/claude.manifest.json"
+    throw "Missing Claude manifest: tools/skills/claude.manifest.json"
 }
 if (-not (Test-Path -LiteralPath $skillsRoot)) {
     throw "Missing Claude skills root: .claude/skills"
@@ -143,6 +143,9 @@ foreach ($property in $manifest.files.PSObject.Properties) {
     if ($property.Name -like ".claude/skills/elsa-*/SKILL.md") {
         $manifestFiles[$property.Name] = $property.Value
     }
+    else {
+        Add-Failure "Unexpected entry in the Elsa wrapper manifest: $($property.Name)"
+    }
 }
 
 $wrapperFiles = Get-ChildItem -LiteralPath $skillsRoot -Directory -Filter "elsa-*" |
@@ -153,7 +156,7 @@ $wrapperFiles = Get-ChildItem -LiteralPath $skillsRoot -Directory -Filter "elsa-
 foreach ($wrapperPath in $wrapperFiles) {
     $repoPath = To-RepoPath $wrapperPath
     if (-not $manifestFiles.ContainsKey($repoPath)) {
-        Add-Failure "${repoPath}: missing from .specify/integrations/claude.manifest.json"
+        Add-Failure "${repoPath}: missing from tools/skills/claude.manifest.json"
         continue
     }
 

@@ -8,7 +8,7 @@ Elsa.Workflows.Engine.Persistence.Server.ServerDirectRequests.ReadClockAsync(Sys
 Elsa.Workflows.Engine.Persistence.Server.ServerEngineStoreProvider
 Elsa.Workflows.Engine.Persistence.Server.ServerEngineStoreProvider.Create(Elsa.Workflows.Engine.Actors.EngineStoreHost! host) -> Elsa.Workflows.Engine.Actors.IEngineStore!
 Elsa.Workflows.Engine.Persistence.Server.ServerEngineStoreProvider.Name.get -> string!
-Elsa.Workflows.Engine.Persistence.Server.ServerEngineStoreProvider.ServerEngineStoreProvider(string! name, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! migrate) -> void
+Elsa.Workflows.Engine.Persistence.Server.ServerEngineStoreProvider.ServerEngineStoreProvider(string! name, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! migrate, System.Func<Elsa.Persistence.Core.PostgreSql.IPostgreSqlDataSources?>? dataSources = null) -> void
 Elsa.Workflows.Engine.Persistence.Server.ServerFoundation
 Elsa.Workflows.Engine.Persistence.Server.ServerFoundation.GetAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorView?>
 Elsa.Workflows.Engine.Persistence.Server.ServerFoundation.InboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.DeliveryView!>!>

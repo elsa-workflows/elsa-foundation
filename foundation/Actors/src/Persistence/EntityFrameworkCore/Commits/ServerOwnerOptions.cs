@@ -22,7 +22,6 @@ public sealed class ServerOwnerOptions
     public ServerReplies? RequestEdge { get; init; }
     public OwnerWake? OwnerWake { get; init; }
     public required bool ProtectsRootStarts { get; init; }
-    public string? WakeConnection { get; init; }
     public required Func<Action<Exception>, CancellationToken, Task> Maintain { get; init; }
     public required IReadOnlyList<ContributionMapping> Mappings { get; init; }
     public required JournalProjection Projection { get; init; }
