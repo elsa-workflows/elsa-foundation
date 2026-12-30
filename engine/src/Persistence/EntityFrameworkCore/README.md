@@ -49,7 +49,7 @@ It stages the first outcome for each activity and the first malformed slot in ea
 `PlaybackBatch` supplies the partition and position, then writes the candidates, their scopes and the gap marks
 as sets in the owned commit. The projector has no database handle.
 
-`EfStore.RecordedValueMapper` implements `IActorContributionMapper<ActorValueRecord>` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
-`EfStore.WorkflowOutputMapper` implements `IActorContributionMapper<WorkflowOutputProjection>` for named terminal output.
+`WorkflowContributionMappings.RecordedValueMapper` implements `IActorContributionMapper<ActorValueRecord>` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+`WorkflowContributionMappings.WorkflowOutputMapper` implements `IActorContributionMapper<WorkflowOutputProjection>` for named terminal output.
 `BindWorkerNode` selects the mappers for each actor's declared types. Worker turns and inline promotion stage their
 rows in the actor checkpoint's EF context and save them together.

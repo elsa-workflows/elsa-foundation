@@ -159,9 +159,9 @@ The provider selects exactly one mapper by actor key and contribution type. The 
 
 **Known implementations**
 
-- [`EfStore.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
+- [`WorkflowContributionMappings.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowContributionMappings.cs)
   *(cross-domain)* maps recorded values for worker turns and inline promotion.
-- [`EfStore.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootTerminalOutput.cs)
+- [`WorkflowContributionMappings.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowContributionMappings.cs)
   *(cross-domain)* stages filtered terminal output with its finished checkpoint.
 - [`InMemoryWorkflowContributions.WorkflowOutputMapper`](../../../../engine/tests/Persistence/InMemory.Testing/InMemoryWorkflowContributions.cs)
   *(cross-domain)* stages an immutable copy of the named output.
