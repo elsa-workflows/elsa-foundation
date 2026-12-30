@@ -124,7 +124,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             var catchesUp = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null;
             return catchesUp ? null : new SettleWithoutTurn(rootOperator);
         }
-        if (unit.OperatorRefusal is { } reason) return new RefuseOperatorCommand(rootOperator!, reason);
         if (unit.OpensPark || kept is { Count: > 0 })
             return new ParkActor(
                 unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),

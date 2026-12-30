@@ -332,9 +332,9 @@ function MultilineEditor({ descriptor, value, disabled, onChange }: StudioActivi
   );
 }
 
-function NumericEditor({ descriptor, value, disabled, onChange, onValidationChange }: StudioActivityPropertyEditorProps) {
+/** The text of a number field: reports a number, an empty text or, for anything else, an error. */
+function useNumberText({ descriptor, value, onChange, onValidationChange }: StudioActivityPropertyEditorProps) {
   const integer = isIntegerDescriptor(descriptor);
-  const errorId = useId();
   const [text, setText] = useState(() => numericText(value));
   const [error, setError] = useState<string | null>(null);
 
@@ -372,11 +372,19 @@ function NumericEditor({ descriptor, value, disabled, onChange, onValidationChan
     onChange(parsed);
   };
 
+  return { text, error, commit, inputMode: integer ? "numeric" : "decimal" } as const;
+}
+
+function NumericEditor(props: StudioActivityPropertyEditorProps) {
+  const { descriptor, disabled } = props;
+  const errorId = useId();
+  const { text, error, commit, inputMode } = useNumberText(props);
+
   return (
     <>
       <StudioField label={accessibleName(descriptor)}><input
         type="text"
-        inputMode={integer ? "numeric" : "decimal"}
+        inputMode={inputMode}
         aria-label={accessibleName(descriptor)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
@@ -479,16 +487,24 @@ function DropdownEditor({ descriptor, value, disabled, onChange }: StudioActivit
   );
 }
 
-function ComboboxEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
-  return <StudioCombobox
-    label={accessibleName(descriptor)}
-    value={value == null ? "" : String(value)}
-    options={getOptions(descriptor).map(option => ({ label: option.label, value: String(option.value) }))}
-    disabled={disabled}
-    placeholder={stringValue(descriptor.defaultValue)}
-    spellCheck={false}
-    onChange={onChange}
-  />;
+function ComboboxEditor(props: StudioActivityPropertyEditorProps) {
+  if (isNumericDescriptor(props.descriptor)) return <NumericComboboxEditor {...props} />;
+  return <StudioCombobox {...comboboxProps(props)} value={props.value == null ? "" : String(props.value)} onChange={props.onChange} />;
+}
+
+function NumericComboboxEditor(props: StudioActivityPropertyEditorProps) {
+  const { text, error, commit, inputMode } = useNumberText(props);
+  return <StudioCombobox {...comboboxProps(props)} value={text} inputMode={inputMode} error={error ?? undefined} onChange={commit} />;
+}
+
+function comboboxProps({ descriptor, disabled }: StudioActivityPropertyEditorProps) {
+  return {
+    label: accessibleName(descriptor),
+    options: getOptions(descriptor).map(option => ({ label: option.label, value: String(option.value) })),
+    disabled,
+    placeholder: stringValue(descriptor.defaultValue),
+    spellCheck: false
+  };
 }
 
 function getOptions(descriptor: StudioActivityInputDescriptor): Array<{ label: string; value: unknown }> {
@@ -577,9 +593,9 @@ function accessibleName(descriptor: StudioActivityInputDescriptor) {
   return descriptor.displayName?.trim() || descriptor.name;
 }
 
-// Short simple name after the last "." (and nested-type "+"), lower-cased — e.g. "System.Int32" -> "int32".
+// Short simple name after the last "." (and nested-type "+"), lower-cased — e.g. "System.Int32" or "Int32?" -> "int32".
 function simpleTypeName(typeName: string): string {
-  const core = typeName.split(",", 1)[0]?.trim() ?? "";
+  const core = typeName.split(",", 1)[0]?.trim().replace(/\?$/, "") ?? "";
   const segment = core.split(".").filter(Boolean).at(-1) ?? core;
   return (segment.split("+").filter(Boolean).at(-1) ?? segment).toLowerCase();
 }

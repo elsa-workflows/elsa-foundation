@@ -460,7 +460,7 @@ export function useGraphCanvasInteractions({
     const position = sourceNode && targetNode
       ? midpointBetween(sourceNode, targetNode)
       : sourceNode
-        ? rightOf(sourceNode)
+        ? rightOf(sourceNode, mode)
         : fallbackPosition;
 
     const placement = placementFactory(activity, position);
@@ -474,7 +474,7 @@ export function useGraphCanvasInteractions({
           edgeFactory(placement.node.id, edge.target, "Done", edge.targetHandle ?? undefined)
         )
     });
-  }, [edgeFactory, edges, nodes, placeOnCanvas, placementFactory]);
+  }, [edgeFactory, edges, mode, nodes, placeOnCanvas, placementFactory]);
 
   const insertSequenceActivity = useCallback((activity: ActivityCatalogItem, index: number) => {
     if (mode !== "sequence" || !canAddActivities || activity.available === false || !Number.isInteger(index) || index < 0 || index > nodes.length) return;
@@ -994,7 +994,7 @@ export function useGraphCanvasInteractions({
 
     if (menu.kind === "fromPort") {
       const sourceNode = nodes.find(node => node.id === menu.sourceNodeId);
-      const position = sourceNode ? rightOf(sourceNode) : fallbackPosition;
+      const position = sourceNode ? rightOf(sourceNode, mode) : fallbackPosition;
       const placement = placementFactory(activity, position);
       if (!placement) return;
 

@@ -1,3 +1,4 @@
+/* The menus of the shell itself: the account and the appearance. */
 .user-menu-button {
   display: grid;
   place-items: center;
@@ -24,7 +25,7 @@
     inset: -6px -6px -6px 0;
   }
 
-  .user-menu-content .user-menu-item { min-height: 44px; }
+  .shell-menu-content .shell-menu-item { min-height: 44px; }
 }
 
 .user-menu-button:focus-visible {
@@ -33,7 +34,7 @@
 }
 
 /* Positioning is handled by Radix (portaled Content with align="end"/sideOffset). */
-.user-menu-content {
+.shell-menu-content {
   min-width: 220px;
   max-width: min(320px, calc(100vw - 32px));
   max-height: var(--radix-dropdown-menu-content-available-height);
@@ -47,26 +48,26 @@
   z-index: 1000;
 }
 
-.user-menu-label {
+.shell-menu-label {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
 }
 
-.user-menu-label-caption {
+.shell-menu-label-caption {
   color: var(--studio-text-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.8px;
 }
 
-.user-menu-check {
+.shell-menu-check {
   display: inline-flex;
   width: 16px;
 }
 
-.user-menu-label-name {
+.shell-menu-label-name {
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
@@ -74,13 +75,13 @@
   white-space: nowrap;
 }
 
-.user-menu-separator {
+.shell-menu-separator {
   height: 1px;
   margin: 4px 0;
   background: color-mix(in srgb, var(--studio-border) 70%, transparent);
 }
 
-.user-menu-item {
+.shell-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -94,23 +95,34 @@
 }
 
 /* Radix menu items are focused via roving tabindex; keyboard focus is conveyed by [data-highlighted]. */
-.user-menu-item:focus,
-.user-menu-item:focus-visible {
+.shell-menu-item:focus,
+.shell-menu-item:focus-visible {
   outline: none;
 }
 
-.user-menu-item[data-highlighted] {
+.shell-menu-item[data-highlighted] {
   background: var(--studio-surface-muted);
   border-color: var(--studio-border);
 }
 
-.user-menu-item[data-disabled] {
+.shell-menu-item[data-disabled] {
   cursor: progress;
   opacity: 0.6;
 }
 
-.user-menu-error {
+.shell-menu-error {
   margin: 4px 10px 6px;
   color: var(--studio-danger-fg);
   font-size: 12px;
+}
+
+/* The colors come from the theme that the swatch previews, not from the current one. */
+.shell-menu-swatch {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border: 3px solid var(--studio-nav-bg);
+  border-radius: 50%;
+  background: var(--studio-action-primary-bg);
+  box-shadow: 0 0 0 1px var(--studio-edge-control);
 }

@@ -1,4 +1,11 @@
 /* Loaded by the shared graph renderer for authoring, BPMN and read-only canvases. */
+.react-flow {
+  /* The library's own gray line has too little contrast on the light canvas, above all when it is zoomed out. */
+  --xy-edge-stroke: var(--studio-text-subtle);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--studio-accent);
+}
+
 .wf-node {
   position: relative;
   width: 246px;

@@ -125,7 +125,7 @@ const testDriveSetupMarker = "The workflow changed. Refresh the setup to test th
 const testDriveControlsMarker = "The Test Run could not be stopped.";
 const testDriveHttpActionMarker = "The prepared HTTP action did not contain a safe server-relative URL.";
 const createWorkflowDialogMarker = "What should this workflow do?";
-const httpStarterMarker = "The HTTP starter needs Flowchart, HTTP Endpoint and Write HTTP Response activities on this server.";
+const workflowStarterMarker = "Your first workflow just ran.";
 
 function collectStaticFiles(entryKey, files = new Set(), visitedEntries = new Set()) {
   if (visitedEntries.has(entryKey)) return files;
@@ -262,8 +262,8 @@ if (authenticatedLandingJavaScript.includes(testDriveHttpActionMarker)) {
 if (authenticatedLandingJavaScript.includes(createWorkflowDialogMarker)) {
   throw new Error("The create-workflow dialog leaked into an eager Workflows landing closure.");
 }
-if (authenticatedLandingJavaScript.includes(httpStarterMarker)) {
-  throw new Error("The HTTP workflow starter leaked into an eager Workflows landing closure.");
+if (authenticatedLandingJavaScript.includes(workflowStarterMarker)) {
+  throw new Error("The built-in workflow starters leaked into an eager Workflows landing closure.");
 }
 
 const activityIconTableMarker = "FlagTriangleRight";
@@ -311,8 +311,8 @@ if (!allJavaScript.includes(testDriveHttpActionMarker)) {
 if (!allJavaScript.includes(createWorkflowDialogMarker)) {
   throw new Error("The create-workflow dialog is missing from the Workflows bundle.");
 }
-if (!allJavaScript.includes(httpStarterMarker)) {
-  throw new Error("The HTTP workflow starter is missing from the Workflows bundle.");
+if (!allJavaScript.includes(workflowStarterMarker)) {
+  throw new Error("The built-in workflow starters are missing from the Workflows bundle.");
 }
 const jsSizes = await Promise.all(jsFiles.map(async file => ({ file, bytes: (await stat(resolve(outputRoot, file))).size })));
 const largestChunk = jsSizes.reduce((largest, candidate) => candidate.bytes > largest.bytes ? candidate : largest);

@@ -10,6 +10,8 @@ import { createDefinition } from "../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { deleteWorkflowTemplate, listWorkflowTemplates, saveWorkflowTemplate, templateAvailabilityReason, type WorkflowTemplate } from "./workflowTemplates";
 import { getCreateInitialState } from "../definitions/create/createWorkflowInitialDocument";
+import { getStarterAvailabilityReason, workflowStarters, type WorkflowStarter } from "../definitions/create/workflowStarters";
+import { useHiddenStarters } from "./hiddenStarters";
 import type { CreateWorkflowDraft } from "../editor/editorTypes";
 import { createTemplateDocumentAdapter } from "./templateDocumentAdapter";
 import { getDialogs } from "../shared/dialogs";
@@ -38,6 +40,8 @@ export function WorkflowTemplatesPage(props: Props) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [search, setSearch] = useState("");
   const [templateId, setTemplateId] = useState(() => new URLSearchParams(window.location.search).get("template"));
   const [dialog, setDialog] = useState<{ kind: "template" | "workflow"; draft: CreateWorkflowDraft } | null>(null);
+  const [view, setView] = useState<"saved" | "built-in">("saved");
+  const { hidden: hiddenStarters, canChange: mayHideStarters, setHidden, error: hiddenError, refresh: refreshHidden } = useHiddenStarters(context, !templateId);
   const searchInput = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const queryKey = ["workflow-templates", context.baseUrl];
@@ -54,7 +58,7 @@ export function WorkflowTemplatesPage(props: Props) {
   useEffect(() => preloadWhenIdle(CreateWorkflowDialog, WorkflowEditor), []);
   const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();
-  const filteredTemplates = useMemo(() => templates.filter(item => `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query)), [query, templates]);
+  const filteredTemplates = useMemo(() => templates.filter(item => matchesSearch(item, query)), [query, templates]);
   // Spec 1193 FR-024: the visible template list as assistant context, by template identity and persisted revision only.
   const listed = useMemo(() => filteredTemplates.map(item => ({ id: item.id, name: item.name, description: item.description, revision: item.revision })), [filteredTemplates]);
   const listGeneration = useRef(globalThis.crypto?.randomUUID?.() ?? `generation-${Date.now()}`);
@@ -72,7 +76,7 @@ export function WorkflowTemplatesPage(props: Props) {
     controller: props.assistant, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
     describe: "Filled in the open New workflow dialog; create the workflow with its Create action.",
     build: (draft, client) => draft && dialog?.kind === "workflow" ? createDialogAttachment(draft, dialogTemplates, client) : null,
-    apply: change => dialog?.kind === "workflow" ? applyCreateDialogPrefill(dialog.draft, change, dialogTemplates) : null,
+    apply: change => dialog?.kind === "workflow" ? applyCreateDialogPrefill(dialog.draft, change, dialogTemplates, catalog) : null,
     current: () => dialog?.draft ?? null,
     restore: draft => setDialog(current => current && draft ? { ...current, draft } : current)
   });
@@ -81,6 +85,15 @@ export function WorkflowTemplatesPage(props: Props) {
   const begin = (kind: "template" | "workflow", template?: WorkflowTemplate) => {
     setError(""); setDialog({ kind, draft: { name: template ? `${template.name}${kind === "template" ? " copy" : ""}` : "", description: template?.description ?? "", rootActivityVersionId: null,
       ...(template ? { templateId: template.id, templateContent: structuredClone(template.content) } : {}) } });
+  };
+  const beginFromStarter = (starter: WorkflowStarter) => {
+    setError(""); setDialog({ kind: "workflow", draft: { name: starter.name, description: starter.description, rootActivityVersionId: null, starter: starter.id } });
+  };
+  const hideStarters = async (starters: readonly WorkflowStarter[], hide: boolean) => {
+    setBusy(true); setError("");
+    try { await setHidden(starters.map(starter => starter.id), hide); }
+    catch (error) { setError(`The change could not be saved. ${error instanceof Error ? error.message : String(error)}`); }
+    finally { setBusy(false); }
   };
   const submit = async () => {
     if (!dialog || busy) return;
@@ -120,12 +133,41 @@ export function WorkflowTemplatesPage(props: Props) {
       </WorkflowLazyBoundary>
     </section>
   );
+  const isHidden = (starter: WorkflowStarter) => hiddenStarters?.has(starter.id) === true;
+  const page = {
+    title: "Workflow templates",
+    description: "Starting points for new workflows. A workflow made from a template is an independent copy.",
+    resource: { singular: "template", plural: "templates" },
+    loading: library.isFetching, error: loadError, onRefresh: async () => { await library.refetch(); },
+    create: mayManage ? { onCreate: () => begin("template"), disabled: !loaded } : undefined,
+    search: { value: search, onChange: (next: string) => { setSearch(next); setError(""); }, inputRef: searchInput },
+    views: mayManage ? { value: view, onChange: (id: string) => { setView(id === "built-in" ? "built-in" : "saved"); setError(""); },
+      options: [{ id: "saved", label: "Your templates" }, { id: "built-in", label: "Built-in" }] } : undefined,
+    notice: error && !dialog ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(""); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null
+  };
   return <>
-    <StudioCollectionPage title="Workflow templates" description="Starting points for new workflows. A workflow made from a template is an independent copy."
-      resource={{ singular: "template", plural: "templates" }} items={filteredTemplates} getKey={template => template.id}
-      loading={library.isFetching} error={loadError} onRefresh={async () => { await library.refetch(); }}
-      create={mayManage ? { onCreate: () => begin("template"), disabled: !loaded } : undefined}
-      search={{ value: search, onChange: next => { setSearch(next); setError(""); }, inputRef: searchInput }}
+    {view === "built-in" ? <StudioCollectionPage {...page} loading={library.isFetching || !hiddenStarters}
+      error={loadError ?? hiddenError?.message} onRefresh={async () => { await Promise.all([library.refetch(), refreshHidden()]); }}
+      items={loaded && hiddenStarters && !hiddenError ? workflowStarters.filter(starter => matchesSearch(starter, query)) : []} getKey={starter => starter.id}
+      manageItems={mayHideStarters ? [
+        { id: "hide-all", label: "Hide all for everyone", disabled: busy || workflowStarters.every(isHidden), onSelect: () => void hideStarters(workflowStarters, true) },
+        { id: "show-all", label: "Show all for everyone", disabled: busy || !workflowStarters.some(isHidden), onSelect: () => void hideStarters(workflowStarters, false) }
+      ] : undefined}
+      rowActions={{ getLabel: starter => starter.name, getItems: starter => {
+        const reason = getStarterAvailabilityReason(starter, catalog);
+        return [
+          { id: "use", label: "New workflow from template", disabled: busy || !!reason, title: reason, onSelect: () => beginFromStarter(starter) },
+          ...(mayHideStarters ? [{ id: "hide", label: isHidden(starter) ? "Show for everyone" : "Hide for everyone", disabled: busy,
+            onSelect: () => void hideStarters([starter], !isHidden(starter)) }] : [])
+        ];
+      } }}
+      empty={{ icon: <LayoutTemplate size={20} />, description: "This version of Elsa has no built-in templates." }}
+      columns={[
+        { id: "name", header: "Name", detail: starter => getStarterAvailabilityReason(starter, catalog), render: starter => starter.name },
+        { id: "description", header: "Description", priority: "low", render: starter => starter.description },
+        { id: "status", header: "Status", kind: "status", render: starter => isHidden(starter) ? <StatusChip tone="neutral">Hidden</StatusChip>
+          : getStarterAvailabilityReason(starter, catalog) ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> }
+      ]} /> : <StudioCollectionPage {...page} items={filteredTemplates} getKey={template => template.id}
       onOpen={template => open(template.id)}
       rowActions={mayManage ? { getLabel: template => template.name, getItems: template => {
         const reason = templateAvailabilityReason(template, catalog);
@@ -137,7 +179,6 @@ export function WorkflowTemplatesPage(props: Props) {
           { id: "delete", label: "Delete", destructive: true, disabled: busy, onSelect: () => void remove(template) }
         ];
       } } : undefined}
-      notice={error && !dialog ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(""); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
       empty={{ icon: <LayoutTemplate size={20} />, description: mayManage ? "Create a template to reuse a workflow as a starting point." : "Creating a template requires workflow design access." }}
       columns={[
         { id: "name", header: "Name", detail: template => templateAvailabilityReason(template, catalog),
@@ -146,8 +187,8 @@ export function WorkflowTemplatesPage(props: Props) {
         { id: "status", header: "Status", kind: "status", render: template => templateAvailabilityReason(template, catalog)
           ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> },
         { id: "modified", header: "Modified", priority: "low", render: template => <StudioTimestamp value={template.lastModifiedAt} format="short" /> }
-      ]} />
-    {dialog ? <LazyDialog label="template dialog"><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></LazyDialog> : null}
+      ]} />}
+    {dialog ? <LazyDialog label="template dialog"><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} hiddenStarters={hiddenStarters} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></LazyDialog> : null}
   </>;
 }
 
@@ -155,4 +196,8 @@ export function WorkflowTemplatesRoute({ api, navigate, assistant, storageScope 
   return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.assistant} assistant={assistant} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}
     runInputEditors={api.workflowRunInputEditors?.list() ?? []} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []}
     workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} storageScope={storageScope} />;
+}
+
+function matchesSearch(item: { name: string; description?: string | null }, query: string) {
+  return `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query);
 }

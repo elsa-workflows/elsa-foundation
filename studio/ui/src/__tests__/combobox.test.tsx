@@ -21,7 +21,7 @@ afterEach(() => {
 function Harness() {
   const [value, setValue] = useState("");
   return <StudioCombobox label="Queue" value={value} onChange={setValue}
-    options={[{ value: "q-1", label: "Invoices" }, { value: "q-2", label: "Orders" }, { value: "returns" }]} />;
+    options={[{ value: "q-1", label: "Invoices" }, { value: "q-2", label: "Orders" }, { value: "returns" }, { value: "404", label: "404 Not Found" }]} />;
 }
 
 const input = () => host.querySelector<HTMLInputElement>("input")!;
@@ -41,7 +41,7 @@ describe("StudioCombobox", () => {
     flushSync(() => input().focus());
     expect(options()).toEqual([]);
     flushSync(() => input().click());
-    expect(options()).toEqual(["Invoicesq-1", "Ordersq-2", "returns"]);
+    expect(options()).toEqual(["Invoicesq-1", "Ordersq-2", "returns", "404 Not Found"]);
   });
 
   it("finds an option by label or value, and stores its value", () => {
@@ -56,9 +56,9 @@ describe("StudioCombobox", () => {
 
   it("wraps from the first to the last option and names the active one", () => {
     press("ArrowUp");
-    expect(document.getElementById(input().getAttribute("aria-activedescendant")!)?.textContent).toBe("returns");
+    expect(document.getElementById(input().getAttribute("aria-activedescendant")!)?.textContent).toBe("404 Not Found");
     press("ArrowUp");
-    expect(document.getElementById(input().getAttribute("aria-activedescendant")!)?.textContent).toBe("Ordersq-2");
+    expect(document.getElementById(input().getAttribute("aria-activedescendant")!)?.textContent).toBe("returns");
   });
 
   it("closes only the list on Escape, and leaves the next Escape to the panel around it", () => {
