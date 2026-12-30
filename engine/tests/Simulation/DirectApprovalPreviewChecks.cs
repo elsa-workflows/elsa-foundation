@@ -79,7 +79,7 @@ internal static class DirectApprovalPreviewChecks
             var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
             var actor = new WorkflowActorType([new NativeExecutionModel(registry, new NativeOptions())]);
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor,
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory), new WorkerOptions { Monotonic = () => 0 });
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported), new WorkerOptions { Monotonic = () => 0 });
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }
 

@@ -125,6 +125,13 @@
           "Elsa.Actors.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.workflows.engine.persistence.inmemory.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )"
+        }
+      },
       "Microsoft.Extensions.Configuration.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.10, )",

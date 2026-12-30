@@ -163,10 +163,10 @@ The provider selects exactly one mapper by actor key and contribution type. The 
   *(cross-domain)* maps recorded values for worker turns and inline promotion.
 - [`EfStore.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootTerminalOutput.cs)
   *(cross-domain)* stages filtered terminal output with its finished checkpoint.
-- [`InMemoryWorkflowContributions.WorkflowOutputMapper`](../../../../engine/src/Elsa.Workflows.Engine/Actors/InMemoryWorkflowContributions.cs)
+- [`InMemoryWorkflowContributions.WorkflowOutputMapper`](../../../../engine/tests/Persistence/InMemory.Testing/InMemoryWorkflowContributions.cs)
   *(cross-domain)* stages an immutable copy of the named output.
-- [`InMemoryWorkflowContributions.RecordedValueMapper`](../../../../engine/src/Elsa.Workflows.Engine/Actors/InMemoryWorkflowContributions.cs)
-  *(cross-domain)* stages immutable recorded values for the reference store. The host supplies both mappings
+- [`InMemoryWorkflowContributions.RecordedValueMapper`](../../../../engine/tests/Persistence/InMemory.Testing/InMemoryWorkflowContributions.cs)
+  *(cross-domain)* stages immutable recorded values for the reference store. The test host supplies both mappings
   to `ActorAdapter`, which binds only the types each actor declares.
 - [`WorkflowJournalProjector`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowJournalProjector.cs)
   *(cross-domain)* classifies workflow observations and gaps. [`PlaybackBatch`](../../../../engine/src/Persistence/EntityFrameworkCore/PlaybackBatch.cs)

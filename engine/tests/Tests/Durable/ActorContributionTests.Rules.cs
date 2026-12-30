@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Xunit;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
@@ -53,8 +54,8 @@ public sealed partial class ActorContributionTests
         var actor = new Contributor(_ => { }) { ContributionTypes = [rule.Data] };
 
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor,
-            supported: [rule], mappings: WorkflowContributions.InMemory));
-        _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+            supported: [rule], mappings: InMemoryWorkflowContributions.Supported));
+        _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
     }
 
     [Fact]

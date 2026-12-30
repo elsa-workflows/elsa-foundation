@@ -10,6 +10,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj" />
     <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
   </ItemGroup>
 </Project>

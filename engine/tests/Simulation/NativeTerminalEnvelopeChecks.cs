@@ -190,7 +190,7 @@ internal static class NativeTerminalEnvelopeChecks
         {
             var node = name + suffix;
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node),
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
                 new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
         }
