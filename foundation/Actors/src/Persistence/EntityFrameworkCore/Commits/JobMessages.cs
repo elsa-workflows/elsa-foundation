@@ -47,7 +47,7 @@ internal sealed class JobMessages(EngineDialect dialect, DbContext engine, strin
     }
 
     /// <summary>Deletes what is pending for <paramref name="jobs"/>.</summary>
-    internal Task<int> DeleteAsync(JobRegistration[] jobs, CancellationToken token)
+    internal Task DeleteAsync(JobRegistration[] jobs, CancellationToken token)
     {
         var generations = Array.ConvertAll(jobs, job => job.Generation);
         return Pending.Where(row => generations.Contains(row.JobGeneration)).ExecuteDeleteAsync(token);

@@ -15,7 +15,8 @@ internal static class WorkerAssignmentAdmissionChecks
     internal static async Task<int> RunAsync(bool server, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
         int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal", bool stagedCompletion = false)
     {
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        // These steps wait for real leases, which takes almost a minute on SQL Server.
+        using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = budget.Token;
         var directory = server ? null : Directory.CreateTempSubdirectory("worker-assignment-");
         try

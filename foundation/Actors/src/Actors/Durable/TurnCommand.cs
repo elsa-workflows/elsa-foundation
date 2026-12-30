@@ -111,10 +111,10 @@ internal sealed class TimeOutJob(JobRegistration job, long deadline, long revisi
 
     /// <summary>
     /// Whether <paramref name="turn"/> replaces the ticket and the deadline by the result and does nothing else. A store refuses any
-    /// other turn, because it leaves the actor's state alone.
+    /// other turn, because it writes only the new revision of the actor's row.
     /// </summary>
     public bool Covers(TurnCommit turn) =>
-        turn.Expected == Revision && turn.Row is not null && turn.Consumed.Count == 2 && turn.Done.Count == 0 &&
+        turn.Expected == Revision && turn.Row?.Revision == Revision + 1 && turn.Consumed.Count == 2 && turn.Done.Count == 0 &&
         turn.Sent is [var result] && result == RootJobTicket.TimedOut(turn.Instance, Job) &&
         turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
         turn == new TurnCommit(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held)

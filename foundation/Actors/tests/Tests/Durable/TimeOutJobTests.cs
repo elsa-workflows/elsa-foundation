@@ -9,7 +9,7 @@ public sealed class TimeOutJobTests
 {
     private const string Workflow = "0/order-1";
     private static readonly JobRegistration Job = new("charge", 3);
-    private static readonly InstanceRow Waiting = new(Workflow, "order", "order-v1", InstanceStatus.Running, "{}", Revision: 9, Parent: null, Fault: null, Creation: 1);
+    private static readonly InstanceRow Waiting = new(Workflow, "order", "order-v1", InstanceStatus.Running, "{}", Revision: 10, Parent: null, Fault: null, Creation: 1);
     private static readonly TimeOutJob Command = new(Job, deadline: 500, revision: 9);
     private static readonly TurnCommit Turn =
         new(Workflow, Waiting, 9, [new("deadline"), new("ticket")], [], [RootJobTicket.TimedOut(Workflow, Job)], [], [], null) { Command = Command };
