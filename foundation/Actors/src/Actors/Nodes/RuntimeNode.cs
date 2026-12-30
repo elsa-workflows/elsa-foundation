@@ -638,7 +638,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         var ready = new List<(int Scope, IScopeActivation Activation)>();
         while (!exit.IsCancellationRequested)
         {
-            var scopes = _runtime.InUse;
+            var scopes = _runtime.MayHold;
             try
             {
                 await _runtime.NodePassAsync(kill);     // Give pending scopes and heartbeat answers a pass

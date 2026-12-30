@@ -142,7 +142,7 @@ public static class ActorOwners
             await workersReady!.Task.WaitAsync(stop);
             await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, scopes,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                RecordLoopError, settings.Loops.PollInterval, stop, () => reporter!.Runtime.InUse);
+                RecordLoopError, settings.Loops.PollInterval, stop);
         }
 
         async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)

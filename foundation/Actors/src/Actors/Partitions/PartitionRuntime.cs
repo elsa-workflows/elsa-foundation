@@ -48,7 +48,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
     private int _working;              // passes and activations under way
     private TaskCompletionSource? _idle;
     private bool _balancing, _listening;
-    private volatile bool _hasGroups;
+    private volatile bool _foundGroup;
     private ClusterView? _cluster;      // What the node's last renewing heartbeat saw, for the balancing round
 
     // A group launching together should not make its first node take the entire store
@@ -59,8 +59,11 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
 
     public string Node => node;
     public int Partitions => partitions;
-    /// <summary>The partitions that this node has to look at: only the ordinary ones, until a balancing round finds a group in the database.</summary>
-    internal int InUse => _hasGroups ? _scopes : partitions;
+    /// <summary>
+    /// How far the partitions go that this node may hold: only the ordinary ones, until a balancing round finds a group. It doesn't tell
+    /// whether the database has one, because other nodes may hold all of it.
+    /// </summary>
+    internal int MayHold => _foundGroup ? _scopes : partitions;
     public IWakeSignal Wake { get; } = wake ?? IWakeSignal.InProcess();
 
     public int ScopeOf(InstanceRef actor) => actor.Partition;
@@ -454,7 +457,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
             var range = PartitionGroups.Range(group, partitions);
             var held = owned.Where(range.Contains).ToList();
             var free = cluster.Free.Where(range.Contains).ToList();
-            _hasGroups |= group > 0 && (free.Count > 0 || cluster.NodesOfGroup(group) > 0);
+            _foundGroup |= group > 0 && (free.Count > 0 || cluster.NodesOfGroup(group) > 0);
             if (group != _home)
             {
                 if (_home != 0) continue;
