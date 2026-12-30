@@ -1,6 +1,7 @@
 using System.Reflection;
 using Elsa.Actors.Durable;
 using Elsa.Actors.Inbox;
+using Elsa.Actors.Instances;
 using Xunit;
 
 namespace Elsa.Actors.Tests.Durable;
@@ -35,6 +36,14 @@ public sealed class WorkerMemoryTests
     [Fact]
     public void Only_the_memory_keeps_a_reference_to_its_held_deliveries() =>
         Assert.Equal(typeof(WorkerMemory), Assert.Single(FieldsOfType(typeof(HeldDeliveries))).DeclaringType);
+
+    /// <summary>
+    /// The instances in memory are a part of the memory and end with it, like the poll's progress. The test sees and
+    /// misses what the first test does.
+    /// </summary>
+    [Fact]
+    public void Only_the_memory_keeps_a_reference_to_its_instances() =>
+        Assert.Equal(typeof(WorkerMemory), Assert.Single(FieldsOfType(typeof(InstanceCache))).DeclaringType);
 
     private static IEnumerable<FieldInfo> FieldsOfType(Type type)
     {
