@@ -67,6 +67,7 @@ export async function comboBoxInputJourney(page: Page, info: TestInfo, capture: 
   await page.goto(studioBackendLink(page, "/workflows/activity-definitions"));
   await page.getByRole("button", { name: "New activity definition", exact: true }).first().click();
   const category = page.getByRole("dialog", { name: "New activity definition", exact: true }).getByRole("combobox", { name: "Category", exact: true });
+  await category.hover(); // Waits until the dialog has finished sliding in.
   await category.focus();
   await category.press("ArrowUp");
   await expect(page.getByRole("listbox", { name: "Category suggestions" }).getByRole("option", { selected: true })).toBeInViewport({ ratio: 0.9 });

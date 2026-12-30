@@ -22,7 +22,8 @@
     "8b47f91d088e19849568af74c1288ecdd7e617db": {"journey": "installed activity runs on its own from Studio", "attempts": 6},
     "9e62912f00d83bb253b719a9b8fb7e1530dea983": {"journey": "runs that need attention", "attempts": 6},
     "194603bf5a2087d506a2899ba862ae898dcb1198": {"journey": "choose an activation strategy and see a refused run", "attempts": 6},
-    "a5b7d6b444b8820d603badcca303f59f7962ca8b": {"journey": "restore and delete workflow versions", "attempts": 6}
+    "a5b7d6b444b8820d603badcca303f59f7962ca8b": {"journey": "restore and delete workflow versions", "attempts": 6},
+    "85afa0cecb559784fe2553b693abe5b444c4d8e1": {"journey": "combo box input takes a listed or another value", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -40,6 +41,7 @@
     "choose nested activity data": {"maxTraceSeconds": 54.44, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "collection variable defaults": {"maxTraceSeconds": 9.508, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "collections and connection creation": {"maxTraceSeconds": 10.274, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "combo box input takes a listed or another value": {"maxTraceSeconds": 14.15, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "complete typed collection items in JavaScript": {"maxTraceSeconds": 2.794, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "complete typed variable members in JavaScript": {"maxTraceSeconds": 2.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "copy activity data pairs": {"maxTraceSeconds": 2.676, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
