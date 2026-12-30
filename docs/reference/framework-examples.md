@@ -130,7 +130,7 @@ Supports framework §2.22.1. Moved from framework constitution v5.0.1. Owner dec
 
 **Two axes of extension the catalog distinguishes.**
 
-- **Override** — *replace* a default implementation of a `.Core` contract (the seam is the contract; one implementation wins via `services.Replace(...)` / register-your-own). A consumer may override one contract and keep the rest (e.g. swap the commands, keep the built-in queries).
+- **Override** — select one replacement for a default via the domain's configuration API. A host may replace the commands and keep the built-in queries. Competing explicit choices fail even when one comes from a shell. Protected calls still pass through the decorator.
 - **Extend** — *add* a contributor implementation alongside the built-ins; the single aggregating handler runs every registered implementation (adding one never removes another). The §2.6.1 contributor-interface + single-aggregating-handler pattern.
 
 The catalog has three sections: **Overridable contracts**, **Implementable contributor interfaces**, and **Events** (the former standalone catalog, now a section — since events are the dispatch mechanism behind the contributor interfaces and the observation surface for subscribers).
@@ -167,26 +167,22 @@ For the **Overridable contracts** section, each entry records: a **layer badge**
 - The extension-points catalog answers *"what can I override, implement, or subscribe to in THIS domain?"* — useful when *consuming* the domain, designing a new contributor, swapping a default, or onboarding into the domain cold.
 - The two views are complementary; the catalog is the index humans and AI sessions reach for first.
 
-**Form.** Application-defined. Recommended: a single `EXTENSION_POINTS.md` file at the **composition-root feature project** of the domain (e.g. `src/<App>.<Domain>/EXTENSION_POINTS.md`), co-located with the feature's `README.md`. The `.Core` project is contracts-only (§2.1) and cannot describe defaults or wiring; the composition root can. Exception: domains with no separate feature project place the catalog in their `.Core`. Alternatives — generated reference, sidecar JSON, doc-site page — are equally valid; the obligation is the content + discoverability, not the medium.
+**Form.** Keep `EXTENSION_POINTS.md` at the domain composition root where registration and replacement are easiest to find. A domain without a separate feature project can keep it in Core. Link to it from the root catalog. Identify the owning contract and default even when they share an assembly.
 
 Generated maps are the current review surface for extension-point catalog/index drift; they are generated locally or read on the `generated-maps` branch ([maps index](../maps/README.md)).
 
-## Minimum-viable-project exemption classes
+## Project boundaries
 
-Supports framework §2.16.1. Moved verbatim from framework constitution v5.0.1.
+A library with only a few lines can keep a native dependency out of a consumer's installation.
+A large capability can stay in one project when its consumers and dependencies coincide.
+Ask what becomes possible if a project is split.
 
-**Guidance for *new* projects.** When creating a *new* implementation project (Layer 3) that would ship below roughly **100 physical lines of code**, briefly record why it earns a separate NuGet identity rather than folding into an existing sibling. The bar is *a reason*, not a size — a single sentence in the PR or the project's README suffices.
+- An embedded application can install Core without a web host.
+- A host can choose a database without installing the other providers.
+- An optional feature or one-way migration can bring a dependency the default installation avoids.
+- A test project can run in a different CI tier without moving unrelated tests to that tier.
 
-**Exemption test.** A project below the guidance size is **automatically legitimate** — no justification required — when merging it away would either (a) violate another gate, or (b) collapse a real capability boundary. The following exception classes are the enumerated worked catalog of (a) and (b); a project fitting any of them is exempt:
-
-1. **Contracts-only `.Core` seam** — a `.Core` project consisting of interfaces, delegates, abstract types, and models only. It is the cross-`.Core` composition mechanism (§2.1); merging it into a consumer would break that mechanism.
-2. **Primitives / constants project** — a zero- or near-zero-dependency project of shared constants and primitive models.
-3. **Provider leaf** — a provider-specific implementation (`*.Sqlite`, `*.PostgreSql`, `*.FileSystem`, …) whose small size reflects that the provider genuinely needs little code. Provider isolation (§2.7 / the `.Core`-heavy-package rule) *mandates* the separate project.
-4. **Migration / compatibility boundary** — a one-way import or compatibility surface whose separateness is required by an explicit boundary rule.
-5. **Layer-2 helper / adapter library** — an opt-in default implementation that isolates a single focused external dependency, kept out of Layer 1 by §2.1.
-6. **Independently-composable feature unit or cross-domain contribution seam** — a project that exists as a separately-toggleable feature composition unit, or a project that bridges two domains by contributing one domain's types to another (and so cannot fold into either without creating a forbidden dependency).
-
-A project that fits **none** of these classes and is below the guidance size is a candidate for merging into its nearest sibling — but the merge is still discretionary under §2.16 (which favors keeping NuGet identity stable), not mandatory.
+A folder is usually enough when the only benefit is finding code.
 
 ## Sanctioned patterns catalog
 
@@ -198,21 +194,21 @@ This rule is a **discipline rule**, not a behaviour rule. It does not change wha
 
 | # | Pattern | Canonical § | One-line use case | Trigger / criteria |
 |---|---|---|---|---|
-| 1 | **Three-layer separation per feature** | §2.1 | Decompose a feature into `.Core` (contracts) / helper (optional thin impl) / implementation (DI activation). | Every new feature follows this shape; cross-feature consumption happens through `.Core`. |
+| 1 | **Separation within a domain** | §2.1 | Keep ordinary behavior and defaults in Core. Isolate infrastructure, optional activation and HTTP. | Select project boundaries by dependency and independent use. |
 | 2 | **Feature inheritance** | §2.5 | Extend, decorate, or specialise an existing feature's registration pipeline. | The only sanctioned form of *structural* cross-feature coupling. |
 | 3 | **Events — in-process pub/sub + contribution** | §2.6.1 | One `IEvent` concept; `IInlineEventPublisher` (Sequential) for contribution, `IDeferredEventPublisher` (Background) for notification. | Cross-feature composition through named events in a domain's `.Core`. |
 | 3a | *sub-pattern:* Registry + StartUp Task | §2.6.1 | Sync access to async-gathered contributions. | The dispatch site is sync (e.g. a JsonConverter callback); contributions are stable at startup. |
 | 3b | *sub-pattern:* Contributor interface + single aggregating handler | §2.6.1 | Many features contribute to one fan-in event without each shipping its own handler. | Domain `.Core` defines `I<X>Source` (returns), `I<X>Contributor` (receives context + acts), or `I<X>PreProcessor`/`I<X>PostProcessor` (acts on a lifecycle context at the before/after event of an Xxxing / Xxxed pair); features register the impl via DI; exactly one action-named `IEventHandler<PhaseEvent>` injects `IEnumerable<TContributor>` and writes the event's directly-accessible `ICollection<T>` / context. |
 | 3c | *sub-rule:* Default Sequential CAN break the caller | §2.6.1 | No exception-shielding on the default path; a handler throw fails the publish (fail-fast). | Default for every Sequential publish. Resilience is opt-in via the Background strategy, NOT a default middleware. |
 | 4 | **Delivery strategies** | §2.6.6 | Select dispatch behaviour per publish: Sequential (default, awaited, propagates), Parallel, Background (isolated fire-and-forget). | Background for "X happened, react if you want" (audit, telemetry, UI-push). No separate marker type — strategy is the axis. |
-| 5 | **Replacement contracts** | §2.6.2 | One implementation per application (e.g. one `IDistributedLockProvider`). | Multiple registrations = conflict, not contribution. Detect at startup. |
+| 5 | **Replacement contracts** | §2.6.2 | A host chooses one implementation, such as an `IDistributedLockProvider`. | One explicit choice replaces a default. Reject conflicting selections at startup. |
 | 6 | **Design-time vs runtime contract split** | §2.6.4 | Split a contract when it has both a design-time consumer (intellisense, picker) and a runtime consumer (binding, execution). | Two consumers, two contracts. Each may share a shape record. |
 | 7 | **Sync contributor pattern — rare exception** | §2.6.5 | A sync-dispatched, behaviour-shaped contribution that cannot fit §2.6.1 or Registry + StartUp Task. | All three criteria hold (sync site, behaviour-not-data, registry-inapplicable). Reviewers MUST challenge every invocation. |
 | 8 | **Adapter / Bridge** | §2.7 | Isolate a heavy or external dependency behind a stable domain contract. | Wrap third-party libraries so consumers of `.Core` never see them. |
 | 9 | **Strategy** | §2.24 (this section) | Same problem, multiple algorithmic variants selected per-context. | A behaviour has 2+ legitimate implementations that consumers select between. Worked example: `IEventPublishingStrategy` (Sequential / Parallel / Background) per §2.6.6. |
 | 10 | **Factory** *(candidate pending ratification)* | §2.24 (this section) | Encapsulate complex object construction behind a contract; prevent consumers from referencing concrete construction logic. | Object construction requires materialised dependencies, configuration, or branching logic. |
 | 11 | **Provider module decomposition** | §2.20 | One domain, multiple provider-specific implementations packaged as siblings. | When a domain accrues a second provider with real shared logic. Rule 1 forbids premature umbrellas. |
-| 12 | **Domain-level shadow properties** | §2.9.1 | Persistence-only field that exists on the CLR entity but is hidden from the read interface. | Use real CLR property + omit from `I<Entity>` — never the provider's shadow mechanism. |
+| 12 | **Domain-level shadow properties** | §2.9.1 | Keep state used by an invariant explicit. | Provider bookkeeping belongs in provider mapping or a private entity. |
 | 13 | **CQS at persistence boundary** | §2.10 | Split persistence contracts into commands (mutate) and queries (read). | Every persistence-facing interface. Combined-mutate-and-query methods are a smell. |
 | 14 | **Integration vs Consumption-Shape — separate modules** | §2.14 | Integration code (`<App>.<Integration>`) and the consumption-shape (`<App>.<Integration>.<Consumer>`) ship as separate modules. | Activities or other consumer-facing modules adapting an external-system integration. |
 | 15 | **Shared read-only serialization baseline with registered deviations** | §2.24.2 | Modules preserve consistent JSON semantics while adding metadata for their own contracts. | Start from an immutable baseline; register justified protected-setting deviations. User-type conversion settings remain scoped; JSON hashes use independent explicit settings. |
