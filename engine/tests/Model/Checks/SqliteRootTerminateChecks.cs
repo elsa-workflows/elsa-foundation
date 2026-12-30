@@ -93,7 +93,7 @@ internal static partial class SqliteHostLifetimeChecks
             await store.PrepareOwnerAsync(token);
             store.BindWorkerNode();
             var fence = (await store.TakeAsync(0, "probe", Defaults.Lease, token))!;
-            var due = await store.ReadRootTimedJobPublicationTimeAsync(token) + 4_000;
+            var due = await store.ReadTimeAsync(token) + 4_000;
             Require(await SendTerminateAsync(ingress, scope, first, "terminate", firstSelection, due) is
                 { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the selected command admits a future due time");
             var poll = await store.PollAsync(0, fence.Epoch, TimeSpan.FromSeconds(10), 10, token);

@@ -5,12 +5,11 @@ namespace Elsa.Actors.Durable;
 /// <summary>Checks the private job envelopes against the exact generated root and job generation.</summary>
 internal static class RootJobTicket
 {
-    internal static JobTicket? Read(Message message, string actor, string model, bool timed = false)
+    internal static JobTicket? Read(Message message, string actor, string model)
     {
         if (message is not { Kind: Kinds.Job, JobGeneration: >= 0 and < long.MaxValue, Payload: { } payload } ||
             Json.Read<JobTicket>(payload) is not { Key.Length: > 0 } ticket || ticket.Model != model ||
-            (timed ? ticket.Deadline is not > 0 || ticket.Timer != JobDeadline.TimerId(actor, 1, message.JobGeneration)
-                : ticket.Deadline is not null || ticket.Timer is not null)) return null;
+            ticket.Deadline is not > 0 || ticket.Timer != JobDeadline.TimerId(actor, 1, message.JobGeneration)) return null;
 
         var key = InboxKey.Ticket(actor, ticket.Key, 1, message.JobGeneration);
         var expected = (new Message(key.Id, new(actor), Kinds.Job, payload, actor, TargetCreation: 1, SenderCreation: 1)
@@ -42,12 +41,8 @@ internal static class RootJobTicket
         message.Read<JobFinished>() is { Key.Length: > 0 } result && JobRegistry.Generation(row, result.Key) == message.JobGeneration &&
         message == RecordedResult(row.Id, result.Key, message.JobGeneration, message.Payload);
 
-    internal static bool StartsTimedPair(IReadOnlyList<Message> sends, string actor, string model) =>
-        sends is [var deadline, var ticket] && IsTimedPair(deadline, ticket, actor, model);
-
-    internal static bool StartsTimedJobs(IReadOnlyList<Message> sends, string actor, string model, bool allowMultiple)
+    internal static bool StartsTimedJobs(IReadOnlyList<Message> sends, string actor, string model)
     {
-        if (!allowMultiple) return StartsTimedPair(sends, actor, model);
         if (sends.Count == 0 || sends.Count % 2 != 0) return false;
         for (var index = 0; index < sends.Count; index += 2)
             if (!IsTimedPair(sends[index], sends[index + 1], actor, model)) return false;
@@ -55,7 +50,7 @@ internal static class RootJobTicket
     }
 
     private static bool IsTimedPair(Message deadline, Message ticket, string actor, string model) =>
-        deadline.HasIssuedTicket && ticket.HasIssuedTicket && Read(ticket, actor, model, timed: true) is { } job &&
+        deadline.HasIssuedTicket && ticket.HasIssuedTicket && Read(ticket, actor, model) is { } job &&
         deadline.WithoutTicketAuthority() == Deadline(actor, job);
 
     internal static bool IsTimedSend(Message message) => message.Kind is Kinds.Job or Kinds.JobDeadline or Kinds.JobFinished;

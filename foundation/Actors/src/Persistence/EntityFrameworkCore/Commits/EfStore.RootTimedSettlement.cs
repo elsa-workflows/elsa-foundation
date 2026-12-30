@@ -5,12 +5,6 @@ namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
 internal sealed partial class EfStore
 {
-    internal async ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token)
-    {
-        await using var db = create();
-        return await EngineDialect.For(db).ReadTimeAsync(db, token);
-    }
-
     private static string? DeadlineActor(InboxKey key)
     {
         if (key.Scope != -1 || key.Match is not null || !key.Id.StartsWith('c')) return null;

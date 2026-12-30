@@ -12,16 +12,16 @@ public sealed class RootJobTicketTests
 
     [Fact]
     public void Jobs_start_with_a_deadline_and_a_ticket_each() =>
-        Assert.True(RootJobTicket.StartsTimedJobs([.. Start("charge", 3), .. Start("ship", 4)], Workflow, Model, allowMultiple: true));
+        Assert.True(RootJobTicket.StartsTimedJobs([.. Start("charge", 3), .. Start("ship", 4)], Workflow, Model));
 
     [Fact]
     public void A_deadline_that_differs_from_its_ticket_starts_no_job()
     {
         var (deadline, ticket) = (Start("charge", 3)[0], Start("charge", 3)[1]);
 
-        Assert.False(RootJobTicket.StartsTimedJobs([deadline with { Due = 501 }, ticket], Workflow, Model, allowMultiple: true));
-        Assert.False(RootJobTicket.StartsTimedJobs([Start("ship", 4)[0], ticket], Workflow, Model, allowMultiple: true));
-        Assert.False(RootJobTicket.StartsTimedJobs([ticket], Workflow, Model, allowMultiple: true));
+        Assert.False(RootJobTicket.StartsTimedJobs([deadline with { Due = 501 }, ticket], Workflow, Model));
+        Assert.False(RootJobTicket.StartsTimedJobs([Start("ship", 4)[0], ticket], Workflow, Model));
+        Assert.False(RootJobTicket.StartsTimedJobs([ticket], Workflow, Model));
     }
 
     private static Message[] Start(string key, long generation)

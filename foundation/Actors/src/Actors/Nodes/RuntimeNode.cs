@@ -149,7 +149,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 
     internal void WakeLocal(InstanceRef actor) => WakeLocalScope(ScopeOf(actor));
 
-    internal void WakeLocalScope(int scope)
+    private void WakeLocalScope(int scope)
     {
         if (_gone || (uint)scope >= (uint)_due.Length) return;
         Volatile.Write(ref _due[scope], 0);

@@ -2434,9 +2434,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         }
         var generation = _generation;
         var job = ticket.Message.Read<JobTicket>();
-        if (loadedSlot.Row is { FoundationDispatchHeader: not null } bound &&
-            RootJobTicket.Read(ticket.Message, bound.Id, bound.Model, timed: _type.RootTimedJobPublicationClock is not null) is null)
-            throw new StoreException(Failure.Definite, "The job ticket does not belong to its generated root.");
         if (!HasPhysicalTrial(ticket))
         {
             ticket.Cancel = new CancellationTokenSource();
@@ -2486,7 +2483,6 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             int attemptNumber;
             string? inlineTenant;
-            FoundationDispatchHeader? root;
             lock (slot)
             {
                 if (!JobMayRun(generation) || _memory.Releasing || PoisonPending(slot) || slot.PendingJobRestrictions != 0 ||
@@ -2501,10 +2497,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (ticket.JobEntries < int.MaxValue) ticket.JobEntries++;
                 attemptNumber = ticket.JobEntries;
                 inlineTenant = slot.CurrentRow?.FoundationInlineBirth?.Tenant;
-                root = slot.CurrentRow?.FoundationDispatchHeader;
             }
             var context = new JobContext(original.Target, job.Key, job.Arguments, creation, attemptNumber, job.Deadline)
-                { FoundationInlineTenant = inlineTenant, FoundationRoot = root };
+                { FoundationInlineTenant = inlineTenant };
             return _type.ExecuteJobAsync(job.Model, context, token);
         }
         async Task ExecuteAndPublish(bool scheduled)
@@ -2527,26 +2522,15 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 var outcome = new JobFinished(job.Key, result, error);
                 var completed = entered ? original with { Kind = Kinds.JobFinished,
                     Payload = unbounded ? Json.Write(outcome) : JobResultEncoding.Payload(outcome) } : null;
-                long? publicationTime = null;
-                if (completed is not null && job.Deadline is not null && _type.RootTimedJobPublicationClock is { } readClock)
-                {
-                    try { publicationTime = await readClock(token).ConfigureAwait(false); }
-                    catch (Exception) { return; } // Without an authoritative sample, leave the ticket for the deadline.
-                    if (!MayReturn() || token.IsCancellationRequested) return;
-                }
                 // Timestamp and enqueue together so simultaneous callbacks retain their observation order. The owner
-                // may receive this after a command matures. Preserve an authoritative sample taken for this publication.
+                // may receive this after a command matures.
                 lock (publications)
                 {
-                    var at = publicationTime ?? Now;
+                    var at = Now;
                     if (ticket.WithdrawingJob || ticket.JobDeadlineClosed || job.Deadline is { } deadline && at >= deadline) return;
                     publications.Enqueue(new(ticket, slot, token, completed, at, Interlocked.Increment(ref _observed)));
                 }
-                if (completed is not null)
-                {
-                    _options.WakePublishedJob?.Invoke(original.Target.Partition);
-                    _options.AfterJobPublication?.Invoke();
-                }
+                if (completed is not null) _options.AfterJobPublication?.Invoke();
             }
             finally { if (entered) _jobEntryGate.Exit(source); }
         }
