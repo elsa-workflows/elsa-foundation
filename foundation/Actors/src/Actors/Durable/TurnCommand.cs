@@ -1,3 +1,5 @@
+using Elsa.Actors.Admissions;
+
 namespace Elsa.Actors.Durable;
 
 /// <summary>
@@ -83,19 +85,52 @@ internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
 
 /// <summary>
 /// Parks an actor whose turn failed: the actor stops with its fault, and the messages of that turn stay with it until an
-/// operator decides. A message that reaches a parked actor, and a retry that fails again, park it once more with those messages.
+/// operator decides. A message that reaches a parked actor, and a retry that fails again, are kept the same way.
 /// </summary>
 /// <param name="inputs">The kept messages as they were delivered.</param>
-/// <param name="inMemoryStart">Set when the actor was started in memory and no row of it is written yet: what this commit writes in its place.</param>
-/// <param name="failedPublication">Set when the actor parks because an event that it published could not be delivered: the last attempt.</param>
-/// <param name="operator">Set when the turn that failed was an operator's command: the park opens without it, and the command stays in the inbox.</param>
-internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness? inMemoryStart, PublicationAttempt? failedPublication,
-    Message? @operator) : TurnCommand
+internal sealed class ParkActor(IReadOnlyList<Message> inputs) : TurnCommand
 {
-    public override Message? Operator { get; } = @operator;
+    /// <summary>The stored result of a job is always the only one, because a park remembers it apart from the other messages.</summary>
     public IReadOnlyList<Message> Inputs { get; } = inputs;
-    public InlineParkWitness? InMemoryStart { get; } = inMemoryStart;
-    public PublicationAttempt? FailedPublication { get; } = failedPublication;
+
+    /// <summary>Whether the actor stops with this commit. Otherwise it is parked already and keeps more messages.</summary>
+    public bool Opens { get; init; }
+
+    /// <summary>Whether the actor failed on the messages, or they arrived while it was parked.</summary>
+    public ParkKeepReason Reason { get; init; }
+
+    /// <summary>The operator's commands among the messages of the turn that failed. A park keeps none: they stay in the inbox, and the parked actor takes them next.</summary>
+    public IReadOnlyList<Message> Returned { get; init; } = [];
+
+    /// <summary>Set when the actor parks because an event that it published could not be delivered. A recovery does not deliver it as a message.</summary>
+    public UnpublishedEvent? Unpublished { get; init; }
+
+    /// <summary>Set when the actor was started in memory and no row of it is written yet: what this commit writes in its place.</summary>
+    public InlineParkWitness? InMemoryStart { get; init; }
+
+    /// <summary>
+    /// Whether <paramref name="turn"/> takes the messages of this park and does nothing that the park leaves out. A store refuses
+    /// any other turn, because it writes the park alone.
+    /// </summary>
+    public bool Covers(TurnCommit turn)
+    {
+        var taken = Inputs.Concat(Returned).Append(Unpublished?.Input).OfType<Message>().Select(message => message.InboxKey).ToHashSet();
+        return turn.Row?.Status == InstanceStatus.Faulted && (Opens ? Reason == ParkKeepReason.Consumed : Returned.Count == 0 && Unpublished is null) &&
+            !Inputs.Any(input => OperatorEnvelope.IsOccurrence(input.InboxKey) || input.FoundationJobResult && !(Opens && Inputs.Count == 1)) &&
+            taken.Count > 0 && taken.Count == turn.Done.Count && taken.SetEquals(turn.Done) &&
+            turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) == 0 &&
+            turn.Journal is null == (Reason == ParkKeepReason.Arrived) && turn == Written(turn);
+    }
+
+    // A park that opens also tells the parent that the actor has failed.
+    private TurnCommit Written(TurnCommit turn) => new(turn.Instance, turn.Row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
+        turn.Unsubscribed, turn.Journal, Unsubscribe: Reason == ParkKeepReason.Consumed, Held: turn.Held)
+    {
+        Command = this, OpensPark = Opens, FoundationKept = turn.FoundationKept,
+        FoundationRootChildSends = Opens ? turn.FoundationRootChildSends : null,
+        FoundationPublicationSequence = Unpublished is null ? null : turn.FoundationPublicationSequence,
+        FoundationCatchUpFailed = Unpublished is null ? null : turn.FoundationCatchUpFailed
+    };
 }
 
 /// <summary>Lets a parked actor run again from the state it had before it failed, with the messages that arrived since.</summary>

@@ -1,3 +1,4 @@
+using Elsa.Actors.Admissions;
 using Elsa.Actors.Storage;
 using Elsa.Actors.Durable;
 using Elsa.Actors.Partitions;
@@ -124,12 +125,24 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             var catchesUp = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null;
             return catchesUp ? null : new SettleWithoutTurn(rootOperator);
         }
-        if (unit.OpensPark || kept is { Count: > 0 })
-            return new ParkActor(
-                unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),
-                inMemoryStart, publication, rootOperator);
+        if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, inMemoryStart, publication);
         if (rootOperator is not null) return new ApplyOperatorCommand(rootOperator);
         return unit.Expected is null ? new StartActor() : new ContinueActor();
+    }
+
+    private static ParkActor ParkOf(TurnOutcome unit, Dictionary<InboxKey, ParkKeepReason>? kept, InlineParkWitness? inMemoryStart,
+        PublicationAttempt? publication)
+    {
+        var messages = unit.Consumed.Select(item => item.Message).Where(message => kept?.ContainsKey(message.InboxKey) == true).ToArray();
+        bool IsReturned(Message message) => unit.OpensPark && OperatorEnvelope.IsOccurrence(message.InboxKey);
+        return new([.. messages.Where(message => !IsReturned(message) && message.InboxKey != publication?.Key)])
+        {
+            Opens = unit.OpensPark,
+            Reason = unit.FoundationKeep ?? ParkKeepReason.Consumed,
+            Returned = [.. messages.Where(IsReturned)],
+            Unpublished = publication is null ? null : new(unit.Consumed.Single(item => item.Message.InboxKey == publication.Key).Message, publication),
+            InMemoryStart = inMemoryStart
+        };
     }
 
     /// <summary>The attempt to deliver a published event that this turn made or gave up, if it did.</summary>

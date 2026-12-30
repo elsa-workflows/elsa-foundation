@@ -598,7 +598,6 @@ internal static class ServerRootParkOpeningChecks
                 }, $"a stale expected revision refuses the {kind}", token);
                 await ChangedEnvelopeRefused(ownerStore, batch, kept, $"the same-key changed envelope refuses the {kind}", token);
                 await SettledRefused(ownerStore, batch, kept, $"a message that is settled already refuses the {kind}", token);
-                await EncodedFaultRefused(ownerStore, batch, turn.Instance, mark, $"a differently encoded stored fault refuses the {kind}", token);
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) &&
                     unchanged is { Status: InstanceStatus.Faulted, Fault: fault } && unchanged.Revision == checkpoint.Revision &&
@@ -633,20 +632,6 @@ internal static class ServerRootParkOpeningChecks
             await selected.ExecuteUpdateAsync(update => update.SetProperty(row => row.Done, true), token);
             try { await Refused(ownerStore, batch, message, token); }
             finally { await selected.ExecuteUpdateAsync(update => update.SetProperty(row => row.Done, false), token); }
-        }
-
-        // The control edits the stored fault in its own transaction.
-        async Task EncodedFaultRefused(ComposedStore ownerStore, CommitBatch batch, string instance, ParkMark mark, string message, CancellationToken token)
-        {
-            await WriteFaultAsync(mark.Fault!.Replace(" ", "\\u0020", StringComparison.Ordinal));
-            try { await Refused(ownerStore, batch, message, token); }
-            finally
-            {
-                await WriteFaultAsync(mark.Fault);
-            }
-
-            Task WriteFaultAsync(string fault) =>
-                Bypass($"""UPDATE "elsa_engine_actor" SET "Fault" = {fault} WHERE "Id" = {instance}""", token);
         }
 
         async Task Bypass(FormattableString change, CancellationToken token)

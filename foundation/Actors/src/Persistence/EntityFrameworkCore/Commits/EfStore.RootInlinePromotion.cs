@@ -115,7 +115,7 @@ internal sealed partial class EfStore : IInlineRootStore
         var inMemoryStart = turn.Command switch
         {
             StartActor => null,
-            ParkActor { Inputs.Count: 0, InMemoryStart: { } failedStart, Operator: null } => failedStart,
+            ParkActor { Inputs.Count: 0, InMemoryStart: { } failedStart, Returned.Count: 0 } => failedStart,
             _ => throw RootShape()
         };
         var parked = inMemoryStart is not null;
