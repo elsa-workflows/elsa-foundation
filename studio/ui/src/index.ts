@@ -16,6 +16,7 @@ export * from "./feedback/StatusPill";
 export * from "./forms/Button";
 export * from "./forms/ChoiceCardGroup";
 export * from "./forms/ChoiceFields";
+export * from "./forms/Combobox";
 export * from "./forms/Field";
 export * from "./forms/FileDropzone";
 export * from "./forms/StudioNewResourceDialog";

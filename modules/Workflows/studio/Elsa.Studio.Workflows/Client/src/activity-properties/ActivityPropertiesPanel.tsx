@@ -110,7 +110,8 @@ const inlineSyntaxEditorIds = new Set([
   ...inlineTextEditorIds,
   "studio.property.number",
   "studio.property.timespan",
-  "studio.property.dropdown"
+  "studio.property.dropdown",
+  "studio.property.combobox"
 ]);
 const inlineTextTypeNames = new Set(["string", "system.string", "text", "uri", "system.uri"]);
 // The built-in masked editor: the only editor a masked literal is given.
@@ -899,7 +900,8 @@ function PropertyRow({
     ...input,
     uiSpecifications: { ...input.uiSpecifications, options: dynamicOptions.options }
   } : input;
-  const editorDisabled = readOnly || (!!provider && dynamicOptions.status !== "ready");
+  const takesUnlistedValues = input.uiHint?.toLowerCase() === "combobox";
+  const editorDisabled = readOnly || (!!provider && !takesUnlistedValues && dynamicOptions.status !== "ready");
   const context: StudioActivityPropertyEditorContext = {
     activity, activityId: activity.nodeId, expressionDescriptors, readOnly: editorDisabled,
     inputValues: readLiteralInputValues(activity, activityDescriptor),
@@ -1665,7 +1667,7 @@ function PropertyRow({
           <StudioButton type="button" onClick={dynamicOptions.retry}>Retry</StudioButton>
         </div>
       ) : null}
-      {provider && dynamicOptions.status === "ready" && dynamicOptions.options.length === 0 ? (
+      {provider && !takesUnlistedValues && dynamicOptions.status === "ready" && dynamicOptions.options.length === 0 ? (
         <p className="wf-property-options-status" role="status">No options available.</p>
       ) : null}
       {/* User interaction opens this after rowRef mounts. The overlay is position:fixed and must
@@ -2673,7 +2675,7 @@ function isSingleLineInput(input: StudioActivityInputDescriptor, editorId: strin
 
 function isExpandableTextInput(input: StudioActivityInputDescriptor, editorId: string | undefined) {
   const uiHint = input.uiHint?.toLowerCase();
-  if (uiHint === "checkbox" || uiHint === "dropdown") return false;
+  if (uiHint === "checkbox" || uiHint === "dropdown" || uiHint === "combobox") return false;
   if (editorId && !inlineTextEditorIds.has(editorId) && uiHint !== "multiline") return false;
 
   const normalizedType = input.typeName.split(",", 1)[0]?.trim().toLowerCase();

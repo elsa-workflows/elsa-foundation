@@ -351,6 +351,7 @@ For parts of a page that aren't a list or a field:
 
 - `StudioActionCard` in a `StudioActionCardGrid` leads to a page or a task. Say in its `description` why it is `disabled`.
 - `StudioChoiceCardGroup` offers a few exclusive choices that need a description or a picture. Use a select for plain names.
+- `StudioCombobox` is a text field that offers common values and also takes any other text. Use a select where only the listed values are valid.
 - `StudioFileDropzone` takes files by dropping or browsing. It reports files of the wrong type or size to you instead of adding them.
 - `StudioCodeChip` shows a short technical value, with a copy button when you give it `copyValue`.
 - `StudioStickyActionBar` shows Discard and Save while a page has unsaved changes. `StudioDetailPage` already has it.

@@ -204,47 +204,8 @@ public sealed partial class EfRecurringTriggerScheduleStore(
         return new RuntimeStorePage<RecurringTriggerSchedule>(query, items, next);
     }
 
-    public async ValueTask ActivateAsync(string activationId, string? replacedActivationId, CancellationToken cancellationToken = default)
-    {
-        ValidateIdentity(activationId, nameof(activationId));
-        if (replacedActivationId is not null) ValidateIdentity(replacedActivationId, nameof(replacedActivationId));
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        var operation = $"Recurring-schedule activation projection '{activationId}'";
-        await EfRuntimeOperationalStoreSupport.ProjectionSwitches.RunUntilSettledAsync<bool>(
-            context,
-            () => TrySwitchAsync(scope, activationId, replacedActivationId, operation, cancellationToken),
-            conflict => throw EfRuntimeOperationalStoreSupport.CommitFailure(operation, conflict),
-            cancellationToken);
-    }
-
     /// <summary>
-    /// One attempt at <see cref="ActivateAsync"/>. It reads both projections first and decides only once neither state moved
-    /// while they were read, so a switch, or a deletion and a new preparation, another call committed in between is read
-    /// again, never taken for corruption or for a replaced activation that no longer serves. A switch committed after the
-    /// reads, or a claim on a row it rewrites, loses this attempt's write to the revisions it read, and the next attempt reads
-    /// them again; so does a deadlock that chose this attempt's write as its victim (#2265).
-    /// </summary>
-    private async ValueTask<EfWriteAttempt<bool>> TrySwitchAsync(string scope, string activationId, string? replacedActivationId, string operation, CancellationToken cancellationToken)
-    {
-        context.ChangeTracker.Clear();
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        switch (await StageSwitchAsync(scope, activationId, replacedActivationId, deleteReplaced: false, cancellationToken))
-        {
-            case ProjectionStaging.Moved:
-                await context.RollbackAndClearAsync(transaction);
-                return EfWriteAttempt<bool>.Retry();
-            case ProjectionStaging.Unchanged:
-                await context.CommitAndClearAsync(transaction, cancellationToken, noChanges: true);
-                return true;
-        }
-        return await context.TryCommitAndClearAsync(transaction, EfRuntimeOperationalStoreSupport.ProjectionSwitches, operation, cancellationToken) is { } conflict
-            ? EfWriteAttempt<bool>.Retry(conflict)
-            : true;
-    }
-
-    /// <summary>
-    /// Stages <see cref="ActivateAsync"/>'s switch in the caller's transaction, which <c>EfWorkflowActivationSwitch</c>
+    /// Stages the switch to an activation's schedules in the caller's transaction, which <c>EfWorkflowActivationSwitch</c>
     /// shares with the slot transition (#2230). It reads both projections and decides only once neither state moved while
     /// they were read. The caller saves, commits, and reads again on <see cref="ProjectionStaging.Moved"/> or a lost write.
     /// With <paramref name="deleteReplaced"/> the replaced projection is deleted rather than switched off, as a revert does;
@@ -269,7 +230,7 @@ public sealed partial class EfRecurringTriggerScheduleStore(
             await EnsureActiveProjectionAsync(candidate, candidateRows, scope, activationId, cancellationToken);
             if (replaced is { IsActive: true })
                 throw new InvalidOperationException($"Recurring-schedule activation '{activationId}' is active while replaced activation '{replacedActivationId}' is still active.");
-            return ProjectionStaging.Unchanged;
+            return ProjectionStaging.Staged;
         }
         EnsurePreparedProjection(candidate, candidateRows, scope, activationId);
         if (distinct)
@@ -309,11 +270,11 @@ public sealed partial class EfRecurringTriggerScheduleStore(
     }
 
     /// <summary>
-    /// Stages the deletion of an activation's projection in the caller's transaction (#2230). Unlike
-    /// <see cref="DeleteByActivationAsync"/>, it reads the state before the rows and again after them, so a switch committed
-    /// meanwhile is read again rather than taken for a corrupt projection; with <paramref name="unlessServing"/> a projection
-    /// that serves is left alone. Every row and the state are deleted at the revisions read, so a switch that commits before
-    /// the caller does makes its commit lose, and the caller reads again.
+    /// Stages the deletion of an activation's projection in the caller's transaction (#2230). It reads the state before
+    /// the rows and again after them, so a switch committed meanwhile is read again rather than taken for a corrupt
+    /// projection; with <paramref name="unlessServing"/> a projection that serves is left alone. Every row and the state
+    /// are deleted at the revisions read, so a switch that commits before the caller does makes its commit lose, and the
+    /// caller reads again.
     /// </summary>
     internal async ValueTask<ProjectionStaging> StageDeletionAsync(string scope, string activationId, bool unlessServing, CancellationToken cancellationToken)
     {
@@ -334,7 +295,7 @@ public sealed partial class EfRecurringTriggerScheduleStore(
             context.RecurringTriggerScheduleProjectionStates.Remove(state.Entity);
         }
         context.RecurringTriggerSchedules.RemoveRange(rows);
-        return state is null && rows.Length == 0 ? ProjectionStaging.Unchanged : ProjectionStaging.Staged;
+        return ProjectionStaging.Staged;
     }
 
     /// <summary>The context every staged change writes through; a switch commits only stores that share it.</summary>
@@ -351,32 +312,6 @@ public sealed partial class EfRecurringTriggerScheduleStore(
         return state is null
             ? WorkflowActivationProjectionState.Missing
             : ActivationProjectionStateLifecycle.Read(state.IsActive, state.Revision);
-    }
-
-    public async ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default)
-    {
-        ValidateIdentity(activationId, nameof(activationId));
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        context.ChangeTracker.Clear();
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // Rows, then state, without ActivateAsync's re-read: a switch committed between them fails this loudly as corrupt (#2265).
-        var rows = await RowsForActivation(scope, activationId, cancellationToken);
-        foreach (var row in rows)
-        {
-            var schedule = Read(row, scope, Decode(row.ScheduleId));
-            if (schedule.ActivationId != activationId)
-                throw new InvalidDataException($"Recurring-schedule activation '{activationId}' contains a row with a different activation identity.");
-        }
-        var state = await ActivationState(scope, activationId, cancellationToken);
-        if (state is not null)
-        {
-            if (state.IsActive) await EnsureActiveProjectionAsync(state, rows, scope, activationId, cancellationToken);
-            else EnsurePreparedProjection(state, rows, scope, activationId);
-            context.RecurringTriggerScheduleProjectionStates.Remove(state.Entity);
-        }
-        context.RecurringTriggerSchedules.RemoveRange(rows);
-        await context.CommitMutationAndClearAsync(transaction, $"Recurring-schedule activation projection '{activationId}' deletion", cancellationToken);
     }
 
     public async ValueTask<RecurringTriggerSchedule?> FindAsync(string scheduleId, CancellationToken cancellationToken = default)
@@ -562,7 +497,7 @@ public sealed partial class EfRecurringTriggerScheduleStore(
         var states = await StatesForArtifact(scope, artifactId, cancellationToken);
         foreach (var activationId in activationRows.Concat(states.Select(x => x.ActivationId)).Distinct(StringComparer.Ordinal))
         {
-            // Rows, then state, without ActivateAsync's re-read: a switch committed between them fails this loudly as corrupt (#2265).
+            // Rows, then state, without the switch's re-read: a switch committed between them fails this loudly as corrupt (#2265).
             var all = await RowsForActivation(scope, activationId, cancellationToken);
             if (all.Any(x => !StringComparer.Ordinal.Equals(x.ArtifactId, Encode(artifactId))))
                 throw new InvalidDataException($"Recurring-schedule activation '{activationId}' does not match artifact ownership '{artifactId}'.");
@@ -577,7 +512,7 @@ public sealed partial class EfRecurringTriggerScheduleStore(
             }
         }
         context.RecurringTriggerSchedules.RemoveRange(rows);
-        await context.CommitMutationAndClearAsync(transaction, $"Recurring-schedule artifact '{artifactId}' deletion", cancellationToken);
+        await context.TryCommitAndClearAsync(transaction, retry: null, $"Recurring-schedule artifact '{artifactId}' deletion", cancellationToken);
     }
 
     public async ValueTask DeleteAsync(string scheduleId, CancellationToken cancellationToken = default)

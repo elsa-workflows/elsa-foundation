@@ -81,7 +81,7 @@ const clrPrimitiveAliases = new Set([
 ]);
 
 function canonicalTypeAlias(typeName: string | null | undefined) {
-  const unqualified = stripTopLevelAssemblyQualifier((typeName ?? "").trim().replace(/^global::/, ""));
+  const unqualified = stripTopLevelAssemblyQualifier((typeName ?? "").trim().replace(/^global::/, "")).replace(/\?$/, "");
   if (!unqualified) return "";
   if (isJsonTypeName(unqualified)) return "system.text.json.jsonelement";
   const lower = unqualified.toLowerCase();

@@ -258,18 +258,16 @@ try {
   const valueRow = page.locator(".wf-property-row").filter({ has: page.locator(".studio-field-label, .wf-property-row-header > span", { hasText: /^Value$/ }) });
   await valueRow.locator("button.wf-syntax-picker-trigger").click();
   await page.getByRole("option", { name: /^Variable/ }).click();
-  const selectReviewData = async select => {
-    const choice = select.locator("option").filter({ hasText: /^Review data/ });
-    const value = await choice.getAttribute("value");
-    assert.ok(value, "Review data is missing from the JSON variable choices");
-    await select.selectOption(value);
-    assert.doesNotMatch(await select.locator("option:checked").innerText(), /incompatible/i);
+  const selectReviewData = async field => {
+    await field.click();
+    await page.getByRole("dialog", { name: "Choose a variable", exact: true }).getByRole("option", { name: /^Review data / }).click();
+    assert.match(await field.innerText(), /^Review data/);
   };
-  await selectReviewData(valueRow.getByRole("combobox", { name: "Value", exact: true }));
+  await selectReviewData(valueRow.getByRole("button", { name: /^Value (?!expression syntax)/ }));
   await taskNode.click();
   const inspector = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   await inspector.getByRole("tab", { name: "Outputs", exact: true }).click();
-  await selectReviewData(page.locator('select[aria-label="Capture Data into a variable"]'));
+  await selectReviewData(page.getByRole("button", { name: /^Data Capture into / }));
   await inspector.getByRole("tab", { name: "Inputs", exact: true }).click();
   await button("Auto-layout").click();
   await button("Fit View").click();

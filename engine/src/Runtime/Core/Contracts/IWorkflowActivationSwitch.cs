@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// <b>Mechanism.</b> <c>EfWorkflowActivationSwitch</c> makes each operation one transaction of the shared
 /// <c>RuntimeDbContext</c>, in which every row it writes carries its revision as a concurrency token, so two operations
 /// that write one slot or one activation's projection serialize: the one that commits second reads everything again.
-/// <c>InMemoryWorkflowActivationSwitch</c> holds the slot authority's lock and each projection store's together.
+/// <c>PublicationActivationSwitch</c> holds the slot authority's lock and each projection store's together.
 /// </para>
 /// <para>
 /// <b>Cancellation.</b> The commit is the point of no return. A cancelled operation that has not committed changes
@@ -42,8 +42,8 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// and fails on that refusal, so a mixed composition, such as EF slots beside in-memory projections, never starts.
 /// </para>
 /// <para>
-/// Only <see cref="IWorkflowActivationCoordinator"/> calls it. The slot authority's own transitions and the projection
-/// stores' own switches remain for their contracts and their tests, but nothing that serves a slot calls them separately.
+/// Only <see cref="IWorkflowActivationCoordinator"/> calls it. The slot authority's own transitions remain for its
+/// contract and its tests, but nothing that serves a slot calls them.
 /// </para>
 /// </remarks>
 public interface IWorkflowActivationSwitch

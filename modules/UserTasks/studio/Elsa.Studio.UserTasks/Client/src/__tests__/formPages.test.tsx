@@ -24,6 +24,8 @@ async function act(action: () => unknown) {
   flushSync(() => { result = action(); });
   await result;
   await new Promise(resolve => setTimeout(resolve, 0));
+  // React renders the answer of a request with setImmediate under Node, which a zero timeout can overtake on a busy machine.
+  await new Promise<void>(resolve => (globalThis as unknown as { setImmediate(callback: () => void): void }).setImmediate(resolve));
   flushSync(() => {});
 }
 
