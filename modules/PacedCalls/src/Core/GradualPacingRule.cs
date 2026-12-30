@@ -1,7 +1,7 @@
 namespace Elsa.PacedCalls.Core;
 
 /// <summary>
-/// Closes the gate after a few failures in a row and then sends one test call at a time, with a growing wait in between.
+/// Closes the gate after a few failures in a row and then tests it with one call or health check at a time, with a growing wait in between.
 /// The first answer opens the gate for one call, and every answer after it allows one more, so a recovering endpoint
 /// isn't flooded with everything that waited.
 /// </summary>
@@ -9,6 +9,7 @@ internal sealed class GradualPacingRule : IPacingRule
 {
     public EndpointGate? TryStart(EndpointGate gate, int callsUnderWay, PacedEndpoint endpoint, DateTimeOffset now)
     {
+        if (gate.IsClosed && endpoint.HasHealthCheck) return null;
         var limit = gate.IsClosed ? 1 : Math.Min(gate.ParallelCalls, endpoint.MaxParallelCalls);
         return now < gate.NextStartAt || callsUnderWay >= limit ? null : gate with { NextStartAt = now + endpoint.MinInterval };
     }
@@ -43,4 +44,20 @@ internal sealed class GradualPacingRule : IPacingRule
             return next > gate.NextStartAt ? next : gate.NextStartAt;
         }
     }
+
+    // Until the check is settled the next one waits, but no longer than this one may take: its host can stop.
+    public EndpointGate? TryStartHealthCheck(EndpointGate gate, PacedEndpoint endpoint, DateTimeOffset now) =>
+        gate.IsClosed && now >= gate.NextStartAt ? gate with { NextStartAt = now + endpoint.CallTimeout } : null;
+
+    public EndpointGate SettleHealthCheck(EndpointGate gate, bool isUp, PacedEndpoint endpoint, DateTimeOffset now) => (gate.IsClosed, isUp) switch
+    {
+        // Another host has opened the gate already.
+        (false, _) => gate,
+        // A check is no proof that calls work, so the first failed call closes the gate again.
+        (true, true) => gate with
+        {
+            ClosedAt = null, FailedTests = 0, FailuresInARow = endpoint.FailuresBeforeClosing - 1, ParallelCalls = 1, NextStartAt = now
+        },
+        (true, false) => gate with { FailedTests = gate.FailedTests + 1, NextStartAt = now + endpoint.TestDelay.Delay(gate.FailedTests + 1) }
+    };
 }

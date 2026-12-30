@@ -55,7 +55,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
 
             // ExpireAsync and CleanUpAsync end the calls that may not be sent anymore.
             IQueryable<PacedCall> Due(DateTimeOffset now) => Calls(db, endpoint).Where(call =>
-                call.Status == PacedCallStatus.Waiting && call.DueAt <= now && call.ExpiresAt > now && (endpoint.RecognizesRepeats || !call.MayHaveArrived));
+                call.Status == PacedCallStatus.Waiting && call.DueAt <= now && call.ExpiresAt > now && (endpoint.CanRepeat || !call.MayHaveArrived));
         }, cancellationToken);
 
     public Task<PacedCall?> SettleAsync(PacedCall started, CallResult result, PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
@@ -66,6 +66,26 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
             Update(db, call, settled);
             Update(db, gate, pacing.Settle(gate, result, started.IsTest, endpoint, now));
             return settled;
+        }, cancellationToken), cancellationToken);
+
+    public Task<bool> StartHealthCheckAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        RunAsync(async db =>
+        {
+            var now = await EfDatabaseClock.NowAsync(db, cancellationToken);
+            if (!await Gates(db, endpoint.Name).AnyAsync(gate => gate.ClosedAt != null && gate.NextStartAt <= now, cancellationToken)) return false;
+            return await WithGateAsync(db, endpoint.Name, (gate, lockedAt) =>
+            {
+                if (pacing.TryStartHealthCheck(gate, endpoint, lockedAt) is not { } next) return Task.FromResult(false);
+                Update(db, gate, next);
+                return Task.FromResult(true);
+            }, cancellationToken);
+        }, cancellationToken);
+
+    public Task SettleHealthCheckAsync(PacedEndpoint endpoint, bool isUp, CancellationToken cancellationToken = default) =>
+        RunAsync(db => WithGateAsync(db, endpoint.Name, (gate, now) =>
+        {
+            Update(db, gate, pacing.SettleHealthCheck(gate, isUp, endpoint, now));
+            return Task.FromResult(true);
         }, cancellationToken), cancellationToken);
 
     public Task<int> CleanUpAsync(PacedEndpoint endpoint, CancellationToken cancellationToken = default) =>
@@ -84,7 +104,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
 
             IQueryable<PacedCall> Overdue(DateTimeOffset now) => Calls(db, endpoint).Where(call =>
                 call.Status == PacedCallStatus.UnderWay && call.SlotUntil <= now ||
-                call.Status == PacedCallStatus.Waiting && !endpoint.RecognizesRepeats && call.MayHaveArrived);
+                call.Status == PacedCallStatus.Waiting && !endpoint.CanRepeat && call.MayHaveArrived);
         }, cancellationToken);
 
     public Task<int> ExpireAsync(CancellationToken cancellationToken = default) =>
@@ -131,8 +151,7 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         // An update that changes nothing locks the row on every database, without SQL of our own.
-        await db.Gates.Where(gate => EF.Property<string>(gate, PacedCallsDbContext.TenantId) == _tenant && gate.Endpoint == endpoint)
-            .ExecuteUpdateAsync(set => set.SetProperty(gate => gate.FailedTests, gate => gate.FailedTests), cancellationToken);
+        await Gates(db, endpoint).ExecuteUpdateAsync(set => set.SetProperty(gate => gate.FailedTests, gate => gate.FailedTests), cancellationToken);
         if (await db.Gates.FindAsync([_tenant, endpoint], cancellationToken) is not { } gate) return default;
 
         var result = await step(gate, await EfDatabaseClock.NowAsync(db, cancellationToken));
@@ -148,6 +167,9 @@ internal sealed class EfPacedCallStore<TContext>(IDbContextFactory<TContext> con
             await using var db = await contexts.CreateDbContextAsync(cancellationToken);
             return await operation(db);
         }, conflict => ValueTask.FromException<T>(conflict!), cancellationToken);
+
+    private IQueryable<EndpointGate> Gates(TContext db, string endpoint) =>
+        db.Gates.Where(gate => EF.Property<string>(gate, PacedCallsDbContext.TenantId) == _tenant && gate.Endpoint == endpoint);
 
     private IQueryable<PacedCall> Calls(TContext db) => db.Calls.Where(call => EF.Property<string>(call, PacedCallsDbContext.TenantId) == _tenant);
 

@@ -13,4 +13,13 @@ public interface IPacingRule
     /// <summary>The gate after a call brought back a result.</summary>
     /// <param name="isTest">Whether the call was sent to a closed gate, to find out if the endpoint is back.</param>
     EndpointGate Settle(EndpointGate gate, CallResult result, bool isTest, PacedEndpoint endpoint, DateTimeOffset now);
+
+    /// <summary>
+    /// The gate after a health check started, or <c>null</c> when none is due. Such a check replaces the test calls to an endpoint
+    /// that <see cref="PacedEndpoint.HasHealthCheck"/>.
+    /// </summary>
+    EndpointGate? TryStartHealthCheck(EndpointGate gate, PacedEndpoint endpoint, DateTimeOffset now);
+
+    /// <summary>The gate after a health check found the endpoint up or down.</summary>
+    EndpointGate SettleHealthCheck(EndpointGate gate, bool isUp, PacedEndpoint endpoint, DateTimeOffset now);
 }

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.PacedCalls;
 
 /// <summary>On every host: one loop per endpoint that starts its calls, one that ends calls that waited too long, and one that hands results back.</summary>
-internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceScope tenant, PacedEndpoints endpoints, PacedCallSender sender,
+internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceScope tenant, PacedEndpoints endpoints, PacedCallSender sender, EndpointHealth health,
     PacedCallHandBack handBack, TimeProvider time, ILogger<PacedCallWorker> logger)
 {
     private const int HandBackCount = 50;
@@ -50,7 +50,7 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
             var askedAt = time.GetTimestamp();
             if (await store.StartNextAsync(endpoint.Endpoint, _stop.Token) is not { } call)
             {
-                await endpoint.WaitAsync(IdleDelay, _stop.Token);
+                if (!await health.CheckAsync(store, endpoint, _stop.Token)) await endpoint.WaitAsync(IdleDelay, _stop.Token);
                 return;
             }
             var sending = sender.SendAsync(call, endpoint, askedAt);

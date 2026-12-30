@@ -62,7 +62,7 @@ internal sealed class PacedCallSender(IServiceScopeFactory scopes, PersistenceSc
         try
         {
             // A handler that ignores the token, or blocks its thread, still loses its turn.
-            return await Task.Run(SendInTimeAsync).WaitAsync(timeout.Token);
+            return await Task.Run(FindOrSendAsync).WaitAsync(timeout.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
@@ -74,10 +74,20 @@ internal sealed class PacedCallSender(IServiceScopeFactory scopes, PersistenceSc
             return CallResult.Unknown(Describe(error));
         }
 
-        // The check is the last thing before the call leaves: this host may have stood still since it got the call.
-        Task<CallResult> SendInTimeAsync() => time.GetElapsedTime(askedAt) > PacedCall.LatestSend
-            ? Task.FromResult(CallResult.Unavailable("The host was too slow to send the call in time."))
-            : handler.SendAsync(call, timeout.Token);
+        async Task<CallResult> FindOrSendAsync()
+        {
+            var latest = PacedCall.LatestSend;
+            if (call.MayHaveArrived && handler is IPacedCallLookup lookup && !IsLate())
+            {
+                if (await lookup.FindAsync(call, timeout.Token) is { } found) return found;
+                // The time for this attempt began in time and covers both steps.
+                latest = endpoint.Endpoint.CallTimeout;
+            }
+            // The check is the last thing before the call leaves: this host may have stood still since it got the call.
+            return IsLate() ? CallResult.Unavailable("The host was too slow to send the call in time.") : await handler.SendAsync(call, timeout.Token);
+
+            bool IsLate() => time.GetElapsedTime(askedAt) > latest;
+        }
     }
 
     private static string Describe(Exception error) => $"{error.GetType().Name}: {error.Message}";

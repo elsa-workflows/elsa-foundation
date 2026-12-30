@@ -39,6 +39,23 @@ public sealed class AddPacedEndpointTests
         Assert.Throws<ArgumentException>(() => services.AddPacedEndpoint<Handler>(Valid));
     }
 
+    [Fact]
+    public void An_endpoint_knows_what_its_handler_can_do()
+    {
+        var services = new ServiceCollection().AddPacedEndpoint<Handler>(Valid).AddPacedEndpoint<AbleHandler>(Valid with { Name = "invoices" });
+
+        var endpoints = services.Select(service => service.ImplementationInstance).OfType<PacedEndpointRegistration>().Select(added => added.Endpoint);
+
+        Assert.Equal([(false, false), (true, true)], endpoints.Select(endpoint => (endpoint.HasHealthCheck, endpoint.CanRepeat)));
+    }
+
+    private sealed class AbleHandler : IPacedCallHandler, IPacedHealthCheck, IPacedCallLookup
+    {
+        public Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> IsUpAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private sealed class Handler : IPacedCallHandler
     {
         public Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken) => throw new NotSupportedException();

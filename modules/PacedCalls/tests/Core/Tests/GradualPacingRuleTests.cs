@@ -122,6 +122,38 @@ public sealed class GradualPacingRuleTests
         Assert.Null(Start(gate, callsUnderWay: 3, after: TimeSpan.FromMinutes(1)));
     }
 
+    [Fact]
+    public void An_endpoint_with_a_health_check_gets_no_test_calls()
+    {
+        Assert.Null(_rule.TryStart(ClosedGate(), 0, _endpoint with { HasHealthCheck = true }, Now.AddHours(1)));
+    }
+
+    [Fact]
+    public void Health_checks_go_one_at_a_time_with_a_growing_wait()
+    {
+        var due = Now.AddSeconds(10);
+        Assert.Null(_rule.TryStartHealthCheck(OpenGate(), _endpoint, due));
+        Assert.Null(_rule.TryStartHealthCheck(ClosedGate(), _endpoint, due.AddSeconds(-1)));
+
+        var checking = _rule.TryStartHealthCheck(ClosedGate(), _endpoint, due)!;
+        Assert.Null(_rule.TryStartHealthCheck(checking, _endpoint, due + _endpoint.CallTimeout - TimeSpan.FromSeconds(1)));
+        Assert.NotNull(_rule.TryStartHealthCheck(checking, _endpoint, due + _endpoint.CallTimeout));
+
+        Assert.Equal(due.AddSeconds(20), _rule.SettleHealthCheck(checking, isUp: false, _endpoint, due).NextStartAt);
+    }
+
+    [Fact]
+    public void After_a_good_health_check_one_call_goes_out_and_its_failure_closes_the_gate_again()
+    {
+        var checking = _rule.TryStartHealthCheck(ClosedGate(), _endpoint, Now.AddSeconds(10))!;
+        var gate = _rule.SettleHealthCheck(checking, isUp: true, _endpoint, Now);
+
+        Assert.NotNull(Start(gate));
+        Assert.Null(Start(gate, callsUnderWay: 1));
+        Assert.True(Settle(gate, Unavailable).IsClosed);
+        Assert.False(Settle(Settle(gate, Accepted), Unavailable).IsClosed);
+    }
+
     private EndpointGate OpenGate() => EndpointGate.Open(_endpoint, Now);
 
     private EndpointGate ClosedGate() => Settle(Settle(Settle(OpenGate(), Unavailable), Unavailable), Unavailable);

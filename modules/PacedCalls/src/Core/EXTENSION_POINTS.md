@@ -24,8 +24,15 @@ services.AddPacedEndpoint<OrderHandler>(new PacedEndpoint
 A handler sends a call once and says what came back. It doesn't retry, because the module does that within the limits
 of the endpoint. An exception counts as `Unknown`, so a handler returns `Unavailable` when it is certain that the
 endpoint did nothing with the call. A host that can't create the handler also
-reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the handler sends `PacedCall.Id` along and
-the endpoint ignores an id that it has seen.
+reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the
+handler sends `PacedCall.Id` along and the endpoint ignores an id that it has seen.
+
+A handler can do two more things, by implementing another interface next to `IPacedCallHandler`:
+
+| Interface | Use it when | Effect |
+| --- | --- | --- |
+| `IPacedHealthCheck` | The endpoint has a harmless request that shows whether it works | A closed gate is tested with that request instead of with a waiting call |
+| `IPacedCallLookup` | The endpoint can tell whether it has a call | A call that may have arrived is looked up first, and sent again only when it isn't there |
 
 ## Replace
 
@@ -48,7 +55,7 @@ Another store keeps its promises by running each method as one atomic step per e
 | `Accepted` | Done | The endpoint is up |
 | `Rejected` | Done, never repeated | The endpoint is up |
 | `Unavailable` | Tried again until `MaxAttempts` or `MaxAge` | Counts as a failure |
-| `Unknown` | Sent again only when `RecognizesRepeats` is on. Otherwise done, for a person to look into | Counts as a failure |
+| `Unknown` | Tried again only when `RecognizesRepeats` is on or the handler can look the call up. Otherwise done, for a person to look into | Counts as a failure |
 
 A call that ends without an answer has the outcome `GaveUp` only when no attempt can have arrived. If one may have, the
 outcome is `Unknown`.

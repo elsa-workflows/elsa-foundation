@@ -32,6 +32,12 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
             Name = "orders", MaxParallelCalls = 2, CallTimeout = TimeSpan.FromSeconds(1),
             RetryDelay = new(TimeSpan.FromMilliseconds(50), 1, TimeSpan.FromMilliseconds(50))
         });
+        services.AddPacedEndpoint<AbleHandler>(new()
+        {
+            Name = "able", FailuresBeforeClosing = 1, CallTimeout = TimeSpan.FromSeconds(1),
+            RetryDelay = new(TimeSpan.FromMilliseconds(50), 1, TimeSpan.FromMilliseconds(50)),
+            TestDelay = new(TimeSpan.FromMilliseconds(100), 1, TimeSpan.FromMilliseconds(100))
+        });
         new PacedCallsFeature().ConfigureServices(services);
         _host = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = _host.CreateAsyncScope();
@@ -91,6 +97,38 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
 
         Assert.True(await _workflows.ResultAsync("call-1") is { Outcome: PacedCallOutcome.Unknown, MayHaveArrived: true });
         Assert.Equal(["call-1"], _endpoint.Sent);
+    }
+
+    [Fact]
+    public async Task A_closed_endpoint_gets_no_calls_until_its_health_check_finds_it_up()
+    {
+        var isDown = true;
+        _endpoint.Answer = _ => isDown ? CallResult.Unavailable("503") : CallResult.Accepted(null);
+        _endpoint.IsUp = () => _endpoint.Checks switch
+        {
+            1 => false,
+            2 => throw new IOException("connection refused"),
+            _ => !(isDown = false)
+        };
+        await HandOverAsync("call-1", "able");
+        await Worker.StartAsync();
+
+        Assert.Equal(2, (await _workflows.ResultAsync("call-1")).Attempts);
+        Assert.Equal(3, _endpoint.Checks);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task A_call_that_may_have_arrived_is_sent_again_only_when_the_endpoint_does_not_have_it(bool hasArrived, int sent)
+    {
+        _endpoint.Answer = call => call.Attempt == 1 ? CallResult.Unknown("no answer") : CallResult.Accepted("sent again");
+        _endpoint.Found = hasArrived ? CallResult.Accepted("found") : null;
+        await HandOverAsync("call-1", "able");
+        await Worker.StartAsync();
+
+        Assert.Equal(hasArrived ? "found" : "sent again", (await _workflows.ResultAsync("call-1")).Response);
+        Assert.Equal(sent, _endpoint.Sent.Count);
     }
 
     [Fact]
@@ -189,10 +227,10 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
 
     private PacedCallWorker Worker => _host.GetRequiredService<PacedCallWorker>();
 
-    private async Task HandOverAsync(string id)
+    private async Task HandOverAsync(string id, string endpoint = "orders")
     {
         _workflows.Open(id, WaitState.Live);
-        await UseStoreAsync(store => store.AddAsync(new(id, "run", id, "{}"), _host.GetRequiredService<PacedEndpoints>().Find("orders")!.Endpoint));
+        await UseStoreAsync(store => store.AddAsync(new(id, "run", id, "{}"), _host.GetRequiredService<PacedEndpoints>().Find(endpoint)!.Endpoint));
     }
 
     private Task<PacedCall?> FindAsync(string id) => UseStoreAsync(store => store.FindAsync(id));
@@ -215,12 +253,27 @@ public sealed class PacedCallWorkerTests : IAsyncLifetime
         private readonly TaskCompletionSource<CallResult> _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ConcurrentQueue<string> Sent { get; } = [];
         public Func<PacedCall, CallResult>? Answer { get; set; } = _ => CallResult.Accepted(null);
+        public Func<bool> IsUp { get; set; } = () => true;
+        public int Checks { get; set; }
+        public CallResult? Found { get; set; }
         public void Release() => _released.TrySetResult(CallResult.Accepted(null));
 
         public Task<CallResult> SendAsync(PacedCall call)
         {
             Sent.Enqueue(call.Id);
             return Answer is null ? _released.Task : Task.FromResult(Answer(call));
+        }
+    }
+
+    private sealed class AbleHandler(Endpoint endpoint) : IPacedCallHandler, IPacedHealthCheck, IPacedCallLookup
+    {
+        public Task<CallResult> SendAsync(PacedCall call, CancellationToken cancellationToken) => endpoint.SendAsync(call);
+        public Task<CallResult?> FindAsync(PacedCall call, CancellationToken cancellationToken) => Task.FromResult(endpoint.Found);
+
+        public Task<bool> IsUpAsync(CancellationToken cancellationToken)
+        {
+            endpoint.Checks++;
+            return Task.FromResult(endpoint.IsUp());
         }
     }
 

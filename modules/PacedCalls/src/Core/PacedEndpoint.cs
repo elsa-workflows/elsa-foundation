@@ -18,10 +18,20 @@ public sealed record PacedEndpoint
     public TimeSpan CallTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Whether the endpoint treats a call with an id it has seen before as the same call. Only then is a call with an
-    /// unknown result sent again; otherwise it ends as <see cref="PacedCallOutcome.Unknown"/>, for a person to look into.
+    /// Whether the endpoint treats a call with an id it has seen before as the same call. A call with an unknown result is
+    /// sent again only then, or when it <see cref="CanLookUpCalls"/>. Otherwise it ends as
+    /// <see cref="PacedCallOutcome.Unknown"/>, for a person to look into.
     /// </summary>
     public bool RecognizesRepeats { get; init; }
+
+    /// <summary>Whether the handler is an <see cref="IPacedCallLookup"/>. <c>AddPacedEndpoint</c> sets this.</summary>
+    public bool CanLookUpCalls { get; init; }
+
+    /// <summary>Whether the handler is an <see cref="IPacedHealthCheck"/>. <c>AddPacedEndpoint</c> sets this.</summary>
+    public bool HasHealthCheck { get; init; }
+
+    /// <summary>Whether a call that may have arrived can be tried again without the endpoint acting on it twice.</summary>
+    public bool CanRepeat => RecognizesRepeats || CanLookUpCalls;
 
     /// <summary>How long a failed call waits before its next attempt.</summary>
     public Backoff RetryDelay { get; init; } = new(TimeSpan.FromSeconds(5), 2, TimeSpan.FromMinutes(5));

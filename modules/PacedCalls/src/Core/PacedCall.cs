@@ -77,7 +77,7 @@ public sealed record PacedCall
     {
         if (result.Kind == CallResultKind.Accepted) return Finish(now, PacedCallOutcome.Accepted, result.Reason, result.Response);
         if (result.Kind == CallResultKind.Rejected) return Finish(now, PacedCallOutcome.Rejected, result.Reason, result.Response);
-        if (result.Kind == CallResultKind.Unknown && !endpoint.RecognizesRepeats) return Finish(now, PacedCallOutcome.Unknown, result.Reason) with { MayHaveArrived = true };
+        if (result.Kind == CallResultKind.Unknown && !endpoint.CanRepeat) return Finish(now, PacedCallOutcome.Unknown, result.Reason) with { MayHaveArrived = true };
 
         var failed = this with
         {
@@ -91,9 +91,9 @@ public sealed record PacedCall
             : failed.GiveUp(now, $"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
     }
 
-    /// <summary>Ends a waiting call that may have arrived already, at an endpoint that doesn't recognize repeats.</summary>
+    /// <summary>Ends a waiting call that may have arrived already, at an endpoint that can't handle a repeat.</summary>
     public PacedCall StopWaiting(DateTimeOffset now) =>
-        GiveUp(now, $"An earlier attempt may have arrived, and '{Endpoint}' doesn't recognize repeats. The last attempt: {Reason}");
+        GiveUp(now, $"An earlier attempt may have arrived, and '{Endpoint}' can neither recognize nor look up a repeated call. The last attempt: {Reason}");
 
     /// <summary>Ends a call that waited too long. A call that is still under way lost its host, so it may have arrived.</summary>
     public PacedCall Expire(DateTimeOffset now) =>
