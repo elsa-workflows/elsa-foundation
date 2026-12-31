@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Actors;
 using System.Data.Common;
@@ -355,7 +356,8 @@ internal static class ServerRootTerminateChecks
             await using var db = Open();
             await using var engine = db.OpenActorContext();
             var row = await engine.InstanceRows().SingleAsync(row => row.Id == id, stop);
-            var wire = row.StateWire ?? [];
+            // The limit counts the state before it is compressed.
+            var wire = CompressedContent.Decompress(row.StateWire) ?? [];
             return new(row.State, row.Header, Convert.ToBase64String(wire),
                 Encoding.UTF8.GetByteCount(row.State) + Encoding.UTF8.GetByteCount(row.Header ?? "") + wire.Length);
         }

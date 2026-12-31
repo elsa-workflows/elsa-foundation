@@ -102,7 +102,7 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheck
         if (_ends) (row.TerminalRevision, row.TerminalAt) = (_after.Revision, db.FencedAt);
         // The turn did not read the old state, so EF can't compare it.
         var wire = engine.Entry(row).Property(x => x.StateWire);
-        wire.CurrentValue = turn.Wire;
+        wire.CurrentValue = CompressedContent.Compress(turn.Wire);
         wire.IsModified = true;
     }
 }

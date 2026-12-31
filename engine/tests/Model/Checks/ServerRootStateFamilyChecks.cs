@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Elsa.Actors.Persistence.Conformance;
+using Elsa.Actors.Persistence.EntityFrameworkCore;
 using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -204,13 +205,16 @@ internal static class ServerRootStateFamilyChecks
             Check(row is { Status: (int)InstanceStatus.Running, Jobs: not null } && row.Revision == revision && row.State == prefix + "wire" &&
                 image.Jobs == row.Jobs && StateFamilyFixture.ReadJobs(row.Jobs) is [{ Generation: 0 }],
                 $"{writer} stores {prefix}wire with one issued job at revision {revision}");
-            var state = Json.Read<NativeState>(StateFamilyFixture.Decode(row.Wire));
+            // The limit counts the state before it is compressed.
+            var wire = CompressedContent.Decompress(row.Wire);
+            Check(wire.Length < 100_000 || row.Wire.Length < wire.Length / 10, $"{writer} compresses {wire.Length} bytes of state, but stored {row.Wire.Length}");
+            var state = Json.Read<NativeState>(StateFamilyFixture.Decode(wire));
             Check(state.Waits.Values.Single().Kind == "job",
                 $"{writer} waits only on its job");
             var header = DurableKeyJson.Read<Header>(row.Header);
             var reserve = Math.Max(0, StateFamilyFixture.TerminalHeaderBytes(header.Model, header.Definition) - Encoding.UTF8.GetByteCount(row.Header));
-            var with = StoreProbe.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, row.Wire, row.Jobs, reserve, 0);
-            var without = StoreProbe.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, row.Wire, null, reserve, 0);
+            var with = StoreProbe.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, wire, row.Jobs, reserve, 0);
+            var without = StoreProbe.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, wire, null, reserve, 0);
             var jobBytes = Encoding.UTF8.GetByteCount(row.Jobs!);
             Check(with <= budget && with - without == jobBytes && jobBytes > 1,
                 $"{writer} was accepted at {with} of {budget} content bytes, {jobBytes} of them job bytes");

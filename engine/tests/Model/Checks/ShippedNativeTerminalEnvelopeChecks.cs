@@ -1,5 +1,7 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
+using Elsa.Actors.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -159,15 +161,14 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 throw new InvalidOperationException($"The fixture owner lost its partition before revision {revision} of {reference.Id}.");
             }
 
-            Task<int> ReadPhysicalContentAsync(string actor) => server
-                ? database.Database.SqlQuery<int>($"""
-                    SELECT octet_length("State") + octet_length("Header") + coalesce(octet_length("StateWire"), 0) AS "Value"
-                    FROM "elsa_engine_actor" WHERE "Id" = {actor}
-                    """).SingleAsync(token)
-                : database.Database.SqlQuery<int>($"""
-                    SELECT length(CAST("State" AS BLOB)) + length(CAST("Header" AS BLOB)) + coalesce(length("StateWire"), 0) AS "Value"
-                    FROM "elsa_engine_actor" WHERE "Id" = {actor}
-                    """).SingleAsync(token);
+            async Task<int> ReadPhysicalContentAsync(string actor)
+            {
+                await using var engine = database.OpenActorContext();
+                var row = await engine.InstanceRows().SingleAsync(row => row.Id == actor, token);
+                // The limit counts the state before it is compressed.
+                return Encoding.UTF8.GetByteCount(row.State) + Encoding.UTF8.GetByteCount(row.Header ?? "") +
+                    (CompressedContent.Decompress(row.StateWire)?.Length ?? 0);
+            }
         }
         finally { directory?.Delete(recursive: true); }
     }

@@ -44,12 +44,7 @@ internal sealed class RecordedValues(IReadStore reads, IDeliveryStore store)
     {
         if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return false;
         var key = new RecordedValueKey(scope.Tenant, actor.Id, activityExecution, revision, ordinal);
-        return await store.RunAsync(async (transaction, ct) =>
-        {
-            if (await transaction.HoldRecordedValueAsync(key, ct) is not { } value) return false;
-            if (value.Payload is not null) await transaction.EraseRecordedValueAsync(key, ct);
-            return true;
-        }, token);
+        return await store.RunAsync((transaction, ct) => transaction.EraseRecordedValueAsync(key, ct), token);
     }
 
     public async ValueTask<int> ExpireRecordedValuesAsync(BoundScope scope, CancellationToken token) =>

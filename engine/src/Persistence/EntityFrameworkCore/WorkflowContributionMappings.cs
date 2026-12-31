@@ -25,7 +25,7 @@ internal static class WorkflowContributionMappings
                 Kind = (int)value.Kind, Key = value.Key, ActivityExecution = value.ActivityExecution, RecordedAt = context.RecordedAt,
                 Status = (int)value.Status, Size = value.Size,
                 ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(context.RecordedAt + retention) : null,
-                Payload = value.Payload
+                Payload = CompressedContent.Compress(value.Payload)
             });
     }
 

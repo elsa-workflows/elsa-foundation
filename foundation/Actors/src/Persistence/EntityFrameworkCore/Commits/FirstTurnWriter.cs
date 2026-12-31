@@ -56,8 +56,8 @@ internal static class FirstTurnWriter
         var stored = new StoredActor
         {
             Id = row.Id, Partition = first.Creator.Target.Partition, Tenant = first.Tenant, Reference = first.Reference,
-            Status = (int)row.Status, State = RootState.Prefix + StoredState.Encode(row), StateWire = first.Wire, StateVersion = row.StateVersion,
-            Header = first.Header, Revision = row.Revision, WriteRevision = row.Revision, History = (int)row.History, Jobs = row.Jobs,
+            Status = (int)row.Status, State = RootState.Prefix + StoredState.Encode(row), StateWire = CompressedContent.Compress(first.Wire),
+            StateVersion = row.StateVersion, Header = first.Header, Revision = row.Revision, WriteRevision = row.Revision, History = (int)row.History, Jobs = row.Jobs,
             NextJobGeneration = row.NextJobGeneration, Parent = row.Parent, Children = row.Children, Fault = row.Fault
         };
         if (ended) (stored.TerminalAt, stored.TerminalRevision) = (db.FencedAt, row.Revision);

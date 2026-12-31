@@ -373,6 +373,7 @@
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.SubscriptionEntity() -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Wait.get -> string!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionEntity.Wait.set -> void
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.CompressedContent
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping
 [ELSAEXP001]abstract Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.CreateStoreContext() -> Microsoft.EntityFrameworkCore.DbContext!
 [ELSAEXP001]abstract Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorProjectionReader.SelectKeys(System.Collections.Generic.KeyValuePair<string!, string!> label) -> (byte[]? First, byte[]? Second)
@@ -428,6 +429,8 @@
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.NewAsync(Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb! db, Elsa.Actors.Durable.SubscriptionRow![]! proposed, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.SubscriptionRow![]!>!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.NextAsync(Microsoft.EntityFrameworkCore.DbContext! engine, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Admissions.WaitBehind?>!
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Windows(Microsoft.EntityFrameworkCore.DbContext! engine) -> System.Linq.IQueryable<Elsa.Actors.Persistence.EntityFrameworkCore.Commits.SubscriptionCatchUp.Window!>!
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.CompressedContent.Compress(byte[]? text) -> byte[]?
+[ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.CompressedContent.Decompress(byte[]? stored) -> byte[]?
 [ELSAEXP001]static Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping.For<T, TRow>(Elsa.Actors.Durable.ContributionRule! rule, Elsa.Actors.Core.IActorContributionMapper<T>! mapper) -> Elsa.Actors.Persistence.EntityFrameworkCore.ContributionMapping!
 [ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.CaptureAuthored(Microsoft.EntityFrameworkCore.DbContext! context, string! tenant, string! reference, int partition, Elsa.Actors.Persistence.EntityFrameworkCore.Commits.PublicationInfo! ticket) -> void
 [ELSAEXP001]virtual Elsa.Actors.Persistence.EntityFrameworkCore.Commits.ActorDb.CaptureWaitsAsync(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Durable.SubscriptionRow!>! added, long now, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!

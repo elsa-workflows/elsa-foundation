@@ -56,7 +56,8 @@ driver. The exception is a member that names no driver: Elsa 3 did not save it, 
 instance. A custom driver must be ported and registered on the Elsa 4 host, which the info `ELS3-STORAGE-DRIVER-REQUIRED`
 reports: [Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
 
-A run's saved state is limited to 16 MiB, whatever the database. Elsa 3 had no limit of its own. The state holds the
+A run's saved state is limited to 16 MiB, whatever the database. The state counts as it is before the host compresses
+it, so the database column shows less. Elsa 3 had no limit of its own. The state holds the
 run's inputs, variables, outputs and the step results it still needs, and a value that is copied from one variable to
 another counts twice. The engine's own bookkeeping counts as well, so the data itself has to stay below the 16 MiB. A
 run that grows past the limit faults with *The state is too large to store*, which Studio shows under Park details.
