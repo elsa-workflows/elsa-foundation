@@ -21,7 +21,7 @@ internal sealed class ActorTypeRouter(IActorType fallback, IReadOnlyDictionary<s
     public bool SingleMessage(Message message) => fallback.SingleMessage(message);
     public bool SingleMessage(string? model, InstanceRow? row, Delivery delivery) => For(model).SingleMessage(model, row, delivery);
     public bool SelectsAlone(string? model, InstanceRow? row, Delivery delivery) => For(model).SelectsAlone(model, row, delivery);
-    public bool TakesTogether(Message message) => fallback.TakesTogether(message);
+    public bool TakesTogether(string? model, Message message) => For(model).TakesTogether(model, message);
     public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => For(model).RevisitsHeld(model, row, delivery);
     public bool Withholds(InstanceRow row, ITurnServices services) => For(row.Model).Withholds(row, services);
     ParkPageCursor? IActorType.FirstUnheldRecoveryInput(InstanceRow row, ParkRelease release, Predicate<InboxKey> isHeld) =>

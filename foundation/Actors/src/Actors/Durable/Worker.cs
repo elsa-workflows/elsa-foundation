@@ -1818,7 +1818,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (due.TrueForAll(i => i.Held)) due = [item];
                 break;
             }
-            if (!item.Held && _type.TakesTogether(item.Message))
+            if (!item.Held && _type.TakesTogether(slot.CurrentRow?.Model, item.Message))
             {
                 if (!together)
                 {

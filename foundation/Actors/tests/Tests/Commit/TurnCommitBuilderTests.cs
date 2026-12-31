@@ -828,6 +828,6 @@ public sealed class TurnCommitBuilderTests
     {
         public bool SupportsFoundationOperator(InstanceRow? row) => takesCommands;
         public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => revisits;
-        public bool TakesTogether(Message message) => takesTogether;
+        public bool TakesTogether(string? model, Message message) => takesTogether;
     }
 }

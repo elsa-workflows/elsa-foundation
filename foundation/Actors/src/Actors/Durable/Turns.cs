@@ -42,7 +42,7 @@ internal interface IActorType
     /// Whether one turn takes the messages of this kind together, but apart from other messages. A message that the actor holds until one of them
     /// comes is offered again after that turn if <see cref="RevisitsHeld"/> says so too.
     /// </summary>
-    bool TakesTogether(Message message) => false;
+    bool TakesTogether(string? model, Message message) => false;
 
     /// <summary>Whether a sole consumed delivery, after its row commits, revisits earlier held input. So do several that <see cref="TakesTogether"/> allows.
     /// Existing actor types keep their contextual boundary as the default committed stimulus.</summary>
@@ -307,7 +307,7 @@ internal sealed class TurnOutcome(string instance)
 
     /// <summary>The consumed message after which the actor gets the held messages that came before it once more, or null.</summary>
     internal Delivery? RevisitsHeldBefore(IActorType type, InstanceRow row) =>
-        Consumed is [.., var last] && (Consumed.Count == 1 || Consumed.TrueForAll(item => type.TakesTogether(item.Message))) &&
+        Consumed is [.., var last] && (Consumed.Count == 1 || Consumed.TrueForAll(item => type.TakesTogether(row.Model, item.Message))) &&
         type.RevisitsHeld(row.Model, row, last) ? last : null;
 
     /// <summary>Reply on the consumed delivery's own route when this outcome lands.</summary>

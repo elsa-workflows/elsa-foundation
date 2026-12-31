@@ -165,15 +165,15 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     public bool SingleMessage(Elsa.Actors.Durable.Message message) => message.Kind == Elsa.Actors.Durable.Kinds.JobDeadline ||
         HoldsRoots && message.FoundationJobResult;
 
-    public bool TakesTogether(Elsa.Actors.Durable.Message message) => message.Kind == ActorCore.Kinds.ChildFinished;
+    public bool TakesTogether(string? model, Elsa.Actors.Durable.Message message) => message.Kind == ActorCore.Kinds.ChildFinished;
 
     public bool RevisitsHeld(string? model, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery) =>
-        TakesTogether(delivery.Message) || SingleMessage(delivery.Message);
+        TakesTogether(model, delivery.Message) || SingleMessage(delivery.Message);
 
     public bool SelectsAlone(string? model, Elsa.Actors.Durable.InstanceRow? row, Elsa.Actors.Durable.Delivery delivery) =>
         RefusesAuxiliaryInput(row, delivery) || SettlesEndedChildNotice(row, delivery.Message) ||
         // A turn refuses all its messages or none.
-        TakesTogether(delivery.Message) && ChildNoticeError(row, delivery.Message) is not null ||
+        TakesTogether(model, delivery.Message) && ChildNoticeError(row, delivery.Message) is not null ||
         roots is not null && row is not null && issueSelf is { } issuer &&
             Elsa.Actors.Durable.FailedStart.Matches(issuer, row, delivery.Message) ||
         roots?.SupportsChildren == true && delivery.Message.Kind == Elsa.Actors.Durable.Kinds.Terminate && MatchesRootChildInput(row, delivery.Message) ||
