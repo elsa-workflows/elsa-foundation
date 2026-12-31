@@ -305,11 +305,7 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
     private static void ValidateIdentity(Secret secret)
     {
         ValidateIdentity(secret.TenantId, secret.Name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(secret.Id, nameof(secret));
-
-        // A deleted secret's ID becomes its row's tombstone.
-        if (secret.Status == SecretStatus.Deleted && secret.Id.Length > SecretNameConstraints.MaximumIdLength)
-            throw new ArgumentException($"A tombstone cannot exceed {SecretNameConstraints.MaximumIdLength} characters.", nameof(secret));
+        SecretNameConstraints.ValidateRecordId(secret.Id);
     }
 
     private static void ValidateTenantId(string tenantId)

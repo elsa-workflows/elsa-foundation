@@ -38,18 +38,36 @@ public abstract class SecretRecordStoreContractTests
         Assert.Equal(SecretStatus.Active, stored.Secret.Status);
     }
 
-    [Fact]
-    public async Task Saving_a_blank_identity_leaves_the_original_record_intact()
+    [Theory]
+    [InlineData(SecretStatus.Active)]
+    [InlineData(SecretStatus.Deleted)]
+    public async Task Adding_an_id_too_long_for_a_tombstone_leaves_no_record(SecretStatus status)
+    {
+        var secret = ActiveSecret("payments.api", id: new string('x', SecretNameConstraints.MaximumIdLength + 1));
+        secret.Status = status;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => RecordStore.TryAddAsync(secret).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => RecordStore.SaveAsync(secret, null).AsTask());
+
+        Assert.Null(await RecordStore.FindAsync(TenantId, secret.Name));
+    }
+
+    [Theory]
+    [InlineData(' ', 1)]
+    [InlineData('x', SecretNameConstraints.MaximumIdLength + 1)]
+    public async Task Saving_an_invalid_id_leaves_the_original_record_intact(char character, int length)
     {
         var original = ActiveSecret("payments.api");
         Assert.True(await RecordStore.TryAddAsync(original));
         var stored = await RecordStore.FindWithRevisionAsync(TenantId, original.Name);
         Assert.NotNull(stored);
-        var invalid = new Secret { TenantId = TenantId, Name = original.Name, Id = " " };
+        var invalid = ActiveSecret(original.Name, id: new string(character, length));
 
         await Assert.ThrowsAsync<ArgumentException>(() => RecordStore.SaveAsync(invalid, stored.Revision).AsTask());
 
-        Assert.Equal(original.Id, (await RecordStore.FindAsync(TenantId, original.Name))!.Id);
+        var unchanged = await RecordStore.FindWithRevisionAsync(TenantId, original.Name);
+        Assert.NotNull(unchanged);
+        Assert.Equal((original.Id, stored.Revision), (unchanged.Secret.Id, unchanged.Revision));
     }
 
     [Fact]
@@ -105,7 +123,7 @@ public abstract class SecretRecordStoreContractTests
     {
         var first = DeletedSecret();
         await RecordStore.TryAddAsync(first);
-        var second = ActiveSecret(first.Name);
+        var second = ActiveSecret(first.Name, id: new string('x', SecretNameConstraints.MaximumIdLength));
         Assert.True(await RecordStore.TryAddAsync(second));
 
         Assert.Equal(SecretStatus.Active, (await RecordStore.FindAsync(TenantId, first.Name))!.Status);
@@ -332,9 +350,10 @@ public abstract class SecretRecordStoreContractTests
         string storeName = SecretStoreNames.Encrypted,
         string? scope = null,
         DateTimeOffset? expiresAt = null,
-        IList<SecretVersion>? versions = null) => new()
+        IList<SecretVersion>? versions = null,
+        string? id = null) => new()
     {
-        Id = SecretTestIds.Next(),
+        Id = id ?? SecretTestIds.Next(),
         TenantId = TenantId,
         Name = name,
         DisplayName = displayName ?? name,

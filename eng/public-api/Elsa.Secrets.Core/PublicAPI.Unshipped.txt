@@ -579,6 +579,7 @@ static Elsa.Secrets.Core.Scopes.SecretScopeDescriptor.operator !=(Elsa.Secrets.C
 static Elsa.Secrets.Core.Scopes.SecretScopeDescriptor.operator ==(Elsa.Secrets.Core.Scopes.SecretScopeDescriptor? left, Elsa.Secrets.Core.Scopes.SecretScopeDescriptor? right) -> bool
 static Elsa.Secrets.Core.SecretNameConstraints.Validate(string! name) -> void
 static Elsa.Secrets.Core.SecretNameConstraints.ValidateKeyLength(string! tenantId, string! name, string! id) -> void
+static Elsa.Secrets.Core.SecretNameConstraints.ValidateRecordId(string! id) -> void
 static Elsa.Secrets.Core.SecretPayload.FromValue(string? value) -> Elsa.Secrets.Core.SecretPayload!
 static Elsa.Secrets.Core.SecretReference.operator !=(Elsa.Secrets.Core.SecretReference? left, Elsa.Secrets.Core.SecretReference? right) -> bool
 static Elsa.Secrets.Core.SecretReference.operator ==(Elsa.Secrets.Core.SecretReference? left, Elsa.Secrets.Core.SecretReference? right) -> bool
