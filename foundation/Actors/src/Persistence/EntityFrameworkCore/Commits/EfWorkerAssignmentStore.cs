@@ -182,7 +182,8 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
         return partitions.Length > limit ? null : [.. partitions.OfType<int>()];
     }
 
-    // One index seek for each partition, however many jobs it has.
+    // One index seek for each partition, however many jobs it has. The order is that of the index: without it, PostgreSQL expects to meet a row
+    // soon when it reads the whole table, and does that for each partition without jobs.
     public Task<int[]> FindPartitionsAsync(string tenant, int[] partitions, WorkerScan scan, CancellationToken token)
     {
         var rows = Jobs.Where(row => row.Tenant == tenant);
@@ -192,11 +193,11 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
         return (scan.Kind switch
         {
             WorkerScan.Jobs.Queued => known.Where(partition => waiting
-                .Where(row => row.Partition == partition.Id).Select(row => (int?)row.Partition).FirstOrDefault() != null),
+                .Where(row => row.Partition == partition.Id).OrderBy(row => row.Partition).ThenBy(row => row.Actor).Select(row => (int?)row.Partition).FirstOrDefault() != null),
             WorkerScan.Jobs.Staged => known.Where(partition => rows
-                .Where(row => row.Partition == partition.Id && row.PendingResult != null).Select(row => (int?)row.Partition).FirstOrDefault() != null),
+                .Where(row => row.Partition == partition.Id && row.PendingResult != null).OrderBy(row => row.Partition).ThenBy(row => row.Actor).Select(row => (int?)row.Partition).FirstOrDefault() != null),
             WorkerScan.Jobs.Assigned => known.Where(partition => rows
-                .Where(row => row.OriginPartition == partition.Id && row.Slot != null).Select(row => (int?)row.OriginPartition).FirstOrDefault() != null),
+                .Where(row => row.OriginPartition == partition.Id && row.Slot != null).OrderBy(row => row.OriginPartition).ThenBy(row => row.OriginActor).Select(row => (int?)row.OriginPartition).FirstOrDefault() != null),
             _ => throw new ArgumentOutOfRangeException(nameof(scan))
         }).Select(partition => partition.Id).TagWith("jobs-in-partitions " + scan.Kind).ToArrayAsync(token);
     }

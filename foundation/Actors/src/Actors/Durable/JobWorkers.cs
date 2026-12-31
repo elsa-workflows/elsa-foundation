@@ -411,7 +411,9 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
     private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, string tenant, int partitions,
         Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, PendingScopes ready, CancellationToken stop)
     {
+        // Where the reading of each partition goes on.
         var after = new WorkerJobIdentity?[partitions];
+        var unfinished = new ConcurrentQueue<int>();
         var hints = partitions > 1
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Staged, owns, reportError) : null;
         try
@@ -422,48 +424,68 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
                 var fullSweep = reason == SweepReason.Tick || partitions == 1;
                 await Parallel.ForEachAsync(fullSweep ? SweepAsync() : SignalledAsync(),
                     new ParallelOptions { MaxDegreeOfParallelism = AcceptConcurrency, CancellationToken = stop },
-                    async (scope, _) => await AcceptAsync(scope, fullSweep));
+                    async (item, _) => await AcceptAsync(item.Scope, item.Onward));
                 ready.SignalRemaining();
+                if (!unfinished.IsEmpty) ready.Wake();
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
 
-        async IAsyncEnumerable<int> SweepAsync()
+        async IAsyncEnumerable<(int Scope, bool Onward)> SweepAsync()
         {
             hints?.Reset();
+            unfinished.Clear();
             for (var scope = 0; scope < partitions && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
-                if (owns(scope) && (hints is null || await hints.MayHaveWorkAsync(scope, stop))) yield return scope;
+                if (owns(scope) && (hints is null || await hints.MayHaveWorkAsync(scope, stop))) yield return (scope, true);
                 else after[scope] = null;
         }
 
-        async IAsyncEnumerable<int> SignalledAsync()
+        async IAsyncEnumerable<(int Scope, bool Onward)> SignalledAsync()
         {
             await Task.CompletedTask;
+            for (var count = unfinished.Count; count > 0 && !stopping() && unfinished.TryDequeue(out var scope); count--)
+                if (owns(scope)) yield return (scope, true);
             for (var count = 0; count < ScopeBatchSize && !stopping() && ready.TryTake(out var scope); count++)
-                if (owns(scope)) yield return scope;
+                if (owns(scope)) yield return (scope, false);
         }
 
-        async Task AcceptAsync(int scope, bool fullSweep)
+        async Task AcceptAsync(int scope, bool onward)
         {
             try
             {
-                // A new staged row may sort before the periodic cursor. A hint can
-                // read one leading page without moving the periodic sweep's position.
-                var page = await store.ReadStagedWorkerCompletionsAsync(tenant, scope, fullSweep ? after[scope] : null, PageSize, stop);
-                foreach (var grant in page.Grants)
-                {
-                    if (!owns(scope) || stopping()) break;
-                    // Accepted and AlreadyAccepted require no second application. A refusal leaves
-                    // any eligible staged row discoverable on a later pass or by the successor.
-                    if (await acceptStaged(grant, ReceiptRetention, stop) == WorkerResultDisposition.Accepted)
-                        SignalEnded(grant.Job.Partition);
-                }
-                if (fullSweep) after[scope] = page.Next;
+                // A new staged row may sort before the cursor. A hint can
+                // read one leading page without moving that cursor back.
+                var page = await store.ReadStagedWorkerCompletionsAsync(tenant, scope, onward ? after[scope] : null, PageSize, stop);
+                // The owner takes the results that wait for it in one pass, so they are offered together.
+                var accepted = await Task.WhenAll(page.Grants.Select(AcceptGrantAsync));
+                if (!onward && after[scope] is not null) return;
+                after[scope] = page.Next;
+                // The other partitions get their turn before the next page of this one. Results that their run can't take yet can fill
+                // whole pages: those are read on at the pace of the periodic pass.
+                if (page.Next is not null && accepted.Contains(true)) unfinished.Enqueue(scope);
             }
             catch (Exception error) when (!stop.IsCancellationRequested)
             {
                 hints?.PageFailed();
                 reportError(error);
+            }
+        }
+
+        async Task<bool> AcceptGrantAsync(WorkerJobGrant grant)
+        {
+            if (!owns(grant.Job.Partition) || stopping()) return false;
+            try
+            {
+                // Accepted and AlreadyAccepted require no second application. A refusal leaves
+                // any eligible staged row discoverable on a later pass or by the successor.
+                if (await acceptStaged(grant, ReceiptRetention, stop) != WorkerResultDisposition.Accepted) return false;
+                SignalEnded(grant.Job.Partition);
+                return true;
+            }
+            catch (Exception error) when (!stop.IsCancellationRequested)
+            {
+                reportError(error);
+                return false;
             }
         }
     }

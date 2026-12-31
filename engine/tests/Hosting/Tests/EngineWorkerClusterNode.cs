@@ -100,6 +100,7 @@ internal static class EngineWorkerClusterNode
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
         new Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature().ConfigureServices(services);
         new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(services);
+        new Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature().ConfigureServices(services);
         var http = new Elsa.Activities.Http.ActivitiesHttpFeature();
         http.ConfigureServices(services);
         if (dispatcher is not null) services.AddSingleton(dispatcher);

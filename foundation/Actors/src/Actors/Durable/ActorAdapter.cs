@@ -162,11 +162,18 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
 
     private static bool CapturesParkArrival(Elsa.Actors.Durable.Delivery delivery) => !delivery.Message.IsControl && !delivery.IsWorkerJobCompletion;
 
-    public bool SingleMessage(Elsa.Actors.Durable.Message message) => message.Kind is ActorCore.Kinds.ChildFinished or Elsa.Actors.Durable.Kinds.JobDeadline ||
+    public bool SingleMessage(Elsa.Actors.Durable.Message message) => message.Kind == Elsa.Actors.Durable.Kinds.JobDeadline ||
         HoldsRoots && message.FoundationJobResult;
+
+    public bool TakesTogether(string? model, Elsa.Actors.Durable.Message message) => message.Kind == ActorCore.Kinds.ChildFinished;
+
+    public bool RevisitsHeld(string? model, Elsa.Actors.Durable.InstanceRow row, Elsa.Actors.Durable.Delivery delivery) =>
+        TakesTogether(model, delivery.Message) || SingleMessage(delivery.Message);
 
     public bool SelectsAlone(string? model, Elsa.Actors.Durable.InstanceRow? row, Elsa.Actors.Durable.Delivery delivery) =>
         RefusesAuxiliaryInput(row, delivery) || SettlesEndedChildNotice(row, delivery.Message) ||
+        // A turn refuses all its messages or none.
+        TakesTogether(model, delivery.Message) && ChildNoticeError(row, delivery.Message) is not null ||
         roots is not null && row is not null && issueSelf is { } issuer &&
             Elsa.Actors.Durable.FailedStart.Matches(issuer, row, delivery.Message) ||
         roots?.SupportsChildren == true && delivery.Message.Kind == Elsa.Actors.Durable.Kinds.Terminate && MatchesRootChildInput(row, delivery.Message) ||
@@ -389,7 +396,7 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
         if (parent is null || message.Target.Id != parent.Id || message.TargetCreation != parent.Creation ||
             message.Sender is not { } child || !Elsa.Actors.Durable.CreationProtocol.HasTerminalNoticeId(message, child, message.SenderCreation))
             return "InvalidChildCompletion";
-        if (Elsa.Actors.Durable.ChildRegistry.Read(parent.Children).Contains(new(child, message.SenderCreation))) return null;
+        if (Elsa.Actors.Durable.ChildRegistry.Contains(parent.Children, new(child, message.SenderCreation))) return null;
         if (message.Payload is null) return "InvalidChildCompletion";
         try
         {

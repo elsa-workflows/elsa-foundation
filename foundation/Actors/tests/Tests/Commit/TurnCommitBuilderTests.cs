@@ -231,14 +231,17 @@ public sealed class TurnCommitBuilderTests
         Assert.Null(Build(turn, new RevisitingType(revisits: false)).FoundationReleasedHolds);
     }
 
-    [Fact]
-    public void A_turn_that_took_several_inputs_releases_no_held_rows()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Several_inputs_release_the_held_rows_only_if_the_type_takes_them_together(bool together)
     {
         var slot = new Slot();
-        Held(slot, "question-1", seq: 1);
+        var before = Held(slot, "question-1", seq: 1);
         var turn = new TurnOutcome(Workflow) { Row = Stored(), Slot = slot, Consumed = [Row("answer", seq: 2), Row("another", seq: 3)] };
+        Held(slot, "question-2", seq: 4);
 
-        Assert.Null(Build(turn, new RevisitingType()).FoundationReleasedHolds);
+        Assert.Equal(together ? [before.Message.InboxKey] : null, Build(turn, new RevisitingType(takesTogether: together)).FoundationReleasedHolds);
     }
 
     [Fact]
@@ -821,9 +824,10 @@ public sealed class TurnCommitBuilderTests
     }
 
     /// <summary>A type that takes engine commands and whose inputs make the workflow look again at the messages it handed back.</summary>
-    private sealed class RevisitingType(bool takesCommands = true, bool revisits = true) : PlainType, IActorType
+    private sealed class RevisitingType(bool takesCommands = true, bool revisits = true, bool takesTogether = false) : PlainType, IActorType
     {
         public bool SupportsFoundationOperator(InstanceRow? row) => takesCommands;
         public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => revisits;
+        public bool TakesTogether(string? model, Message message) => takesTogether;
     }
 }
