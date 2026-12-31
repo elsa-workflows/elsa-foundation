@@ -9,7 +9,9 @@ public sealed class AddPacedEndpointTests
 
     public static TheoryData<string, PacedEndpoint> Invalid => new()
     {
-        { nameof(PacedEndpoint.Name), Valid with { Name = " " } },
+        { nameof(PacedEndpoint.Name), Valid with { Name = "" } },
+        { nameof(PacedEndpoint.Name), Valid with { Name = "orders/new" } },
+        { nameof(PacedEndpoint.Name), Valid with { Name = ".." } },
         { nameof(PacedEndpoint.Name), Valid with { Name = new('x', PacedEndpoint.MaxNameLength + 1) } },
         { nameof(PacedEndpoint.MaxParallelCalls), Valid with { MaxParallelCalls = 0 } },
         { nameof(PacedEndpoint.MaxAttempts), Valid with { MaxAttempts = 0 } },

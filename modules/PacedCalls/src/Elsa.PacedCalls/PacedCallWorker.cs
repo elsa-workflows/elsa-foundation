@@ -8,14 +8,15 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.PacedCalls;
 
-/// <summary>On every host: one loop per endpoint that starts its calls, one that ends calls that waited too long, and one that hands results back.</summary>
+/// <summary>On every host: one loop per endpoint that starts its calls, one that ends calls that waited too long, one that hands results back and one that measures the backlog.</summary>
 internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceScope tenant, PacedEndpoints endpoints, PacedCallSender sender, EndpointHealth health,
-    PacedCallHandBack handBack, TimeProvider time, ILogger<PacedCallWorker> logger)
+    PacedCallHandBack handBack, BacklogMetrics metrics, TimeProvider time, ILogger<PacedCallWorker> logger)
 {
     private const int HandBackCount = 50;
     private static readonly TimeSpan IdleDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ErrorDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan CleanUpInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MeasureInterval = TimeSpan.FromSeconds(15);
 
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<Task, bool> _underWay = new();
@@ -24,8 +25,9 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
     public async Task StartAsync()
     {
         // A host without a store fails here, with a clear error.
-        await RunAsync(_ => Task.CompletedTask);
-        _loops = Task.WhenAll([HandBackAsync(), ExpireAsync(), .. endpoints.All.Select(StartCallsAsync)]);
+        await RunAsync<IPacedCallStore>(_ => Task.CompletedTask);
+        await RunAsync<IPacedCallBacklog>(_ => Task.CompletedTask);
+        _loops = Task.WhenAll([HandBackAsync(), ExpireAsync(), MeasureAsync(), .. endpoints.All.Select(StartCallsAsync)]);
     }
 
     /// <summary>Starts no more calls, and gives those under way the time that the host has left.</summary>
@@ -33,13 +35,14 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
     {
         await _stop.CancelAsync();
         await _loops.WaitAsync(cancellationToken);
+        metrics.Show([]);
         await Task.WhenAll(_underWay.Keys).WaitAsync(cancellationToken);
     }
 
     private Task StartCallsAsync(LocalEndpoint endpoint)
     {
         var cleanedUpAt = time.GetTimestamp();
-        return LoopAsync(async store =>
+        return LoopAsync<IPacedCallStore>(async store =>
         {
             if (time.GetElapsedTime(cleanedUpAt) >= CleanUpInterval)
             {
@@ -61,14 +64,14 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
         });
     }
 
-    private Task HandBackAsync() => LoopAsync(async store =>
+    private Task HandBackAsync() => LoopAsync<IPacedCallStore>(async store =>
     {
         var finished = await store.TakeFinishedAsync(HandBackCount, _stop.Token);
         await Parallel.ForEachAsync(finished, _stop.Token, async (call, token) =>
         {
             try
             {
-                if (await handBack.OfferAsync(call, token)) await RunAsync(own => own.RemoveAsync(call, token));
+                if (await handBack.OfferAsync(call, token)) await RunAsync<IPacedCallStore>(own => own.RemoveAsync(call, token));
             }
             catch (Exception error) when (!token.IsCancellationRequested)
             {
@@ -79,13 +82,28 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
     });
 
     // Apart from the hand-back, because it can wait for the gate of an endpoint and results must not.
-    private Task ExpireAsync() => LoopAsync(async store =>
+    private Task ExpireAsync() => LoopAsync<IPacedCallStore>(async store =>
     {
         while (await store.ExpireAsync(_stop.Token) > 0) { }
         await Task.Delay(CleanUpInterval, time, _stop.Token);
     });
 
-    private async Task LoopAsync(Func<IPacedCallStore, Task> step)
+    private Task MeasureAsync() => LoopAsync<IPacedCallBacklog>(async backlog =>
+    {
+        // Shows nothing rather than old values while the store can't be reached.
+        IReadOnlyList<EndpointBacklog> endpoints = [];
+        try
+        {
+            if (BacklogMetrics.IsWatched) endpoints = await backlog.GetEndpointsAsync(_stop.Token);
+        }
+        finally
+        {
+            metrics.Show(endpoints);
+        }
+        await Task.Delay(MeasureInterval, time, _stop.Token);
+    });
+
+    private async Task LoopAsync<TStore>(Func<TStore, Task> step) where TStore : notnull
     {
         // Lets the host start while the loops look for work.
         await Task.Yield();
@@ -107,10 +125,10 @@ internal sealed class PacedCallWorker(IServiceScopeFactory scopes, PersistenceSc
         }
     }
 
-    private async Task RunAsync(Func<IPacedCallStore, Task> step)
+    private async Task RunAsync<TStore>(Func<TStore, Task> step) where TStore : notnull
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(tenant);
-        await step(scope.ServiceProvider.GetRequiredService<IPacedCallStore>());
+        await step(scope.ServiceProvider.GetRequiredService<TStore>());
     }
 }
 

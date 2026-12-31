@@ -16,7 +16,7 @@ public interface IPacedCallDatabase
 }
 
 /// <summary>What the store promises on every database. Each host in a test has its own services and connections.</summary>
-public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncLifetime
+public abstract partial class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncLifetime
 {
     private static readonly CallResult Accepted = CallResult.Accepted(null);
     private static readonly CallResult Unavailable = CallResult.Unavailable("503");

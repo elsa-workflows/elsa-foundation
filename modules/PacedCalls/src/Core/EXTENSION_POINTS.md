@@ -27,6 +27,8 @@ endpoint did nothing with the call, and `Invalid` when it refuses to send a requ
 reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the
 handler sends `PacedCall.Id` along and the endpoint ignores an id that it has seen.
 
+Operators see the reason of a failed attempt, also when it is the message of an exception. Leave out what the call sends.
+
 For an endpoint with an HTTP API you need no handler: see [Paced Calls over HTTP](../Http/EXTENSION_POINTS.md).
 
 A handler can do two more things, by implementing another interface next to `IPacedCallHandler`:
@@ -45,10 +47,12 @@ Register your own implementation before `AddPacedCallRules`.
 | `IRetryRule` | `BackoffRetryRule`: a growing wait, up to `MaxAttempts` | When a failed call is tried again, or that it gives up |
 | `IPacingRule` | `GradualPacingRule`: closes after failures in a row, tests with one call or health check at a time, and reopens one call at a time | When the next call may start, and what each result means for the ones after it |
 | `IPacedCallStore` | [EF Core](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) | Where calls and gates are kept |
+| `IPacedCallBacklog` | The same EF Core package | What an operator sees and can change, used by the [API](../Api/EXTENSION_POINTS.md) and the metrics. Whoever replaces the store replaces this too |
 
 The rules only calculate. A store calls them while it holds the endpoint's lock, so they do no I/O and read no clock.
 Another store keeps its promises by running each method as one atomic step per endpoint and by using `Start`, `CanSettle`,
-`Settle`, `StopWaiting` and `Expire` of `PacedCall` for every change to a call.
+`Settle`, `StopWaiting`, `Expire`, `RetryNow` and `Reject` of `PacedCall` for every change to a call. A gate
+with `PausedAt` starts no calls and no health checks.
 
 ## What a result means
 

@@ -1,0 +1,7 @@
+#nullable enable
+Elsa.PacedCalls.Api.PacedCallsApiFeature
+Elsa.PacedCalls.Api.PacedCallsApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.PacedCalls.Api.PacedCallsApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.PacedCalls.Api.PacedCallsApiFeature.PacedCallsApiFeature() -> void
+MinimalEndpoints.Generated.ElsaPacedCallsApiEndpoints
+static MinimalEndpoints.Generated.ElsaPacedCallsApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

@@ -5,7 +5,7 @@ public sealed record PacedEndpoint
 {
     public const int MaxNameLength = 128;
 
-    /// <summary>The name workflows send their calls to.</summary>
+    /// <summary>The name workflows send their calls to: letters, digits, '-', '_' and '.'.</summary>
     public required string Name { get; init; }
 
     /// <summary>How many calls may be under way at the same time.</summary>

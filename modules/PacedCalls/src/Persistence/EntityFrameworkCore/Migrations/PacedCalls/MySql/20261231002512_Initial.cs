@@ -89,6 +89,7 @@ namespace Elsa.PacedCalls.Persistence.EntityFrameworkCore.Migrations.PacedCalls.
                     FailuresInARow = table.Column<int>(type: "int", nullable: false),
                     ClosedAt = table.Column<long>(type: "bigint", nullable: true),
                     FailedTests = table.Column<int>(type: "int", nullable: false),
+                    PausedAt = table.Column<long>(type: "bigint", nullable: true),
                     SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
