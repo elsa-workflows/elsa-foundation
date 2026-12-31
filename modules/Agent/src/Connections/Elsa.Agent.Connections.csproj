@@ -2,7 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Elsa.Agent.Core.csproj" />
     <ProjectReference Include="../../../Connections/src/Core/Elsa.Connections.Core.csproj" />
-    <ProjectReference Include="../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
     <InternalsVisibleTo Include="Elsa.Agent.Tests" />
   </ItemGroup>
 </Project>

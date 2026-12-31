@@ -42,8 +42,7 @@ public sealed class AgentModelConnectionTypeProvider(string providerKey, string 
             // The manager passes its authorized resolved connection; the singleton definition never
             // captures the manager's scope or resolves a connection through the registry it belongs to.
             _ = AgentConnectionProfile.Read(connection, Descriptor.Name, null);
-            var key = await connection.GetSensitiveAsync(HttpConnectionSecretFields.ApiKey, cancellationToken);
-            if (key.IsEmpty || key.Reveal().Any(x => x < ' ' || x > '~')) throw new InvalidOperationException("The model credential is invalid.");
+            AgentConnectionProfile.CheckCredential(await connection.GetSensitiveAsync(HttpConnectionSecretFields.ApiKey, cancellationToken));
             return new() { Succeeded = true, Message = "Connection configuration and credential reference are valid. Inference has not been tested." };
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

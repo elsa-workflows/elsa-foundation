@@ -22,7 +22,16 @@ internal sealed record AgentConnectionProfile(Uri Endpoint, string ModelId, int 
             !connection.Settings.TryGetValue("maximumOutputTokens", out var maximum) || !int.TryParse(maximum, NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) || tokens is < 1 or > 1_000_000 ||
             !connection.Settings.TryGetValue("structuredResults", out var structured) || !bool.TryParse(structured, out var supports) ||
             !connection.Settings.TryGetValue("temperatureSupported", out var temperature) || !bool.TryParse(temperature, out var supportsTemperature))
-            throw new InvalidOperationException("The model connection does not satisfy the authorized agent profile.");
+            throw Unavailable();
         return new(endpoint, modelId, tokens, supports, supportsTemperature, connection.IncarnationId!);
     }
+
+    /// <summary>Refuses a key that can't be sent as an HTTP header.</summary>
+    internal static void CheckCredential(SensitiveValue key)
+    {
+        if (key.IsEmpty || key.Reveal().Any(x => x < ' ' || x > '~')) throw Unavailable();
+    }
+
+    /// <summary>One error for every reason, so that a caller can't learn which check failed.</summary>
+    internal static InvalidOperationException Unavailable() => new("The model connection does not satisfy the authorized agent profile.");
 }
