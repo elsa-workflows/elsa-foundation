@@ -22,6 +22,7 @@ namespace Elsa.UserTasks;
 public sealed class CreateUserTask : Activities.StatefulActivity<UserTaskActivityResult, UserTaskWait, JsonElement?>
 {
     public const string ActivityType = "Elsa.CreateUserTask";
+    private static readonly TimeSpan SettleRetryDelay = TimeSpan.FromSeconds(5);
 
     [Activities.ActivityInput(DefaultValue = "User task", DefaultSyntax = "Literal")] public string Title { get; set; } = "User task";
     [Activities.ActivityInput(UIHint = Activities.ActivityInputUIHints.MultiLine)] public string? Description { get; set; }
@@ -38,24 +39,59 @@ public sealed class CreateUserTask : Activities.StatefulActivity<UserTaskActivit
         if (Prefill.ValueKind != JsonValueKind.Object)
             return new(Fault("user-task.prefill-invalid", "Task prefill must be an object."));
 
-        var identity = UserTaskWork.Identity(context.RunId, context.EffectKey);
-        var request = new UserTaskCreation(context.RunId, identity, context.ActivityId, identity, Title, Description,
+        var taskId = UserTaskKeys.Identity(context.RunId, context.EffectKey);
+        var request = new UserTaskCreation(context.RunId, taskId, context.ActivityId, taskId, Title, Description,
             AssigneeId, GroupId, Actions.ToArray(), OptionalFormActions.ToArray(), null, Prefill, FormId, FormVersion);
-        return new(Suspend(new(identity, request), UserTaskWork.Bookmark.Open(request)));
+        return new(Suspend(new(taskId, request), Open(request)));
     }
 
     protected override ValueTask<Activities.ActivityTransition> ResumeAsync(Activities.ActivityExecutionContext context,
-        UserTaskWait state, JsonElement? payload) =>
-        new(UserTaskWork.Bookmark.Resume(
-            new(state.TaskId, state.Request, state.Opened, state.CompletionId, state.Retry), payload,
-            static (next, wait) => Suspend(new(next.Id, next.Request, next.Opened, next.CompletionId, next.Retry), wait),
-            static response => Complete(new(response.TaskId, response.CompletionId, response.Action, response.Data), response.Action),
-            static () => Fault("user-task.open-refused", "The task could not be opened."),
-            static () => Fault("user-task.response-invalid", "The accepted task response does not belong to this wait.")));
+        UserTaskWait state, JsonElement? payload) => new(state switch
+        {
+            { Retry: true } => TryAgain(state),
+            { CompletionId: { } completionId } => Finish(state, completionId, payload),
+            { Opened: true } => AcceptAnswer(state, payload),
+            _ => WaitForAnswer(state, payload)
+        });
 
     protected override ValueTask<Activities.ActivityTransition?> OnCancelled(Activities.ActivityExecutionContext context,
-        UserTaskWait state) => new(UserTaskWork.Bookmark.Cancel(state.TaskId));
-}
+        UserTaskWait state) => new(new Activities.ActivityTransition(Activities.ActivityTransitionKind.Complete)
+            .With(Activities.Effect.StartJob(UserTaskJobs.Close, new(state.TaskId, null))));
 
-public sealed record UserTaskWait(string TaskId, UserTaskCreation Request, bool Opened = false,
-    string? CompletionId = null, bool Retry = false);
+    private static Activities.ActivityTransition WaitForAnswer(UserTaskWait state, JsonElement? payload)
+    {
+        var opened = UserTaskJobs.Open.ReadResult(payload);
+        // Open again at once. A delay here would drop the wait that the task is tied to.
+        if (opened is { Retry: true }) return Suspend(state, Open(state.Request));
+        return opened is { Value: true }
+            ? Suspend(state with { Opened = true }, Activities.Wait.On(UserTaskKeys.Answer(state.TaskId)))
+            : Fault("user-task.open-refused", "The task could not be opened.");
+    }
+
+    private static Activities.ActivityTransition AcceptAnswer(UserTaskWait state, JsonElement? payload) =>
+        payload?.Deserialize<UserTaskSignal>(JsonBaseline.Options) is { CompletionId: { Length: > 0 } completionId } signal &&
+        signal.TaskId == state.TaskId
+            ? Suspend(state with { CompletionId = completionId }, Settle(state.TaskId, completionId))
+            : InvalidResponse();
+
+    private static Activities.ActivityTransition Finish(UserTaskWait state, string completionId, JsonElement? payload)
+    {
+        var settled = UserTaskJobs.Settle.ReadResult(payload);
+        if (settled is { Retry: true }) return Suspend(state with { Retry = true }, Activities.Wait.For(SettleRetryDelay));
+        return settled?.Value is { } response && response.TaskId == state.TaskId && response.CompletionId == completionId
+            ? Complete(new(response.TaskId, response.CompletionId, response.Action, response.Data), response.Action)
+            : InvalidResponse();
+    }
+
+    private static Activities.ActivityTransition TryAgain(UserTaskWait state) => Suspend(state with { Retry = false },
+        state.CompletionId is { } completionId ? Settle(state.TaskId, completionId) : Open(state.Request));
+
+    private static Activities.Wait Open(UserTaskCreation request) =>
+        Activities.Wait.ForJob(UserTaskJobs.Open, request, opensTrackedWait: true);
+
+    private static Activities.Wait Settle(string taskId, string completionId) =>
+        Activities.Wait.ForJob(UserTaskJobs.Settle, new(taskId, completionId));
+
+    private static Activities.ActivityTransition InvalidResponse() =>
+        Fault("user-task.response-invalid", "The accepted task response does not belong to this wait.");
+}
