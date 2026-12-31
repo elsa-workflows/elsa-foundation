@@ -1414,7 +1414,10 @@
         }
       },
       "elsa.attention.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.cluster.core": {
         "type": "Project",

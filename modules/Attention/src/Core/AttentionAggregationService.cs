@@ -1,85 +1,79 @@
+using Elsa.Foundation.Identity.Core.Authorization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
 namespace Elsa.Attention.Core;
 
 internal sealed class AttentionAggregationService(
-    IAttentionContributorRegistry registry,
-    IAttentionPermissionEvaluator permissionEvaluator,
-    AttentionOptions options,
-    TimeProvider? timeProvider = null) : IAttentionAggregationService
+    AttentionContributorCatalog catalog,
+    IPermissionAuthorizationService permissions,
+    IOptions<AttentionOptions> options,
+    TimeProvider timeProvider,
+    ILogger<AttentionAggregationService> logger) : IAttentionAggregationService
 {
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly AttentionOptions _options = options.Value;
 
     public async Task<AttentionAggregationResult> AggregateAsync(
         AttentionQuery query,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        ValidateOptions();
 
-        var explicitIds = NormalizeContributorIds(query.ContributorIds);
-        var registrations = SelectRegistrations(explicitIds);
-        var tasks = registrations.Select(x => EvaluateAsync(x, query, explicitIds is not null, cancellationToken));
-        var results = await Task.WhenAll(tasks);
+        var explicitlySelected = query.ContributorIds is { Count: > 0 };
+        var contributors = explicitlySelected ? catalog.Select(query.ContributorIds!) : catalog.All;
+        var results = await Task.WhenAll(contributors.Select(contributor =>
+            EvaluateAsync(contributor, query.Context, explicitlySelected, cancellationToken)));
 
-        return new AttentionAggregationResult(
-            _timeProvider.GetUtcNow(),
-            results.Where(x => x is not null).Select(x => x!).ToArray());
+        return new AttentionAggregationResult(timeProvider.GetUtcNow(), results.OfType<AttentionContributorResult>().ToArray());
     }
 
     private async Task<AttentionContributorResult?> EvaluateAsync(
-        AttentionContributorRegistration registration,
-        AttentionQuery query,
+        IAttentionContributor contributor,
+        AttentionQueryContext query,
         bool explicitlySelected,
         CancellationToken cancellationToken)
     {
-        var descriptor = registration.Descriptor;
-        if (!await IsAuthorizedAsync(descriptor, query.Context, cancellationToken))
+        var descriptor = contributor.Descriptor;
+        if (!await IsAuthorizedAsync(descriptor, query, cancellationToken))
             return explicitlySelected ? Failure(descriptor, AttentionContributorStatus.Forbidden, "CONTRIBUTOR_FORBIDDEN") : null;
 
-        var lifetime = registration.Lifetime;
-        using var timeout = new CancellationTokenSource(options.ContributorTimeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            lifetime,
-            timeout.Token);
+        using var evaluation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        evaluation.CancelAfter(_options.ContributorTimeout);
 
         try
         {
             var context = new AttentionContributorContext(
-                query.Context,
-                new AttentionExecutionBudget(options.MaxDownstreamCallsPerContributor),
+                query,
+                new AttentionExecutionBudget(_options.MaxDownstreamCallsPerContributor),
                 ResolveThresholds(descriptor));
-            var contribution = await registration.Contributor.EvaluateAsync(context, linked.Token).AsTask()
-                .WaitAsync(options.ContributorTimeout, cancellationToken);
+            // A contributor can ignore its token, so the wait has the same limit.
+            var contribution = await contributor.EvaluateAsync(context, evaluation.Token)
+                .WaitAsync(_options.ContributorTimeout, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (lifetime.IsCancellationRequested)
-                return Failure(descriptor, AttentionContributorStatus.Unavailable, "CONTRIBUTOR_UNLOADED");
-
             return Normalize(descriptor, contribution);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (evaluation.IsCancellationRequested)
+        {
+            return Failure(descriptor, AttentionContributorStatus.TimedOut, "CONTRIBUTOR_TIMEOUT");
         }
         catch (TimeoutException)
         {
-            linked.Cancel();
+            evaluation.Cancel();
             return Failure(descriptor, AttentionContributorStatus.TimedOut, "CONTRIBUTOR_TIMEOUT");
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
-        {
-            return Failure(descriptor, AttentionContributorStatus.TimedOut, "CONTRIBUTOR_TIMEOUT");
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && lifetime.IsCancellationRequested)
-        {
-            return Failure(descriptor, AttentionContributorStatus.Unavailable, "CONTRIBUTOR_UNLOADED");
         }
         catch (AttentionBudgetExceededException)
         {
             return Failure(descriptor, AttentionContributorStatus.Failed, "CONTRIBUTOR_BUDGET_EXCEEDED");
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
         catch (Exception exception) when (!IsCriticalException(exception))
         {
+            // The caller only learns that it failed, so this is the one place that has the cause.
+            logger.LogError(exception, "Attention contributor {ContributorId} failed", descriptor.Id);
             return Failure(descriptor, AttentionContributorStatus.Failed, "CONTRIBUTOR_FAILED");
         }
     }
@@ -93,19 +87,18 @@ internal sealed class AttentionAggregationService(
             or CannotUnloadAppDomainException
             or InvalidProgramException;
 
-    private async ValueTask<bool> IsAuthorizedAsync(
+    private async Task<bool> IsAuthorizedAsync(
         AttentionContributorDescriptor descriptor,
-        AttentionQueryContext context,
+        AttentionQueryContext query,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(descriptor.RequiredPermission))
             return true;
 
-        return await permissionEvaluator.IsAllowedAsync(
-            context.Principal,
-            descriptor.RequiredPermission,
-            context.TenantId,
+        var decision = await permissions.AuthorizeAsync(
+            new PermissionEvaluationContext(query.Principal, descriptor.RequiredPermission, query.TenantId),
             cancellationToken);
+        return decision.Succeeded;
     }
 
     private AttentionContributorResult Normalize(
@@ -128,7 +121,7 @@ internal sealed class AttentionAggregationService(
             throw new ArgumentException("Attention contribution total cannot be smaller than its returned item count.");
 
         var items = contribution.Items
-            .Take(options.MaxItemsPerContributor)
+            .Take(_options.MaxItemsPerContributor)
             .Select(ApplySensitivityPolicy)
             .ToArray();
         var totalCount = contribution.TotalCount;
@@ -136,14 +129,14 @@ internal sealed class AttentionAggregationService(
             descriptor.Id,
             descriptor.DisplayName,
             AttentionContributorStatus.Ready,
-            _timeProvider.GetUtcNow(),
+            timeProvider.GetUtcNow(),
             totalCount,
             contribution.IsTruncated || totalCount > items.Length,
             items);
     }
 
     private AttentionItem ApplySensitivityPolicy(AttentionItem item) =>
-        item.Sensitivity == AttentionSensitivity.Restricted && !options.ExposeRestrictedSummaries
+        item.Sensitivity == AttentionSensitivity.Restricted && !_options.ExposeRestrictedSummaries
             ? item with { Summary = null }
             : item;
 
@@ -151,7 +144,7 @@ internal sealed class AttentionAggregationService(
     {
         var values = (descriptor.Thresholds ?? [])
             .ToDictionary(x => x.Key, x => x.DefaultValue, StringComparer.OrdinalIgnoreCase);
-        if (!options.ContributorThresholdOverrides.TryGetValue(descriptor.Id, out var overrides))
+        if (!_options.ContributorThresholdOverrides.TryGetValue(descriptor.Id, out var overrides))
             return values;
 
         foreach (var (key, value) in overrides)
@@ -174,65 +167,11 @@ internal sealed class AttentionAggregationService(
             descriptor.Id,
             descriptor.DisplayName,
             status,
-            _timeProvider.GetUtcNow(),
+            timeProvider.GetUtcNow(),
             0,
             false,
             [],
             errorCode,
             detail,
             destination);
-
-    private IReadOnlyCollection<AttentionContributorRegistration> SelectRegistrations(IReadOnlyCollection<string>? explicitIds)
-    {
-        var registrations = registry.List();
-        if (explicitIds is null)
-            return registrations;
-
-        var byId = registrations.ToDictionary(x => x.Descriptor.Id, StringComparer.OrdinalIgnoreCase);
-        var unknown = explicitIds.Where(x => !byId.ContainsKey(x)).ToArray();
-        if (unknown.Length > 0)
-            throw new AttentionQueryException($"Unknown attention contributor: {string.Join(", ", unknown)}.");
-
-        return explicitIds.Select(x => byId[x]).ToArray();
-    }
-
-    private static IReadOnlyCollection<string>? NormalizeContributorIds(IReadOnlyCollection<string>? contributorIds)
-    {
-        if (contributorIds is null || contributorIds.Count == 0)
-            return null;
-        if (contributorIds.Any(string.IsNullOrWhiteSpace))
-            throw new AttentionQueryException("Contributor IDs cannot be empty.");
-
-        return contributorIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
-    private void ValidateOptions()
-    {
-        if (options.ContributorTimeout <= TimeSpan.Zero)
-            throw new InvalidOperationException("Attention contributor timeout must be positive.");
-        if (options.MaxItemsPerContributor <= 0)
-            throw new InvalidOperationException("Attention item limit must be positive.");
-        if (options.MaxDownstreamCallsPerContributor < 0)
-            throw new InvalidOperationException("Attention downstream call limit cannot be negative.");
-    }
-}
-
-internal static class AttentionItemValidator
-{
-    public static void Validate(AttentionItem item)
-    {
-        ArgumentNullException.ThrowIfNull(item);
-        if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Generation))
-            throw new ArgumentException("Attention item identity and generation are required.");
-        if (string.IsNullOrWhiteSpace(item.Title) || item.Count < 1)
-            throw new ArgumentException("Attention item title and a positive count are required.");
-        if (item.LastObservedAt < item.OccurredAt)
-            throw new ArgumentException("Attention item observation time cannot precede occurrence time.");
-        if (string.IsNullOrWhiteSpace(item.Destination.Path) || !item.Destination.Path.StartsWith('/'))
-            throw new ArgumentException("Attention item destinations must use host-relative paths.");
-        if (string.IsNullOrWhiteSpace(item.Destination.Label))
-            throw new ArgumentException("Attention item destination label is required.");
-        if (item.Correlations.Any(x => string.IsNullOrWhiteSpace(x.Kind) || string.IsNullOrWhiteSpace(x.Value)))
-            throw new ArgumentException("Attention correlations require a kind and value.");
-    }
 }

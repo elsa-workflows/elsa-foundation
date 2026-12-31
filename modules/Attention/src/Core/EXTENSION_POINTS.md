@@ -1,0 +1,21 @@
+# Attention Core extension points
+
+`AddAttentionCore()` works from plain dependency injection. The application supplies logging and
+`IPermissionAuthorizationService`, which decides per contributor whether the caller may see it.
+
+```csharp
+services.AddAttentionCore();
+services.AddScoped<IAttentionContributor, OverdueInvoicesContributor>();
+services.Configure<AttentionOptions>(options => options.MaxItemsPerContributor = 10);
+```
+
+| Contract | Kind | Use |
+| --- | --- | --- |
+| `IAttentionContributor` | Contribution, any number | Reports the conditions of one area. Give it a unique ID and the permission that guards its data. |
+| `IAttentionAggregationService` | Replacement, one | Collects the items. Register your own before `AddAttentionCore()`. |
+
+An item never carries secrets, credentials, workflow payloads, raw log properties, stack traces, telemetry attributes or
+domain mutation commands, and its summary is sanitized by the contributor. The aggregator checks shape only.
+
+A contributor that throws, takes longer than `ContributorTimeout` or exceeds its call budget is reported with a status and an
+error code. The others still answer. The exception goes to the log only.

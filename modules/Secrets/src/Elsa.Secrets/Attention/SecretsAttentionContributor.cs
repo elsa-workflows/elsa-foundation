@@ -29,7 +29,7 @@ internal sealed class SecretsAttentionContributor(
                 "30")
         ]);
 
-    public async ValueTask<AttentionContribution> EvaluateAsync(
+    public async Task<AttentionContribution> EvaluateAsync(
         AttentionContributorContext context,
         CancellationToken cancellationToken = default)
     {

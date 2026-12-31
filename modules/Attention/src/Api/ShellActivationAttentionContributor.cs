@@ -25,18 +25,18 @@ namespace Elsa.Attention.Api;
 /// reports, restated here because the host compiles no feature in.
 /// </para>
 /// </remarks>
-public sealed class ShellActivationAttentionContributor(IShellActivationDiagnostics diagnostics) : IAttentionContributor
+internal sealed class ShellActivationAttentionContributor(IShellActivationDiagnostics diagnostics) : IAttentionContributor
 {
     /// <summary>The permission of <c>ModuleManagementPermissionKeys.Read</c> in <c>Elsa.Modularity.Api</c>.</summary>
     public const string RequiredPermission = "module-management:read";
 
     public AttentionContributorDescriptor Descriptor { get; } = new("shell-activation", "Shell activation", RequiredPermission);
 
-    public ValueTask<AttentionContribution> EvaluateAsync(AttentionContributorContext context, CancellationToken cancellationToken = default)
+    public Task<AttentionContribution> EvaluateAsync(AttentionContributorContext context, CancellationToken cancellationToken = default)
     {
         var snapshot = diagnostics.Read();
         AttentionItem[] items = [.. snapshot.Failures.Select(failure => Item(failure, snapshot.ObservedAt))];
-        return ValueTask.FromResult(AttentionContribution.Ready(items));
+        return Task.FromResult(AttentionContribution.Ready(items));
     }
 
     private static AttentionItem Item(ShellActivationDiagnostic failure, DateTimeOffset observedAt)

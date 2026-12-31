@@ -15,27 +15,26 @@ namespace Elsa.Attention.Api;
 /// family whose completion was withdrawn because a row below it turned up after it was recorded (critical). Everything
 /// comes from items Attention already has a shape for, so its public API does not change.
 /// </summary>
-public sealed class ModularityAttentionContributor(
+internal sealed class ModularityAttentionContributor(
     IFeatureManagementService featureManagementService,
-    TimeProvider? timeProvider = null,
+    TimeProvider timeProvider,
     ISchemaDormancyCheck? dormancy = null) : IAttentionContributor
 {
     private const int MaximumItems = 5;
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public AttentionContributorDescriptor Descriptor { get; } = new(
         "modularity",
         "Module management",
         ShellActivationAttentionContributor.RequiredPermission);
 
-    public async ValueTask<AttentionContribution> EvaluateAsync(
+    public async Task<AttentionContribution> EvaluateAsync(
         AttentionContributorContext context,
         CancellationToken cancellationToken = default)
     {
         context.Budget.ConsumeDownstreamCall();
         var catalog = await featureManagementService.GetCatalogAsync(cancellationToken);
         var byId = catalog.Features.ToDictionary(feature => feature.Id, StringComparer.OrdinalIgnoreCase);
-        var observedAt = _timeProvider.GetUtcNow();
+        var observedAt = timeProvider.GetUtcNow();
         // What this host has observed, from memory: no record is read for it.
         var families = dormancy?.Observe() ?? [];
 

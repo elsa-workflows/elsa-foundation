@@ -1,10 +1,6 @@
 # Attention API extension points
 
-`IAttentionContributor` implementations provide items. `AttentionAggregationService`
-combines the items from contributors registered in the shell.
-
-An item never carries secrets, credentials, workflow payloads, raw log properties, stack traces, telemetry attributes or
-domain mutation commands, and its summary is sanitized by the contributor. The aggregator checks shape only.
+The API serves what [Core](../Core/EXTENSION_POINTS.md) collects. This package adds two contributors.
 
 | Contributor | Composition |
 | --- | --- |

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.Attention.Core;
 using Elsa.Foundation.Identity.Authorization;
@@ -47,6 +48,21 @@ public sealed class GetAttentionItemsEndpointTests
         Assert.Equal(["workflows.runtime", "secrets"], service.Query!.ContributorIds);
         Assert.Same(principal, service.Query.Context.Principal);
         Assert.Equal("tenant-1", service.Query.Context.TenantId);
+    }
+
+    [Fact]
+    public async Task Enum_values_are_written_in_camel_case()
+    {
+        var context = CreateContext(new StubAggregationService());
+
+        await GetEndpoint().RequestDelegate!(context);
+
+        context.Response.Body.Position = 0;
+        using var body = await JsonDocument.ParseAsync(context.Response.Body);
+        var contributors = body.RootElement.GetProperty("contributors");
+        Assert.Equal(["ready", "timedOut"], contributors.EnumerateArray().Select(x => x.GetProperty("status").GetString()));
+        var item = Assert.Single(contributors[0].GetProperty("items").EnumerateArray());
+        Assert.Equal(("warning", "metadata"), (item.GetProperty("severity").GetString(), item.GetProperty("sensitivity").GetString()));
     }
 
     [Fact]
@@ -118,7 +134,12 @@ public sealed class GetAttentionItemsEndpointTests
                 [
                     new AttentionContributorResult(
                         "workflows.runtime", "Workflow runtime", AttentionContributorStatus.Ready,
-                        DateTimeOffset.UtcNow, 0, false, []),
+                        DateTimeOffset.UtcNow, 1, false,
+                        [
+                            new AttentionItem(
+                                "run", "1", AttentionSeverity.Warning, "A run failed", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1,
+                                new AttentionDestination("/runs", "Inspect"), [], AttentionSensitivity.Metadata)
+                        ]),
                     new AttentionContributorResult(
                         "secrets", "Secrets", AttentionContributorStatus.TimedOut,
                         DateTimeOffset.UtcNow, 0, false, [], "CONTRIBUTOR_TIMEOUT")
