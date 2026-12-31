@@ -93,6 +93,20 @@ export async function runsNeedingAttentionJourney(page: Page, info: TestInfo, ca
   await expect(page.getByRole("dialog")).toContainText("retry it at the top of this run");
   await page.goto("/workflows/instances?needsAttention=true");
 
+  // The list retries the failed activities of selected runs. A run that ended has none to retry.
+  const secondIncident = await waitingIncident();
+  expect(secondIncident).toBeTruthy();
+  await runRow(page, batchRun).getByRole("checkbox").check();
+  await runRow(page, childRun!.workflowExecutionId).getByRole("checkbox").check();
+  await capture(page, info, "runs-selected-for-retry");
+  await page.getByRole("button", { name: "Retry failed activities", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 run asked to retry." })).toBeVisible();
+  await capture(page, info, "runs-asked-to-retry");
+  // No activity waits while the retry runs, and the list doesn't refresh by itself.
+  await expect.poll(async () => [undefined, secondIncident].includes(await waitingIncident()), { timeout: 30_000 }).toBe(false);
+  await page.goto("/workflows/instances?needsAttention=true");
+  await expect(runRow(page, batchRun)).toContainText("Retry needed");
+
   // A cancelled run no longer waits for anybody.
   await runRow(page, batchRun).getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Cancel run", exact: true }).click();
