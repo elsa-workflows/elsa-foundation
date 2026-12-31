@@ -13,6 +13,6 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
     <ProjectReference Include="../../../src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../../../Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
+    <ProjectReference Include="../../../../Secrets/src/Core/Elsa.Secrets.Core.csproj" />
   </ItemGroup>
 </Project>
