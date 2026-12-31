@@ -16,4 +16,8 @@
 		<ProjectReference Include="..\Core\Elsa.AI.Core.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<InternalsVisibleTo Include="Elsa.AI.Tests" />
+	</ItemGroup>
+
 </Project>

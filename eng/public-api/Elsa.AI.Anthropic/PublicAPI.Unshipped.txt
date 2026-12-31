@@ -1,7 +1,4 @@
 #nullable enable
-Elsa.AI.Anthropic.AnthropicChatClientFactory
-Elsa.AI.Anthropic.AnthropicChatClientFactory.AnthropicChatClientFactory() -> void
-Elsa.AI.Anthropic.AnthropicChatClientFactory.Create(string! apiKey, string! model) -> Microsoft.Extensions.AI.IChatClient!
 Elsa.AI.Anthropic.AssistantAnthropicFeature
 Elsa.AI.Anthropic.AssistantAnthropicFeature.ApiKey.get -> string?
 Elsa.AI.Anthropic.AssistantAnthropicFeature.ApiKey.set -> void
@@ -34,17 +31,9 @@ Elsa.AI.Anthropic.AssistantAnthropicOptions.Model.get -> string!
 Elsa.AI.Anthropic.AssistantAnthropicOptions.Model.set -> void
 Elsa.AI.Anthropic.AssistantAnthropicOptions.SystemMessage.get -> string?
 Elsa.AI.Anthropic.AssistantAnthropicOptions.SystemMessage.set -> void
-Elsa.AI.Anthropic.AssistantAnthropicProvider
-Elsa.AI.Anthropic.AssistantAnthropicProvider.ApproveToolAsync(Elsa.AI.Core.Providers.AssistantProviderToolApprovalRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Tools.AssistantToolApprovalResult!>!
-Elsa.AI.Anthropic.AssistantAnthropicProvider.AssistantAnthropicProvider(Elsa.AI.Anthropic.IAnthropicChatClientFactory! chatClientFactory, Microsoft.Extensions.Options.IOptions<Elsa.AI.Anthropic.AssistantAnthropicOptions!>! options, Microsoft.Extensions.Logging.ILogger<Elsa.AI.Anthropic.AssistantAnthropicProvider!>! logger) -> void
-Elsa.AI.Anthropic.AssistantAnthropicProvider.ContinueTurnAsync(Elsa.AI.Core.Turns.AssistantTurnContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.Core.Turns.AssistantStreamEvent!>!
-Elsa.AI.Anthropic.AssistantAnthropicProvider.CreateSessionAsync(Elsa.AI.Core.Sessions.AssistantSession! session, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Providers.AssistantProviderSession!>!
-Elsa.AI.Anthropic.AssistantAnthropicProvider.GetDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Providers.AssistantProviderDiagnostics!>!
-Elsa.AI.Anthropic.AssistantAnthropicProvider.ProviderId.get -> string!
 Elsa.AI.Anthropic.AssistantAnthropicServiceCollectionExtensions
 Elsa.AI.Anthropic.IAnthropicChatClientFactory
 Elsa.AI.Anthropic.IAnthropicChatClientFactory.Create(string! apiKey, string! model) -> Microsoft.Extensions.AI.IChatClient!
 const Elsa.AI.Anthropic.AssistantAnthropicOptions.SectionName = "Elsa:Assistant:Anthropic" -> string!
-const Elsa.AI.Anthropic.AssistantAnthropicProvider.Id = "anthropic" -> string!
 override Elsa.AI.Anthropic.AssistantAnthropicFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 static Elsa.AI.Anthropic.AssistantAnthropicServiceCollectionExtensions.AddAssistantAnthropicProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

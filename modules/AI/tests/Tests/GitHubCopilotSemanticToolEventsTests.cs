@@ -239,7 +239,6 @@ public sealed class GitHubCopilotSemanticToolEventsTests
             }
             yield return new(GitHubCopilotStreamEventKind.Completed);
         }
-        public Task AbortAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

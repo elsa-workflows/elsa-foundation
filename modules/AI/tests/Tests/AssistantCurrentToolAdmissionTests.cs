@@ -371,7 +371,6 @@ public sealed class AssistantCurrentToolAdmissionTests
             WriteReturn = await Assert.Single(captured, tool => tool.Name == WriteName).InvokeAsync(new AIFunctionArguments(writeArguments), cancellationToken);
             yield return new(GitHubCopilotStreamEventKind.Completed);
         }
-        public Task AbortAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

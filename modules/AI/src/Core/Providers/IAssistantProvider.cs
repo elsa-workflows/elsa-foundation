@@ -1,4 +1,3 @@
-using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
@@ -27,11 +26,6 @@ public sealed record AssistantProviderSession(
     string Id,
     string ProviderId,
     IReadOnlyDictionary<string, string> Metadata);
-
-public sealed record AssistantProviderMessage(
-    string SessionId,
-    string Content,
-    IReadOnlyCollection<AssistantContextAttachment> Context);
 
 public sealed record AssistantProviderToolApprovalRequest(
     string ProviderSessionId,

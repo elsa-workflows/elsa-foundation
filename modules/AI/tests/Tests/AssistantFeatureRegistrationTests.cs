@@ -113,16 +113,16 @@ public sealed class AssistantFeatureRegistrationTests
         {
         }
 
-        Assert.NotNull(provider.LastMessage);
-        Assert.Equal("Explain this workflow.", provider.LastMessage!.Content);
-        Assert.Single(provider.LastMessage.Context);
+        Assert.NotNull(provider.LastTurn);
+        Assert.Equal("Explain this workflow.", provider.LastTurn!.LatestUserMessage!.Content);
+        Assert.Single(provider.LastTurn.Context);
     }
 
     private sealed class CapturingAssistantProvider : IAssistantProvider
     {
         public string ProviderId => "capturing-test";
 
-        public AssistantProviderMessage? LastMessage { get; private set; }
+        public AssistantTurnContext? LastTurn { get; private set; }
 
         public Task<AssistantProviderSession> CreateSessionAsync(AssistantSession session, CancellationToken cancellationToken = default)
             => Task.FromResult(new AssistantProviderSession(session.Id, ProviderId, new Dictionary<string, string>()));
@@ -130,7 +130,7 @@ public sealed class AssistantFeatureRegistrationTests
         public async IAsyncEnumerable<AssistantStreamEvent> ContinueTurnAsync(AssistantTurnContext context, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();
-            LastMessage = new AssistantProviderMessage(context.SessionId, context.LatestUserMessage?.Content ?? string.Empty, context.Context);
+            LastTurn = context;
             yield return new AssistantStreamEvent(Guid.NewGuid().ToString("N"), AssistantStreamEventKind.Completed, null, null, null, DateTimeOffset.UtcNow);
         }
 
