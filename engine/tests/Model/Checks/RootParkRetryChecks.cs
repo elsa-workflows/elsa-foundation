@@ -79,10 +79,11 @@ internal static class RootParkRetryChecks
 
             async Task FinishAsync(OwnerDriver successor)
             {
-                await DriveAsync(successor, early, row => row.State is not null && probe.Notes == 1);
-                Check(probe.Starts.SequenceEqual([input, input, input]), "the next host delivers the same start once, before the message that arrived after it");
-
+                // In one go: the job starts with the turn that takes the start, and would run again if its host stopped in between.
                 await DriveAsync(successor, early, row => row.Status == InstanceStatus.Faulted && probe.Results.Count == 1);
+                Check(probe.Starts.SequenceEqual([input, input, input]) && probe.Notes == 1,
+                    "the next host delivers the same start once, before the message that arrived after it");
+
                 await RecoverAsync(early, "retry-result", retry: true);
                 var finished = await DriveAsync(successor, early, row => row.Status == InstanceStatus.Finished);
                 Check(probe.Results is ["\"done\"", "\"done\""] && probe.Jobs == 1 && probe.Starts.Count == 3 && finished.Jobs is null,
