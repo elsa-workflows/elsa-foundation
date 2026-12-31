@@ -24967,6 +24967,100 @@
       ]
     },
     {
+      "path": "modules/PacedCalls/tests/Cluster/ProviderTests/Elsa.PacedCalls.Cluster.ProviderTests.csproj",
+      "name": "Elsa.PacedCalls.Cluster.ProviderTests",
+      "kind": "test",
+      "domain": "Elsa.PacedCalls",
+      "sub_domain": "Cluster.ProviderTests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Hosting",
+          "path": "hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls",
+          "path": "modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Http",
+          "path": "modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Persistence.EntityFrameworkCore",
+          "path": "modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.CodeGeneration",
+          "path": "modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.SqlServer",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "MySql.EntityFrameworkCore",
+          "version": "10.0.9"
+        },
+        {
+          "type": "external",
+          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+          "version": "10.0.0"
+        },
+        {
+          "type": "external",
+          "id": "Testcontainers.MsSql",
+          "version": "4.15.0"
+        },
+        {
+          "type": "external",
+          "id": "Testcontainers.MySql",
+          "version": "4.15.0"
+        },
+        {
+          "type": "external",
+          "id": "Testcontainers.PostgreSql",
+          "version": "4.15.0"
+        },
+        {
+          "type": "external",
+          "id": "Xunit.SkippableFact",
+          "version": "1.5.23"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
       "path": "modules/PacedCalls/tests/Core/Tests/Elsa.PacedCalls.Core.Tests.csproj",
       "name": "Elsa.PacedCalls.Core.Tests",
       "kind": "test",
