@@ -29,7 +29,7 @@ internal sealed class WorkflowExecutableContextProvider(
     {
         var callers = request.CallerAttachments.Where(item => item.ContentType == WorkflowExecutableContext.ExecutableKind).ToArray();
         if (callers.Length == 0) return new([], []);
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var attachments = new List<AssistantContextAttachment>();
         var diagnostics = new List<AssistantContributionDiagnostic>();
@@ -50,7 +50,7 @@ internal sealed class WorkflowExecutableContextProvider(
             if (Refusal(read.Outcome) is { } refusal) diagnostics.Add(refusal);
             else
             {
-                var attachment = WorkflowExecutableContext.Attachment(read.Executable!, Admitted(caller.Sensitivity), reference.Client);
+                var attachment = WorkflowExecutableContext.Attachment(read.Executable!, caller.Sensitivity.AsAdmitted(), reference.Client);
                 if (attachments.All(item => item.Id != attachment.Id)) attachments.Add(attachment);
             }
         }
@@ -60,7 +60,7 @@ internal sealed class WorkflowExecutableContextProvider(
 
     public async ValueTask<AssistantContextContribution> AdmitDisclosureAsync(AssistantContextDisclosureRequest request, CancellationToken cancellationToken = default)
     {
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var inspection = WorkflowExecutableContext.Inspection(inspections);
         var projection = new List<AssistantContextAttachment>();
@@ -101,19 +101,6 @@ internal sealed class WorkflowExecutableContextProvider(
         WorkflowExecutableContext.Outcome.Stale => new(Descriptor.Id, WorkflowExecutableContext.StaleCode, WorkflowExecutableContext.StaleMessage, true),
         _ => new(Descriptor.Id, WorkflowExecutableContext.UnavailableCode, WorkflowExecutableContext.UnavailableMessage, true) { OwnerUnavailable = true }
     };
-
-    // A caller classification can restrict module-owned data; it cannot certify prior redaction.
-    private static AssistantContextSensitivity Admitted(AssistantContextSensitivity caller) =>
-        caller == AssistantContextSensitivity.SecretRedacted ? AssistantContextSensitivity.Secret :
-        caller < AssistantContextSensitivity.Internal ? AssistantContextSensitivity.Internal : caller;
-
-    private async Task<AssistantSession?> FindSessionAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var session = await sessions.FindAsync(sessionId, cancellationToken);
-        return session is { Status: AssistantSessionStatus.Active } && !string.IsNullOrWhiteSpace(session.ActorId)
-            && !string.IsNullOrWhiteSpace(session.TenantId) && (session.ExpiresAt is null || session.ExpiresAt > DateTimeOffset.UtcNow) ? session : null;
-    }
 
     private AssistantContextContribution SessionDenied() => new([], [new(Descriptor.Id, "assistant.workflow.session_denied",
         "A current workflow session with an authenticated actor and tenant is required.", true)]);

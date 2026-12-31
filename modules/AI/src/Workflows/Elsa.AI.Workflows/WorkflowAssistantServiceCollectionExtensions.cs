@@ -21,7 +21,7 @@ public static class WorkflowAssistantServiceCollectionExtensions
         // The context source reads the owning domains through their Core contracts only: the workflow definition
         // authorizer (Workflows Design) and the activity authoring catalog (Activities Design). It registers no
         // fallback for either; a missing owner is reported, never substituted.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantContextProvider, DefaultWorkflowAssistantContextProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantContextProvider, WorkflowDraftContextProvider>());
 
         // Workflow authoring tools the assistant can call once the provider surfaces tool calls. They are policy-gated
         // by the tool invoker (read-only runs inline; mutating becomes a proposal).

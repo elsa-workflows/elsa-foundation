@@ -57,7 +57,7 @@ public sealed class WorkflowOperationBatchTests
         Assert.Equal("smtp-key", operations[6].GetProperty("value").GetProperty("secretReference").GetProperty("name").GetString());
         var labels = preparation.Preview.Data.GetProperty("operations").EnumerateArray().Select(item => item.GetProperty("risk").GetString()!).ToArray();
         Assert.Equal(["reviewRequired", "reviewRequired", "reviewRequired", "reviewRequired", "reviewRequired", "destructive", "reviewRequired"], labels);
-        Assert.Equal(WorkflowOperationBatch.ResultType, preparation.Preview.TypeId);
+        Assert.Equal(WorkflowApplyOperationBatchTool.ResultType, preparation.Preview.TypeId);
         Assert.False(preparation.Preview.Data.GetProperty("highComplexity").GetBoolean());
         Assert.Equal(["testRunResult"], preparation.Preview.Data.GetProperty("clears").EnumerateArray().Select(item => item.GetString()));
     }
@@ -98,7 +98,7 @@ public sealed class WorkflowOperationBatchTests
         var result = await PrepareAsync(JsonDocument.Parse($$"""{"operations":[{"kind":"position","activity":{"id":"write-2"},"x":1,"y":1},{{operation}}]}""").RootElement);
 
         Assert.False(result.Succeeded);
-        Assert.Equal(WorkflowOperationBatch.SchemaInvalid, result.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.SchemaInvalid, result.Error?.Code);
         // The failing operation is identified, and the whole batch is refused.
         Assert.StartsWith("Operation 1 (", result.Error!.Message);
         Assert.Contains(expected, result.Error.Message);
@@ -156,7 +156,7 @@ public sealed class WorkflowOperationBatchTests
         var result = await PrepareAsync(new { kind = "set-property", activity = new { id = "write-1" }, property = "ApiKey", value = new { literal = "CANARY-SECRET-5521" } });
 
         Assert.False(result.Succeeded);
-        Assert.Equal(WorkflowOperationBatch.CredentialLiteral, result.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.CredentialLiteral, result.Error?.Code);
         Assert.Contains("'smtp-key'", result.Error!.Message);
         Assert.DoesNotContain("CANARY-SECRET-5521", result.Error.Message);
     }
@@ -175,12 +175,12 @@ public sealed class WorkflowOperationBatchTests
         var result = await PrepareAsync(new { kind = "set-property", activity = new { id = "write-1" }, property = "Text", value = new { expression = new { type = "JavaScript", value = "1" } } });
 
         Assert.False(result.Succeeded);
-        Assert.Equal(WorkflowOperationBatch.ExpressionUnsupported, result.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ExpressionUnsupported, result.Error?.Code);
     }
 
     [Theory]
-    [InlineData("historical", WorkflowOperationBatch.NotEditable)]
-    [InlineData(null, WorkflowOperationBatch.NotEditable)]
+    [InlineData("historical", WorkflowBatchRefusedException.NotEditable)]
+    [InlineData(null, WorkflowBatchRefusedException.NotEditable)]
     public async Task A_historical_or_unmarked_working_state_is_refused_and_never_retargeted(string? workingState, string code)
     {
         var result = await PrepareAsync(Invocation(Snapshot(workingState: workingState), new { kind = "position", activity = new { id = "write-1" }, x = 1, y = 2 }));
@@ -201,7 +201,7 @@ public sealed class WorkflowOperationBatchTests
         var unstructured = await PrepareAsync(Invocation(withoutStructure, new { kind = "position", activity = new { id = "write-1" }, x = 1, y = 2 }));
         var stale = await PrepareAsync(Invocation(Snapshot(), new { kind = "position", activity = new { id = "write-1" }, x = 1, y = 2 }) with { Client = new("client-1", "older-generation") });
 
-        Assert.Equal(WorkflowOperationBatch.StructureRequired, unstructured.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.StructureRequired, unstructured.Error?.Code);
         Assert.Equal("assistant.workflow.client_mismatch", stale.Error?.Code);
     }
 
@@ -253,7 +253,7 @@ public sealed class WorkflowOperationBatchTests
         var result = await PrepareAsync(operations);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Error!.Code, new[] { WorkflowOperationBatch.ReferenceInvalid, WorkflowOperationBatch.ClarificationRequired });
+        Assert.Contains(result.Error!.Code, new[] { WorkflowBatchRefusedException.ReferenceInvalid, WorkflowBatchRefusedException.ClarificationRequired });
         Assert.Contains("nothing changed", result.Error.Message);
     }
 
@@ -274,9 +274,9 @@ public sealed class WorkflowOperationBatchTests
             new { kind = "set-root", activity = new { @ref = "one" } },
             new { kind = "set-root", activity = new { @ref = "two" } });
 
-        Assert.Equal(WorkflowOperationBatch.ReferenceInvalid, filled.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ReferenceInvalid, filled.Error?.Code);
         Assert.StartsWith("Operation 2 (add)", filled.Error!.Message);
-        Assert.Equal(WorkflowOperationBatch.ReferenceInvalid, twice.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ReferenceInvalid, twice.Error?.Code);
         Assert.Contains("at most one root", twice.Error!.Message);
         Assert.True(result.Succeeded, result.Error?.Message);
         Assert.Equal(AssistantRisk.Destructive, result.Value!.Risk);
@@ -286,7 +286,7 @@ public sealed class WorkflowOperationBatchTests
             new { kind = "add", @ref = "new-root", activityTypeKey = "Acme.version-flowchart", version = "1.0.0", scopePath = Array.Empty<string>(), slot = "root" },
             new { kind = "set-root", activity = new { @ref = "new-root" } },
             new { kind = "position", activity = new { id = "write-1" }, x = 1, y = 1 });
-        Assert.Equal(WorkflowOperationBatch.ReferenceInvalid, after.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ReferenceInvalid, after.Error?.Code);
     }
 
     [Fact]
@@ -296,18 +296,18 @@ public sealed class WorkflowOperationBatchTests
         var add = await PrepareAsync(Invocation(bpmn, new { kind = "add", @ref = "x", activityTypeKey = "Acme.version-write-line", version = "1.0.0", scopePath = new[] { "flow" }, slot = FlowSlot }));
         var remove = await PrepareAsync(Invocation(bpmn, new { kind = "remove", activity = new { id = "write-2" } }));
 
-        Assert.Equal(WorkflowOperationBatch.ReferenceInvalid, add.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ReferenceInvalid, add.Error?.Code);
         Assert.Contains("BPMN", add.Error!.Message);
-        Assert.Equal(WorkflowOperationBatch.ReferenceInvalid, remove.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ReferenceInvalid, remove.Error?.Code);
         Assert.Contains("BPMN", remove.Error!.Message);
     }
 
     [Fact]
     public async Task Above_the_declared_limit_a_batch_is_labelled_high_complexity_and_above_the_bound_refused_whole()
     {
-        var large = Enumerable.Range(0, WorkflowOperationBatch.ComplexityLimit + 1)
+        var large = Enumerable.Range(0, WorkflowBatchPreparation.ComplexityLimit + 1)
             .Select(index => (object)new { kind = "position", activity = new { id = "write-1" }, x = index, y = index }).ToArray();
-        var tooLarge = Enumerable.Range(0, WorkflowOperationBatch.MaxOperations + 1)
+        var tooLarge = Enumerable.Range(0, WorkflowBatchParser.MaxOperations + 1)
             .Select(index => (object)new { kind = "position", activity = new { id = "write-1" }, x = index, y = index }).ToArray();
 
         var labelled = await PrepareAsync(large);
@@ -316,7 +316,7 @@ public sealed class WorkflowOperationBatchTests
         Assert.True(labelled.Succeeded, labelled.Error?.Message);
         Assert.True(labelled.Value!.Preview.Data.GetProperty("highComplexity").GetBoolean());
         Assert.Equal(large.Length, labelled.Value.Arguments.GetProperty("operations").GetArrayLength());
-        Assert.Equal(WorkflowOperationBatch.SchemaInvalid, refused.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.SchemaInvalid, refused.Error?.Code);
         Assert.Contains("never split", refused.Error!.Message);
     }
 
@@ -453,7 +453,7 @@ public sealed class WorkflowOperationBatchTests
     private static void Clarification(AssistantResult<AssistantToolPreparation> result, string expected)
     {
         Assert.False(result.Succeeded);
-        Assert.Equal(WorkflowOperationBatch.ClarificationRequired, result.Error?.Code);
+        Assert.Equal(WorkflowBatchRefusedException.ClarificationRequired, result.Error?.Code);
         Assert.Contains(expected, result.Error!.Message);
         Assert.Contains("nothing changed", result.Error.Message);
     }
@@ -482,7 +482,7 @@ public sealed class WorkflowOperationBatchTests
 
     private static AssistantClientAcknowledgement Acknowledgement(AssistantPreparedToolInvocation invocation, string? defect = null)
         => new(invocation.Client!, invocation.ApprovalDigest, AssistantClientOutcome.Applied, "Untrusted summary", invocation.Target! with { Revision = "sha256:after" },
-            new(WorkflowOperationBatch.ResultType, "1", JsonSerializer.SerializeToElement(new
+            new(WorkflowApplyOperationBatchTool.ResultType, "1", JsonSerializer.SerializeToElement(new
             {
                 observed = true, revision = "sha256:after", baseRevision = defect == "base" ? "other" : invocation.Target!.Revision,
                 appliedCount = defect == "count" ? 1 : 2, addedNodeIds = defect == "added" ? new[] { "other" } : new[] { "greet" },

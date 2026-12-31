@@ -440,8 +440,8 @@ public sealed class WorkflowAssistantTests
             => ValueTask.FromResult(definitionId == "wf-1");
     }
 
-    private static DefaultWorkflowAssistantContextProvider Provider(IServiceProvider services)
-        => Assert.Single(services.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>());
+    private static WorkflowDraftContextProvider Provider(IServiceProvider services)
+        => Assert.Single(services.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>());
 
     private static async Task<AssistantSession> CreateSessionAsync(IServiceProvider services)
         => await services.GetRequiredService<IAssistantSessionService>().CreateAsync(new("tenant-1", "actor-1", "conversation-1", "test-provider",

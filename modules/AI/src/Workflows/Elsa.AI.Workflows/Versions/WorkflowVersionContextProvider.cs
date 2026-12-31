@@ -32,7 +32,7 @@ internal sealed class WorkflowVersionContextProvider(
     {
         var callers = request.CallerAttachments.Where(item => item.ContentType == WorkflowVersionContext.VersionKind).ToArray();
         if (callers.Length == 0) return new([], []);
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var attachments = new List<AssistantContextAttachment>();
         var diagnostics = new List<AssistantContributionDiagnostic>();
@@ -48,7 +48,7 @@ internal sealed class WorkflowVersionContextProvider(
                 diagnostics.Add(new(Descriptor.Id, "assistant.workflow.context_target_mismatch", "The version context belongs to another page.", true));
                 continue;
             }
-            var (attachment, refusal) = await AdmitAsync(session, reference, Admitted(caller.Sensitivity), cancellationToken);
+            var (attachment, refusal) = await AdmitAsync(session, reference, caller.Sensitivity.AsAdmitted(), cancellationToken);
             if (refusal is not null) diagnostics.Add(refusal);
             else if (attachments.All(item => item.Id != attachment!.Id)) attachments.Add(attachment!);
         }
@@ -58,7 +58,7 @@ internal sealed class WorkflowVersionContextProvider(
 
     public async ValueTask<AssistantContextContribution> AdmitDisclosureAsync(AssistantContextDisclosureRequest request, CancellationToken cancellationToken = default)
     {
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var projection = new List<AssistantContextAttachment>();
         foreach (var item in request.Context)
@@ -125,19 +125,6 @@ internal sealed class WorkflowVersionContextProvider(
         _ => new(Descriptor.Id, WorkflowVersionContext.ReaderUnavailableCode,
             "Exactly one owning workflow version reader is required; workflow versions are unavailable.", true) { OwnerUnavailable = true }
     };
-
-    // A caller classification can restrict module-owned data; it cannot certify prior redaction.
-    private static AssistantContextSensitivity Admitted(AssistantContextSensitivity caller) =>
-        caller == AssistantContextSensitivity.SecretRedacted ? AssistantContextSensitivity.Secret :
-        caller < AssistantContextSensitivity.Internal ? AssistantContextSensitivity.Internal : caller;
-
-    private async Task<AssistantSession?> FindSessionAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var session = await sessions.FindAsync(sessionId, cancellationToken);
-        return session is { Status: AssistantSessionStatus.Active } && !string.IsNullOrWhiteSpace(session.ActorId)
-            && !string.IsNullOrWhiteSpace(session.TenantId) && (session.ExpiresAt is null || session.ExpiresAt > DateTimeOffset.UtcNow) ? session : null;
-    }
 
     private AssistantContextContribution SessionDenied() => new([], [new(Descriptor.Id, "assistant.workflow.session_denied",
         "A current workflow session with an authenticated actor and tenant is required.", true)]);

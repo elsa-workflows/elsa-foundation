@@ -374,12 +374,12 @@ public sealed class WorkflowLibraryAssistantTests
         using var scope = root.CreateScope();
         var session = await scope.ServiceProvider.GetRequiredService<IAssistantSessionService>().CreateAsync(new("tenant-1", "actor-1", "conversation-1", "test-provider",
             "build", null, AssistantPolicy.Default, new Dictionary<string, string>()));
-        var source = scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        var source = scope.ServiceProvider.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
         var contribution = await source.CollectAsync(new(session.Id, "workflow", new Dictionary<string, string>()) { CallerAttachments = [TemplateSnapshot()] });
         var admitted = Assert.Single(contribution.Attachments, item => item.ContentType == WorkflowAssistantSnapshot.TemplateContentType);
         Assert.Equal("t-r3", admitted.References["templateRevision"]);
         Assert.DoesNotContain("workflowDefinitionId", ((JsonElement)admitted.Content!).GetRawText());
-        var permissions = Assert.Single(contribution.Attachments, item => item.ContentType == DefaultWorkflowAssistantContextProvider.PermissionsContentType);
+        var permissions = Assert.Single(contribution.Attachments, item => item.ContentType == WorkflowDraftServerReads.PermissionsContentType);
         Assert.Equal("template-1", permissions.References["templateId"]);
         Assert.Equal(0, owner.Calls);
     }

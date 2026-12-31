@@ -38,7 +38,7 @@ internal sealed class WorkflowLibraryContextProvider(
 
     public async ValueTask<AssistantContextContribution> CollectAsync(AssistantContextRequest request, CancellationToken cancellationToken = default)
     {
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var callers = request.CallerAttachments.Where(item => ClientKinds.Contains(item.ContentType, StringComparer.Ordinal)).ToArray();
         if (callers.Length == 0) return new([], []);
@@ -69,7 +69,7 @@ internal sealed class WorkflowLibraryContextProvider(
 
     public async ValueTask<AssistantContextContribution> AdmitDisclosureAsync(AssistantContextDisclosureRequest request, CancellationToken cancellationToken = default)
     {
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         if (!await CanReadAsync(session, cancellationToken)) return new([], [PermissionDenied()]);
         var projection = new List<AssistantContextAttachment>();
@@ -121,7 +121,7 @@ internal sealed class WorkflowLibraryContextProvider(
             _ => ("Visible template list", $"The visible Reusable Workflow Templates with their persisted revisions, at list revision '{admitted.Target.Revision}'.")
         };
         return new($"{admitted.Kind}:{admitted.Target.Revision}", admitted.Kind, admitted.Target.ResourceId, label, admitted.Kind,
-            caller == AssistantContextSensitivity.SecretRedacted ? AssistantContextSensitivity.Secret : caller < AssistantContextSensitivity.Internal ? AssistantContextSensitivity.Internal : caller,
+            caller.AsAdmitted(),
             "screen", summary, admitted.Content, new Dictionary<string, string> { ["revision"] = admitted.Target.Revision! })
         {
             ModuleId = WorkflowLibraryContext.ModuleId, SchemaVersion = "1", Target = admitted.Target, Origin = AssistantContextOrigin.ClientSnapshot,
@@ -166,14 +166,6 @@ internal sealed class WorkflowLibraryContextProvider(
 
     private async Task<bool> CanReadAsync(AssistantSession session, CancellationToken cancellationToken) =>
         (await authorizer.AuthorizeAsync(ReadGate, session.ActorId, session.TenantId, null, cancellationToken)).Allowed;
-
-    private async Task<AssistantSession?> FindSessionAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var session = await sessions.FindAsync(sessionId, cancellationToken);
-        return session is { Status: AssistantSessionStatus.Active } && !string.IsNullOrWhiteSpace(session.ActorId)
-            && !string.IsNullOrWhiteSpace(session.TenantId) && (session.ExpiresAt is null || session.ExpiresAt > DateTimeOffset.UtcNow) ? session : null;
-    }
 
     private AssistantContextContribution SessionDenied() => new([], [new(Descriptor.Id, "assistant.workflow.session_denied",
         "A current workflow session with an authenticated actor and tenant is required.", true)]);
