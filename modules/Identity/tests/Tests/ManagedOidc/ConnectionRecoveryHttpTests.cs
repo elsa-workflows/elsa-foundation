@@ -357,7 +357,7 @@ public sealed class ConnectionRecoveryHttpTests : ExternalAuthenticationHttpTest
     }
 
     [Fact]
-    public async Task Recovery_proof_survives_presentation_changes_but_refuses_a_tampered_protected_document()
+    public async Task Recovery_proof_survives_presentation_changes_but_an_unreadable_one_is_refused_until_the_next_sign_in()
     {
         await using var host = await HttpHost.Start();
         await MakeAdministrative(host, "company");
@@ -379,6 +379,10 @@ public sealed class ConnectionRecoveryHttpTests : ExternalAuthenticationHttpTest
             { Settings = new Dictionary<string, string> { ["protectedProofs"] = "tampered" } }, current.Revision)).Status);
         var record = (await View(host, "company")).Record;
         await Assert.ThrowsAsync<InvalidOperationException>(() => recovery.IsUsableAsync(record).AsTask());
+
+        using var next = host.Browser();
+        using (var returned = await next.GetAsync(await host.StartAndAuthorize(next))) Assert.Equal(HttpStatusCode.Found, returned.StatusCode);
+        Assert.True(await recovery.IsUsableAsync(record));
     }
 
     [Theory]
