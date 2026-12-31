@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;

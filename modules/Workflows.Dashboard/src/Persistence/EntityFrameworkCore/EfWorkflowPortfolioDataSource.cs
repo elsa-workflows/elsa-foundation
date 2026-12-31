@@ -17,7 +17,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
+namespace Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore;
 
 /// <summary>
 /// Reads the Dashboard workflow portfolio from the EF-owned Design and Runtime projections.

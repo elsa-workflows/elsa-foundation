@@ -1,17 +1,36 @@
 using Elsa.Events.Core.Contracts;
+using Elsa.Workflows.Dashboard.Retained;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Events;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
-using Xunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Xunit;
 
 namespace Elsa.Workflows.Dashboard.Tests;
 
 public sealed class WorkflowPortfolioServiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 7, 13, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Enabling_the_dashboard_keeps_the_reader_selected_by_the_host()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IReadOnlyCollection<WorkflowDefinition>>([]);
+        services.AddSingleton<IReadOnlyCollection<WorkflowDefinitionDraft>>([]);
+        services.AddSingleton<IReadOnlyCollection<WorkflowExecutableSourceReference>>([]);
+        services.UseWorkflowPortfolioDataSource<InMemoryWorkflowPortfolioDataSource>();
+
+        new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var reader = Assert.Single(scope.ServiceProvider.GetServices<IWorkflowPortfolioDataSource>());
+        Assert.IsType<InMemoryWorkflowPortfolioDataSource>(reader);
+    }
 
     [Fact]
     public async Task CountsCompleteOverlappingPortfolioBeyondNormalPageAndExcludesDeletedAndOtherTenants()

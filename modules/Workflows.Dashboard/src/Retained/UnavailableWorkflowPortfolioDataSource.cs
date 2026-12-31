@@ -1,6 +1,6 @@
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 
-namespace Elsa.Workflows.Dashboard;
+namespace Elsa.Workflows.Dashboard.Retained;
 
 internal sealed class UnavailableWorkflowPortfolioDataSource : IWorkflowPortfolioDataSource
 {

@@ -10,6 +10,7 @@ Elsa.Workflows.Dashboard.IWorkflowRunHealthDataSource.IsAvailable.get -> bool
 Elsa.Workflows.Dashboard.IWorkflowRunHealthDataSource.QueryAsync(Elsa.Workflows.Dashboard.WorkflowRunHealthDataQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Dashboard.WorkflowRunHealthAggregate?>
 Elsa.Workflows.Dashboard.IWorkflowRunHealthService
 Elsa.Workflows.Dashboard.IWorkflowRunHealthService.QueryAsync(Elsa.Workflows.Dashboard.WorkflowRunHealthQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Dashboard.WorkflowRunHealthSnapshot!>
+Elsa.Workflows.Dashboard.Retained.WorkflowPortfolioRegistration
 Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot
 Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot.<Clone>$() -> Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot!
 Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot.Deconstruct(out string! DefinitionId, out int FailedCount) -> void
@@ -228,6 +229,7 @@ override Elsa.Workflows.Dashboard.WorkflowRunHealthQuery.ToString() -> string!
 override Elsa.Workflows.Dashboard.WorkflowRunHealthSnapshot.Equals(object? obj) -> bool
 override Elsa.Workflows.Dashboard.WorkflowRunHealthSnapshot.GetHashCode() -> int
 override Elsa.Workflows.Dashboard.WorkflowRunHealthSnapshot.ToString() -> string!
+static Elsa.Workflows.Dashboard.Retained.WorkflowPortfolioRegistration.UseWorkflowPortfolioDataSource<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot.operator !=(Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot? left, Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot? right) -> bool
 static Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot.operator ==(Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot? left, Elsa.Workflows.Dashboard.WorkflowFailureDefinitionSnapshot? right) -> bool
 static Elsa.Workflows.Dashboard.WorkflowPortfolioBaseCounts.operator !=(Elsa.Workflows.Dashboard.WorkflowPortfolioBaseCounts? left, Elsa.Workflows.Dashboard.WorkflowPortfolioBaseCounts? right) -> bool

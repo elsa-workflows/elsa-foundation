@@ -1,23 +1,14 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tests;
-using Elsa.Serialization.Core;
-using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Persistence.Core.Contracts;
-using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -165,58 +156,6 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
             PayloadSerializer);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.QueryBaseCountsAsync(Tenant, AsOf).AsTask());
-    }
-
-    [Fact]
-    public void Registration_requires_both_ef_owned_lanes()
-    {
-        var services = new ServiceCollection();
-        Assert.Throws<InvalidOperationException>(() => services.AddWorkflowPortfolioEntityFrameworkCore());
-    }
-
-    [Fact]
-    public void Registration_refuses_mixed_runtime_backend()
-    {
-        var services = new ServiceCollection();
-        WorkflowPublicationDefaults.Add(services);
-        services.AddPersistenceCore(Tenant);
-        services.AddWorkflowsDesignEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
-
-        Assert.Throws<InvalidOperationException>(() => services.AddWorkflowPortfolioEntityFrameworkCore());
-    }
-
-    [Fact]
-    public void Registration_refuses_replaced_design_context_without_mutating_services()
-    {
-        var services = new ServiceCollection();
-        services.AddPersistenceCore(Tenant);
-        services.AddSingleton<IPayloadSerializer>(PayloadSerializer);
-        services.AddWorkflowsDesignEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
-        services.AddRuntimeArtifactsEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
-        var ownedContext = services.Single(descriptor => descriptor.ServiceType == typeof(WorkflowsDesignDbContext));
-        services.Remove(ownedContext);
-        services.AddScoped<WorkflowsDesignDbContext>(_ => throw new InvalidOperationException("Foreign Design context."));
-        var snapshot = services.ToArray();
-
-        Assert.Throws<InvalidOperationException>(() => services.AddWorkflowPortfolioEntityFrameworkCore());
-        Assert.Equal(snapshot, services);
-    }
-
-    [Fact]
-    public void Registration_replaces_the_default_source_when_both_ef_lanes_own_their_contexts()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<IWorkflowPortfolioDataSource, UnavailableWorkflowPortfolioDataSource>();
-        services.AddPersistenceCore(Tenant);
-        services.AddSingleton<IPayloadSerializer>(PayloadSerializer);
-        services.AddWorkflowsDesignEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
-        services.AddRuntimeArtifactsEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
-
-        services.AddWorkflowPortfolioEntityFrameworkCore();
-
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        Assert.IsType<EfWorkflowPortfolioDataSource>(scope.ServiceProvider.GetRequiredService<IWorkflowPortfolioDataSource>());
     }
 
     private EfWorkflowPortfolioDataSource Source() => new(

@@ -1,11 +1,9 @@
-using Elsa.Workflows.Dashboard;
-using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Workflows.Dashboard.Retained;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.DependencyInjection;
 
@@ -38,10 +36,6 @@ public static class WorkflowPortfolioEntityFrameworkCoreRegistration
             throw new InvalidOperationException(
                 "Dashboard workflow portfolio EF persistence requires the Runtime artifact backend to own the shared RuntimeDbContext.");
 
-        services.RemoveAll<IWorkflowPortfolioDataSource>();
-        services.AddScoped<EfWorkflowPortfolioDataSource>();
-        services.AddScoped<IWorkflowPortfolioDataSource>(provider =>
-            provider.GetRequiredService<EfWorkflowPortfolioDataSource>());
-        return services;
+        return services.UseWorkflowPortfolioDataSource<EfWorkflowPortfolioDataSource>();
     }
 }
