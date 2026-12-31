@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/Elsa.PacedCalls.Core.csproj" />
+    <ProjectReference Include="../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+</Project>

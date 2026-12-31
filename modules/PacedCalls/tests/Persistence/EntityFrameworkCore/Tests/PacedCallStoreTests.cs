@@ -134,6 +134,29 @@ public abstract class PacedCallStoreTests(IPacedCallDatabase database) : IAsyncL
     }
 
     [SkippableFact]
+    public async Task During_an_outage_one_host_at_a_time_gets_to_do_the_health_check()
+    {
+        var delay = TimeSpan.FromMilliseconds(300);
+        var endpoint = _endpoint with { HasHealthCheck = true, TestDelay = new(delay, 1, delay) };
+        await AddAsync(5);
+        var hosts = Stores(8);
+        for (var i = 0; i < 3; i++) await hosts[0].SettleAsync((await hosts[0].StartNextAsync(endpoint))!, Unavailable, endpoint);
+        Assert.Null(await hosts[0].StartHealthCheckAsync(endpoint));
+
+        await Task.Delay(delay * 1.5);
+        var turn = Assert.Single(await Task.WhenAll(hosts.Select(host => host.StartHealthCheckAsync(endpoint))), turn => turn is not null)!.Value;
+        Assert.Null(await hosts[1].StartNextAsync(endpoint));
+
+        // The result of a host that lost its turn changes nothing.
+        await hosts[1].SettleHealthCheckAsync(endpoint, turn - TimeSpan.FromSeconds(1), isUp: true);
+        Assert.Null(await hosts[1].StartNextAsync(endpoint));
+
+        await hosts[0].SettleHealthCheckAsync(endpoint, turn, isUp: true);
+        Assert.False((await hosts[1].StartNextAsync(endpoint))!.IsTest);
+        Assert.Null(await hosts[1].StartNextAsync(endpoint));
+    }
+
+    [SkippableFact]
     public async Task Calls_go_out_in_the_order_they_are_due()
     {
         var store = Store();

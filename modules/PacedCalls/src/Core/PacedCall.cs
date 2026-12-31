@@ -5,11 +5,11 @@ namespace Elsa.PacedCalls.Core;
 /// <summary>One call that waits for its turn, from the moment a workflow hands it over until it has an outcome.</summary>
 public sealed record PacedCall
 {
-    // What a host needs besides the call itself, to write the result down before another host takes the call for lost.
-    private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
+    // What a host needs besides the call or health check itself, to write the result down before another host takes over.
+    internal static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// How long after its start a call may still be sent. A host that stood still for longer drops the attempt, because the
+    /// How long after its start a call or health check may still be sent. A host that stood still for longer drops the attempt, because the
     /// call could outlast its place and overlap with the next attempt.
     /// </summary>
     public static readonly TimeSpan LatestSend = SettleTime / 2;
@@ -76,8 +76,8 @@ public sealed record PacedCall
     public PacedCall Settle(CallResult result, PacedEndpoint endpoint, IRetryRule retries, DateTimeOffset now)
     {
         if (result.Kind == CallResultKind.Accepted) return Finish(now, PacedCallOutcome.Accepted, result.Reason, result.Response);
-        if (result.Kind == CallResultKind.Rejected) return Finish(now, PacedCallOutcome.Rejected, result.Reason, result.Response);
-        if (result.Kind == CallResultKind.Unknown && !endpoint.RecognizesRepeats) return Finish(now, PacedCallOutcome.Unknown, result.Reason) with { MayHaveArrived = true };
+        if (result.Kind is CallResultKind.Rejected or CallResultKind.Invalid) return Finish(now, PacedCallOutcome.Rejected, result.Reason, result.Response);
+        if (result.Kind == CallResultKind.Unknown && !endpoint.CanRepeat) return Finish(now, PacedCallOutcome.Unknown, result.Reason) with { MayHaveArrived = true };
 
         var failed = this with
         {
@@ -91,9 +91,9 @@ public sealed record PacedCall
             : failed.GiveUp(now, $"Gave up after {failed.FailedAttempts} failed attempts. The last one: {result.Reason}");
     }
 
-    /// <summary>Ends a waiting call that may have arrived already, at an endpoint that doesn't recognize repeats.</summary>
+    /// <summary>Ends a waiting call that may have arrived already, at an endpoint that can't handle a repeat.</summary>
     public PacedCall StopWaiting(DateTimeOffset now) =>
-        GiveUp(now, $"An earlier attempt may have arrived, and '{Endpoint}' doesn't recognize repeats. The last attempt: {Reason}");
+        GiveUp(now, $"An earlier attempt may have arrived, and '{Endpoint}' can neither recognize nor look up a repeated call. The last attempt: {Reason}");
 
     /// <summary>Ends a call that waited too long. A call that is still under way lost its host, so it may have arrived.</summary>
     public PacedCall Expire(DateTimeOffset now) =>
@@ -130,7 +130,7 @@ public enum PacedCallOutcome
     /// <summary>The endpoint did what was asked.</summary>
     Accepted,
 
-    /// <summary>The endpoint refused the call. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
+    /// <summary>The endpoint refused the call, or its handler did because the request can't be right. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
     Rejected,
 
     /// <summary>The call ran out of attempts or time. The endpoint certainly did nothing with it.</summary>

@@ -58,11 +58,12 @@ internal sealed class PacedCallSender(IServiceScopeFactory scopes, PersistenceSc
             return CallResult.Unavailable($"This host could not send the call. {Describe(error)}");
         }
 
+        var beganAt = time.GetTimestamp();
         using var timeout = new CancellationTokenSource(endpoint.Endpoint.CallTimeout, time);
         try
         {
             // A handler that ignores the token, or blocks its thread, still loses its turn.
-            return await Task.Run(SendInTimeAsync).WaitAsync(timeout.Token);
+            return await Task.Run(FindOrSendAsync).WaitAsync(timeout.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
@@ -74,10 +75,18 @@ internal sealed class PacedCallSender(IServiceScopeFactory scopes, PersistenceSc
             return CallResult.Unknown(Describe(error));
         }
 
-        // The check is the last thing before the call leaves: this host may have stood still since it got the call.
-        Task<CallResult> SendInTimeAsync() => time.GetElapsedTime(askedAt) > PacedCall.LatestSend
-            ? Task.FromResult(CallResult.Unavailable("The host was too slow to send the call in time."))
-            : handler.SendAsync(call, timeout.Token);
+        async Task<CallResult> FindOrSendAsync()
+        {
+            var tooSlow = CallResult.Unavailable("The host was too slow to send the call in time.");
+            // These checks are the last thing before something leaves: this host may have stood still in the meantime.
+            if (time.GetElapsedTime(askedAt) > PacedCall.LatestSend) return tooSlow;
+            if (call.MayHaveArrived && handler is IPacedCallLookup lookup)
+            {
+                if (await lookup.FindAsync(call, timeout.Token) is { } found) return found;
+                if (time.GetElapsedTime(beganAt) > endpoint.Endpoint.CallTimeout) return tooSlow;
+            }
+            return await handler.SendAsync(call, timeout.Token);
+        }
     }
 
     private static string Describe(Exception error) => $"{error.GetType().Name}: {error.Message}";

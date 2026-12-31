@@ -24,7 +24,11 @@ public static class PacedCallsServiceCollectionExtensions
         if (services.Any(service => service.ImplementationInstance is PacedEndpointRegistration other && other.Endpoint.Name == endpoint.Name))
             throw new ArgumentException($"The endpoint '{endpoint.Name}' is added twice.", nameof(endpoint));
         services.TryAddScoped<THandler>();
-        return services.AddSingleton(new PacedEndpointRegistration(endpoint, typeof(THandler)));
+        return services.AddSingleton(new PacedEndpointRegistration(endpoint with
+        {
+            CanLookUpCalls = typeof(IPacedCallLookup).IsAssignableFrom(typeof(THandler)),
+            HasHealthCheck = typeof(IPacedHealthCheck).IsAssignableFrom(typeof(THandler))
+        }, typeof(THandler)));
     }
 
     private static void Check(PacedEndpoint endpoint)

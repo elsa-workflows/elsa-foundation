@@ -24,6 +24,7 @@ public sealed class PacedCallsFeature : IShellFeature
         services.AddSingleton(host => new PacedEndpoints(host.GetServices<PacedEndpointRegistration>()));
         services.AddSingleton<PacedCallHandBack>();
         services.AddSingleton<PacedCallSender>();
+        services.AddSingleton<EndpointHealth>();
         services.AddSingleton<PacedCallWorker>();
         // Inside the engine's lifetime, which starts earlier in the same phase and stops later.
         services.AddShellInitializer<StartPacedCalls>(LifecyclePhase.Start, order: 110);

@@ -2289,6 +2289,15 @@
       "elsa.pacedcalls.core": {
         "type": "Project"
       },
+      "elsa.pacedcalls.http": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.PacedCalls.Core": "[4.0.0-dev, )",
+          "Elsa.Persistence.Core": "[4.0.0-dev, )",
+          "Elsa.Serialization.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.pacedcalls.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
