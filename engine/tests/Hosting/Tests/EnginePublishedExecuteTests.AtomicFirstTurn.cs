@@ -187,7 +187,7 @@ public sealed partial class EnginePublishedExecuteTests
     [SkippableTheory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task Atomic_first_turn_commits_the_first_burst_with_its_pin(int owners)
+    public async Task Atomic_first_turn_commits_with_its_pin(int owners)
     {
         ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));

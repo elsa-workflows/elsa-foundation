@@ -110,10 +110,10 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
         {
             // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
-            // Unavailable: nothing ran. Refused: nothing was recorded, although the burst may have run. An eligible
-            // burst has no external effect, so durable admission takes the same operation: it records the run, answers
+            // Unavailable: nothing ran. Refused: nothing was recorded, although the turn may have run. An eligible
+            // turn has no external effect, so durable admission takes the same operation: it records the run, answers
             // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own. That also holds for an
-            // admission limit: this owner is behind, and durable admission can still place the start with another one.
+            // admission limit, because durable admission can still place the start with an owner that is not behind.
             if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused))
                 return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
