@@ -18,7 +18,7 @@ internal sealed class CreateSecret(
     ILogger<CreateSecret>? logger = null)
 {
     public Task<SecretMetadata> HandleAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
-        audit.RecordFailureAsync(tenantId, "create", request.Name, async () =>
+        audit.RecordFailureAsync(tenantId, "create", request.Name, logger, async () =>
         {
             var (secret, normalizedName) = await PrepareAsync(tenantId, request, pending: false, cancellationToken);
             if (!await recordStore.TryAddAsync(secret, cancellationToken))
@@ -29,7 +29,7 @@ internal sealed class CreateSecret(
         }, cancellationToken);
 
     public Task<PendingSecretCreation> CreatePendingAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken) =>
-        audit.RecordFailureAsync(tenantId, "create", request.Name, async () =>
+        audit.RecordFailureAsync(tenantId, "create", request.Name, logger, async () =>
         {
             var (secret, normalizedName) = await PrepareAsync(tenantId, request, pending: true, cancellationToken);
             var saved = await recordStore.SaveAsync(secret, expectedRevision: null, cancellationToken);

@@ -1,5 +1,6 @@
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Persistence;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Secrets.Core.Management;
 
@@ -8,7 +9,8 @@ internal sealed class SecretEditor(
     ISecretRecordStore recordStore,
     ISecretNameValidator nameValidator,
     SecretAuditTrail audit,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<SecretEditor>? logger = null)
 {
     /// <summary>
     /// Applies <paramref name="change"/>. A missing or deleted secret throws, and so does a save that another writer beat:
@@ -35,7 +37,7 @@ internal sealed class SecretEditor(
         Func<Secret, Task> change,
         Func<Secret, Exception>? lostSave,
         CancellationToken cancellationToken) =>
-        audit.RecordFailureAsync(tenantId, operation, name, async () =>
+        audit.RecordFailureAsync(tenantId, operation, name, logger, async () =>
         {
             var loaded = await recordStore.FindWithRevisionAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
             if (loaded is null or { Secret.Status: SecretStatus.Deleted })

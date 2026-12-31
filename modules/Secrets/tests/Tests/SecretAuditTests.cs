@@ -5,9 +5,11 @@ using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Resolution;
+using Elsa.Testing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
@@ -16,8 +18,9 @@ public sealed class SecretAuditTests : IDisposable
 {
     private const string TenantId = "tenant-1";
     private readonly RecordingSecretAuditSink _auditSink = new();
+    private readonly RecordingLogger<SecretEditor> _editorLog = new();
     private readonly ServiceProvider _provider;
-    private readonly ISecretOperations _manager;
+    private readonly ISecretOperations _operations;
     private readonly ISecretValueResolver _resolver;
 
     public SecretAuditTests()
@@ -27,16 +30,17 @@ public sealed class SecretAuditTests : IDisposable
         services.Configure<FoundationIdentityOptions>(options => options.NormalizedAuthenticationTypes = new HashSet<string> { "test" });
         services.RemoveAll<ISecretAuditSink>();
         services.AddSingleton<ISecretAuditSink>(_auditSink);
+        services.AddSingleton<ILogger<SecretEditor>>(_editorLog);
         _provider = services.BuildServiceProvider();
-        _manager = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
+        _operations = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
         _resolver = _provider.GetRequiredService<ISecretValueResolver>();
     }
 
     [Fact]
     public async Task Lifecycle_And_Resolve_Emit_Audit_Records_Without_Values()
     {
-        await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
-        await _manager.TestAsync(TenantId, "payments.api");
+        await _operations.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
+        await _operations.TestAsync(TenantId, "payments.api");
         await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
 
         Assert.Contains(_auditSink.Records, x => x.Operation == "create" && x.Outcome == "succeeded");
@@ -55,11 +59,11 @@ public sealed class SecretAuditTests : IDisposable
         var http = _provider.GetRequiredService<IHttpContextAccessor>();
         http.HttpContext = new DefaultHttpContext { User = new([Caller("mallory", authenticationType: null), Caller("alice", "test")]) };
 
-        await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
+        await _operations.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
         await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
         await _resolver.ResolveAsync(TenantId, new SecretReference("missing"));
         http.HttpContext = null;
-        await _manager.DeleteAsync(TenantId, "payments.api");
+        await _operations.DeleteAsync(TenantId, "payments.api");
 
         Assert.Equal([("create", "alice"), ("resolve", "alice"), ("resolve", "alice"), ("delete", null)],
             _auditSink.Records.Select(record => (record.Operation, record.ActorId)));
@@ -81,11 +85,11 @@ public sealed class SecretAuditTests : IDisposable
     [Fact]
     public async Task Failed_Operation_Emits_Failed_Audit_Record_Without_Secret_Material()
     {
-        await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "dup.secret", Value = "audit-secret-value" });
+        await _operations.CreateAsync(TenantId, new CreateSecretRequest { Name = "dup.secret", Value = "audit-secret-value" });
         _auditSink.Records.Clear();
 
         await Assert.ThrowsAsync<SecretNameInUseException>(async () =>
-            await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "dup.secret", Value = "audit-secret-value" }));
+            await _operations.CreateAsync(TenantId, new CreateSecretRequest { Name = "dup.secret", Value = "audit-secret-value" }));
 
         var failure = Assert.Single(_auditSink.Records.Where(x => x.Operation == "create" && x.Outcome == "failed"));
         Assert.Equal("dup.secret", failure.SecretName);
@@ -94,16 +98,37 @@ public sealed class SecretAuditTests : IDisposable
         Assert.DoesNotContain("audit-secret-value", failure.SecretName, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_audit_failure_preserves_the_edit_error_and_keeps_exception_details_out_of_the_warning()
+    {
+        const string privateDetail = "sensitive audit detail";
+        _auditSink.Failure = new TimeoutException(privateDetail);
+
+        await Assert.ThrowsAsync<SecretNotFoundException>(() =>
+            _operations.UpdateAsync(TenantId, "absent.secret", "New label"));
+
+        var record = Assert.Single(_auditSink.Records);
+        Assert.Equal("update", record.Operation);
+        Assert.Equal("failed", record.Outcome);
+        Assert.Equal(nameof(SecretNotFoundException), record.Reason);
+        var warning = Assert.Single(_editorLog.Warnings);
+        Assert.Equal("update", warning.Fields["Operation"]);
+        Assert.Equal(nameof(TimeoutException), warning.Fields["FailureType"]);
+        Assert.Null(warning.Exception);
+        Assert.DoesNotContain(privateDetail, warning.Message, StringComparison.Ordinal);
+    }
+
     public void Dispose() => _provider.Dispose();
 
     private sealed class RecordingSecretAuditSink : ISecretAuditSink
     {
         public List<SecretOperationAuditRecord> Records { get; } = [];
+        public Exception? Failure { get; set; }
 
         public ValueTask RecordAsync(SecretOperationAuditRecord record, CancellationToken cancellationToken = default)
         {
             Records.Add(record);
-            return ValueTask.CompletedTask;
+            return Failure is null ? ValueTask.CompletedTask : ValueTask.FromException(Failure);
         }
     }
 }
