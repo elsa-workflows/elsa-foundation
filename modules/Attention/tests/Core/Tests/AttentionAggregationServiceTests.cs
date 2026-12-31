@@ -1,6 +1,7 @@
 using System.Security.Claims;
-using System.Text.Json;
-using Elsa.Attention.Core;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Attention.Core.Tests;
 
@@ -9,12 +10,12 @@ public sealed class AttentionAggregationServiceTests
     [Fact]
     public async Task Unfiltered_discovery_omits_forbidden_contributors_but_explicit_selection_reports_forbidden()
     {
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
-            new StubContributor("public.source", requiredPermission: null),
-            new StubContributor("private.source", requiredPermission: "private.read")
+            new StubContributor("public.source", requiredPermission: "attention.test:read"),
+            new StubContributor("private.source", requiredPermission: "private:read")
         ]);
-        var service = new AttentionAggregationService(registry, new DenyAllPermissionEvaluator(), new AttentionOptions());
+        var service = CreateService(catalog);
         var context = new AttentionQueryContext(new ClaimsPrincipal(), "tenant-1");
 
         var discovered = await service.AggregateAsync(new AttentionQuery(context));
@@ -30,12 +31,12 @@ public sealed class AttentionAggregationServiceTests
     public async Task Contributor_failures_are_isolated_and_successful_items_are_bounded()
     {
         var items = Enumerable.Range(1, 7).Select(x => Item($"item-{x}")).ToArray();
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
-            new StubContributor("healthy.source", (_, _) => ValueTask.FromResult(AttentionContribution.Ready(items))),
+            new StubContributor("healthy.source", (_, _) => Task.FromResult(AttentionContribution.Ready(items))),
             new StubContributor("broken.source", (_, _) => throw new InvalidOperationException("sensitive failure"))
         ]);
-        var service = CreateService(registry);
+        var service = CreateService(catalog);
 
         var result = await service.AggregateAsync(Query());
 
@@ -53,11 +54,11 @@ public sealed class AttentionAggregationServiceTests
     [Fact]
     public async Task Critical_contributor_failures_are_not_hidden_as_safe_failures()
     {
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
             new StubContributor("critical.source", (_, _) => throw new OutOfMemoryException("critical failure"))
         ]);
-        var service = CreateService(registry);
+        var service = CreateService(catalog);
 
         await Assert.ThrowsAsync<OutOfMemoryException>(() => service.AggregateAsync(Query()));
     }
@@ -65,16 +66,16 @@ public sealed class AttentionAggregationServiceTests
     [Fact]
     public async Task Slow_contributor_times_out_without_blocking_a_ready_contributor()
     {
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
             new StubContributor("slow.source", async (_, cancellationToken) =>
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
                 return AttentionContribution.Ready([]);
             }),
-            new StubContributor("ready.source", (_, _) => ValueTask.FromResult(AttentionContribution.Ready([Item("ready")])))
+            new StubContributor("ready.source", (_, _) => Task.FromResult(AttentionContribution.Ready([Item("ready")])))
         ]);
-        var service = CreateService(registry, new AttentionOptions { ContributorTimeout = TimeSpan.FromMilliseconds(20) });
+        var service = CreateService(catalog, new AttentionOptions { ContributorTimeout = TimeSpan.FromMilliseconds(20) });
 
         var result = await service.AggregateAsync(Query());
 
@@ -85,7 +86,7 @@ public sealed class AttentionAggregationServiceTests
     [Fact]
     public async Task Caller_cancellation_cancels_the_whole_aggregation()
     {
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
             new StubContributor("slow.source", async (_, cancellationToken) =>
             {
@@ -93,7 +94,7 @@ public sealed class AttentionAggregationServiceTests
                 return AttentionContribution.Ready([]);
             })
         ]);
-        var service = CreateService(registry);
+        var service = CreateService(catalog);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.AggregateAsync(Query(), cancellation.Token));
@@ -102,17 +103,17 @@ public sealed class AttentionAggregationServiceTests
     [Fact]
     public async Task Exceeding_the_downstream_call_budget_returns_a_safe_failure()
     {
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
             new StubContributor("busy.source", (context, _) =>
             {
                 context.Budget.ConsumeDownstreamCall();
                 context.Budget.ConsumeDownstreamCall();
                 context.Budget.ConsumeDownstreamCall();
-                return ValueTask.FromResult(AttentionContribution.Ready([]));
+                return Task.FromResult(AttentionContribution.Ready([]));
             })
         ]);
-        var service = CreateService(registry);
+        var service = CreateService(catalog);
 
         var result = await service.AggregateAsync(Query());
 
@@ -122,83 +123,82 @@ public sealed class AttentionAggregationServiceTests
     }
 
     [Fact]
-    public async Task Unregistering_a_contributor_cancels_its_in_flight_evaluation_and_removes_it_from_discovery()
+    public async Task A_contributor_that_cancels_itself_fails_alone_and_its_cause_is_logged()
     {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var contributor = new StubContributor("dynamic.source", async (_, cancellationToken) =>
-        {
-            started.SetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return AttentionContribution.Ready([]);
-        });
-        var registry = new AttentionContributorRegistry([]);
-        var registration = registry.Register(contributor);
-        var service = CreateService(registry);
-        var aggregation = service.AggregateAsync(Query());
-        await started.Task;
+        var cause = new OperationCanceledException("a request inside the contributor was cancelled");
+        var catalog = new AttentionContributorCatalog(
+        [
+            new StubContributor("cancelled.source", (_, _) => throw cause),
+            new StubContributor("healthy.source", requiredPermission: "attention.test:read")
+        ]);
+        var logger = new CapturingLogger();
 
-        registration.Dispose();
-        var result = await aggregation;
-        var next = await service.AggregateAsync(Query());
+        var result = await CreateService(catalog, logger: logger).AggregateAsync(Query());
 
-        Assert.Equal(AttentionContributorStatus.Unavailable, Assert.Single(result.Contributors).Status);
-        Assert.Empty(next.Contributors);
+        Assert.Equal(
+            [("cancelled.source", AttentionContributorStatus.Failed), ("healthy.source", AttentionContributorStatus.Ready)],
+            result.Contributors.Select(x => (x.ContributorId, x.Status)));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Same(cause, entry.Exception);
+        Assert.Contains("cancelled.source", entry.Message);
+    }
+
+    [Fact]
+    public async Task A_contributor_that_ignores_cancellation_still_times_out()
+    {
+        var never = new TaskCompletionSource<AttentionContribution>();
+        var logger = new CapturingLogger();
+        var service = CreateService(
+            new AttentionContributorCatalog([new StubContributor("stuck.source", (_, _) => never.Task)]),
+            new AttentionOptions { ContributorTimeout = TimeSpan.FromMilliseconds(20) },
+            logger);
+
+        var result = await service.AggregateAsync(Query());
+
+        Assert.Equal(AttentionContributorStatus.TimedOut, Assert.Single(result.Contributors).Status);
+        Assert.Contains("stuck.source", Assert.Single(logger.Entries).Message);
+    }
+
+    [Fact]
+    public async Task Permissions_are_checked_one_after_another()
+    {
+        var permissions = new OverlapDetectingPermissions();
+        var catalog = new AttentionContributorCatalog(
+            [new StubContributor("one", "one:read"), new StubContributor("two", "two:read"), new StubContributor("three", "three:read")]);
+
+        var result = await CreateService(catalog, permissions: permissions).AggregateAsync(Query());
+
+        Assert.Equal(["one", "three", "two"], result.Contributors.Select(x => x.ContributorId));
+    }
+
+    [Theory]
+    [InlineData("", "Contributor IDs cannot be empty.")]
+    [InlineData("missing.source", "Unknown attention contributor: missing.source.")]
+    public async Task A_query_for_an_empty_or_unknown_contributor_is_refused(string contributorId, string message)
+    {
+        var service = CreateService(new AttentionContributorCatalog([new StubContributor("source", requiredPermission: "attention.test:read")]));
+
+        var error = await Assert.ThrowsAsync<AttentionQueryException>(() =>
+            service.AggregateAsync(Query() with { ContributorIds = ["source", contributorId] }));
+
+        Assert.Equal(message, error.Message);
     }
 
     [Fact]
     public async Task Invalid_item_contract_fails_only_its_contributor()
     {
         var invalid = Item("invalid") with { Destination = new AttentionDestination("https://outside.example", "Leave") };
-        var registry = new AttentionContributorRegistry(
+        var catalog = new AttentionContributorCatalog(
         [
-            new StubContributor("invalid.source", (_, _) => ValueTask.FromResult(AttentionContribution.Ready([invalid]))),
-            new StubContributor("valid.source", (_, _) => ValueTask.FromResult(AttentionContribution.Ready([Item("valid")])))
+            new StubContributor("invalid.source", (_, _) => Task.FromResult(AttentionContribution.Ready([invalid]))),
+            new StubContributor("valid.source", (_, _) => Task.FromResult(AttentionContribution.Ready([Item("valid")])))
         ]);
-        var service = CreateService(registry);
+        var service = CreateService(catalog);
 
         var result = await service.AggregateAsync(Query());
 
         Assert.Equal(AttentionContributorStatus.Failed, Assert.Single(result.Contributors, x => x.ContributorId == "invalid.source").Status);
         Assert.Equal(AttentionContributorStatus.Ready, Assert.Single(result.Contributors, x => x.ContributorId == "valid.source").Status);
-    }
-
-    [Fact]
-    public async Task Invalid_runtime_options_fail_the_request_before_contributors_run()
-    {
-        var called = false;
-        var registry = new AttentionContributorRegistry(
-        [
-            new StubContributor("source", (_, _) =>
-            {
-                called = true;
-                return ValueTask.FromResult(AttentionContribution.Ready([]));
-            })
-        ]);
-        var service = CreateService(registry, new AttentionOptions { MaxItemsPerContributor = 0 });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.AggregateAsync(Query()));
-
-        Assert.False(called);
-    }
-
-    [Fact]
-    public void Wire_enums_serialize_with_contract_lower_camel_values()
-    {
-        var item = Item("wire");
-        var result = new AttentionContributorResult(
-            "source",
-            "Source",
-            AttentionContributorStatus.Ready,
-            item.LastObservedAt,
-            1,
-            false,
-            [item]);
-
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-
-        Assert.Contains("\"status\":\"ready\"", json);
-        Assert.Contains("\"severity\":\"warning\"", json);
-        Assert.Contains("\"sensitivity\":\"metadata\"", json);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed class AttentionAggregationServiceTests
         var contributor = new StubContributor("secrets", (context, _) =>
         {
             horizon = context.Thresholds["expiryHorizon"];
-            return ValueTask.FromResult(AttentionContribution.Ready(
+            return Task.FromResult(AttentionContribution.Ready(
             [
                 Item("expiring") with
                 {
@@ -220,7 +220,7 @@ public sealed class AttentionAggregationServiceTests
         [
             new AttentionThresholdDescriptor("expiryHorizon", "Expiry horizon", "Days before expiry.", "30")
         ]);
-        var registry = new AttentionContributorRegistry([contributor]);
+        var catalog = new AttentionContributorCatalog([contributor]);
         var options = new AttentionOptions
         {
             ContributorThresholdOverrides = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
@@ -229,16 +229,23 @@ public sealed class AttentionAggregationServiceTests
             }
         };
 
-        var result = await CreateService(registry, options).AggregateAsync(Query());
+        var result = await CreateService(catalog, options).AggregateAsync(Query());
 
         Assert.Equal("7", horizon);
         Assert.Null(Assert.Single(Assert.Single(result.Contributors).Items).Summary);
     }
 
     private static AttentionAggregationService CreateService(
-        AttentionContributorRegistry registry,
-        AttentionOptions? options = null) =>
-        new(registry, new DenyAllPermissionEvaluator(), options ?? new AttentionOptions());
+        AttentionContributorCatalog catalog,
+        AttentionOptions? options = null,
+        ILogger<AttentionAggregationService>? logger = null,
+        IAttentionPermissionEvaluator? permissions = null) =>
+        new(
+            catalog,
+            permissions ?? new Permissions("attention.test:read"),
+            Options.Create(options ?? new AttentionOptions()),
+            TimeProvider.System,
+            logger ?? NullLogger<AttentionAggregationService>.Instance);
 
     private static AttentionQuery Query() =>
         new(new AttentionQueryContext(new ClaimsPrincipal(), "tenant-1"));
@@ -262,19 +269,19 @@ public sealed class AttentionAggregationServiceTests
 
     private sealed class StubContributor : IAttentionContributor
     {
-        private readonly Func<AttentionContributorContext, CancellationToken, ValueTask<AttentionContribution>> _evaluate;
+        private readonly Func<AttentionContributorContext, CancellationToken, Task<AttentionContribution>> _evaluate;
 
-        public StubContributor(string id, string? requiredPermission) : this(
+        public StubContributor(string id, string requiredPermission) : this(
             id,
-            (_, _) => ValueTask.FromResult(AttentionContribution.Ready([])),
+            (_, _) => Task.FromResult(AttentionContribution.Ready([])),
             requiredPermission)
         {
         }
 
         public StubContributor(
             string id,
-            Func<AttentionContributorContext, CancellationToken, ValueTask<AttentionContribution>> evaluate,
-            string? requiredPermission = null,
+            Func<AttentionContributorContext, CancellationToken, Task<AttentionContribution>> evaluate,
+            string requiredPermission = "attention.test:read",
             IReadOnlyCollection<AttentionThresholdDescriptor>? thresholds = null)
         {
             Descriptor = new AttentionContributorDescriptor(id, id, requiredPermission, thresholds);
@@ -283,13 +290,39 @@ public sealed class AttentionAggregationServiceTests
 
         public AttentionContributorDescriptor Descriptor { get; }
 
-        public ValueTask<AttentionContribution> EvaluateAsync(AttentionContributorContext context, CancellationToken cancellationToken = default) =>
+        public Task<AttentionContribution> EvaluateAsync(AttentionContributorContext context, CancellationToken cancellationToken = default) =>
             _evaluate(context, cancellationToken);
     }
 
-    private sealed class DenyAllPermissionEvaluator : IAttentionPermissionEvaluator
+    private sealed class Permissions(params string[] granted) : IAttentionPermissionEvaluator
     {
-        public ValueTask<bool> IsAllowedAsync(ClaimsPrincipal principal, string permission, string? tenantId, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(false);
+        public Task<bool> IsAllowedAsync(string permission, AttentionQueryContext caller, CancellationToken cancellationToken = default) =>
+            Task.FromResult(granted.Contains(permission));
+    }
+
+    private sealed class OverlapDetectingPermissions : IAttentionPermissionEvaluator
+    {
+        private bool _busy;
+
+        public async Task<bool> IsAllowedAsync(string permission, AttentionQueryContext caller, CancellationToken cancellationToken = default)
+        {
+            Assert.False(_busy);
+            _busy = true;
+            await Task.Yield();
+            _busy = false;
+            return true;
+        }
+    }
+
+    private sealed class CapturingLogger : ILogger<AttentionAggregationService>
+    {
+        public List<(string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((formatter(state, exception), exception));
     }
 }

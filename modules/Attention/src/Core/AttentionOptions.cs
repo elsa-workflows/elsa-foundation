@@ -13,21 +13,3 @@ public sealed class AttentionOptions
     public Dictionary<string, Dictionary<string, string>> ContributorThresholdOverrides { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
 }
-
-public sealed class AttentionExecutionBudget(int maxDownstreamCalls)
-{
-    private int _remaining = maxDownstreamCalls;
-
-    public int RemainingDownstreamCalls => Math.Max(Volatile.Read(ref _remaining), 0);
-
-    public void ConsumeDownstreamCall()
-    {
-        if (Interlocked.Decrement(ref _remaining) < 0)
-            throw new AttentionBudgetExceededException();
-    }
-}
-
-public sealed class AttentionBudgetExceededException()
-    : Exception("The attention contributor exceeded its downstream call budget.");
-
-public sealed class AttentionQueryException(string message) : Exception(message);

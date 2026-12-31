@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.Attention.Core;
 using Elsa.Foundation.Identity.Authorization;
@@ -50,6 +51,21 @@ public sealed class GetAttentionItemsEndpointTests
     }
 
     [Fact]
+    public async Task Enum_values_are_written_in_camel_case()
+    {
+        var context = CreateContext(new StubAggregationService());
+
+        await GetEndpoint().RequestDelegate!(context);
+
+        context.Response.Body.Position = 0;
+        using var body = await JsonDocument.ParseAsync(context.Response.Body);
+        var contributors = body.RootElement.GetProperty("contributors");
+        Assert.Equal(["ready", "timedOut"], contributors.EnumerateArray().Select(x => x.GetProperty("status").GetString()));
+        var item = Assert.Single(contributors[0].GetProperty("items").EnumerateArray());
+        Assert.Equal(("warning", "metadata"), (item.GetProperty("severity").GetString(), item.GetProperty("sensitivity").GetString()));
+    }
+
+    [Fact]
     public async Task Malformed_filter_returns_request_level_bad_request()
     {
         var context = CreateContext(
@@ -78,6 +94,24 @@ public sealed class GetAttentionItemsEndpointTests
         Assert.DoesNotContain("items", body);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Contributor_permissions_use_the_same_authorization_service_as_endpoints(bool granted)
+    {
+        var authorization = new StubAuthorization(granted);
+        var services = new ServiceCollection().AddSingleton<IPermissionAuthorizationService>(authorization);
+        new AttentionApiFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var caller = new AttentionQueryContext(new ClaimsPrincipal(), "tenant-1");
+
+        var allowed = await scope.ServiceProvider.GetRequiredService<IAttentionPermissionEvaluator>().IsAllowedAsync("orders:read", caller);
+
+        Assert.Equal(granted, allowed);
+        Assert.Equal(new PermissionEvaluationContext(caller.Principal, "orders:read", "tenant-1"), authorization.Asked);
+    }
+
     private static RouteEndpoint GetEndpoint()
     {
         using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
@@ -103,6 +137,17 @@ public sealed class GetAttentionItemsEndpointTests
         return context;
     }
 
+    private sealed class StubAuthorization(bool granted) : IPermissionAuthorizationService
+    {
+        public PermissionEvaluationContext? Asked { get; private set; }
+
+        public ValueTask<PermissionEvaluationResult> AuthorizeAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
+        {
+            Asked = context;
+            return ValueTask.FromResult(granted ? PermissionEvaluationResult.Success : PermissionEvaluationResult.Denied());
+        }
+    }
+
     private sealed class StubAggregationService(Exception? exception = null) : IAttentionAggregationService
     {
         public AttentionQuery? Query { get; private set; }
@@ -118,7 +163,12 @@ public sealed class GetAttentionItemsEndpointTests
                 [
                     new AttentionContributorResult(
                         "workflows.runtime", "Workflow runtime", AttentionContributorStatus.Ready,
-                        DateTimeOffset.UtcNow, 0, false, []),
+                        DateTimeOffset.UtcNow, 1, false,
+                        [
+                            new AttentionItem(
+                                "run", "1", AttentionSeverity.Warning, "A run failed", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1,
+                                new AttentionDestination("/runs", "Inspect"), [], AttentionSensitivity.Metadata)
+                        ]),
                     new AttentionContributorResult(
                         "secrets", "Secrets", AttentionContributorStatus.TimedOut,
                         DateTimeOffset.UtcNow, 0, false, [], "CONTRIBUTOR_TIMEOUT")

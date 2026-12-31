@@ -39,7 +39,7 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
 
     private readonly ObservableTimeProvider _time = new();
     private readonly ShellActivationTracker _tracker;
-    private readonly ShellActivationAttentionContributor _attention;
+    private readonly IAttentionContributor _attention;
     private readonly ScriptedShellRegistry _registry = new();
     private readonly CapturingLogger _logger = new();
     private readonly EagerShellActivationHostedService _service;
@@ -56,16 +56,21 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
         using var bareProvider = bareShell.BuildServiceProvider();
         Assert.Empty(bareProvider.GetServices<IAttentionContributor>());
 
-        var foundationShell = new ServiceCollection().AddSingleton<IShellActivationDiagnostics>(_tracker);
-        new AttentionApiFeature().ConfigureServices(foundationShell);
-        using var foundationProvider = foundationShell.BuildServiceProvider();
-        Assert.IsType<ShellActivationAttentionContributor>(Assert.Single(foundationProvider.GetServices<IAttentionContributor>()));
+        Assert.Equal("shell-activation", ComposeAttention(_tracker).Descriptor.Id);
+    }
+
+    private static IAttentionContributor ComposeAttention(IShellActivationDiagnostics diagnostics)
+    {
+        var shell = new ServiceCollection().AddSingleton(diagnostics);
+        new AttentionApiFeature().ConfigureServices(shell);
+        using var provider = shell.BuildServiceProvider();
+        return Assert.Single(provider.GetServices<IAttentionContributor>());
     }
 
     public FoundationHostEagerActivationTests()
     {
         _tracker = new ShellActivationTracker(_time);
-        _attention = new ShellActivationAttentionContributor(_tracker);
+        _attention = ComposeAttention(_tracker);
         var services = new ServiceCollection();
         services.AddSingleton<IShellRegistry>(_registry);
         services.AddSingleton<TimeProvider>(_time);

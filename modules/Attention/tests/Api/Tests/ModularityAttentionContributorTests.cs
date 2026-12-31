@@ -1,13 +1,11 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Elsa.Attention.Core;
-using Elsa.Attention.Api;
 using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.Core.Models;
-using Xunit;
 using Microsoft.Extensions.Time.Testing;
 
-namespace Elsa.Modularity.Tests;
+namespace Elsa.Attention.Api.Tests;
 
 public sealed class ModularityAttentionContributorTests
 {

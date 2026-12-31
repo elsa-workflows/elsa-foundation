@@ -62,7 +62,7 @@ not automatic constitution violations.
 | Locking (distributed lock provider) | [`foundation/Locking/src/FileSystem/EXTENSION_POINTS.md`](foundation/Locking/src/FileSystem/EXTENSION_POINTS.md) |
 | Cluster (membership provider, member report sources and the shared schema dormancy check) | [`foundation/Cluster/src/Core/EXTENSION_POINTS.md`](foundation/Cluster/src/Core/EXTENSION_POINTS.md) |
 | Modularity API (shell feature-management surface; feature-catalog contributors and activation guards) | [`foundation/Modularity/src/Api/EXTENSION_POINTS.md`](foundation/Modularity/src/Api/EXTENSION_POINTS.md) |
-| Attention (contributors and aggregation) | [`modules/Attention/src/Api/EXTENSION_POINTS.md`](modules/Attention/src/Api/EXTENSION_POINTS.md) |
+| Attention (contributors and aggregation) | [`modules/Attention/src/Core/EXTENSION_POINTS.md`](modules/Attention/src/Core/EXTENSION_POINTS.md), [`modules/Attention/src/Api/EXTENSION_POINTS.md`](modules/Attention/src/Api/EXTENSION_POINTS.md) |
 
 ### Expressions
 

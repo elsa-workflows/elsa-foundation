@@ -206,10 +206,17 @@ public sealed class FeatureDormancyReportingTests
         return context.Items["OrdersApi"].ToItem();
     }
 
-    private Task<AttentionContribution> AttentionAsync(params FeatureCatalogItem[] features) =>
-        new ModularityAttentionContributor(new CatalogOf(features), new FakeTimeProvider(Now), _check)
-            .EvaluateAsync(new(new(new ClaimsPrincipal(), null), new(1), new Dictionary<string, string>()))
-            .AsTask();
+    private async Task<AttentionContribution> AttentionAsync(params FeatureCatalogItem[] features)
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IFeatureManagementService>(new CatalogOf(features))
+            .AddSingleton<TimeProvider>(new FakeTimeProvider(Now))
+            .AddSingleton<ISchemaDormancyCheck>(_check);
+        new ModularityAttentionFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        return await Assert.Single(provider.GetServices<IAttentionContributor>())
+            .EvaluateAsync(new(new(new ClaimsPrincipal(), null), new(1), new Dictionary<string, string>()));
+    }
 
     private static SchemaFamilyObservation Observed(string writeVersion) =>
         new(Family, "Tests.Orders", ["1", "2"], writeVersion, writeVersion, false, writeVersion, [], null, Now);
