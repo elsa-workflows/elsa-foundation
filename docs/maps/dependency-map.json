@@ -3608,6 +3608,11 @@
           "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Actors.Testing",
+          "path": "foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.NET.Test.Sdk",
           "version": "18.0.0"
