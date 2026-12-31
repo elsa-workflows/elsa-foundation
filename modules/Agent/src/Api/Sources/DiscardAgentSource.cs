@@ -17,6 +17,7 @@ internal sealed class DiscardAgentSource(IAgentSourceWriter sources) : ApiEndpoi
         options.BodyMode = EndpointBodyMode.RequiredWithContentType;
         options.StrictTypedParsing = true;
     }
+
     public override async Task<bool> HandleAsync(AgentSourceDiscard request, CancellationToken cancellationToken)
     {
         await sources.DiscardAsync(request.AgentId, request.DraftId, request.ExpectedRevision, cancellationToken);
