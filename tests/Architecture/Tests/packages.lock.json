@@ -1928,6 +1928,7 @@
           "CShells.AspNetCore": "[0.0.36, )",
           "CShells.Nuplane": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
+          "Elsa.Locking.Core": "[4.0.0-dev, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Schema": "[4.0.0-dev, )",
           "Nuplane": "[0.0.15, )",

@@ -81,6 +81,8 @@ The host sends all metrics of Elsa, the HTTP requests of ASP.NET Core, and memor
 | Do calls to [external endpoints](../modules/PacedCalls/src/Core/EXTENSION_POINTS.md) pile up? | `elsa.paced_calls.waiting`, `elsa.paced_calls.under_way` | Calls that wait and that are being sent, per `endpoint`. |
 | | `elsa.paced_calls.oldest_age` | How long ago the oldest call without a result was handed over. |
 | | `elsa.paced_calls.closed`, `elsa.paced_calls.paused` | 1 while the endpoint counts as down, and while a person holds its calls. |
+| Are the settings in effect? | `elsa.host.settings.pending` | `1` while the settings files hold something that the shells of this host don't use, or can't be read. |
+| | `elsa.host.shell_reloads` | Reloads of the shells, by `outcome`: `succeeded` or `failed`. |
 
 The hosts share the calls to external endpoints, so each host sends the same values. Take their maximum, not their sum. They are about 15 seconds old. When shells in one host use the same endpoint name, the metrics show the highest value.
 

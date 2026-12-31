@@ -1,6 +1,5 @@
 using CShells.Lifecycle;
 using Elsa.Modularity.Core.Models;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -56,8 +55,10 @@ internal sealed class ShellReplacementGuard(IServiceProvider host,
     /// </summary>
     private void EnsureSettingsAreLoaded(string shell)
     {
-        var files = new SettingsFiles(host.GetRequiredService<IConfiguration>());
-        if (files.AreLoaded())
+        var files = host.GetRequiredService<SettingsFiles>();
+        var settings = files.Read();
+        host.GetRequiredService<ShellReload>().Composing(shell, settings);
+        if (!settings.IsMissing)
             return;
         files.Load();
         // In the words of CShells for a configuration that changes under it, so that the reload is tried again.

@@ -16,7 +16,7 @@ wrong setting or a file that is not valid JSON, the old one keeps serving and th
 
 | Change | How it takes effect |
 |---|---|
-| A feature or feature setting, edited in `shells.json` | At `POST /_module-management/reload` (`Elsa.Foundation.Host`). Editing the file alone reloads nothing. |
+| A feature or feature setting, edited in `shells.json` | At `POST /_module-management/reload` (`Elsa.Foundation.Host`), or [by itself](#reload-when-the-settings-change) when you turn that on. |
 | The same through Studio or `POST /modularity/features/apply` | At once, on the host that answered. When `reloadedShellCount` is `0`, the change is saved but not in effect, and the host log says why. |
 | A new or updated package | [After the reconcile](#hot-reload-after-a-package-change) |
 | Workflow files of `JsonWorkflowReconciliation` | At a reload |
@@ -31,7 +31,7 @@ a reload is refused, and the old shell keeps serving.
 
 Things to know about a reload:
 
-- It reaches one host. In a cluster, reload the hosts one by one, and give each host the same settings.
+- It reaches one host. In a cluster, give each host the same settings and reload the hosts one by one, or let them [do that themselves](#reload-when-the-settings-change).
 - An HTTP caller that waits for the answer of a workflow can get a `503`, because the new shell takes over part of the
   work at once. The same happens when a host joins or leaves a cluster. The run itself goes on.
 - The old shell gets 30 seconds to finish its requests. After that, the new shell or another
@@ -42,10 +42,61 @@ Things to know about a reload:
 - An activity that never returns stays behind in memory with the old shell until the host restarts. If it blocks a thread,
   the host log reports it as critical.
 - An optional settings file that is missing counts as empty. Replace a file in one step instead of deleting it first.
-- A role that is removed from the settings stays in the database.
+- A role that is removed from the settings stays in the database, and a shell that is removed keeps serving until the host restarts.
 
-To replace a file that a container reads, mount its directory. A Kubernetes ConfigMap that is mounted with `subPath`
-never changes in a running pod.
+## Reload when the settings change
+
+Set `Elsa:Shells:ReloadOnSettingsChange` to `true`, and each host reloads its shells when its settings files change. It is off
+by default. Any host with `AddFoundationShellHosting` has it, also the Workbench. The host reads the setting when it starts.
+
+- Every 5 seconds the host reads its settings files itself, because a mounted volume often reports no changes. Once two
+  reads are equal, whoever writes them has finished, and the host reloads.
+- Hosts of a cluster take turns through the shell's [distributed lock](clustering.md), so the others keep serving. Hosts
+  that share no lock may reload at the same time.
+- When a file can't be read or a setting is refused, the old shell keeps serving. The host logs why, and tries the
+  shells that didn't reload again every minute and when the files change.
+- Leave it off for an engine on SQLite, which refuses every reload.
+- What you change through Studio is saved in the host's own shell file, so a setting in the mounted file wins over it.
+- An environment variable still wins over the files, and [some changes still need a restart](#what-needs-a-restart).
+
+In a container, mount a folder with a `shells.json` at `/app/settings`. `Elsa.Foundation.Host` reads
+`settings/shells.json` after its other shell files, so the mounted file only needs the settings that differ. Mount the
+folder and not the file: a single mounted file, or a Kubernetes ConfigMap with `subPath`, never changes in a running container.
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elsa-settings
+data:
+  shells.json: |
+    { "CShells": { "Shells": { "default": { "Features": {
+        "WorkflowsRuntimeHosting": { "JobsPerHost": 32 } } } } } }
+---
+# In the pod template of the deployment
+containers:
+  - name: elsa
+    env:
+      - { name: Elsa__Shells__ReloadOnSettingsChange, value: "true" }
+    volumeMounts:
+      - { name: settings, mountPath: /app/settings, readOnly: true }
+volumes:
+  - name: settings
+    configMap: { name: elsa-settings }
+```
+
+Kubernetes brings a changed ConfigMap to each pod after up to about a minute. Keep passwords and connection strings in a
+Secret. To see on each host whether the change is in effect, send `GET /_module-management/settings` with the management key:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | A short hash of what the files set. Hosts with the same files show the same one. `null` when a file can't be read. |
+| `inEffect` | Whether every active shell uses that version. |
+| `shells` | The version that each active shell uses. `null` when the files changed while it was built. |
+| `lastReload` | When the host last reloaded its shells and whether all of them succeeded, or `null`. A reload after a package change doesn't count. |
+
+The metric `elsa.host.settings.pending` reports the same for [monitoring](../monitoring.md). To decide yourself when a host
+reloads, leave the setting off and send `POST /_module-management/reload` from your own tooling.
 
 ## Hot reload after a package change
 
