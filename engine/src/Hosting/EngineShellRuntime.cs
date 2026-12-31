@@ -129,6 +129,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
             // One rule with the activities: milliseconds or a time span, at most a day.
             ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
             RetryDelay = jobs.DelayAfterFault,
+            RefuseLostJob = jobs.RefuseLostJob,
             DetachedRegisteredWork = true,
             JobPool = jobs.Settings.PoolOf,
             JobQueueIsFull = queue.IsFull,
@@ -692,6 +693,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         if (ConnectionTenantFor(job.Tenant) is null)
             throw new InvalidOperationException("The background job belongs to another shell.");
         var registration = jobs.Find(request.Name) ?? throw new InvalidOperationException($"No module of this host registers the background job '{request.Name}'.");
+        jobs.RefuseLostJob(registration.Name, runId, job.LostAttempts);
         if (await TimeLimited.RunAsync(RunAttemptAsync, request.TimeLimit, cancellationToken) is { } attempt) return await attempt;
         // A job that its host gives back has not failed, however long its code goes on.
         cancellationToken.ThrowIfCancellationRequested();

@@ -116,6 +116,12 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         Category = "Runtime")]
     public int? JobAttempts { get; set; }
 
+    /// <summary>A stopping host that gives a job back counts too, so a low limit also ends long jobs that several deployments interrupt.</summary>
+    [ManifestSetting(DisplayName = "Lost job attempts",
+        Description = "How many attempts of a background job may be lost, because the host died or stopped, before the job fails instead of running again. It keeps a job that ends its host every time from taking down one host after another.",
+        Category = "Runtime", DefaultValue = "10")]
+    public int LostJobAttempts { get; set; } = 10;
+
     /// <summary>The settings of single jobs, by the name of the job. A background activity's job has the name of its activity type.</summary>
     [ManifestSetting(DisplayName = "Jobs",
         Description = "Settings of single background jobs, by job name or activity type: MaxAttempts, FirstDelay and Pool. They cannot turn retries on for a job whose module leaves them off.",
@@ -260,13 +266,15 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         var valueRecording = ValueRecordingLimits();
         if (JobsPerHost < 1 || JobsPerWorkflow < 1)
             throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
+        if (LostJobAttempts < 1)
+            throw new InvalidOperationException("Set LostJobAttempts to 1 or more.");
         if (JobAttempts < 1 || Jobs?.Values.Any(job => job.MaxAttempts < 1 || job.FirstDelay < TimeSpan.Zero) == true)
             throw new InvalidOperationException("Set JobAttempts, and MaxAttempts under Jobs, to 1 or more, and FirstDelay to zero or longer.");
         var pools = JobPools ?? [JobPool.Default];
         if (pools.Length == 0 || !pools.Concat(Jobs?.Values.Select(job => job.Pool).OfType<string>() ?? []).All(JobPool.IsName))
             throw new InvalidOperationException("Name at least one pool in JobPools, or leave it out. A pool name there, and in Pool under Jobs, " +
                 "has 1 to 64 letters, digits, dashes and underscores.");
-        var jobs = new EngineJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase),
+        var jobs = new EngineJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, LostJobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase),
             [.. pools.Select(pool => pool.ToLowerInvariant()).Distinct()]);
         services.AddSingleton(jobs);
         services.AddSingleton<EngineJobs>();

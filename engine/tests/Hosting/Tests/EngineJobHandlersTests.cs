@@ -15,7 +15,7 @@ using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>What a host does with a waiting job that it cannot run.</summary>
+/// <summary>What a host does with a waiting job that it cannot run, or no longer starts.</summary>
 public sealed class EngineJobHandlersTests
 {
     private static readonly JobRegistration Registered = Register();
@@ -32,7 +32,7 @@ public sealed class EngineJobHandlersTests
         {
             ResolveWorkflow = (_, _) => new(NativeExecutableMapper.Map(workflow, EngineHostCapabilities.All, null))
         });
-        var handlers = new EngineJobHandlers(new(new(1, 1, null, new Dictionary<string, JobSettings>(), ["default"]), [Registered], logger),
+        var handlers = new EngineJobHandlers(new(new(1, 1, null, 10, new Dictionary<string, JobSettings>(), ["default"]), [Registered], logger),
             new PersistenceScope(PersistenceScope.DefaultValue), EmbeddedActorTenant.Bind("default"), model, new WorkflowActor([model]), schedules: null);
         var arguments = registered
             ? JsonSerializer.Serialize(new RegisteredWorkRequest(Registered.Name, null, "a", "w", "effect", TimeSpan.FromMinutes(5)))
@@ -45,6 +45,22 @@ public sealed class EngineJobHandlersTests
         Assert.Null(await handlers.FindAsync(job, CancellationToken.None));
 
         Assert.Contains("Acme.SendInvoice", Assert.Single(logger));
+    }
+
+    // The log is all that is left of a job that no activity waits for.
+    [Fact]
+    public void A_job_that_loses_too_many_attempts_is_logged()
+    {
+        var logger = new Messages();
+        var jobs = new EngineJobs(new(1, 1, null, 10, new Dictionary<string, JobSettings>(), ["default"]), [], logger);
+
+        jobs.RefuseLostJob("acme.send-invoice", "run-1", lostAttempts: 9);
+        Assert.Empty(logger);
+        Assert.Throws<InvalidOperationException>(() => jobs.RefuseLostJob("acme.send-invoice", "run-1", lostAttempts: 10));
+
+        var message = Assert.Single(logger);
+        Assert.Contains("acme.send-invoice", message);
+        Assert.Contains("run-1", message);
     }
 
     private sealed class Messages : List<string>, ILogger<EngineJobs>
