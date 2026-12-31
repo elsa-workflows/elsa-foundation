@@ -1,3 +1,5 @@
+using Elsa.Primitives.Contracts;
+using Elsa.Primitives.Identity;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Encryption;
 using Elsa.Secrets.Core.Management.List;
@@ -37,6 +39,9 @@ public static class SecretsCoreServiceCollectionExtensions
         services.AddOptions<SecretsOptions>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<WritableSecretStoreOptions>, WritableStoreSettings>());
         services.TryAddSingleton(TimeProvider.System);
+        // Keep the 11-character tombstone independent of the application's default ID format.
+        services.TryAddKeyedScoped<IIdentityGenerator>(typeof(Secret), (provider, _) =>
+            new ShortIdentityGenerator(provider.GetService<ISystemClock>() ?? new IdentityClock(TimeProvider.System)));
         // Share the in-memory records within one host, never across hosts. A durable provider can replace this store.
         services.TryAddSingleton<ISecretRecordStore, InMemorySecretRecordStore>();
         services.TryAddSingleton<ISecretKeyRing, DefaultSecretKeyRing>();
@@ -88,5 +93,11 @@ public static class SecretsCoreServiceCollectionExtensions
     {
         public void Configure(WritableSecretStoreOptions options) =>
             options.DefaultWritableStoreName = DefaultWritableSecretStore.ResolveName(secrets.Value.DefaultWritableStoreName);
+    }
+
+    // A host can simulate dates before the compact ID epoch without changing the allocation clock.
+    private sealed class IdentityClock(TimeProvider clock) : ISystemClock
+    {
+        public DateTimeOffset UtcNow => clock.GetUtcNow();
     }
 }

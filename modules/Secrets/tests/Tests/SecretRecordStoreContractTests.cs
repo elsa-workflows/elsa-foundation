@@ -3,6 +3,7 @@ using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+using Elsa.Secrets.Tests.Support;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
@@ -14,6 +15,42 @@ public abstract class SecretRecordStoreContractTests
     private static readonly DateTimeOffset Now = new(2026, 7, 18, 12, 0, 0, TimeSpan.Zero);
 
     protected abstract ISecretRecordStore RecordStore { get; }
+
+    [Theory]
+    [InlineData(SecretStatus.Active)]
+    [InlineData(SecretStatus.Deleted)]
+    public async Task A_revision_cannot_be_used_to_save_a_different_identity(SecretStatus status)
+    {
+        var original = ActiveSecret("payments.api");
+        var saved = await RecordStore.SaveAsync(original, null);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
+        Assert.NotNull(saved.Revision);
+        var replacement = ActiveSecret(original.Name);
+        replacement.Status = status;
+
+        var result = await RecordStore.SaveAsync(replacement, saved.Revision);
+
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, result.Status);
+        var stored = await RecordStore.FindWithRevisionAsync(TenantId, original.Name);
+        Assert.NotNull(stored);
+        Assert.Equal(original.Id, stored.Secret.Id);
+        Assert.Equal(saved.Revision, stored.Revision);
+        Assert.Equal(SecretStatus.Active, stored.Secret.Status);
+    }
+
+    [Fact]
+    public async Task Saving_a_blank_identity_leaves_the_original_record_intact()
+    {
+        var original = ActiveSecret("payments.api");
+        Assert.True(await RecordStore.TryAddAsync(original));
+        var stored = await RecordStore.FindWithRevisionAsync(TenantId, original.Name);
+        Assert.NotNull(stored);
+        var invalid = new Secret { TenantId = TenantId, Name = original.Name, Id = " " };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => RecordStore.SaveAsync(invalid, stored.Revision).AsTask());
+
+        Assert.Equal(original.Id, (await RecordStore.FindAsync(TenantId, original.Name))!.Id);
+    }
 
     [Fact]
     public async Task Find_Returns_Deleted_Tombstone()
@@ -297,6 +334,7 @@ public abstract class SecretRecordStoreContractTests
         DateTimeOffset? expiresAt = null,
         IList<SecretVersion>? versions = null) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = TenantId,
         Name = name,
         DisplayName = displayName ?? name,

@@ -7,6 +7,7 @@ using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -213,6 +214,7 @@ public sealed class PostgreSqlEfSecretRecordStoreTests(PostgresContainerFixture 
         DateTimeOffset? expiresAt = null,
         string? scope = null) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = tenantId,
         Name = name,
         DisplayName = displayName ?? name,

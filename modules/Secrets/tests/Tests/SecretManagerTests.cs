@@ -1,3 +1,4 @@
+using Elsa.Primitives.Contracts;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
@@ -216,6 +217,7 @@ public sealed class SecretManagerTests : IDisposable
         var tenantId = SecretKeyLimit.TenantId;
         var limit = SecretKeyLimit.NameLength;
         var atLimit = await CreateEncryptedAsync(new string('a', limit), tenantId: tenantId);
+        Assert.Equal(SecretKeyLimit.SecretIdLength, atLimit.Id.Length);
         SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
         Assert.True(await _manager.DeleteAsync(tenantId, atLimit.Name));
 
@@ -284,6 +286,7 @@ public sealed class SecretManagerTests : IDisposable
     {
         await _recordStore.TryAddAsync(new Secret
         {
+            Id = SecretTestIds.Next(),
             TenantId = TenantId,
             Name = "empty.secret",
             DisplayName = "empty.secret",
@@ -302,6 +305,7 @@ public sealed class SecretManagerTests : IDisposable
     {
         await _recordStore.TryAddAsync(new Secret
         {
+            Id = SecretTestIds.Next(),
             TenantId = TenantId,
             Name = "expiring.secret",
             DisplayName = "expiring.secret",
@@ -411,6 +415,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
     private static readonly DateTimeOffset RotatedNow = CreatedNow.AddDays(1);
 
     private readonly FakeTimeProvider _timeProvider = new(CreatedNow);
+    private readonly TestIdentities _identities = new();
     private readonly DelayedAuditSink _audit;
     private readonly ServiceProvider _provider;
     private readonly ISecretManager _manager;
@@ -426,6 +431,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
         _audit = new DelayedAuditSink(_timeProvider);
         var services = new ServiceCollection()
             .AddSingleton<ISecretAuditSink>(_audit)
+            .AddKeyedSingleton<IIdentityGenerator>(typeof(Secret), _identities)
             .AddSingleton<TimeProvider>(_timeProvider)
             .AddSecrets(configuration);
         _provider = services.BuildServiceProvider();
@@ -433,8 +439,22 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
         _recordStore = _provider.GetRequiredService<ISecretRecordStore>();
     }
 
+    [Theory]
+    [InlineData(' ', 1)]
+    [InlineData('x', SecretNameConstraints.MaximumIdLength + 1)]
+    public async Task Creation_rejects_an_id_that_cannot_be_used_on_deletion(char character, int length)
+    {
+        const string name = "payments.api";
+        _identities.NextId = new string(character, length);
+        var request = new CreateSecretRequest { Name = name, Value = "example" };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await _manager.CreateAsync(TenantId, request));
+
+        Assert.Null(await _recordStore.FindAsync(TenantId, name));
+    }
+
     [Fact]
-    public async Task CreateAsync_Sets_CreatedAt_From_TimeProvider_Not_UnixEpoch()
+    public async Task Creation_uses_the_configured_clock_and_allocates_the_id_once()
     {
         var created = await _manager.CreateAsync(TenantId, new CreateSecretRequest
         {
@@ -445,9 +465,11 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
         });
 
         Assert.Equal(CreatedNow, created.CreatedAt);
-        Assert.NotEqual(DateTimeOffset.UnixEpoch, created.CreatedAt);
+        Assert.Equal("test-000001", created.Id);
 
         var stored = (await _recordStore.FindAsync(TenantId, "payments.api"))!;
+        Assert.Equal(created.Id, stored.Id);
+        Assert.Equal(1, _identities.Count);
         Assert.Equal(CreatedNow, stored.CreatedAt);
         var version = Assert.Single(stored.Versions);
         Assert.Equal(CreatedNow, version.CreatedAt);
@@ -582,6 +604,18 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
     }
 
     public void Dispose() => _provider.Dispose();
+
+    private sealed class TestIdentities : IIdentityGenerator
+    {
+        public int Count { get; private set; }
+        public string? NextId { get; set; }
+
+        public string Generate()
+        {
+            Count++;
+            return NextId ?? $"test-{Count:D6}";
+        }
+    }
 
     private sealed class DelayedAuditSink(FakeTimeProvider clock) : ISecretAuditSink
     {

@@ -231,6 +231,7 @@ internal static class Program
         var identity = LongNonAsciiIdentity();
         await recordStore.TryAddAsync(new Secret
         {
+            Id = "package-id",
             TenantId = TenantId,
             Name = "identity.package-feed",
             DisplayName = "Package feed identity",
