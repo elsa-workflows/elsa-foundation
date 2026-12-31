@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Serialization;
+namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
 internal static class SecretsEfJson
 {
