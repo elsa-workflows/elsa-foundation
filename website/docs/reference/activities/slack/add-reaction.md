@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Slack.AddReaction` |
 | Category | Slack |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -14,9 +14,9 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Channel | `Channel` | String | No |  |  |
-| Message ts | `Ts` | String | No |  |  |
-| Emoji name | `EmojiName` | String | No |  | Emoji name without colons. Requires reactions:write. |
+| Channel | `Channel` | String | Yes |  |  |
+| Message ts | `Ts` | String | Yes |  |  |
+| Emoji name | `EmojiName` | String | Yes |  | Emoji name without colons. Requires reactions:write. |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs

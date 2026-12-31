@@ -23,7 +23,7 @@ registrations, so a page says what a host with those features offers. It keeps n
 | The engine's own steps, such as Set Variable | The design API's `IBuiltInAuthoringDescriptorProvider` | `ActivityReader.cs` |
 | Whether publication refuses the activity | `ActivityRegistration.Unavailable`, on a host that has every capability | `ActivityReader.cs` |
 | Default when an input is not set | The default that the input declares, then the value the class gives the property, then the time limit of `[Background]` | `ActivityReader.cs`, `EngineRules.Defaults` |
-| How it runs, and its timeout | The descriptor's kind, `WaitsOnTimerOnly` and `Background`; the longest timeout is `BoundedTimeout.OneDay` | `EngineRules.cs` |
+| How it runs, and its timeout | The descriptor's kind and `Background`; the longest timeout is `BoundedTimeout.OneDay` | `EngineRules.cs` |
 | Whether it can start a workflow | The descriptor's `IsTrigger`, and the `CanStartWorkflow` input | `ActivityReader.cs` |
 
 ### What the registration does not hold

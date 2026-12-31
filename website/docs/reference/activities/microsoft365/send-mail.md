@@ -5,16 +5,17 @@
 |---|---|
 | Type key | `Microsoft365.SendMail` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 2.1.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
-| Runs | Within the workflow's turn |
+| Runs | As a background job. Meanwhile, the run can still receive a cancel or a timer |
+| Timeout | none. When the timeout passes, the activity faults |
 
 ## Inputs
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| To | `To` | String | No |  | Comma-separated addresses, or a JSON array. Requires Mail.Send. |
+| To | `To` | String | Yes |  | Comma-separated addresses, or a JSON array. Requires Mail.Send. |
 | Cc | `Cc` | String | No |  | Comma-separated addresses, or a JSON array. |
 | Bcc | `Bcc` | String | No |  | Comma-separated addresses, or a JSON array. |
 | Subject | `Subject` | String | No |  |  |
@@ -22,6 +23,7 @@
 | Body type | `BodyType` | String | No |  | Text or HTML. Default Text. |
 | Save to sent items | `SaveToSentItems` | Boolean | No | `true` |  |
 | User id | `UserId` | String | No |  | User id or UPN for a shared mailbox the signed-in user can access. Default /me. |
+| If uncertain | `IfUncertain` | Elsa.Integrations.Sdk.Delivery.UncertainDelivery | No | `SendAgain` | What to do when a crash or a lost answer leaves it unclear whether the message was sent. Options: `SendAgain` (Send Again), `Fail`, `ContinueAsUnknown` (Continue As Unknown). |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
@@ -32,5 +34,6 @@ None.
 ## Outcomes
 
 - Done
+- Unknown
 
 [All activities](../README.md)

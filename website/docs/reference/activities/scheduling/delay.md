@@ -8,7 +8,7 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Scheduling` |
 | Can start a workflow | No |
-| Runs | Waits for a timer of the run |
+| Runs | Waits until what it waits for arrives |
 
 ## Inputs
 

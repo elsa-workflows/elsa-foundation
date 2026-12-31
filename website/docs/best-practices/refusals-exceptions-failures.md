@@ -66,14 +66,17 @@ Do not try to draw everything that can happen. Draw a path only if somebody acts
 |---|---|
 | A refusal or an exception | An outcome of the activity or the reusable activity, with a business name |
 | A failure | A fault. The host opens an incident for the operator. **[Fault](../reference/activities/primitives/fault.md)** raises one on purpose |
-| What a failure does to the run | The incident strategy of the workflow. **Fault** ends the run. **Continue with incidents** stops only the path of the failed step |
-| Repeats | Inside the activity. The platform team decides which failures an activity repeats, and how often. **[Send HTTP Request](../reference/activities/http/send-http-request.md)** does not repeat a call |
+| What a failure does to the run | The incident strategy of the workflow. **Fault** ends the run. **Continue with incidents** stops only the path of the failed step. **Wait for retry** holds the failed step until an operator retries it |
+| Repeats | Inside the activity. The platform team decides which failures an activity repeats, and how often. **[Send HTTP Request](../reference/activities/http/send-http-request.md)** does not repeat a call. A call without an answer is an outcome there, unless you turn on **Fail when the request fails** |
 | The edge of the process | An outer workflow that starts the work with **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)** and waits. **Faulted** and **Cancelled** are paths there |
-| Protect a long case | The same form for one risky step. The inner run can fault, and the long run continues on the path **Faulted** |
+| Protect a long case, and a person can repair the cause | The incident strategy **Wait for retry** |
+| Protect a long case, and the business needs another path | An outer workflow for one risky step. The inner run can fault, and the long run continues on the path **Faulted** |
 
 Give the inner workflow the incident strategy **Fault**. With **Continue with incidents**, a run with a failed step still ends as **Completed**. If the inner workflow cannot start, **Dispatch Workflow** itself faults. Then no path runs, and an operator must inform the caller.
 
-After the strategy **Fault** ends a run, an operator cannot continue it at the failed step. So a long case needs this protection. See [Operate and recover runs](../solution/operate-and-recover.md).
+After the strategy **Fault** ends a run, an operator cannot continue it at the failed step. So a long case needs protection.
+
+With **Wait for retry**, completed steps do not run again. The failed step runs again from its start, so it must be safe to repeat. Until the retry, nobody who waits for the result hears anything. Some failures still end the run, such as a **Fault** step. See [Operate and recover runs](../solution/operate-and-recover.md).
 
 ### Building blocks to ask for
 

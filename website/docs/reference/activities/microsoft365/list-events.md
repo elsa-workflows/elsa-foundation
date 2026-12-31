@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Microsoft365.ListEvents` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |

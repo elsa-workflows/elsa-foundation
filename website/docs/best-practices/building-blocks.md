@@ -114,7 +114,7 @@ A rule that refuses a new case while another one is open. Elsa 4 calls it an act
 
 ## Reaction to a failure
 
-What Elsa does with a case after a step fails. Elsa 4 calls it an incident strategy. It has two: **Fault** and **Continue with incidents**.
+What Elsa does with a case after a step fails. Elsa 4 calls it an incident strategy. It has three: **Fault**, **Continue with incidents** and **Wait for retry**.
 
 - **Ask for it when:** none of the forms below fits. They answer most needs.
 - **Add to your request:** what the business does after the failure, and who does it.
@@ -126,6 +126,7 @@ What Elsa does with a case after a step fails. Elsa 4 calls it an incident strat
 | You want | Use |
 |---|---|
 | To repeat a step | Ask for more attempts inside the [integration activity](#integration-activity) |
+| A person who repairs the cause, and then the case continues | The ready strategy **Wait for retry** |
 | Another path after a failure | Ask for an answer, such as "Not available" |
 | To inform somebody, or to undo | An outer workflow. See [Separate refusals, exceptions and failures](refusals-exceptions-failures.md) |
 | A signal to the team that repairs | Ask the platform team for an alert on incidents |

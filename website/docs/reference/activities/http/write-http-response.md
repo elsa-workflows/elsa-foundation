@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Elsa.WriteHttpResponse` |
 | Category | Http |
-| Version | 1.2.0 |
+| Version | 1.2.1 |
 | Package | `Elsa.Activities.Http` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -14,9 +14,9 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Status Code | `StatusCode` | Int32 | No | `200` |  |
+| Status Code | `StatusCode` | Int32 | No | `200` | Options: `200` (200 OK), `201` (201 Created), `202` (202 Accepted), `204` (204 No Content), `301` (301 Moved Permanently), `302` (302 Found), `304` (304 Not Modified), `400` (400 Bad Request), `401` (401 Unauthorized), `403` (403 Forbidden), `404` (404 Not Found), `409` (409 Conflict), `422` (422 Unprocessable Content), `429` (429 Too Many Requests), `500` (500 Internal Server Error), `502` (502 Bad Gateway), `503` (503 Service Unavailable), `504` (504 Gateway Timeout). |
 | Body | `Body` | System.Text.Json.JsonElement? | No |  |  |
-| Content Type | `ContentType` | String | No |  |  |
+| Content Type | `ContentType` | String | No |  | Options: `application/json`, `application/problem+json`, `text/plain`, `text/html`, `text/csv`, `application/xml`. |
 | Headers | `Headers` | Dictionary of Array of String | No |  |  |
 
 ## Outputs

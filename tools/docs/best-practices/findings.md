@@ -20,12 +20,11 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 | An input of Create User Task that comes from the data of the run | `give-work-to-people.md`, `set-the-boundaries.md` |
 | A scope activity with child activities that has a connection or credential input | `protect-an-item.md`, `refusals-exceptions-failures.md` |
 | Evaluate Decision inputs from a variable, a step result or an expression | `keep-rules-out-of-the-flow.md`, `solution/caller-identity.md` |
-| Retry on an incident of any step. Only a failed item of Bulk Dispatch Workflows with "Retry failed items" waits for an operator | `solution/operate-and-recover.md` |
 | Send HTTP Request with an OAuth 2 connection. The host publishes the workflow, and the step faults | `solution/call-a-system.md` |
 | A record of who did an operator action, when and why | `solution/operate-and-recover.md` |
 | Input checks and defaults when an HTTP Endpoint or an Event starts a workflow | `solution/validate-input.md` |
 | Evaluate Decision in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or Dispatch Workflow starts | `keep-rules-out-of-the-flow.md`, `split-a-process.md`, `set-the-boundaries.md`, `evidence-and-measures.md`, `give-work-to-people.md`, `solution/caller-identity.md`, `solution/configuration.md`, `change-with-open-cases.md` |
-| Incident strategies other than Fault and ContinueWithIncidents | `refusals-exceptions-failures.md`, `solution/operate-and-recover.md` |
+| Incident strategies other than Fault, ContinueWithIncidents and WaitForRetry | `refusals-exceptions-failures.md`, `solution/operate-and-recover.md` |
 
 ## 2. Access
 

@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Elsa.BulkDispatchWorkflows` |
 | Category | Runtime |
-| Version | 1.1.0 |
+| Version | 1.1.1 |
 | Package | `Elsa.Activities.DispatchWorkflow.Runtime` |
 | Can start a workflow | No |
 | Runs | Runs its child activities |

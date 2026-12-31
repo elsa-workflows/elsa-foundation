@@ -7,7 +7,7 @@ The reference has three kinds of readers. Workflow engineers read the facts of a
 
 ## What it holds
 
-- [Activities](activities/README.md): each activity that you can place in a workflow, 57 in all, by category. Each page gives the type key, the category, the version, the inputs, the outputs and the outcomes. It also says if the activity can start a workflow.
+- [Activities](activities/README.md): each activity that you can place in a workflow, 58 in all, by category. Each page gives the type key, the category, the version, the inputs, the outputs and the outcomes. It also says if the activity can start a workflow.
 
 ## Where the pages come from
 

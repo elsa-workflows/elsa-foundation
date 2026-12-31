@@ -44,7 +44,7 @@ The record of a fault on a run, for the operator. It tells which step faulted, w
 
 ## Incident strategy
 
-The setting on a workflow that decides what a fault does to the run. The run stops. Or the host records the incident, the faulted step ends with no outcome, and the other paths of the run go on.
+The setting on a workflow that decides what a fault does to the run. The run stops. Or the host records the incident, the faulted step ends with no outcome, and the other paths of the run go on. Or the failed step waits until an operator retries it.
 
 ## Operation key
 

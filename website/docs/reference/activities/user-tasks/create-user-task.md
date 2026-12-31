@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Elsa.CreateUserTask` |
 | Category | User Tasks |
-| Version | 2.0.2 |
+| Version | 2.0.3 |
 | Package | `Elsa.UserTasks` |
 | Can start a workflow | No |
 | Runs | Waits until what it waits for arrives |

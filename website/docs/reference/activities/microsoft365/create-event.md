@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Microsoft365.CreateEvent` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -14,7 +14,7 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Subject | `Subject` | String | No |  | Requires Calendars.ReadWrite. |
+| Subject | `Subject` | String | Yes |  | Requires Calendars.ReadWrite. |
 | Start | `Start` | DateTimeOffset | Yes |  |  |
 | End | `End` | DateTimeOffset | Yes |  |  |
 | Time zone | `TimeZone` | String | No |  | Windows or IANA time zone. Default UTC. Start and End are converted into this zone before they are sent. |
@@ -29,7 +29,15 @@
 
 Result type: Elsa.Integrations.Connectors.Microsoft365.GraphEvent.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| ID | `Id` | String |  |
+| Subject | `Subject` | String |  |
+| Start | `Start` | DateTimeOffset? |  |
+| End | `End` | DateTimeOffset? |  |
+| Time Zone | `TimeZone` | String |  |
+| Location | `Location` | String |  |
+| Web Link | `WebLink` | String |  |
 
 ## Outcomes
 

@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\..\..\modules\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
     <ProjectReference Include="..\..\..\..\modules\Integrations\src\Connectors\Microsoft365\Elsa.Integrations.Connectors.Microsoft365.csproj" />
     <ProjectReference Include="..\..\..\..\modules\Integrations\src\Connectors\Slack\Elsa.Integrations.Connectors.Slack.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\PacedCalls\src\Elsa.PacedCalls\Elsa.PacedCalls.csproj" />
     <ProjectReference Include="..\..\..\..\modules\UserTasks\src\Elsa.UserTasks\Elsa.UserTasks.csproj" />
   </ItemGroup>
 

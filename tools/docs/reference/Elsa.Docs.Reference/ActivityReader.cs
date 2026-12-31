@@ -293,7 +293,7 @@ internal static class ActivityReader
     {
         var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (informational is not null)
-            return informational;
+            return informational.Split('+')[0]; // The catalog leaves out build metadata too.
         var version = assembly.GetName().Version!;
         return $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
     }

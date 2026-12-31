@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Microsoft365.DownloadFile` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -25,7 +25,11 @@
 
 Result type: Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| File Name | `FileName` | String |  |
+| Content Type | `ContentType` | String |  |
+| Content | `Content` | Array of Byte |  |
 
 ## Outcomes
 

@@ -64,6 +64,12 @@ This page lists each activity that you can place in a workflow, in the categorie
 | [Send Mail](microsoft365/send-mail.md) | `Microsoft365.SendMail` |  |
 | [Upload File](microsoft365/upload-file.md) | `Microsoft365.UploadFile` |  |
 
+## Paced calls
+
+| Activity | Type key | Description |
+|---|---|---|
+| [Send Paced Call](paced-calls/send-paced-call.md) | `Elsa.SendPacedCall` |  |
+
 ## Primitives
 
 | Activity | Type key | Description |

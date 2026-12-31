@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Microsoft365.GetUser` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -14,7 +14,7 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| User id | `UserId` | String | No |  | User id or UPN. A 404 returns Found=false. Requires User.ReadBasic.All. |
+| User id | `UserId` | String | Yes |  | User id or UPN. A 404 returns Found=false. Requires User.ReadBasic.All. |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
@@ -22,7 +22,10 @@
 
 Result type: Elsa.Integrations.Connectors.Microsoft365.GraphUserLookupResult.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| Found | `Found` | Boolean |  |
+| User | `User` | Elsa.Integrations.Connectors.Microsoft365.GraphUser |  |
 
 ## Outcomes
 

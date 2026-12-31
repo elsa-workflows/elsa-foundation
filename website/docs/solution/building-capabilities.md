@@ -42,7 +42,7 @@ This page is for the platform team: the people who build the building blocks tha
 
 The default host refuses to publish a workflow with an installed activity that no composed feature registers. An installed activity that runs in the background, or that has a connection or credential input, runs. Its connection or secret resolves only when the host composes connections and secret resolution. An installed activity with child activities runs if it derives from `CompositeActivity` and you register it with `AddActivity`. It must run in the turn, and it must not have a connection or credential input. The pages of the best-practices guide describe these activities in their designed form. They mark the capability *Not yet run by the default host*.
 
-The default host runs only the incident strategies **Fault** and **ContinueWithIncidents**. It refuses to publish a workflow with a strategy that you register yourself.
+The default host runs only the incident strategies **Fault**, **ContinueWithIncidents** and **WaitForRetry**. It refuses to publish a workflow with a strategy that you register yourself.
 
 ## What the modelling practices ask of you
 

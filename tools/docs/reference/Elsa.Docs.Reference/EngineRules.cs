@@ -32,6 +32,7 @@ internal static class EngineRules
         new Elsa.Activities.Bpmn.ActivitiesBpmnFeature(),
         new Elsa.Activities.Http.ActivitiesHttpFeature(),
         new Elsa.Decisions.Workflows.DecisionsWorkflowsFeature(),
+        new Elsa.PacedCalls.PacedCallsFeature(),
         new Elsa.UserTasks.UserTasksRuntimeFeature(),
     ];
 
@@ -76,7 +77,6 @@ internal static class EngineRules
     public static string Runs(ActivityDescriptor descriptor) => descriptor switch
     {
         { Background: not null } => "As a background job. Meanwhile, the run can still receive a cancel or a timer",
-        { WaitsOnTimerOnly: true } => "Waits for a timer of the run",
         { Kind: ActivityKind.Waiting } => "Waits until what it waits for arrives",
         { Kind: ActivityKind.Composite } => "Runs its child activities",
         _ => "Within the workflow's turn",

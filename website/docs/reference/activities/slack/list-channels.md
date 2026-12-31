@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Slack.ListChannels` |
 | Category | Slack |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |

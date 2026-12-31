@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Slack.UploadFile` |
 | Category | Slack |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -15,7 +15,7 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Channel | `Channel` | String | No |  | Channel to share the file into. |
-| Filename | `Filename` | String | No |  |  |
+| Filename | `Filename` | String | Yes |  |  |
 | Content | `Content` | Array of Byte | No |  | File bytes. The upload POST to Slack's returned URL does not send the connection Authorization header. |
 | Title | `Title` | String | No |  |  |
 | Initial comment | `InitialComment` | String | No |  |  |
@@ -26,7 +26,9 @@
 
 Result type: Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| File Ids | `FileIds` | List of String |  |
 
 ## Outcomes
 

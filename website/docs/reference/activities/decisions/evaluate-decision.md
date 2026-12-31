@@ -22,7 +22,17 @@
 
 Result type: Elsa.Decisions.Core.DecisionEvaluation.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| Status | `Status` | String |  |
+| Decision ID | `DecisionId` | String |  |
+| Content Hash | `ContentHash` | String |  |
+| Profile ID | `ProfileId` | String |  |
+| Semantics ID | `SemanticsId` | String |  |
+| Result | `Result` | System.Text.Json.JsonElement |  |
+| Trace | `Trace` | List of Elsa.Decisions.Core.DecisionRuleTrace |  |
+| Diagnostics | `Diagnostics` | List of Elsa.Decisions.Core.DecisionDiagnostic |  |
+| Operations | `Operations` | Int32 |  |
 
 ## Outcomes
 

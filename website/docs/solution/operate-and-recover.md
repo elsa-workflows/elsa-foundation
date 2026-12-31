@@ -36,6 +36,7 @@ flowchart LR
 |---|---|
 | Later steps depend on the failed step | Incident strategy **Fault**: the run ends as Faulted at the step that failed, with an incident |
 | The remaining work does not depend on the failed step | Incident strategy **Continue with incidents** |
+| A person can repair the cause, and the case must then continue | Incident strategy **Wait for retry**: the failed step waits until an operator retries it |
 | The case must end for a business reason | A business path in the diagram, such as "Withdraw application" |
 | A run must stop, and the workflow has no business path for it | **Cancel run** by an operator |
 
@@ -61,10 +62,10 @@ flowchart LR
 The [workflow engineer](../glossary.md#workflow-engineer):
 
 1. Choose the [incident strategy](../glossary.md#incident-strategy) in the **Properties** of the workflow, under **Failure handling**, field **Incident strategy**.
-2. If later steps depend on the failed step, choose **Fault**. Choose **Continue with incidents** only if the remaining work does not depend on the failed step. With "Use host default", the host makes the choice. Write the reason for the choice in the description of the workflow.
+2. If later steps depend on the failed step, choose **Fault**. Choose **Continue with incidents** only if the remaining work does not depend on the failed step. Choose **Wait for retry** if an operator must continue the same run after the repair. It needs the persistence mode Balanced or Durable. With "Use host default", the host makes the choice. Write the reason for the choice in the description of the workflow.
 3. Do not draw a retry loop. Do not draw a path that reports a failure to the operator. The incident is the report.
 4. On **Send HTTP Request**, set **Timeout** to the time that the business can wait for this call. If you set nothing, it is 60 seconds. If the business wants 60 seconds, write that in the description of the step.
-5. Connect the **Timeout** and **Failed** outcomes only if the business has a different path for them. If it has none, end them with **Fault**. Then the host opens an incident.
+5. Connect the **Timeout** and **Failed** outcomes only if the business has a different path for them. If it has none, turn on **Fail when the request fails**. Then the step faults, and the incident strategy applies.
 6. Before you depend on recovery, make each step safe to repeat. A write carries an [operation key](../glossary.md#operation-key) that the other system recognises. See [Stay consistent across systems](../best-practices/stay-consistent.md).
 7. If a later failure must undo a write, use the form with two workflows in [Stay consistent across systems](../best-practices/stay-consistent.md). The default host does not run **Compensation Scope** yet.
 8. Give a long workflow its own business path to stop a case, for example "Withdraw application". To end a case is a business decision, so it belongs in the diagram. See [Plan for cancellation and changes of mind](../best-practices/cancel-and-change.md).
@@ -75,7 +76,7 @@ The operator:
 1. Open the list of runs each working day. Use **Needs attention**. Or set the filter **Status** to Faulted.
 2. Open the run. The **Timeline** shows the committed steps. The **Issues** tab lists the incidents. **Open incident details** shows a next step, the message and the technical details.
 3. Repair the cause first: the system that was not available, the connection or the data.
-4. If the incident offers **Retry**, use it. It does so for a failed item of **Bulk Dispatch Workflows** with **Retry failed items** on. With the incident strategy **Fault**, any other fault ends the run. Check which writes that run did. Then start the case again, or complete it by hand.
+4. If the incident offers **Retry**, use it. It does so for a failed step under **Wait for retry**. It also does so for a failed item of **Bulk Dispatch Workflows** with **Retry failed items** on. To retry several runs at once, select them in the Runs list. With the incident strategy **Fault**, any other fault ends the run. Check which writes that run did. Then start the case again, or complete it by hand.
 5. A compensation that waits for a person offers **Retry**, **Resolve…** and **Abandon recovery…**. Give a reason for each. The reason stays on the run.
 6. If a run shows "This run is parked", choose **Recover**.
 7. A running or suspended run must sometimes stop. To stop it, choose **Cancel run** in the header of the run. Or choose it in the row menu of the Runs list. Then confirm.
@@ -95,7 +96,7 @@ These actions need the `workflows/runtime:manage` permission. To read runs, you 
 | Operation keys that each write gives to the other system | Connector activity | An operator retries a run, and the customer gets two letters |
 | A warning when a run faults, when an incident stays open or when the host parks a run | Report | The operator learns about a faulted run from the customer. Or faulted runs are weeks old |
 | A runbook for each fault code: what it means, who repairs it, and if a retry helps | Agreement | Recovery depends on one person |
-| An incident strategy for fault categories that need an answer other than stop or continue | Host setting | Neither Fault nor Continue with incidents fits a category of failure |
+| An incident strategy for fault categories that need an answer other than stop, continue or wait for a retry | Host setting | None of the three ready strategies fits a category of failure |
 | The reply deadline of HTTP endpoints, and how long the host keeps finished, cancelled and faulted runs | Host setting | Callers wait too long for an answer. Or a person removes old runs by hand |
 | Roles that give the operator `workflows/runtime:manage` without the right to change or publish workflows | Permission | The people who recover runs can also change the workflow |
 
@@ -103,7 +104,7 @@ When you ask for a connector activity, say which failures of the system can pass
 
 ## Elsa 4 capabilities used
 
-- **Incident strategies Fault and Continue with incidents**: chosen for each workflow under Failure handling, with a host default. The choice is part of the published version.
+- **Incident strategies Fault, Continue with incidents and Wait for retry**: chosen for each workflow under Failure handling, with a host default. The choice is part of the published version.
 - **Other incident strategies**: a strategy built in code for specific fault categories, which you choose like the built-in strategies. *Not yet run by the default host.*
 - **Incidents**: each has a status, Open or Blocking, a severity, a failure type, a message and the activity that it belongs to. A blocking incident needs a person.
 - **Run statuses**: Running, Suspended, Completed, Faulted, Cancelled.
@@ -114,11 +115,11 @@ When you ask for a connector activity, say which failures of the system can pass
 - **Operator actions**: Cancel and Recover.
 - **Operator action records**: the host records who did each action, when and why. *Not yet run by the default host.*
 - **Retry of a failed item**: with **Retry failed items** on, a **Bulk Dispatch Workflows** step waits at the failed item, and an operator retries it. It needs the persistence mode Balanced or Durable.
-- **Retry on an incident of any step**: a run that faulted waits at the failed step, and an operator retries it. *Not yet run by the default host.*
+- **Retry of a failed step**: under **Wait for retry**, the failed step waits with its input values, and an operator retries it. The run shows the attempts. It needs the persistence mode Balanced or Durable.
 - **Compensation operator actions**: Retry, Resolve and Abandon recovery on a waiting compensation. *Not yet run by the default host.*
 - **Cancel run**: an operator cancels a running or suspended run from the header of the run, from the Runs list or through the API.
 - **Park and recovery**: a parked run keeps its state and its deliveries. Recover continues it. The retention rule does not remove parked runs.
-- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: has a Timeout input and the outcomes Done, Failed, Timeout and ResponseTooLarge. With expected status codes, each code is an outcome and "Unmatched status code" replaces Done. It does not retry a failed call.
+- **[Send HTTP Request](../reference/activities/http/send-http-request.md)**: has a Timeout input and the outcomes Done, Failed, Timeout and ResponseTooLarge. With expected status codes, each code is an outcome and "Unmatched status code" replaces Done. It does not retry a failed call. With **Fail when the request fails** on, it faults instead of the outcomes Failed, Timeout and Unmatched status code.
 - **[Dispatch Workflow](../reference/activities/runtime/dispatch-workflow.md)**: if the parent waits for a child run, the host cancels the child run with its parent.
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: retries a failed compensation automatically, with a set number of attempts and back-off, before it asks an operator. *Not yet run by the default host.*
 - **[HTTP Endpoint reply deadline](../reference/activities/http/http-endpoint.md)**: a host setting of 30 seconds by default. If a run does not answer in time, the caller gets 408.

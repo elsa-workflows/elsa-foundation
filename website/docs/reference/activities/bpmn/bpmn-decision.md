@@ -24,7 +24,9 @@ BPMN Decision is intended for a gateway in a BPMN Process.
 
 Result type: Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| Outcome | `Outcome` | String |  |
 
 ## Outcomes
 

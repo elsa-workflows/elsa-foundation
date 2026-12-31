@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Slack.LookupUserByEmail` |
 | Category | Slack |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -14,14 +14,17 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Email | `Email` | String | No |  | Requires users:read and users:read.email. |
+| Email | `Email` | String | Yes |  | Requires users:read and users:read.email. |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
 Result type: Elsa.Integrations.Connectors.Slack.SlackUserLookupResult.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| Found | `Found` | Boolean |  |
+| User | `User` | Elsa.Integrations.Connectors.Slack.SlackUser |  |
 
 ## Outcomes
 

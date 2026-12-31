@@ -20,11 +20,12 @@ Sends an outbound HTTP request and captures the response.
 | URL | `Url` | System.Uri | Yes |  |  |
 | Method | `Method` | String | No | `GET` | Options: `GET`, `POST`, `PUT`, `DELETE`, `HEAD`. |
 | Content | `Content` | String | No |  |  |
-| Content Type | `ContentType` | String | No | `text/plain` | Options: `text/plain`, `application/json`. |
+| Content Type | `ContentType` | String | No | `text/plain` | Options: `text/plain`, `application/json`, `application/x-www-form-urlencoded`, `application/xml`. |
 | Request Headers | `RequestHeaders` | Dictionary of Array of String | No |  |  |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
-| Expected Status Codes | `ExpectedStatusCodes` | List of Int32 | No |  |  |
+| Expected Status Codes | `ExpectedStatusCodes` | List of Int32 | No |  | Options: `200` (200 OK), `201` (201 Created), `202` (202 Accepted), `204` (204 No Content), `301` (301 Moved Permanently), `302` (302 Found), `304` (304 Not Modified), `400` (400 Bad Request), `401` (401 Unauthorized), `403` (403 Forbidden), `404` (404 Not Found), `409` (409 Conflict), `422` (422 Unprocessable Content), `429` (429 Too Many Requests), `500` (500 Internal Server Error), `502` (502 Bad Gateway), `503` (503 Service Unavailable), `504` (504 Gateway Timeout). |
 | Timeout | `Timeout` | TimeSpan? | No | `00:01:00` |  |
+| Fail when the request fails | `FailWhenRequestFails` | Boolean | No | `false` | Fail instead of choosing an outcome when there is no answer, or a status that is not expected (by default, not 2xx). The response is not kept. The workflow's incident strategy then applies. |
 
 ## Outputs
 

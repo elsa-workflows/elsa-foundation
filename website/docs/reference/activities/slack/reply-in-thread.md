@@ -5,30 +5,36 @@
 |---|---|
 | Type key | `Slack.ReplyInThread` |
 | Category | Slack |
-| Version | 1.0.0 |
+| Version | 2.1.1 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
-| Runs | Within the workflow's turn |
+| Runs | As a background job. Meanwhile, the run can still receive a cancel or a timer |
+| Timeout | none. When the timeout passes, the activity faults |
 
 ## Inputs
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Channel | `Channel` | String | No |  |  |
-| Thread ts | `ThreadTs` | String | No |  |  |
+| Channel | `Channel` | String | Yes |  |  |
+| Thread ts | `ThreadTs` | String | Yes |  |  |
 | Text | `Text` | String | No |  |  |
 | Blocks | `Blocks` | String | No |  | Slack Block Kit JSON array. |
 | Reply Broadcast | `ReplyBroadcast` | Boolean? | No |  |  |
+| If uncertain | `IfUncertain` | Elsa.Integrations.Sdk.Delivery.UncertainDelivery | No | `SendAgain` | What to do when a crash or a lost answer leaves it unclear whether the message was sent. Options: `SendAgain` (Send Again), `Fail`, `ContinueAsUnknown` (Continue As Unknown). |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
 Result type: Elsa.Integrations.Connectors.Slack.SlackMessageResult.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| Channel | `Channel` | String |  |
+| Ts | `Ts` | String |  |
 
 ## Outcomes
 
 - Done
+- Unknown
 
 [All activities](../README.md)

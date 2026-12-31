@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Slack.UpdateMessage` |
 | Category | Slack |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -14,8 +14,8 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Channel | `Channel` | String | No |  |  |
-| Message ts | `Ts` | String | No |  | Timestamp of the message to update. |
+| Channel | `Channel` | String | Yes |  |  |
+| Message ts | `Ts` | String | Yes |  | Timestamp of the message to update. |
 | Text | `Text` | String | No |  |  |
 | Blocks | `Blocks` | String | No |  | Slack Block Kit JSON array. |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
@@ -24,7 +24,10 @@
 
 Result type: Elsa.Integrations.Connectors.Slack.SlackMessageResult.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| Channel | `Channel` | String |  |
+| Ts | `Ts` | String |  |
 
 ## Outcomes
 

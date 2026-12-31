@@ -13,7 +13,7 @@ The quick way puts that work in the workflow. Then each call to a system adds fi
 - A named [connection](../glossary.md#connection) holds the credentials of a system and the hosts that they may go to. The step gives the full URL. The host reads the connection when it sends the request.
 - A secret store keeps the credentials. The run never holds the value. The host masks it in the faults and incidents that it records, and Send HTTP Request masks it in its answer.
 - **Send HTTP Request** sends the [operation key](../glossary.md#operation-key) of the step in the `Idempotency-Key` header, unless the step sets that header. The other system must still check it.
-- **Send HTTP Request** gives each expected status code its own outcome. For all other answers, it has the outcomes **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**.
+- **Send HTTP Request** gives each expected status code its own outcome. For all other answers, it has the outcomes **Failed**, **Timeout**, **Unmatched status code** and **ResponseTooLarge**. With **Fail when the request fails** on, it faults instead of the first three.
 - If a call has no timeout, the timeout is 60 seconds.
 
 Elsa does not do this for you: **Send HTTP Request** does not send a request again after a failure or a timeout.

@@ -5,20 +5,22 @@
 |---|---|
 | Type key | `Microsoft365.PostTeamsChannelMessage` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 2.1.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
-| Runs | Within the workflow's turn |
+| Runs | As a background job. Meanwhile, the run can still receive a cancel or a timer |
+| Timeout | none. When the timeout passes, the activity faults |
 
 ## Inputs
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Team id | `TeamId` | String | No |  | Requires ChannelMessage.Send. |
-| Channel id | `ChannelId` | String | No |  |  |
-| Content | `Content` | String | No |  |  |
+| Team id | `TeamId` | String | Yes |  | Requires ChannelMessage.Send. |
+| Channel id | `ChannelId` | String | Yes |  |  |
+| Content | `Content` | String | Yes |  |  |
 | Content type | `ContentType` | String | No |  | text or html. Default text. Attachments require html. |
 | Attachments | `Attachments` | String | No |  | Optional JSON array of Teams attachments. Requires Content type html and a matching <attachment id="..."></attachment> tag in Content for each id. |
+| If uncertain | `IfUncertain` | Elsa.Integrations.Sdk.Delivery.UncertainDelivery | No | `SendAgain` | What to do when a crash or a lost answer leaves it unclear whether the message was sent. Options: `SendAgain` (Send Again), `Fail`, `ContinueAsUnknown` (Continue As Unknown). |
 | Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
@@ -26,10 +28,14 @@
 
 Result type: Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| ID | `Id` | String |  |
+| Web URL | `WebUrl` | String |  |
 
 ## Outcomes
 
 - Done
+- Unknown
 
 [All activities](../README.md)

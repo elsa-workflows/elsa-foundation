@@ -5,7 +5,7 @@
 |---|---|
 | Type key | `Microsoft365.UploadFile` |
 | Category | Microsoft365 |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
@@ -27,7 +27,12 @@
 
 Result type: Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.
 
-It declares no named outputs.
+| Output | Key | Type | Description |
+|---|---|---|---|
+| ID | `Id` | String |  |
+| Name | `Name` | String |  |
+| Size | `Size` | Int64? |  |
+| Web URL | `WebUrl` | String |  |
 
 ## Outcomes
 
