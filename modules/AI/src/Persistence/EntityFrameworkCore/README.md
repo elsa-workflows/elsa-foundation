@@ -102,5 +102,5 @@ including the assistant restart, deduplication, execution and ownership scenario
 2022 and MySQL 8.4 through Testcontainers and exercises round-trips, fencing and competing writers. It
 skips without Docker unless `ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX=1`.
 
-See [extension points](EXTENSION_POINTS.md). The tables are
-[frozen for 4.0](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40).
+See [extension points](EXTENSION_POINTS.md). Table changes follow the
+[4.0 schema policy](../../../../../tools/ef/README.md#schema-changes-for-40).

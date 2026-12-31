@@ -67,8 +67,9 @@ The environments `studio-publish` and `release` must accept the branch: if one l
    library's [central `PublicAPI.Shipped.txt`](../../tools/versioning/README.md#public-api-baselines).
    From the release on, every public member is a promise: first make internal what nobody building on Elsa needs
    ([#2591](https://github.com/elsa-workflows/elsa-foundation/issues/2591)).
-5. Check that the database schema is still [frozen](../../tools/ef/README.md#the-schema-is-frozen-for-40), with one
-   initial migration per context and provider.
+5. [Freeze the schema](../../tools/ef/README.md#schema-changes-for-40) before the first supported database or the
+   first release candidate, whichever comes first. Confirm `FROZEN = True` in `tools/ci/schema_freeze.py` on `main`
+   and one `Initial` per context and provider. Keep the check enabled in CI.
 6. In the repository settings, check that the environment `release` requires the owner's approval, and put the
    `NUGET_API_KEY` and `NPM_API_KEY` that publish the release behind it. An approval protects a key only when that key
    is stored nowhere but in the environment: every workflow on every branch can read an organization or repository

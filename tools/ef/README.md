@@ -13,7 +13,7 @@ gains a context. `module-migrate.sh` also builds this same project as the `--hos
 `dotnet elsa persistence` CLI at (#1878) — every first-party module and every provider engine, in one place.
 
 ```bash
-bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initial; the schema is frozen, see below
+bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initial before the cutoff, see below
 bash tools/ef/generate-module-migrations.sh --add MigrationName context-regex # only once 4.0 has shipped, see below
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
 bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
@@ -30,26 +30,46 @@ CLI's own canonical module names (`dotnet elsa persistence list`), comma-separat
 regex this script used to take — and defaults to every module except the engine (`Engine`). A host finds the
 engine's database through settings of its own, so run it by name, with its own connection and the same `--schema`, if any.
 
-### The schema is frozen for 4.0
+### Schema changes for 4.0
 
-Every context has exactly one migration per provider, `Initial`, and that is what 4.0 ships with. `tools/ci/schema_freeze.py`
-fails a pull request that adds, changes or deletes a migration or a snapshot, and `ModuleMigrationTests` fails when a
-model no longer matches its migration. So a model change that needs another table, column or index waits for 4.1.
+Every 4.0 context ships one `Initial` migration per provider. Until the first supported database or the first release
+candidate, whichever comes first, a justified simplification, fix or optimization can go through normal independent
+review and CI without separate release-owner approval. [Owner decision, 31 December 2026](https://github.com/elsa-workflows/elsa-foundation/issues/2559#issuecomment-8266540141).
 
-- A class, namespace or context may still get another name, and a module may move. Leave the class names inside the
-  snapshots as they are: EF compares tables, not classes.
-- If 4.0 can't ship without a schema change, the owner of the release decides. That pull request takes the check out of
-  `ci.yml` and regenerates the context on the providers whose schema changes, `bash tools/ef/generate-module-migrations.sh
-  'EngineMySqlDbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
-  an earlier build on such a provider has to be created again.
-- Paced Calls is a preview module that 4.0 doesn't ship, so it isn't frozen: `PREVIEW_MODULES` in the check names it.
-  Take it out there when the module becomes stable.
-- The OpenIddict contexts of Identity are frozen too. The generator doesn't know them: run `dotnet ef` with their own
-  design-time factories. `OpenIddictStoreEnginesTests` compares their models with their migrations, also after an update
-  of the OpenIddict packages.
+1. Explain the problem and show how the change helps. For a performance change, compare the affected query or workload
+   before and after. Keep the change separate from mechanical moves.
+2. Regenerate `Initial` only for affected contexts and providers, for example
+   `bash tools/ef/generate-module-migrations.sh 'EngineMySqlDbContext'`. Review the SQL and test a fresh install and
+   the affected behavior on each changed provider. `ModuleMigrationTests` checks the single migration, model and snapshot.
+   For Identity's OpenIddict contexts use their own design-time factories with `dotnet ef` and run `OpenIddictStoreEnginesTests`.
+3. Add a [stored-data change note](../../docs/serialization.md#changing-what-is-stored) in
+   `foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/Changes`. Include one line per affected
+   provider in the second section, using the migration folder's exact repository path. For example, a MySQL-only fix
+   could use the following note.
 
-After the stable release a model change adds a migration with `--add`, which deletes nothing (#1976). The check and
-`ModuleMigrationTests` then have to accept a new migration, but still no change to one that has shipped.
+   ```markdown
+   ## What changes and why
+
+   Index pending commands so the inbox poll does not scan every waiting message.
+
+   ## What happens to stored data
+
+   - Recreate `engine/src/Persistence/Schema/EntityFrameworkCore/Migrations/Engine/MySql`
+
+   Earlier MySQL databases have the old migration ID. Install this build on a fresh database.
+   ```
+
+   Use `- New` instead of `- Recreate` for a new migration folder. A regenerated `Initial` has a new ID.
+   Databases that applied the old one must be recreated separately. This rule never authorizes deleting a database.
+   A note may also cover changes to stored content under the [serialization rules](../../docs/serialization.md#changing-what-is-stored).
+
+Keep `tools/ci/schema_freeze.py` enabled. Moving a module or renaming a class, namespace or context alone needs no note.
+Leave existing entity names in the snapshots alone. EF compares the tables.
+
+**At the cutoff**, set `FROZEN = True` in that check on `main` before supporting the database or cutting the candidate.
+From then through 4.0, a note cannot authorize a change. Paced Calls stays outside the freeze while it is a preview
+module. Remove it from `PREVIEW_MODULES` when it becomes stable. After the stable release, add migrations with
+`--add` under the [release checklist](../../docs/contributing/releasing.md#release). Never rewrite a shipped migration.
 
 The generator rewrites the few provider-package calls EF emits so modules stay provider-free. It uses the `dotnet-ef`
 version that `.config/dotnet-tools.json` pins.
