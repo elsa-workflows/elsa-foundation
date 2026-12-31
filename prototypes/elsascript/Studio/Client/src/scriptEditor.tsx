@@ -51,6 +51,15 @@ function offsets(source: string) {
   };
 }
 
+// CodeMirror's sticky gutters sit at z-index 200 and obscure an inset outline.
+const focusRing = EditorView.theme({
+  "&.cm-focused": { outline: "none" },
+  "&.cm-focused::after": {
+    content: '""', position: "absolute", inset: 0, zIndex: 201, pointerEvents: "none",
+    border: "2px solid var(--es-focus)", borderRadius: "inherit"
+  }
+});
+
 // Map the last lexical colors through keystrokes while the next analysis is in flight.
 const recolor = StateEffect.define<DecorationSet>();
 const colorField = StateField.define<DecorationSet>({
@@ -95,7 +104,7 @@ export function ScriptEditor(props: React.ComponentProps<Engine>) {
       parent: host.current!,
       doc: normalize(props.document.value),
       extensions: [
-        indentUnit.of("    "), lineNumbers(), history(), closeBrackets(), bracketMatching(), highlightActiveLine(), EditorView.lineWrapping,
+        focusRing, indentUnit.of("    "), lineNumbers(), history(), closeBrackets(), bracketMatching(), highlightActiveLine(), EditorView.lineWrapping,
         EditorView.contentAttributes.of({"aria-label":props.ariaLabel, spellcheck:"false"}),
         mode.of(access(props.readOnly)), paint.of([]), colorField,
         Prec.highest(keymap.of([
