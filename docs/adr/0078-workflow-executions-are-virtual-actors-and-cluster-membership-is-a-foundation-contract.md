@@ -251,15 +251,9 @@ approximates virtual actors with the most ceremony.
 - The conformance suite is part of the contract, built alongside the first provider rather than after it.
 - Every schema-changing release ships an upcaster from its predecessor. For an additive change the upcaster
   is trivial; the cost grows only with the size of the change.
-- **Migrations keep being regenerated until 4.0 ships as a stable release.** Until then every model change
-  rewrites the affected module's `Initial` migration under a new identifier, so a database that applied the
-  previous one sees the new one as pending and tries to create tables that already exist. None of the gate —
-  nor any upgrade path — applies to a real database before then, and a persistent development database,
-  Workbench's own SQLite files included, must be recreated after a model change. At the 4.0 stable release
-  each module's `Initial` is frozen as its baseline, later model changes add incremental migrations as
-  Secrets already does, and a guard fails the build if a shipped migration is edited, renamed or deleted.
-  The freeze is part of shipping 4.0, not a follow-up to it; it is tracked as #1976. *In force since 26 December 2026:
-  [the rule](../../tools/ef/README.md#the-schema-is-frozen-for-40).*
+- **4.0 baseline.** The [schema policy](../../tools/ef/README.md#schema-changes-for-40) governs regeneration before
+  the first supported database or release candidate, whichever comes first. Each provider then keeps its `Initial`.
+  After the stable release a model change adds an incremental migration (#1976).
 
 ## Linked decisions
 

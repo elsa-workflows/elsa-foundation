@@ -262,8 +262,8 @@ The tests don't see everything:
 
 ### How to change a persisted runtime state record
 
-The tables are [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40), and until 4.0 ships as a stable
-release every family stays at its baseline version. A change to the content of a column is still possible, as described
+Table changes follow the [4.0 schema policy](../tools/ef/README.md#schema-changes-for-40). Every family stays at its
+baseline version until 4.0 ships as a stable release. A change to the content of a column is still possible, as described
 above: installations with the older content start with an empty database and publish again.
 
 From 4.0 on, a change to what a family stores is a new version of that family ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md)):

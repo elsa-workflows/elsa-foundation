@@ -12,5 +12,5 @@ Every step that changes a gate, or starts, settles or ends a call, first locks t
 endpoint handles its steps one after the other. Different endpoints don't wait for each other. Times come from the
 database clock. Each tenant has its own calls and its own limits, also when tenants call the same endpoint.
 
-The tables are not part of the [frozen 4.0 schema](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40) while
-the module is a preview, so an update may ask you to create them again.
+The [4.0 schema guard](../../../../../tools/ef/README.md#schema-changes-for-40) exempts
+this preview module, so an update may ask you to create them again.

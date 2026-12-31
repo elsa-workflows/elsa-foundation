@@ -20,7 +20,8 @@ import sys
 from new_mess import blobs, read_blobs
 
 NOTES = "/StoredData/Changes/"
-HEADINGS = ("What changes and why", "What happens to stored data")
+IMPACT_HEADING = "What happens to stored data"
+HEADINGS = ("What changes and why", IMPACT_HEADING)
 HASH = re.compile(r"^expected$|(sha256|hash|signature|publicationId)$", re.IGNORECASE)
 VALUES = re.compile(r" \{(.+)\}$")
 NUMBER = re.compile(r"^(?P<place>.+) (?P<number>-?\d+) (?P<name>\w+)$")
@@ -120,6 +121,15 @@ def names(note: str, file: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(file)}(?![\w-])", note) is not None
 
 
+def change_notes(base: dict[str, str], head: dict[str, str]) -> list[str]:
+    """Only a new note with both sections can explain a change in this diff."""
+    old_names = {PurePosixPath(path).name for path in base if NOTES in path}
+    old_texts = {text.strip() for path, text in base.items() if NOTES in path}
+    return [text for path, text in head.items()
+            if NOTES in path and PurePosixPath(path).name not in old_names and text.strip() not in old_texts
+            and all(section(text, heading) for heading in HEADINGS)]
+
+
 def find_unexplained(base: dict[str, str], head: dict[str, str]) -> list[tuple[str, str]]:
     old, new = records(base), records(head)
     changed: dict[str, list[str]] = {}
@@ -130,9 +140,7 @@ def find_unexplained(base: dict[str, str], head: dict[str, str]) -> list[tuple[s
         if record not in old and is_new_demand(record, old):
             changed.setdefault(name, []).append(f"+ {record}")
 
-    older = {PurePosixPath(path).name for path in base if NOTES in path}
-    notes = [text for path, text in head.items() if NOTES in path and PurePosixPath(path).name not in older]
-    complete = [note for note in notes if all(section(note, heading) for heading in HEADINGS)]
+    complete = change_notes(base, head)
     return [(name, "\n".join(lines)) for name, lines in sorted(changed.items()) if not any(names(note, name) for note in complete)]
 
 
