@@ -4,6 +4,9 @@ Elsa.Secrets.Core.Auditing.ISecretAuditSink.RecordAsync(Elsa.Secrets.Core.Auditi
 Elsa.Secrets.Core.Auditing.NullSecretAuditSink
 Elsa.Secrets.Core.Auditing.NullSecretAuditSink.NullSecretAuditSink() -> void
 Elsa.Secrets.Core.Auditing.NullSecretAuditSink.RecordAsync(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Secrets.Core.Auditing.SecretAuditTrail
+Elsa.Secrets.Core.Auditing.SecretAuditTrail.RecordAsync(string! tenantId, string! operation, string! secretName, string! outcome, string? reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Secrets.Core.Auditing.SecretAuditTrail.SecretAuditTrail(Elsa.Secrets.Core.Auditing.ISecretAuditSink! sink, System.TimeProvider! timeProvider, System.Collections.Generic.IEnumerable<Elsa.Secrets.Core.Management.ISecretCaller!>! callers) -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.<Clone>$() -> Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ActorId.get -> string?
@@ -269,9 +272,6 @@ Elsa.Secrets.Core.Secret.UpdatedAt.get -> System.DateTimeOffset?
 Elsa.Secrets.Core.Secret.UpdatedAt.set -> void
 Elsa.Secrets.Core.Secret.Versions.get -> System.Collections.Generic.IList<Elsa.Secrets.Core.SecretVersion!>!
 Elsa.Secrets.Core.Secret.Versions.set -> void
-Elsa.Secrets.Core.SecretAuditTrail
-Elsa.Secrets.Core.SecretAuditTrail.RecordAsync(string! tenantId, string! operation, string! secretName, string! outcome, string? reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Secrets.Core.SecretAuditTrail.SecretAuditTrail(Elsa.Secrets.Core.Auditing.ISecretAuditSink! sink, System.TimeProvider! timeProvider, System.Collections.Generic.IEnumerable<Elsa.Secrets.Core.Management.ISecretCaller!>! callers) -> void
 Elsa.Secrets.Core.SecretEncryptionKeyOptions
 Elsa.Secrets.Core.SecretEncryptionKeyOptions.Key.get -> string?
 Elsa.Secrets.Core.SecretEncryptionKeyOptions.Key.set -> void

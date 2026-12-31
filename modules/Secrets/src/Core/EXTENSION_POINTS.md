@@ -4,6 +4,10 @@ Use `services.AddSecretsCore()` from `Elsa.Secrets.Core.Management` for storage 
 Resolve `ISecretValueResolver` and `ISecretNameValidator` inside a scope. Add a scoped `ISecretCaller` to identify the actor for auditing.
 Without a caller, a background read has no actor. The registration adds no HTTP endpoints, shell features or management service.
 
+The full module supplies an HTTP caller by default. Register your scoped `ISecretCaller` before `AddSecrets()`
+or replace the HTTP registration with `services.Replace(ServiceDescriptor.Scoped<ISecretCaller, MyCaller>())`.
+The host and shell reject multiple callers at startup.
+
 Each host shares its in-memory records across scopes and builds its store, type and scope catalogs once.
 Store and type providers must be safe for concurrent calls and independent of request services.
 The encrypted store shares its host’s validated key ring and protector. The default audit sink warns once per host.
