@@ -71,7 +71,7 @@ internal sealed class DefaultAssistantToolInvoker(
                 return await DeniedAsync("assistant.tool.arguments_invalid", "Tool inputs must be transportable JSON.", 400);
             }
             var callGate = descriptor.Mutability == AssistantToolMutability.Mutating
-                ? proposalStore.Gates.GetOrAdd($"call:{callKey}", _ => new(1, 1)) : null;
+                ? proposalStore.Gate($"call:{callKey}") : null;
             if (callGate is not null)
                 await callGate.WaitAsync(cancellationToken);
             try

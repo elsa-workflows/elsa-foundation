@@ -28,7 +28,7 @@ internal static class AssistantProposalRecovery
         if (proposal.Status is AssistantActionProposalStatus.AwaitingApproval or AssistantActionProposalStatus.Edited or AssistantActionProposalStatus.Approved
             && prepared.ExpiresAt <= now)
             return new(record with { Proposal = proposal with { Status = AssistantActionProposalStatus.Expired, UpdatedAt = now } },
-                "The prepared operation expired before dispatch; no effect occurred.", Attributed(InMemoryAssistantProposalService.PreDispatchExpiryOutcome));
+                "The prepared operation expired before dispatch; no effect occurred.", Attributed(AssistantProposalEvents.PreDispatchExpiry));
         if (proposal.Status == AssistantActionProposalStatus.Executing)
             return Uncertain(record, prepared, now, "The process stopped after dispatch, before an outcome was recorded. Its effect is uncertain and will not be replayed.",
                 "The operation was dispatched when the process stopped; its effect is uncertain.", new Dictionary<string, string>
@@ -38,13 +38,13 @@ internal static class AssistantProposalRecovery
         if (proposal.Status == AssistantActionProposalStatus.AwaitingClient && prepared.ExpiresAt <= now)
             return Uncertain(record, prepared, now, "The client request expired without an admitted receipt. Its effect is uncertain and will not be replayed.",
                 "The pending client request reached its deadline without an admitted receipt; its effect is uncertain.",
-                InMemoryAssistantProposalService.PendingClientDeadlineOutcome);
+                AssistantProposalEvents.PendingClientDeadline);
         return null;
     }
 
     /// <summary>The settlement's single correlated audit record, with no actor.</summary>
     internal static AssistantAuditEvent Audit(Settlement settlement, DateTimeOffset now)
-        => InMemoryAssistantProposalService.Event(settlement.Record.Proposal, AssistantAuditEventKind.ProposalFailed, null, settlement.Summary, now, settlement.Outcome);
+        => AssistantProposalEvents.Create(settlement.Record.Proposal, AssistantAuditEventKind.ProposalFailed, null, settlement.Summary, now, settlement.Outcome);
 
     private static Settlement Uncertain(AssistantProposalRecord record, AssistantPreparedToolInvocation prepared, DateTimeOffset now, string result, string audit,
         IReadOnlyDictionary<string, string> outcome)

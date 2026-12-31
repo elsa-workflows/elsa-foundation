@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Text.Json;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Contributions;
@@ -7,7 +5,6 @@ using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Core.Tools;
 using static Elsa.AI.Core.AssistantIds;
 
 namespace Elsa.AI.Core.Sessions;
@@ -35,21 +32,14 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     IAssistantSessionRecordStore? recordStore = null, InMemoryAssistantProposalStore? proposalStore = null, IAssistantTurnRegistry? turns = null)
     : IAssistantSessionService, IAssistantSessionPolicyParticipant, IDisposable, IAsyncDisposable
 {
-    /// <summary>How often leases of sessions with a running turn or a running executor are renewed in the background.</summary>
-    internal static readonly TimeSpan RenewalInterval = TimeSpan.FromSeconds(10);
-    private const long InitialPolicyRevision = 1;
-    private const string PauseKey = "pause";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly IAssistantSessionRecordStore _store = recordStore ?? new InMemoryAssistantSessionRecordStore(clock);
-    private readonly string _ownerToken = NewId();
-    private readonly ConcurrentDictionary<string, SessionRow> _rows = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
-    private ITimer? _renewal;
+    private readonly LoadedAssistantSessions _sessions = new(recordStore ?? new InMemoryAssistantSessionRecordStore(clock),
+        clock ?? TimeProvider.System, auditSink, proposalStore, turns);
 
     InMemoryAssistantSessionService? IAssistantSessionPolicyParticipant.PolicyOwner => this;
 
     /// <summary>The record store this owner writes through.</summary>
-    internal IAssistantSessionRecordStore RecordStore => _store;
+    internal IAssistantSessionRecordStore RecordStore => _sessions.Store;
 
     public async Task<AssistantSession> CreateAsync(AssistantSessionCreateRequest request, CancellationToken cancellationToken = default)
     {
@@ -73,17 +63,13 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             now,
             now.AddHours(8),
             request.Metadata)
-        { PolicyRevision = InitialPolicyRevision, Workspace = request.Workspace, ContinuedFrom = request.ContinuedFrom };
+        { PolicyRevision = LoadedAssistantSession.InitialPolicyRevision, Workspace = request.Workspace, ContinuedFrom = request.ContinuedFrom };
 
         // A blank owner cannot be associated; such a session stays ineligible for owner-scoped audit queries.
         if (auditOwnership is not null && !string.IsNullOrWhiteSpace(session.ActorId) && !string.IsNullOrWhiteSpace(session.TenantId)
             && !await auditOwnership.AssociateAsync(session.Id, session.ActorId, session.TenantId, cancellationToken))
             throw new AssistantContributionException("The new session identity is already associated with another audit owner.");
-        var created = await _store.CreateAsync(new AssistantSessionRecord(session), _ownerToken, cancellationToken);
-        if (!created.Succeeded || created.Fence is null)
-            throw new AssistantContributionException("The new session identity is already recorded.");
-        _rows[session.Id] = new SessionRow(session, created.Fence);
-        await ReleaseIfShutDownAsync(session.Id, created.Fence);
+        await _sessions.CreateAsync(session, cancellationToken);
 
         await auditSink.EmitAsync(new(
             NewId(),
@@ -99,7 +85,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
 
     public async Task<AssistantSession?> FindAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return null;
         lock (row)
             return row.Session;
@@ -111,19 +97,19 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// </summary>
     public async Task<AssistantSessionOwner?> FindOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        if (_rows.TryGetValue(sessionId, out var row))
+        if (_sessions.TryGet(sessionId, out var row))
             lock (row)
                 return new(row.Session.ActorId, row.Session.TenantId);
-        return await _store.FindOwnerAsync(sessionId, cancellationToken);
+        return await RecordStore.FindOwnerAsync(sessionId, cancellationToken);
     }
 
     /// <summary>The session that records a proposal, read from the record store without hydrating it.</summary>
     internal Task<string?> FindProposalSessionAsync(string proposalId, CancellationToken cancellationToken = default)
-        => _store.FindProposalSessionAsync(proposalId, cancellationToken);
+        => RecordStore.FindProposalSessionAsync(proposalId, cancellationToken);
 
     public async Task<AssistantMessage> AddMessageAsync(string sessionId, AssistantMessageCreateRequest request, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } loaded)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } loaded)
             throw new InvalidOperationException($"Assistant session '{sessionId}' was not found.");
         sessionId = loaded.Session.Id;
 
@@ -153,7 +139,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
         // Canonical records are computed before the row monitor is taken; only snapshots the session has not recorded are written.
         var snapshots = message.DisclosureHistory?.Select(AssistantDisclosureHistory.Record).ToArray() ?? [];
 
-        var (accepted, inserted) = await CommitAsync<(AssistantMessage Message, bool Inserted)>(sessionId, () => throw new InvalidOperationException($"Assistant session '{sessionId}' was not found."), row =>
+        var (accepted, inserted) = await _sessions.CommitAsync<(AssistantMessage Message, bool Inserted)>(sessionId, () => throw new InvalidOperationException($"Assistant session '{sessionId}' was not found."), row =>
         {
             var messages = row.Messages;
             if (request.Role == AssistantMessageRole.Tool && !string.IsNullOrEmpty(request.RequestId))
@@ -184,10 +170,10 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             // Attribution is the policy current at this atomic insertion; a later change never relabels it.
             var attributed = row.Intern(message with { AcceptedPolicy = row.State });
             var added = row.Unrecorded(snapshots);
-            return new((attributed, true), new AssistantSessionRecordWrite(sessionId, row.Fence) { Messages = [ToRecord(attributed)], Snapshots = added }, () =>
+            return new((attributed, true), new AssistantSessionRecordWrite(sessionId, row.Fence) { Messages = [AssistantRecordedHistory.ToRecord(attributed)], Snapshots = added }, () =>
             {
                 if (request.Role == AssistantMessageRole.User && request.Status == AssistantMessageStatus.Pending)
-                    row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), PromptKey(attributed.Id));
+                    row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), LoadedAssistantSession.PromptKey(attributed.Id));
                 row.Recorded(attributed.DisclosureHistory);
                 messages.Add(attributed);
             });
@@ -209,7 +195,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
 
     public async Task<AssistantMessage?> FindLatestMessageAsync(string sessionId, AssistantMessageRole? role = null, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return null;
 
         lock (row)
@@ -221,7 +207,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     public async Task SetMessageStatusAsync(string sessionId, string messageId, AssistantMessageStatus status, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await CommitAsync(sessionId, () => false, row => PlanMessageStatus(row, messageId, null, status, null), cancellationToken);
+        await _sessions.CommitAsync(sessionId, () => false, row => PlanMessageStatus(row, messageId, null, status, null), cancellationToken);
     }
 
     /// <summary>
@@ -231,7 +217,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// claim is released.
     /// </summary>
     public Task<AssistantResult<AssistantMessage>> WithdrawMessageAsync(string sessionId, string messageId, CancellationToken cancellationToken = default)
-        => CommitAsync<AssistantResult<AssistantMessage>>(sessionId,
+        => _sessions.CommitAsync<AssistantResult<AssistantMessage>>(sessionId,
             () => AssistantResult<AssistantMessage>.Failure("assistant.session.not_found", $"Assistant session '{sessionId}' was not found.", 404), row =>
             {
                 var message = row.Messages.FirstOrDefault(x => string.Equals(x.Id, messageId, StringComparison.Ordinal));
@@ -246,7 +232,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
 
     /// <summary>The record store's owner-scoped list; it filters by owner before it orders and limits, and decodes no payload.</summary>
     public async Task<AssistantSessionListResult> ListOwnedAsync(AssistantSessionOwnerQuery query, CancellationToken cancellationToken = default)
-        => new(AssistantSessionQueryOutcome.Succeeded, await _store.ListOwnedAsync(query, cancellationToken));
+        => new(AssistantSessionQueryOutcome.Succeeded, await RecordStore.ListOwnedAsync(query, cancellationToken));
 
     /// <summary>
     /// Compare-and-set of one message's status: changes it only while it still has <paramref name="expected"/>.
@@ -254,11 +240,11 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// </summary>
     internal Task<bool> TrySetMessageStatusAsync(string sessionId, string messageId, AssistantMessageStatus expected, AssistantMessageStatus status,
         string? reason = null, CancellationToken cancellationToken = default)
-        => CommitAsync(sessionId, () => false, row => PlanMessageStatus(row, messageId, expected, status, reason), cancellationToken);
+        => _sessions.CommitAsync(sessionId, () => false, row => PlanMessageStatus(row, messageId, expected, status, reason), cancellationToken);
 
     public async Task<IReadOnlyCollection<AssistantMessage>> ListMessagesAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return [];
 
         lock (row)
@@ -267,7 +253,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
 
     public async Task<AssistantMessage?> FindMessageAsync(string sessionId, string messageId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return null;
 
         lock (row)
@@ -279,7 +265,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
         if (attachments.Count == 0)
             return;
 
-        await CommitAsync<bool>(sessionId, () => throw new InvalidOperationException($"Assistant session '{sessionId}' was not found."), row =>
+        await _sessions.CommitAsync<bool>(sessionId, () => throw new InvalidOperationException($"Assistant session '{sessionId}' was not found."), row =>
         {
             var existingIds = row.Context.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
             var added = attachments.Where(x => existingIds.Add(x.Id)).ToArray();
@@ -291,7 +277,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
 
     public async Task<IReadOnlyCollection<AssistantContextAttachment>> ListContextAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return [];
 
         lock (row)
@@ -304,7 +290,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// writes nothing.
     /// </summary>
     internal Task RecordLimitAsync(string sessionId, string limit, CancellationToken cancellationToken = default)
-        => CommitAsync<bool>(sessionId, () => false, row =>
+        => _sessions.CommitAsync<bool>(sessionId, () => false, row =>
         {
             if (string.Equals(row.Session.LimitReached, limit, StringComparison.Ordinal)) return new(false);
             var limited = row.Session with { LimitReached = limit, UpdatedAt = _clock.GetUtcNow() };
@@ -316,13 +302,13 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     {
         if (kind is AssistantSessionClaimKind.Prompt or AssistantSessionClaimKind.Proposal or AssistantSessionClaimKind.Pause)
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Keyed claims are acquired through their owning transition.");
-        if (kind == AssistantSessionClaimKind.Foreground) EnsureRenewal();
-        return CommitAsync<AssistantSessionClaim?>(sessionId, () => null, row => new(row.NewClaim(kind, null)), cancellationToken);
+        if (kind == AssistantSessionClaimKind.Foreground) _sessions.EnsureRenewal();
+        return _sessions.CommitAsync<AssistantSessionClaim?>(sessionId, () => null, row => new(row.NewClaim(kind, null)), cancellationToken);
     }
 
     /// <summary>Acquires a provisional proposal claim before store insertion; it records the prepared deadline.</summary>
     internal Task<AssistantSessionClaim?> AcquireProposalAsync(string sessionId, DateTimeOffset? deadline, CancellationToken cancellationToken = default)
-        => CommitAsync<AssistantSessionClaim?>(sessionId, () => null, row => new(row.NewClaim(AssistantSessionClaimKind.Proposal, deadline)), cancellationToken);
+        => _sessions.CommitAsync<AssistantSessionClaim?>(sessionId, () => null, row => new(row.NewClaim(AssistantSessionClaimKind.Proposal, deadline)), cancellationToken);
 
     /// <summary>
     /// Gives a recorded, unsettled proposal its claim on the session's current row, as hydration rebuilds it, when the
@@ -330,18 +316,18 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// claim (for example, one a newer hydration rebuilt from the record) is kept.
     /// </summary>
     internal Task EnsureProposalClaimAsync(string sessionId, string proposalId, DateTimeOffset? deadline, CancellationToken cancellationToken = default)
-        => CommitAsync<bool>(sessionId, () => false, row =>
+        => _sessions.CommitAsync<bool>(sessionId, () => false, row =>
         {
-            if (row.Find(ProposalKey(proposalId)) is null)
-                row.Bind(row.NewClaim(AssistantSessionClaimKind.Proposal, deadline), ProposalKey(proposalId));
+            if (row.Find(LoadedAssistantSession.ProposalKey(proposalId)) is null)
+                row.Bind(row.NewClaim(AssistantSessionClaimKind.Proposal, deadline), LoadedAssistantSession.ProposalKey(proposalId));
             return new(true);
         }, cancellationToken);
 
     /// <summary>Binds a provisional proposal claim to its inserted proposal identity.</summary>
     internal bool BindProposal(AssistantSessionClaim claim, string proposalId)
     {
-        if (claim.Kind != AssistantSessionClaimKind.Proposal || !_rows.TryGetValue(claim.SessionId, out var row)) return false;
-        lock (row) return row.Bind(claim, ProposalKey(proposalId));
+        if (claim.Kind != AssistantSessionClaimKind.Proposal || !_sessions.TryGet(claim.SessionId, out var row)) return false;
+        lock (row) return row.Bind(claim, LoadedAssistantSession.ProposalKey(proposalId));
     }
 
     /// <summary>
@@ -358,16 +344,10 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// that never happened can never keep the session busy or its lease renewed. False refuses a pre-dispatch claim past
     /// its deadline, and a session that is not recorded.
     /// </summary>
-    internal async Task<bool> DispatchProposalAsync(string sessionId, string proposalId, Func<AssistantSessionFence, AssistantSessionTransition<bool>>? executing,
+    internal Task<bool> DispatchProposalAsync(string sessionId, string proposalId, Func<AssistantSessionFence, AssistantSessionTransition<bool>>? executing,
         CancellationToken cancellationToken = default)
-    {
-        var gate = Gate(sessionId);
-        await gate.WaitAsync(cancellationToken);
-        var notRecorded = false;
-        try
+        => _sessions.RunAsync(sessionId, async row =>
         {
-            var row = await HydrateAsync(sessionId, cancellationToken);
-            notRecorded = row is null;
             if (row is null) return false;
             AssistantSessionClaim? claim;
             AssistantSessionFence fence;
@@ -375,7 +355,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             {
                 // Every unsettled proposal of a loaded row holds a claim, so a missing one means this process does not hold the
                 // proposal's current state (for example, another process settled it); it can never authorize dispatch.
-                claim = row.Find(ProposalKey(proposalId));
+                claim = row.Find(LoadedAssistantSession.ProposalKey(proposalId));
                 // An expired pre-dispatch claim no longer counts as busy, so it cannot authorize dispatch.
                 if (claim is null || !claim.Dispatched && claim.Deadline is { } deadline && deadline <= _clock.GetUtcNow()) return false;
                 fence = row.Fence;
@@ -383,54 +363,48 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             if (executing is null) return true;
             // The plan runs and its change applies outside the row monitor, as every collaborator transition does.
             var planned = executing(fence);
-            if (planned.Write is { } write) await WriteThroughAsync(sessionId, row, write);
+            if (planned.Write is { } write) await _sessions.WriteThroughAsync(sessionId, row, write);
             planned.Apply?.Invoke();
             lock (row)
             {
                 claim.Dispatched = true;
                 claim.Executing = true;
             }
-            EnsureRenewal();
+            _sessions.EnsureRenewal();
             return true;
-        }
-        finally
-        {
-            gate.Release();
-            if (notRecorded) ForgetGate(sessionId, gate);
-        }
-    }
+        }, cancellationToken);
 
     /// <summary>The proposal's executor returned (or failed): its claim no longer needs its lease renewed for it.</summary>
     internal void EndExecution(string sessionId, string proposalId)
     {
-        if (!_rows.TryGetValue(sessionId, out var row)) return;
+        if (!_sessions.TryGet(sessionId, out var row)) return;
         lock (row)
-            if (row.Find(ProposalKey(proposalId)) is { } claim)
+            if (row.Find(LoadedAssistantSession.ProposalKey(proposalId)) is { } claim)
                 claim.Executing = false;
     }
 
     /// <summary>One proposal's current record, read from the record store without hydrating or changing anything; null when it is not recorded.</summary>
     internal async Task<AssistantProposalRecord?> LoadProposalRecordAsync(string sessionId, string proposalId, CancellationToken cancellationToken = default)
-        => (await _store.LoadAsync(sessionId, cancellationToken))?.Proposals.FirstOrDefault(x => string.Equals(x.Proposal.Id, proposalId, StringComparison.Ordinal));
+        => (await RecordStore.LoadAsync(sessionId, cancellationToken))?.Proposals.FirstOrDefault(x => string.Equals(x.Proposal.Id, proposalId, StringComparison.Ordinal));
 
     /// <summary>Releases the claim bound to this proposal identity, if any.</summary>
     internal void ReleaseProposal(string sessionId, string proposalId)
     {
-        if (!_rows.TryGetValue(sessionId, out var row)) return;
+        if (!_sessions.TryGet(sessionId, out var row)) return;
         lock (row)
-            if (row.Find(ProposalKey(proposalId)) is { } claim)
+            if (row.Find(LoadedAssistantSession.ProposalKey(proposalId)) is { } claim)
                 row.Release(claim);
     }
 
     /// <summary>Returns the retained pause claim, acquiring it under the session write gate when absent.</summary>
     internal Task<AssistantSessionClaim?> EnsurePauseAsync(string sessionId, CancellationToken cancellationToken = default)
-        => CommitAsync<AssistantSessionClaim?>(sessionId, () => null, row => new(EnsurePause(row)), cancellationToken);
+        => _sessions.CommitAsync<AssistantSessionClaim?>(sessionId, () => null, row => new(row.EnsurePause()), cancellationToken);
 
     /// <summary>The currently retained pause claim, if any.</summary>
     internal AssistantSessionClaim? FindPause(string sessionId)
     {
-        if (!_rows.TryGetValue(sessionId, out var row)) return null;
-        lock (row) return row.Find(PauseKey);
+        if (!_sessions.TryGet(sessionId, out var row)) return null;
+        lock (row) return row.Pause;
     }
 
     /// <summary>
@@ -440,15 +414,15 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     internal Task SavePausedTurnAsync(AssistantPausedTurn state, CancellationToken cancellationToken = default)
     {
         var snapshots = state.DisclosureHistory?.Select(AssistantDisclosureHistory.Record).ToArray() ?? [];
-        return CommitAsync<bool>(state.SessionId, () => throw new InvalidOperationException($"Assistant session '{state.SessionId}' was not found."), row =>
+        return _sessions.CommitAsync<bool>(state.SessionId, () => throw new InvalidOperationException($"Assistant session '{state.SessionId}' was not found."), row =>
         {
             var interned = row.Intern(state);
             var added = row.Unrecorded(snapshots);
-            return new(true, new AssistantSessionRecordWrite(row.Session.Id, row.Fence) { PausedTurn = ToRecord(interned), Snapshots = added }, () =>
+            return new(true, new AssistantSessionRecordWrite(row.Session.Id, row.Fence) { PausedTurn = AssistantRecordedHistory.ToRecord(interned), Snapshots = added }, () =>
             {
                 row.Recorded(interned.DisclosureHistory);
                 row.PausedTurn = interned;
-                EnsurePause(row);
+                row.EnsurePause();
             });
         }, cancellationToken);
     }
@@ -456,7 +430,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// <summary>The session's recorded paused turn, after hydrating the session; null when there is none.</summary>
     internal async Task<AssistantPausedTurn?> FindPausedTurnAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return null;
         lock (row)
             return row.PausedTurn;
@@ -464,21 +438,21 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
 
     /// <summary>Removes the session's recorded paused turn. Its Pause claim is released by the continuation that observed it.</summary>
     internal Task RemovePausedTurnAsync(string sessionId, CancellationToken cancellationToken = default)
-        => CommitAsync<bool>(sessionId, () => false, row => row.PausedTurn is null
+        => _sessions.CommitAsync<bool>(sessionId, () => false, row => row.PausedTurn is null
             ? new(false)
             : new(true, new AssistantSessionRecordWrite(row.Session.Id, row.Fence) { RemovePausedTurn = true }, () => row.PausedTurn = null), cancellationToken);
 
     /// <summary>Releases exactly this token. A released or superseded token is a no-op.</summary>
     internal void Release(AssistantSessionClaim claim)
     {
-        if (!_rows.TryGetValue(claim.SessionId, out var row)) return;
+        if (!_sessions.TryGet(claim.SessionId, out var row)) return;
         lock (row) row.Release(claim);
     }
 
     /// <summary>The session's current policy revision after hydrating it; null when the session is not recorded.</summary>
     internal async Task<long?> CurrentRevisionAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return null;
         lock (row)
             return row.Revision;
@@ -487,7 +461,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// <summary>Reads the session's current policy state for its owning actor and tenant.</summary>
     internal async Task<AssistantSessionPolicyResult> GetPolicyAsync(string sessionId, string actorId, string tenantId, CancellationToken cancellationToken = default)
     {
-        if (await RowAsync(sessionId, cancellationToken) is not { } row)
+        if (await _sessions.FindAsync(sessionId, cancellationToken) is not { } row)
             return new(AssistantSessionPolicyOutcome.NotFound, null);
         lock (row)
             return Owned(row.Session, actorId, tenantId)
@@ -504,7 +478,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
         // 1. An undefined mode is refused before any session state is consulted.
         if (!Enum.IsDefined(request.RequestedMode))
             return Task.FromResult(new AssistantSessionPolicyResult(AssistantSessionPolicyOutcome.InvalidMode, null));
-        return CommitAsync<AssistantSessionPolicyResult>(request.SessionId, () => new AssistantSessionPolicyResult(AssistantSessionPolicyOutcome.NotFound, null), row =>
+        return _sessions.CommitAsync<AssistantSessionPolicyResult>(request.SessionId, () => new AssistantSessionPolicyResult(AssistantSessionPolicyOutcome.NotFound, null), row =>
         {
             var session = row.Session;
             if (!Owned(session, request.ActorId, request.TenantId))
@@ -531,7 +505,7 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
                 PolicyRevision = revision,
                 UpdatedAt = now
             };
-            return new(new(AssistantSessionPolicyOutcome.Succeeded, new(Freeze(changed.Policy), revision)),
+            return new(new(AssistantSessionPolicyOutcome.Succeeded, LoadedAssistantSession.StateOf(changed.Policy, revision)),
                 new AssistantSessionRecordWrite(session.Id, row.Fence) { Session = changed }, () =>
                 {
                     row.Revision = revision;
@@ -545,40 +519,42 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
     /// <paramref name="plan"/> runs (outside the row monitor), its write is awaited, then its change is applied. A
     /// session that is not recorded receives a null fence; its plan's change is then applied in memory only.
     /// </summary>
-    internal async Task<T> CommitAsync<T>(string sessionId, Func<AssistantSessionFence?, AssistantSessionTransition<T>> plan, CancellationToken cancellationToken = default)
-    {
-        var gate = Gate(sessionId);
-        await gate.WaitAsync(cancellationToken);
-        SessionRow? row = null;
-        var notRecorded = false;
-        try
+    internal Task<T> CommitAsync<T>(string sessionId, Func<AssistantSessionFence?, AssistantSessionTransition<T>> plan, CancellationToken cancellationToken = default)
+        => _sessions.RunAsync(sessionId, async row =>
         {
-            row = await HydrateAsync(sessionId, cancellationToken);
-            notRecorded = row is null;
             AssistantSessionFence? fence = null;
             if (row is not null)
                 lock (row) fence = row.Fence;
             var planned = plan(fence);
-            if (row is not null && planned.Write is { } write) await WriteThroughAsync(sessionId, row, write);
+            if (row is not null && planned.Write is { } write) await _sessions.WriteThroughAsync(sessionId, row, write);
             planned.Apply?.Invoke();
             return planned.Result;
-        }
-        finally
-        {
-            gate.Release();
-            if (notRecorded) ForgetGate(sessionId, gate);
-        }
-    }
+        }, cancellationToken);
 
-    private static AssistantSessionClaim EnsurePause(SessionRow row)
-    {
-        if (row.Find(PauseKey) is { } existing) return existing;
-        var claim = row.NewClaim(AssistantSessionClaimKind.Pause, null);
-        row.Bind(claim, PauseKey);
-        return claim;
-    }
+    /// <summary>Hydrates the session that records a proposal this owner has not loaded; false when no recorded session holds it.</summary>
+    internal async Task<bool> HydrateProposalAsync(string proposalId, CancellationToken cancellationToken = default)
+        => await RecordStore.FindProposalSessionAsync(proposalId, cancellationToken) is { } sessionId && await _sessions.FindAsync(sessionId, cancellationToken) is not null;
 
-    private static AssistantSessionTransition<bool> PlanMessageStatus(SessionRow row, string messageId, AssistantMessageStatus? expected,
+    /// <summary>Hydrates a session this owner has not loaded; false when it is not recorded.</summary>
+    internal async Task<bool> HydrateSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+        => await _sessions.FindAsync(sessionId, cancellationToken) is not null;
+
+    /// <inheritdoc cref="LoadedAssistantSessions.RenewLeasesAsync"/>
+    internal Task RenewLeasesAsync(CancellationToken cancellationToken = default) => _sessions.RenewLeasesAsync(cancellationToken);
+
+    /// <inheritdoc cref="LoadedAssistantSessions.RenewalActive"/>
+    internal bool RenewalActive => _sessions.RenewalActive;
+
+    /// <inheritdoc cref="LoadedAssistantSessions.ShutDownAsync"/>
+    internal Task ShutDownAsync() => _sessions.ShutDownAsync();
+
+    /// <inheritdoc cref="LoadedAssistantSessions.Dispose"/>
+    public void Dispose() => _sessions.Dispose();
+
+    /// <inheritdoc cref="LoadedAssistantSessions.Dispose"/>
+    public ValueTask DisposeAsync() => new(ShutDownAsync());
+
+    private static AssistantSessionTransition<bool> PlanMessageStatus(LoadedAssistantSession row, string messageId, AssistantMessageStatus? expected,
         AssistantMessageStatus status, string? reason)
     {
         var messages = row.Messages;
@@ -591,563 +567,15 @@ internal sealed class InMemoryAssistantSessionService(IAssistantAuditSink auditS
             Status = status, CompletedAt = terminal ? DateTimeOffset.UtcNow : null,
             StatusReason = reason ?? (status == AssistantMessageStatus.Cancelled ? messages[index].StatusReason : null)
         };
-        return new(true, new AssistantSessionRecordWrite(row.Session.Id, row.Fence) { Messages = [ToRecord(updated)] }, () =>
+        return new(true, new AssistantSessionRecordWrite(row.Session.Id, row.Fence) { Messages = [AssistantRecordedHistory.ToRecord(updated)] }, () =>
         {
             messages[index] = updated;
             // Releases only this exact prompt's claim, including a never-started Pending prompt.
-            if (terminal && row.Find(PromptKey(messageId)) is { } prompt)
+            if (terminal && row.Find(LoadedAssistantSession.PromptKey(messageId)) is { } prompt)
                 row.Release(prompt);
         });
     }
 
-    /// <summary>The loaded row, hydrating it once under the session write gate; null when the session is not recorded.</summary>
-    private async ValueTask<SessionRow?> RowAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        if (_rows.TryGetValue(sessionId, out var row))
-            return row;
-        var gate = Gate(sessionId);
-        await gate.WaitAsync(cancellationToken);
-        var notRecorded = false;
-        try
-        {
-            row = await HydrateAsync(sessionId, cancellationToken);
-            notRecorded = row is null;
-            return row;
-        }
-        finally
-        {
-            gate.Release();
-            if (notRecorded) ForgetGate(sessionId, gate);
-        }
-    }
-
-    /// <summary>
-    /// The decode failures a record store reports for recorded state it cannot read, and hydration's own verification
-    /// refusals. A store that maps its decode failures itself (as the EF store does) already throws
-    /// <see cref="AssistantSessionUnavailableException"/>; an infrastructure failure is never in this set.
-    /// </summary>
-    private static bool IsUnreadable(Exception failure)
-        => failure is AssistantSessionUnavailableException or JsonException or NotSupportedException or ArgumentException
-            or InvalidDataException or FormatException or InvalidCastException or OverflowException;
-
-    /// <summary>Under the session write gate: single-flight hydration. It never takes a proposal gate.</summary>
-    private async Task<SessionRow?> HydrateAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        if (_rows.TryGetValue(sessionId, out var loaded))
-            return loaded;
-        // A process that began shutting down takes no new ownership: its sessions go to the next process at once.
-        ThrowIfShutDown(sessionId);
-        var ownership = await _store.AcquireOwnershipAsync(sessionId, _ownerToken, cancellationToken);
-        if (ownership.Outcome == AssistantSessionRecordOutcome.NotFound)
-            return null;
-        if (!ownership.Succeeded || ownership.Fence is null)
-            throw new AssistantSessionOwnershipException(sessionId, AssistantSessionOwnershipException.OwnedElsewhere,
-                "Another host process currently owns this session's work. Retry after its lease lapses.", ownership.LeaseExpiresAt);
-        if (await ReleaseIfShutDownAsync(sessionId, ownership.Fence))
-            ThrowIfShutDown(sessionId);
-        AssistantSessionRecord? record;
-        HydratedHistory history;
-        try
-        {
-            if ((record = await _store.LoadAsync(sessionId, cancellationToken)) is null)
-                return null;
-            // Every snapshot, history and fingerprint is verified before anything is settled or acts on the row (FR-018).
-            history = HydratedHistory.Rebuild(record);
-        }
-        // An ownership refusal, a disposed store or a cancellation keeps its own outcome and its lease handling.
-        catch (Exception failure) when (failure is not (OperationCanceledException or ObjectDisposedException or AssistantSessionOwnershipException))
-        {
-            // Nothing was settled; the lease this hydration took is given back so the failure leaves no trace.
-            try { await _store.ReleaseOwnershipAsync(sessionId, ownership.Fence, CancellationToken.None); }
-            catch (Exception) { }
-            // Only verification or a decode failure shows the recorded state itself to be unreadable (FR-018). A store
-            // that cannot answer right now (a pool timeout, exhausted retries, a read that kept changing, which the EF
-            // store reports as AssistantContributionException) keeps its own, retryable outcome.
-            if (IsUnreadable(failure))
-                throw failure as AssistantSessionUnavailableException ?? new AssistantSessionUnavailableException(sessionId, "unreadable", failure);
-            throw;
-        }
-
-        // Recovery settles what the recorded facts already decide, in one write, before anything acts on the row. The audit
-        // records a settlement owes are written with it (with any an earlier hydration recorded but did not get to emit),
-        // and cleared only once emitted, so a process that stops in between never loses them.
-        var recovery = Recover(record, history.Messages, ownership.Fence, _clock.GetUtcNow());
-        var audits = record.PendingAudits.Concat(recovery.Audits).ToArray();
-        try
-        {
-            if (recovery.Write is { } write)
-                await WriteThroughAsync(sessionId, null, write with { PendingAudits = audits });
-            // Owed records are emitted and cleared before the row is published: if either fails, nothing is loaded, so the
-            // session's next access (in this process or another) hydrates again and emits them then.
-            if (audits.Length > 0)
-            {
-                foreach (var settled in audits)
-                    await auditSink.EmitAsync(settled, CancellationToken.None);
-                await WriteThroughAsync(sessionId, null, new AssistantSessionRecordWrite(sessionId, ownership.Fence) { PendingAudits = [] });
-            }
-        }
-        // A lost ownership is no longer this process's lease to give back; any other refusal or failure leaves the recorded
-        // facts as they are, so the lease this hydration took is released, as a failed load releases it.
-        catch (Exception failure) when (failure is not AssistantSessionOwnershipException)
-        {
-            try { await _store.ReleaseOwnershipAsync(sessionId, ownership.Fence, CancellationToken.None); }
-            catch (Exception) { }
-            throw;
-        }
-        var row = new SessionRow(recovery.Record.Session, ownership.Fence, recovery.Messages, recovery.Record.Context, history.PausedTurn, history.Snapshots);
-        lock (row) RebuildClaims(row, recovery.Messages, history.PausedTurn, recovery.Record.Proposals);
-        LoadProposals(recovery.Record);
-        row = _rows.GetOrAdd(sessionId, row);
-        bool renew;
-        lock (row) renew = row.NeedsRenewal;
-        if (renew) EnsureRenewal();
-        return row;
-    }
-
-    /// <summary>
-    /// The zero-effect outcomes the recorded facts decide at hydration (research R4): an expired session is closed, a
-    /// prompt that was streaming without a pause is interrupted, and overdue or in-flight proposals settle. Settlement
-    /// takes no proposal gate; it applies only to the recorded status it read.
-    /// </summary>
-    private (AssistantSessionRecord Record, IReadOnlyList<AssistantMessage> Messages, AssistantSessionRecordWrite? Write, IReadOnlyList<AssistantAuditEvent> Audits) Recover(
-        AssistantSessionRecord record, IReadOnlyList<AssistantMessage> hydrated, AssistantSessionFence fence, DateTimeOffset now)
-    {
-        AssistantSession? closed = null;
-        if (record.Session.Status == AssistantSessionStatus.Active && record.Session.ExpiresAt is { } expires && expires <= now)
-            closed = record.Session with { Status = AssistantSessionStatus.Expired, UpdatedAt = now };
-        var interrupted = hydrated
-            .Where(x => x.Status == AssistantMessageStatus.Streaming && x.Id != record.PausedTurn?.Turn.SourceMessageId)
-            .Select(x => x with { Status = AssistantMessageStatus.Cancelled, CompletedAt = now, StatusReason = AssistantMessageStatusReasons.Interrupted })
-            .ToArray();
-        // Each settlement writes from the version it read, so a concurrent change refuses it instead of being overwritten.
-        var settlements = record.Proposals.Select(x => AssistantProposalRecovery.Settle(x, now)).OfType<AssistantProposalRecovery.Settlement>().ToArray();
-        if (closed is null && interrupted.Length == 0 && settlements.Length == 0)
-            return (record, hydrated, null, []);
-
-        var messages = hydrated.Select(x => interrupted.FirstOrDefault(y => y.Id == x.Id) ?? x).ToArray();
-        var proposals = record.Proposals.Select(x => settlements.FirstOrDefault(y => y.Record.Proposal.Id == x.Proposal.Id) is { } settled
-            ? settled.Record with { Version = settled.Record.Version + 1 } : x).ToArray();
-        var recovered = record with { Session = closed ?? record.Session, Proposals = proposals };
-        var audits = settlements.Select(x => AssistantProposalRecovery.Audit(x, now)).ToArray();
-        return (recovered, messages, new AssistantSessionRecordWrite(record.Session.Id, fence)
-        {
-            Session = closed, Messages = interrupted.Select(ToRecord).ToArray(), Proposals = settlements.Select(x => x.Record).ToArray()
-        }, audits);
-    }
-
-    /// <summary>
-    /// Rebuilds the claims the recorded facts imply (research R4): a Prompt claim per pending prompt, the Pause claim of
-    /// a paused turn, and a Proposal claim per unsettled prepared proposal with its deadline, dispatched when its request
-    /// already left. Foreground and Preparation claims never survive a process.
-    /// </summary>
-    private static void RebuildClaims(SessionRow row, IReadOnlyList<AssistantMessage> messages, AssistantPausedTurn? paused, IReadOnlyList<AssistantProposalRecord> proposals)
-    {
-        foreach (var prompt in messages.Where(x => x.Role == AssistantMessageRole.User && x.Status == AssistantMessageStatus.Pending))
-            row.Bind(row.NewClaim(AssistantSessionClaimKind.Prompt, null), PromptKey(prompt.Id));
-        if (paused is not null)
-            EnsurePause(row);
-        foreach (var proposal in proposals.Select(x => x.Proposal))
-        {
-            if (proposal.PreparedInvocation is not { } prepared || InMemoryAssistantProposalService.Settled(proposal)) continue;
-            var claim = row.NewClaim(AssistantSessionClaimKind.Proposal, prepared.ExpiresAt);
-            claim.Dispatched = proposal.Status is AssistantActionProposalStatus.Executing or AssistantActionProposalStatus.AwaitingClient
-                or AssistantActionProposalStatus.Uncertain;
-            row.Bind(claim, ProposalKey(proposal.Id));
-        }
-    }
-
-    /// <summary>Loads the session's recorded proposals, outcomes and duplicate-detection keys into the process-local proposal store.</summary>
-    private void LoadProposals(AssistantSessionRecord record)
-    {
-        if (proposalStore is null) return;
-        lock (proposalStore.Mutation)
-        {
-            foreach (var recorded in record.Proposals)
-            {
-                var proposal = recorded.Proposal;
-                proposalStore.Proposals[proposal.Id] = proposal;
-                proposalStore.Versions[proposal.Id] = recorded.Version;
-                if (recorded.Execution is { } execution) proposalStore.Executions[proposal.Id] = execution;
-                if (recorded.Result is { } result) proposalStore.Results[proposal.Id] = result;
-                if (recorded.AcknowledgementDigest is { } digest && proposal.PreparedInvocation is { } prepared)
-                    proposalStore.Acknowledgements[prepared.InvocationId] = digest;
-            }
-            foreach (var key in record.Keys)
-            {
-                var index = key.Kind switch
-                {
-                    AssistantSessionKeyKinds.Call => proposalStore.CallProposals,
-                    AssistantSessionKeyKinds.Invocation => proposalStore.InvocationProposals,
-                    AssistantSessionKeyKinds.TurnMutation => proposalStore.TurnMutations,
-                    AssistantSessionKeyKinds.CallInput => proposalStore.CallInputs,
-                    _ => null
-                };
-                index?[key.Key] = key.Value;
-            }
-        }
-    }
-
-    /// <summary>Hydrates the session that records a proposal this owner has not loaded; false when no recorded session holds it.</summary>
-    internal async Task<bool> HydrateProposalAsync(string proposalId, CancellationToken cancellationToken = default)
-        => await _store.FindProposalSessionAsync(proposalId, cancellationToken) is { } sessionId && await RowAsync(sessionId, cancellationToken) is not null;
-
-    /// <summary>Hydrates a session this owner has not loaded; false when it is not recorded.</summary>
-    internal async Task<bool> HydrateSessionAsync(string sessionId, CancellationToken cancellationToken = default)
-        => await RowAsync(sessionId, cancellationToken) is not null;
-
-    /// <summary>Awaits one record write; an owner or fence that is no longer current evicts the row and applies nothing.</summary>
-    private async Task WriteThroughAsync(string sessionId, SessionRow? row, AssistantSessionRecordWrite write)
-    {
-        // A planned write always completes, so the store and the applied change never diverge on cancellation.
-        var written = await _store.WriteAsync(write, CancellationToken.None);
-        if (written.Succeeded)
-        {
-            // A write extends the lease; one that completes after shutdown released it must not leave a full-length lease.
-            await ReleaseIfShutDownAsync(sessionId, write.Fence);
-            return;
-        }
-        if (written.Outcome is AssistantSessionRecordOutcome.OwnershipLost or AssistantSessionRecordOutcome.NotFound)
-        {
-            if (row is not null) LoseOwnership(sessionId, row);
-            throw new AssistantSessionOwnershipException(sessionId, AssistantSessionOwnershipException.OwnershipLost,
-                "This host process lost the session's ownership to another process; nothing was applied.");
-        }
-        // A proposal decided on a version that moved meanwhile; its caller refuses the decision with a conflict.
-        if (written.Outcome == AssistantSessionRecordOutcome.VersionConflict)
-            throw new AssistantProposalConflictException(write.SessionId);
-        throw new AssistantContributionException($"Assistant session '{write.SessionId}' could not record the transition ({written.Outcome}); nothing was applied.");
-    }
-
-    /// <summary>Under the session write gate: hydrate, plan under the row monitor, await the write, apply under the monitor.</summary>
-    private async Task<T> CommitAsync<T>(string sessionId, Func<T> missing, Func<SessionRow, AssistantSessionTransition<T>> plan, CancellationToken cancellationToken)
-    {
-        var gate = Gate(sessionId);
-        await gate.WaitAsync(cancellationToken);
-        SessionRow? row = null;
-        var notRecorded = false;
-        try
-        {
-            row = await HydrateAsync(sessionId, cancellationToken);
-            notRecorded = row is null;
-            if (row is null)
-                return missing();
-            AssistantSessionTransition<T> planned;
-            lock (row) planned = plan(row);
-            if (planned.Write is { } write) await WriteThroughAsync(sessionId, row, write);
-            if (planned.Apply is { } apply)
-                lock (row) apply();
-            return planned.Result;
-        }
-        finally
-        {
-            gate.Release();
-            if (notRecorded) ForgetGate(sessionId, gate);
-        }
-    }
-
-    /// <summary>
-    /// Renews the lease of every loaded session that has a running turn or a running executor, as the background
-    /// timer does. A session whose ownership moved is lost: its row is evicted and its running turn cancelled. After a
-    /// graceful shutdown began, nothing is renewed, and a renewal that was already in flight releases the lease it
-    /// extended again, so it can never undo the shutdown's release.
-    /// </summary>
-    internal async Task RenewLeasesAsync(CancellationToken cancellationToken = default)
-    {
-        foreach (var (sessionId, row) in _rows.ToArray())
-        {
-            if (Volatile.Read(ref _disposed) == 1) return;
-            AssistantSessionFence fence;
-            lock (row)
-            {
-                if (!row.NeedsRenewal) continue;
-                fence = row.Fence;
-            }
-            AssistantSessionRecordResult renewed;
-            // One session's failing read must not stop the renewal of the others; the next guarded write detects a lost lease.
-            try { renewed = await _store.AcquireOwnershipAsync(sessionId, _ownerToken, cancellationToken); }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested) { continue; }
-            if (!renewed.Succeeded || renewed.Fence != fence)
-                LoseOwnership(sessionId, row);
-            // Shutdown marks itself disposed before it releases, so a renewal landing after that release sees the mark here.
-            else if (Volatile.Read(ref _disposed) == 1)
-            {
-                try { await _store.ReleaseOwnershipAsync(sessionId, renewed.Fence!, CancellationToken.None); }
-                catch (Exception) { }
-            }
-        }
-    }
-
-    /// <summary>Whether the background lease renewal is running.</summary>
-    internal bool RenewalActive => Volatile.Read(ref _renewal) is not null;
-
-    /// <summary>How long disposal waits for the record store to release this process's leases.</summary>
-    private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(5);
-    private int _disposed;
-
-    /// <summary>
-    /// A graceful shutdown stops lease renewal and releases the lease of every loaded session, so a restarted process
-    /// takes its sessions over at once instead of waiting for the leases to lapse. Release is best effort: a release that
-    /// fails or does not finish in time leaves its lease to lapse, and fences still refuse any later write from here.
-    /// </summary>
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
-        Interlocked.Exchange(ref _renewal, null)?.Dispose();
-        try { ReleaseLeasesAsync().Wait(ReleaseTimeout); }
-        catch (Exception) { }
-    }
-
-    /// <inheritdoc cref="Dispose"/>
-    public ValueTask DisposeAsync() => new(ShutDownAsync());
-
-    /// <summary>
-    /// The graceful shutdown of <see cref="Dispose"/>, run by <see cref="AssistantLifecycle"/> while the
-    /// service container is still usable: a store that opens a scope per operation (the EF store) can no longer do so once
-    /// the container is being disposed. Idempotent; the container's later disposal finds the work already done.
-    /// </summary>
-    internal async Task ShutDownAsync()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
-        Interlocked.Exchange(ref _renewal, null)?.Dispose();
-        try { await ReleaseLeasesAsync().WaitAsync(ReleaseTimeout); }
-        catch (Exception) { }
-    }
-
-    private void ThrowIfShutDown(string sessionId)
-    {
-        if (Volatile.Read(ref _disposed) == 1)
-            throw new ObjectDisposedException(nameof(InMemoryAssistantSessionService), $"This host process is shutting down; assistant session '{sessionId}' was not loaded.");
-    }
-
-    /// <summary>After shutdown began, gives back the lease a completed store operation just took or extended; true when it did.</summary>
-    private async Task<bool> ReleaseIfShutDownAsync(string sessionId, AssistantSessionFence fence)
-    {
-        if (Volatile.Read(ref _disposed) == 0) return false;
-        try { await _store.ReleaseOwnershipAsync(sessionId, fence, CancellationToken.None); }
-        catch (Exception) { }
-        return true;
-    }
-
-    private Task ReleaseLeasesAsync() => Task.WhenAll(_rows.ToArray().Select(async loaded =>
-    {
-        AssistantSessionFence fence;
-        lock (loaded.Value) fence = loaded.Value.Fence;
-        try { await _store.ReleaseOwnershipAsync(loaded.Key, fence, CancellationToken.None); }
-        catch (Exception) { }
-    }));
-
-    private void EnsureRenewal()
-    {
-        if (Volatile.Read(ref _renewal) is not null || Volatile.Read(ref _disposed) == 1) return;
-        var timer = _clock.CreateTimer(_ => _ = RenewInBackgroundAsync(), null, RenewalInterval, RenewalInterval);
-        if (Interlocked.CompareExchange(ref _renewal, timer, null) is not null) timer.Dispose();
-        // A shutdown that began meanwhile already stopped renewal; this late timer must not outlive it.
-        else if (Volatile.Read(ref _disposed) == 1) Interlocked.Exchange(ref _renewal, null)?.Dispose();
-    }
-
-    private async Task RenewInBackgroundAsync()
-    {
-        // Renewal is best effort: a lease it fails to extend is detected by the next guarded write instead.
-        try { await RenewLeasesAsync(); }
-        catch (Exception) { }
-    }
-
-    /// <summary>
-    /// Evicts a row whose ownership moved: its claims become no-ops, everything loaded for its proposals is forgotten,
-    /// and the session's running turn is cancelled. Only the current row is lost: a stale row read before an eviction and
-    /// a newer hydration never ends the newer row's work.
-    /// </summary>
-    private void LoseOwnership(string sessionId, SessionRow row)
-    {
-        if (!_rows.TryRemove(new KeyValuePair<string, SessionRow>(sessionId, row))) return;
-        if (proposalStore is not null)
-            lock (proposalStore.Mutation) proposalStore.Forget(sessionId);
-        // Only the default registry can cancel by session; a replaced registry's turn fails at its next guarded write.
-        if (turns is AssistantTurnRegistry registry) registry.CancelSession(sessionId);
-    }
-
-    private SemaphoreSlim Gate(string sessionId) => _gates.GetOrAdd(sessionId, _ => new(1, 1));
-
-    // Probes for sessions that are not recorded must not accumulate gates. Only a hydration that completed and found no
-    // record forgets the gate; after a failure or cancellation other callers may still be queued on it.
-    private void ForgetGate(string sessionId, SemaphoreSlim gate)
-    {
-        if (!_rows.ContainsKey(sessionId))
-            _gates.TryRemove(new KeyValuePair<string, SemaphoreSlim>(sessionId, gate));
-    }
-
     private static bool Owned(AssistantSession session, string actorId, string tenantId)
         => string.Equals(session.ActorId, actorId, StringComparison.Ordinal) && string.Equals(session.TenantId, tenantId, StringComparison.Ordinal);
-
-    /// <summary>Retained snapshots must not alias caller-owned mutable collections.</summary>
-    private static AssistantPolicy Freeze(AssistantPolicy policy) => policy with
-    {
-        AllowedContextKinds = Array.AsReadOnly(policy.AllowedContextKinds.ToArray()),
-        DeniedCapabilityIds = Array.AsReadOnly(policy.DeniedCapabilityIds.ToArray())
-    };
-
-    /// <summary>A message as the record store holds it: its disclosure history becomes ordered digests plus their fingerprint.</summary>
-    private static AssistantMessageRecord ToRecord(AssistantMessage message) => message.DisclosureHistory is not { } history
-        ? new(message)
-        : new(message with { DisclosureHistory = null })
-        {
-            DisclosureDigests = history.Select(AssistantDisclosureHistory.Identity).ToArray(),
-            DisclosureHistoryFingerprint = AssistantInvocationIntegrity.Digest(history)
-        };
-
-    /// <summary>The paused turn as the record store holds it; its pause fingerprint is kept verbatim.</summary>
-    private static AssistantPausedTurnRecord ToRecord(AssistantPausedTurn turn) => turn.DisclosureHistory is not { } history
-        ? new(turn)
-        : new(turn with { DisclosureHistory = null }) { DisclosureDigests = history.Select(AssistantDisclosureHistory.Identity).ToArray() };
-
-    /// <summary>
-    /// A session's recorded histories rebuilt from their digest references (research R3): every snapshot's text still
-    /// digests to its recorded digest and reads back to the same snapshot; every message history matches its recorded
-    /// fingerprint; every assistant message and the paused turn still match their delivery and pause fingerprints. Any
-    /// mismatch makes the session unavailable (FR-018).
-    /// </summary>
-    private sealed record HydratedHistory(IReadOnlyList<AssistantMessage> Messages, AssistantPausedTurn? PausedTurn,
-        IReadOnlyDictionary<string, AssistantDisclosureSnapshot> Snapshots)
-    {
-        public static HydratedHistory Rebuild(AssistantSessionRecord record)
-        {
-            var sessionId = record.Session.Id;
-            var snapshots = new Dictionary<string, AssistantDisclosureSnapshot>(StringComparer.Ordinal);
-            foreach (var recorded in record.Snapshots)
-                snapshots[recorded.Digest] = AssistantDisclosureHistory.Rebuild(recorded)
-                    ?? throw new AssistantSessionUnavailableException(sessionId, "snapshot_digest_mismatch");
-
-            IReadOnlyList<AssistantDisclosureSnapshot>? History(IReadOnlyList<string>? digests)
-                => digests is null ? null : Array.AsReadOnly(digests.Select(digest => snapshots.GetValueOrDefault(digest)
-                    ?? throw new AssistantSessionUnavailableException(sessionId, "snapshot_missing")).ToArray());
-
-            var messages = record.Messages.Select(recorded =>
-            {
-                var message = recorded.Message;
-                // A recorded history fingerprint without the history it fingerprints is missing state, never an empty history.
-                if (recorded.DisclosureDigests is null && recorded.DisclosureHistoryFingerprint is not null)
-                    throw new AssistantSessionUnavailableException(sessionId, "history_missing");
-                if (History(recorded.DisclosureDigests) is { } history)
-                {
-                    if (recorded.DisclosureHistoryFingerprint is not { } fingerprint || AssistantInvocationIntegrity.Digest(history) != fingerprint)
-                        throw new AssistantSessionUnavailableException(sessionId, "history_fingerprint_mismatch");
-                    message = message with { DisclosureHistory = history };
-                }
-                if (message.Role == AssistantMessageRole.Assistant && message.DisclosureHistory is not null && !AssistantDisclosureHistory.AssistantHistoryMatches(message))
-                    throw new AssistantSessionUnavailableException(sessionId, "assistant_history_mismatch");
-                return message;
-            }).ToArray();
-            // A pause fingerprint is always recorded with the history it covers.
-            if (record.PausedTurn is { DisclosureDigests: null } missing && missing.Turn.DisclosureHistoryFingerprint is not null)
-                throw new AssistantSessionUnavailableException(sessionId, "history_missing");
-            var paused = record.PausedTurn is { } pause && History(pause.DisclosureDigests) is { } pausedHistory
-                ? pause.Turn with { DisclosureHistory = pausedHistory }
-                : record.PausedTurn?.Turn;
-            if (paused?.DisclosureHistory is not null && !AssistantDisclosureHistory.PauseHistoryMatches(paused))
-                throw new AssistantSessionUnavailableException(sessionId, "pause_history_mismatch");
-            return new(messages, paused, snapshots);
-        }
-    }
-
-    private static string PromptKey(string messageId) => "prompt:" + messageId;
-    private static string ProposalKey(string proposalId) => "proposal:" + proposalId;
-
-    /// <summary>One loaded session's state. Every member is used only under <c>lock (row)</c>.</summary>
-    private sealed class SessionRow
-    {
-        private readonly HashSet<AssistantSessionClaim> _claims = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<string, AssistantSessionClaim> _keyed = new(StringComparer.Ordinal);
-
-        public SessionRow(AssistantSession session, AssistantSessionFence fence)
-        {
-            Session = session;
-            Fence = fence;
-            Revision = session.PolicyRevision ?? InitialPolicyRevision;
-        }
-
-        /// <summary>Hydrates the recorded facts. Claims are never recorded; nothing is rebuilt from them here.</summary>
-        public SessionRow(AssistantSession session, AssistantSessionFence fence, IEnumerable<AssistantMessage> messages, IEnumerable<AssistantContextAttachment> context,
-            AssistantPausedTurn? pausedTurn, IReadOnlyDictionary<string, AssistantDisclosureSnapshot> snapshots) : this(session, fence)
-        {
-            Messages.AddRange(messages);
-            Context.AddRange(context);
-            PausedTurn = pausedTurn;
-            foreach (var (digest, snapshot) in snapshots) _snapshots.Add(digest, snapshot);
-        }
-
-        // The session's distinct recorded snapshots by digest. Every recorded history refers to these instances.
-        private readonly Dictionary<string, AssistantDisclosureSnapshot> _snapshots = new(StringComparer.Ordinal);
-
-        public AssistantSession Session { get; set; }
-        public AssistantSessionFence Fence { get; }
-        public long Revision { get; set; }
-        public List<AssistantMessage> Messages { get; } = [];
-        public List<AssistantContextAttachment> Context { get; } = [];
-        public AssistantPausedTurn? PausedTurn { get; set; }
-
-        /// <summary>The records among <paramref name="snapshots"/> whose digest the session has not recorded yet, once each.</summary>
-        public AssistantDisclosureSnapshotRecord[] Unrecorded(IEnumerable<AssistantDisclosureSnapshotRecord> snapshots)
-            => snapshots.Where(x => !_snapshots.ContainsKey(x.Digest)).DistinctBy(x => x.Digest).ToArray();
-
-        /// <summary>After its write: interns the snapshots of an interned history that the session had not recorded yet.</summary>
-        public void Recorded(IReadOnlyList<AssistantDisclosureSnapshot>? history)
-        {
-            foreach (var snapshot in history ?? [])
-                _snapshots.TryAdd(AssistantDisclosureHistory.Identity(snapshot), snapshot);
-        }
-
-        /// <summary>The message with each recorded snapshot of its history replaced by the session's interned instance.</summary>
-        public AssistantMessage Intern(AssistantMessage message)
-            => message.DisclosureHistory is { } history ? message with { DisclosureHistory = Intern(history) } : message;
-
-        /// <inheritdoc cref="Intern(AssistantMessage)"/>
-        public AssistantPausedTurn Intern(AssistantPausedTurn turn)
-            => turn.DisclosureHistory is { } history ? turn with { DisclosureHistory = Intern(history) } : turn;
-
-        private IReadOnlyList<AssistantDisclosureSnapshot> Intern(IReadOnlyList<AssistantDisclosureSnapshot> history)
-            => Array.AsReadOnly(history.Select(x => _snapshots.GetValueOrDefault(AssistantDisclosureHistory.Identity(x)) ?? x).ToArray());
-        // The live policy is the host's; claims and accepted messages retain a frozen snapshot of it.
-        public AssistantSessionPolicyState State => new(Freeze(Session.Policy), Revision);
-
-        public AssistantSessionClaim NewClaim(AssistantSessionClaimKind kind, DateTimeOffset? deadline)
-        {
-            var claim = new AssistantSessionClaim(Session.Id, kind, State, deadline);
-            _claims.Add(claim);
-            return claim;
-        }
-
-        public bool Bind(AssistantSessionClaim claim, string key)
-        {
-            if (!_claims.Contains(claim) || claim.Key is not null || !_keyed.TryAdd(key, claim)) return false;
-            claim.Key = key;
-            return true;
-        }
-
-        public AssistantSessionClaim? Find(string key) => _keyed.GetValueOrDefault(key);
-
-        public void Release(AssistantSessionClaim claim)
-        {
-            if (!_claims.Remove(claim)) return;
-            if (claim.Key is { } key && _keyed.TryGetValue(key, out var bound) && ReferenceEquals(bound, claim))
-                _keyed.Remove(key);
-        }
-
-        /// <summary>
-        /// A running turn, or an execution whose executor is still running here, needs its lease kept alive while it
-        /// works. A dispatched operation that waits on a client or on its owner keeps the session busy, but nothing is in
-        /// flight in this process, so it must not keep another process from taking the session over.
-        /// </summary>
-        public bool NeedsRenewal => _claims.Any(claim => claim.Kind == AssistantSessionClaimKind.Foreground
-            || claim.Kind == AssistantSessionClaimKind.Proposal && claim.Executing);
-
-        // A pre-dispatch proposal past its prepared deadline can never be dispatched, so it is not busy.
-        public bool IsBusy(DateTimeOffset now) => _claims.Any(claim => claim.Kind != AssistantSessionClaimKind.Proposal
-            || claim.Dispatched || claim.Deadline is not { } deadline || deadline > now);
-    }
 }
-
-/// <summary>
-/// One planned transition of a session aggregate: its result, the record write that makes it durable (none for a
-/// refusal or a no-op), and the in-memory change applied only after that write succeeded.
-/// </summary>
-internal readonly record struct AssistantSessionTransition<T>(T Result, AssistantSessionRecordWrite? Write = null, Action? Apply = null);
