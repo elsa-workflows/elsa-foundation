@@ -7,7 +7,6 @@ using Elsa.AI.Core.Providers;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Proposals;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.AI.Tests;

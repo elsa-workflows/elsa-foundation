@@ -1,7 +1,7 @@
 using System.Reflection;
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.AI.Contributions;
+using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Sessions;
@@ -9,7 +9,6 @@ using Elsa.AI.Core.Storage;
 using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
-using Elsa.AI.Sessions;
 using Elsa.Events;
 using Elsa.Secrets;
 using Elsa.Secrets.Core.Encryption;

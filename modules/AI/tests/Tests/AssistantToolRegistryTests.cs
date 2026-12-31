@@ -1,7 +1,6 @@
 using Elsa.AI.Core;
 using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Tools;
-using Elsa.AI.Tools;
 
 namespace Elsa.AI.Tests;
 

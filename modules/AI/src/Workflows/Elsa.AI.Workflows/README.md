@@ -14,7 +14,7 @@ A persisted workflow version has its own context source and read-only tool: the 
 
 ## Cross-domain contributions
 
-See [the module extension-point catalog](EXTENSION_POINTS.md) for its `IAssistantContextProvider`, `IAssistantCapabilityProvider`, `IAssistantTool` and `IAssistantClientTool` contributions, and [Elsa AI](../../Elsa.AI/EXTENSION_POINTS.md) for their generic lifecycle.
+See [the module extension-point catalog](EXTENSION_POINTS.md) for its `IAssistantContextProvider`, `IAssistantCapabilityProvider`, `IAssistantTool` and `IAssistantClientTool` contributions, and [Elsa AI](../../Core/EXTENSION_POINTS.md) for their generic lifecycle.
 
 
 Current context and retained results are re-admitted by `workflows.context` under the native

@@ -1,12 +1,10 @@
 using System.Text.Json;
 using Elsa.AI.Api;
-using Elsa.AI.Context;
-using Elsa.AI.Core;
 using Elsa.AI.Core.Context;
+using Elsa.AI.Core;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Tools;
 
 namespace Elsa.AI.Tests;
 

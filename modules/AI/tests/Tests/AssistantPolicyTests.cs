@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using Elsa.AI.Api;
 using Elsa.AI.Api.Authorization;
-using Elsa.AI.Context;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Policy;
-using Elsa.AI.Policy;
 
 namespace Elsa.AI.Tests;
 

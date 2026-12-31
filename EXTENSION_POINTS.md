@@ -91,7 +91,7 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Elsa AI (sessions, policy, context, proposals, provider facade, audit, session record store and durable recovery) | [`modules/AI/src/Elsa.AI/EXTENSION_POINTS.md`](modules/AI/src/Elsa.AI/EXTENSION_POINTS.md) |
+| Elsa AI (sessions, policy, context, proposals, provider facade, audit, session record store and durable recovery) | [`modules/AI/src/Core/EXTENSION_POINTS.md`](modules/AI/src/Core/EXTENSION_POINTS.md) |
 | Assistant EF session record store and durable audit (opt-in assistant recovery) | [`modules/AI/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/AI/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Agent model providers | [`modules/Agent/src/Core/EXTENSION_POINTS.md`](modules/Agent/src/Core/EXTENSION_POINTS.md) |
 | Connection-backed agent model contributors | [`modules/Agent/src/Connections/EXTENSION_POINTS.md`](modules/Agent/src/Connections/EXTENSION_POINTS.md) |

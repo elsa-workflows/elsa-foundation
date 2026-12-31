@@ -6,7 +6,6 @@ using Elsa.Testing;
 using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Sessions;
-using Elsa.AI.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

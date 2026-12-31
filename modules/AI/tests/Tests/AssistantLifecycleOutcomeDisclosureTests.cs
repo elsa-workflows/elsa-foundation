@@ -1,17 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Elsa.AI.Context;
-using Elsa.AI.Core;
 using Elsa.AI.Core.Context;
+using Elsa.AI.Core;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Providers;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Policy;
-using Elsa.AI.Sessions;
-using Elsa.AI.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

@@ -5,8 +5,6 @@ using Elsa.AI.Core.Audit;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
-using Elsa.AI.Proposals;
-using Elsa.AI.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 

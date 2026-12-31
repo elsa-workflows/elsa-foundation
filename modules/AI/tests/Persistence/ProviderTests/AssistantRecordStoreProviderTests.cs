@@ -6,7 +6,6 @@ using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Persistence.EntityFrameworkCore;
-using Elsa.AI.Persistence.EntityFrameworkCore.Services;
 using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core.Encryption;

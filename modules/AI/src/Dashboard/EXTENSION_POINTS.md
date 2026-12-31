@@ -1,6 +1,6 @@
 # Dashboard authoring with assistant extension points
 
-`DashboardAssistantFeature` (`StudioDashboardAssistant`) composes one model-agnostic `IDashboardAuthoringService` over the existing assistant context/session/streaming/tool services. It depends on Assistant API and native Dashboard API support. The [module guide](README.md) describes disclosure and composition; [the assistant's catalog](../Elsa.AI/EXTENSION_POINTS.md) owns generic contracts and event semantics.
+`DashboardAssistantFeature` (`StudioDashboardAssistant`) composes one model-agnostic `IDashboardAuthoringService` over the existing assistant context/session/streaming/tool services. It depends on Assistant API and native Dashboard API support. The [module guide](README.md) describes disclosure and composition; [the assistant's catalog](../Core/EXTENSION_POINTS.md) owns generic contracts and event semantics.
 
 ## Owned replacement
 

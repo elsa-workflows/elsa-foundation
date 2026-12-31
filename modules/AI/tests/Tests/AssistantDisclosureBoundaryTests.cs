@@ -10,7 +10,6 @@ using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
 using Elsa.AI.GitHubCopilot;
-using Elsa.AI.Policy;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

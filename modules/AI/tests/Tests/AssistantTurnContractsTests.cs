@@ -4,8 +4,6 @@ using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Tools;
-using Elsa.AI.Turns;
 
 namespace Elsa.AI.Tests;
 

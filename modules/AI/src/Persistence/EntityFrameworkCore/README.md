@@ -6,7 +6,7 @@
 `IAssistantSessionRecordStore` and replaces the audit sink, reader and ownership together. The default
 session owner is not replaced: it writes through this store and hydrates from it, so session policy,
 autonomy and durable recovery stay supported. Replacing a lifecycle service (session, streaming, invoker or
-proposal) or `IAssistantTurnStateStore` while this store is selected fails shell activation
+proposal) or `IAssistantTurnStateStore` while this store is selected fails startup
 (`AssistantDurableRecoveryValidator`), because such a composition cannot recover what it records. The package carries EF Core and Relational APIs; the
 host supplies its selected engine. Enable shell feature `AssistantEntityFrameworkCore` (it
 depends on `Assistant` and `Secrets`), or register directly:
@@ -26,11 +26,10 @@ schema selection and pooling. The stable history module is `ElsaAI`.
 ## Selection
 
 The store and the audit trio are chosen through `SelectAssistantSessionRecordStore` and
-`SelectAssistantAuditStore` (`Elsa.AI.AssistantPersistenceSelection`). A selection replaces
+`SelectAssistantAuditStore` (`Elsa.AI.Core.Storage.AssistantPersistenceSelection`). A selection replaces
 only the process-local default, whichever of the two registrations runs first. A second selection,
 or a selection over a store registered some other way, throws at registration; the
-`AssistantRegistrationValidator` still refuses two record stores or two of any audit facet at shell
-activation.
+`AssistantRegistrationValidator` still refuses two record stores or two of any audit facet at startup.
 
 An application can instead call `modelBuilder.AddAssistantModel(Database.ProviderName!)` in its own
 `DbContext`, then `services.AddAssistantStores<ApplicationDbContext>()`. Its host owns migrations.

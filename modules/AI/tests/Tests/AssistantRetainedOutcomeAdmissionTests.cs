@@ -1,5 +1,5 @@
 using Elsa.AI.Core;
-using Elsa.AI.Tools;
+using Elsa.AI.Core.Tools;
 
 namespace Elsa.AI.Tests;
 

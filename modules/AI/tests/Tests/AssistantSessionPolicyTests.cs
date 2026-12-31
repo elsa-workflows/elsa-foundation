@@ -1,6 +1,5 @@
-using Elsa.AI.Audit;
-using Elsa.AI.Core;
 using Elsa.AI.Core.Audit;
+using Elsa.AI.Core;
 using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Contributions;
 using Elsa.AI.Core.Policy;
@@ -9,11 +8,6 @@ using Elsa.AI.Core.Providers;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
-using Elsa.AI.Policy;
-using Elsa.AI.Proposals;
-using Elsa.AI.Sessions;
-using Elsa.AI.Tools;
-using Elsa.AI.Turns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

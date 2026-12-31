@@ -5,8 +5,6 @@ using Elsa.AI.Core.Proposals;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Tools;
-using Elsa.AI.Sessions;
-using Elsa.AI.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.AI.Tests;

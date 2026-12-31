@@ -7,7 +7,7 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <ProjectReference Include="../../Elsa.AI/Elsa.AI.csproj" />
+    <ProjectReference Include="../../Core/Elsa.AI.Core.csproj" />
     <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../Secrets/src/Core/Elsa.Secrets.Core.csproj" />
     <InternalsVisibleTo Include="Elsa.AI.Persistence.Tests" />
