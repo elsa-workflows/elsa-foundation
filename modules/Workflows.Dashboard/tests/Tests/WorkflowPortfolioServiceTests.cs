@@ -16,20 +16,33 @@ public sealed class WorkflowPortfolioServiceTests
     private static readonly DateTimeOffset Now = new(2026, 7, 13, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Enabling_the_dashboard_keeps_the_reader_selected_by_the_host()
+    public async Task The_selected_reader_counts_publications_until_they_expire_on_the_host_clock()
     {
+        var clock = new FakeTimeProvider(Now);
+        var expiresAt = Now.AddMinutes(1);
         var services = new ServiceCollection();
-        services.AddSingleton<IReadOnlyCollection<WorkflowDefinition>>([]);
+        services.AddSingleton<TimeProvider>(clock);
+        services.AddSingleton<IInlineEventPublisher>(new ValidationPublisher(new HashSet<string>(StringComparer.Ordinal)));
+        services.AddSingleton<IReadOnlyCollection<WorkflowDefinition>>([Definition(0)]);
         services.AddSingleton<IReadOnlyCollection<WorkflowDefinitionDraft>>([]);
-        services.AddSingleton<IReadOnlyCollection<WorkflowExecutableSourceReference>>([]);
+        services.AddSingleton<IReadOnlyCollection<WorkflowExecutableSourceReference>>([Reference(0) with { ExpiresAt = expiresAt }]);
         services.UseWorkflowPortfolioDataSource<InMemoryWorkflowPortfolioDataSource>();
-
         new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var reader = Assert.Single(scope.ServiceProvider.GetServices<IWorkflowPortfolioDataSource>());
         Assert.IsType<InMemoryWorkflowPortfolioDataSource>(reader);
+        var portfolio = scope.ServiceProvider.GetRequiredService<IWorkflowPortfolioService>();
+
+        var before = await portfolio.QueryAsync("tenant-a");
+        clock.Advance(expiresAt - Now);
+        var atExpiry = await portfolio.QueryAsync("tenant-a");
+
+        Assert.Equal(Now, before.GeneratedAt);
+        Assert.Equal(1, before.PublishedDefinitionCount);
+        Assert.Equal(expiresAt, atExpiry.GeneratedAt);
+        Assert.Equal(0, atExpiry.PublishedDefinitionCount);
     }
 
     [Fact]
