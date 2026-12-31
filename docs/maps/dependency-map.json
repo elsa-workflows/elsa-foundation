@@ -26458,6 +26458,65 @@
       ]
     },
     {
+      "path": "modules/Workflows.Dashboard/src/Core/Elsa.Workflows.Dashboard.Core.csproj",
+      "name": "Elsa.Workflows.Dashboard.Core",
+      "kind": "source",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Dashboard.Core",
+      "role": "contract",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Workflows.Dashboard.Core",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Core",
+          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Inspection.Core",
+          "path": "engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Events.Core",
+          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Core",
+          "path": "modules/Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations.Core",
+          "path": "modules/Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
       "path": "modules/Workflows.Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.csproj",
       "name": "Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore",
       "kind": "source",
@@ -26476,8 +26535,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Dashboard.Retained",
-          "path": "modules/Workflows.Dashboard/src/Retained/Elsa.Workflows.Dashboard.Retained.csproj"
+          "id": "Elsa.Workflows.Dashboard.Core",
+          "path": "modules/Workflows.Dashboard/src/Core/Elsa.Workflows.Dashboard.Core.csproj"
         },
         {
           "type": "internal",
@@ -26512,11 +26571,6 @@
         {
           "type": "pinned-transitive",
           "id": "CShells",
-          "version": "0.0.36"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "CShells.AspNetCore.Abstractions",
           "version": "0.0.36"
         },
         {
@@ -26578,11 +26632,6 @@
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "ValenceWorks.MinimalEndpoints",
-          "version": "1.0.0"
         }
       ]
     },
@@ -26600,16 +26649,6 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Core",
-          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Inspection.Core",
-          "path": "engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Api.AspNetCore",
           "path": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj"
         },
@@ -26617,11 +26656,6 @@
           "type": "internal",
           "id": "Elsa.Api.Capabilities",
           "path": "foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
         },
         {
           "type": "internal",
@@ -26635,13 +26669,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Design.Persistence.Core",
-          "path": "modules/Workflows/src/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj"
+          "id": "Elsa.Serialization.Core",
+          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Design.Validations.Core",
-          "path": "modules/Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj"
+          "id": "Elsa.Workflows.Dashboard.Core",
+          "path": "modules/Workflows.Dashboard/src/Core/Elsa.Workflows.Dashboard.Core.csproj"
         },
         {
           "type": "external",
@@ -26822,8 +26856,18 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Dashboard.Core",
+          "path": "modules/Workflows.Dashboard/src/Core/Elsa.Workflows.Dashboard.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Dashboard.Retained",
           "path": "modules/Workflows.Dashboard/src/Retained/Elsa.Workflows.Dashboard.Retained.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Persistence.Core",
+          "path": "modules/Workflows/src/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj"
         },
         {
           "type": "internal",
