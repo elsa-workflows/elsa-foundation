@@ -228,9 +228,8 @@ caller needs its own check. A dependency allowed for a legacy caller does not tr
 Check the consumer's installed graph separately. The
 [isolated example](../../tests/Architecture/Fixtures/EmbeddedOperations/README.md) runs with
 only the .NET runtime. Its two web-dependent controls must fail for the expected reason.
-The example compiles evaluator sources into the consumer until the Decisions package supplies
-the default. Verify a released package with its actual registrations before claiming that it
-works in an embedded host.
+The example resolves the compiler and evaluator through the installed Core package’s
+`AddDecisions()` registration. Keep the implementation and its registration out of the consumer.
 
 For a protected interface, show what the caller resolves and test denial before mutation
 with the ordinary and replacement implementations. Run the same operation through HTTP.

@@ -3,9 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Encodings.Web;
 using System.Xml;
-using Elsa.Decisions.Core;
 
-namespace Elsa.Decisions;
+namespace Elsa.Decisions.Core;
 
 /// <summary>The standalone compiler/evaluator for the explicitly bounded Elsa DMN table profile.</summary>
 public sealed class DecisionEngine : IDecisionCompiler, IDecisionEvaluator

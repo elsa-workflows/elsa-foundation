@@ -1,10 +1,14 @@
 # Decisions extension points
 
-| Contract | Kind | Registration | Lifetime | Default | Replacement behavior |
-| --- | --- | --- | --- | --- | --- |
-| `Elsa.Decisions.Core.IDecisionCompiler` | Single replacement | `DecisionsFeature.ConfigureServices` / application DI | Scoped | `DecisionEngine` | One explicit host registration survives TryAdd; duplicate existing replacements fail composition. Replacement owns safe compilation and immutable semantics identity. |
-| `Elsa.Decisions.Core.IDecisionEvaluator` | Single replacement | `DecisionsFeature.ConfigureServices` / application DI | Scoped | `DecisionEngine` | One explicit host registration survives TryAdd; duplicate existing replacements fail composition. Replacement owns byte/pin validation, bounded pure evaluation and truthful trace. |
+The [Core package](../Core/README.md) supplies the following scoped services. `AddDecisions()` and the `Decisions` shell feature share their defaults. Each contract accepts one explicit selection.
 
-Feature name: `Decisions`. Standalone applications can construct the public `DecisionEngine` façade directly without a shell. No global evaluator registry, workflow switch or opaque mutable model state is introduced.
+| Core contract | Default | Selection | Responsibility |
+| --- | --- | --- | --- |
+| `IDecisionCompiler` | `DecisionEngine` | `UseDecisionCompiler<TCompiler>()` | Compile the supported profile safely and identify immutable semantics. |
+| `IDecisionEvaluator` | `DecisionEngine` | `UseDecisionEvaluator<TEvaluator>()` | Validate the artifact and compute bounded results and truthful traces. |
 
-Profile/semantics IDs are compatibility contracts. A replacement cannot reuse an existing ID with changed meaning; preserve the original interpreter for retained artifacts or admit a new profile/semantics identity. The owning publication adapter must refuse unavailable semantics rather than silently select a replacement.
+A host may select either service before or after adding Decisions. The other default remains available. A choice of `DecisionEngine` is explicit too. A second selection fails without removing the first. Keyed services are independent.
+
+An existing unkeyed registration is preserved at setup. Use the selection methods for new code. Raw `AddScoped` appends a registration and bypasses selection checks after setup. Standard DI then resolves the last registration. The shell checks for missing or duplicate registrations at startup.
+
+Profile and semantics IDs are compatibility contracts. Retain the original interpreter for existing artifacts or introduce a new identity for changed behavior. Publication must refuse unavailable semantics.

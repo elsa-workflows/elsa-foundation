@@ -76,9 +76,6 @@ def verify(root, feed, host, version, mode):
     packages = root / "packages"
     environment = dict(os.environ, NUGET_PACKAGES=str(packages), NUGET_HTTP_CACHE_PATH=str(root / "http"))
     shutil.copy(HERE / "Program.cs", consumer)
-    # The current package ships contracts. Exercise its real default sources without the shell feature.
-    for source in ("DecisionEngine.cs", "DecisionLanguage.cs", "DecisionXml.cs"):
-        shutil.copy(REPO / "modules/Decisions/src/Elsa.Decisions" / source, consumer)
 
     item = ElementTree.parse(REPO / "Directory.Packages.props").find(f".//PackageVersion[@Include='{CONTAINER}']")
     references = (f'<PackageReference Include="Elsa.Decisions.Core" Version="[{version}]" />'
@@ -116,7 +113,7 @@ def verify(root, feed, host, version, mode):
         require(launch.returncode == 0 and launch.stdout.strip() == "Approved at the inclusive limit.",
                 f"Pure evaluation failed. {launch.stderr}")
         print(f"Consumer -> Elsa.Decisions.Core/{version} on {RUNTIME}. {launch.stdout.strip()}")
-        print("Source-compiled default and fixture DI passed. Package-provided registration remains unverified.")
+        print("The installed Core package supplied the scoped registrations and both defaults.")
         return
 
     if mode == "helper":

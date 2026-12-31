@@ -40,7 +40,8 @@
       "elsa.decisions.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
+          "Elsa.Serialization.Core": "[4.0.0-dev, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
       "elsa.events.core": {
