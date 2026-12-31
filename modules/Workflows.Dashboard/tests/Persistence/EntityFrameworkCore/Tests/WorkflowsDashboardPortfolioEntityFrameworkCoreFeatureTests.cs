@@ -7,7 +7,6 @@ using CShells.Lifecycle;
 using Elsa.Locking.Core;
 using Elsa.Serialization.Core;
 using Elsa.Tasks;
-using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.AspNetCore.Builder;
