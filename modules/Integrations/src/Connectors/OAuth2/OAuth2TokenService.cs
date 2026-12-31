@@ -1,6 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using Duende.IdentityModel.Client;
@@ -96,7 +94,7 @@ internal sealed class OAuth2TokenService(
         bool forceRefresh = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        await EnsureCurrentAsync(connection, cancellationToken);
+        await CurrentConnectionAsync(connection, cancellationToken);
         SecretExchange update;
         try
         {
@@ -220,15 +218,15 @@ internal sealed class OAuth2TokenService(
         cancellationToken.ThrowIfCancellationRequested();
         if (message is null)
             throw new InvalidOperationException("Token endpoint request failed.");
-        var state = (await CurrentConnectionAsync(connection, cancellationToken)).State;
-        if (state.Version != connection.Version)
-        {
-            if (browserReturn)
-                throw Changed(connection);
-            return await ReadWinnerAsync(connection, state, update.Version, cancellationToken);
-        }
+        // A browser return is bound to the exact revision that began sign-in. At runtime a
+        // display edit or a competing status write must not discard a rotated refresh token.
+        var current = await CurrentConnectionAsync(connection, cancellationToken);
+        if (browserReturn && current.State.Version != connection.Version)
+            throw Changed(connection);
+
         if (!message.IsSuccessStatusCode)
-            await ThrowForTokenEndpointFailureAsync(connection, message.StatusCode, response.Raw ?? "", cancellationToken);
+            return await HandleTokenFailureAsync(connection, previous, OAuth2TokenError.TryReadError(response.Raw),
+                $"Token endpoint returned {(int)message.StatusCode}.", cancellationToken);
 
         if (response.Json is not { ValueKind: JsonValueKind.Object } root)
             throw new InvalidOperationException("Token endpoint returned an invalid response.");
@@ -237,7 +235,8 @@ internal sealed class OAuth2TokenService(
             || root.TryGetProperty("refresh_token", out var refresh) && refresh.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
             throw new InvalidOperationException("Token endpoint returned an invalid token type.");
         if (response.IsError || string.IsNullOrWhiteSpace(response.AccessToken))
-            await ThrowForMissingAccessTokenAsync(connection, root, cancellationToken);
+            return await HandleTokenFailureAsync(connection, previous, OAuth2TokenError.ReadError(root),
+                OAuth2TokenError.MissingAccessTokenMessage(root), cancellationToken);
 
         // Distinguish omitted expiry from an explicit zero, including string-valued lifetimes.
         DateTimeOffset? expiresAt = null;
@@ -261,11 +260,11 @@ internal sealed class OAuth2TokenService(
         }
         catch (Exception exception) when (!browserReturn && exception is SecretNameInUseException or SecretVersionConflictException)
         {
-            state = (await CurrentConnectionAsync(connection, cancellationToken)).State;
-            return await ReadWinnerAsync(connection, state, update.Version, cancellationToken);
+            await CurrentConnectionAsync(connection, cancellationToken);
+            return await ReadNewerGrantAsync(connection, update.Version, cancellationToken) ?? throw Changed(connection);
         }
-        await SetStatusAsync(connection, ConnectionStatuses.Ready, written.Version, cancellationToken);
-        return written;
+
+        return await PublishGrantAsync(connection, written, browserReturn, cancellationToken);
     }
 
     private async Task EnsureCurrentAsync(IResolvedConnection connection, CancellationToken cancellationToken)
@@ -289,19 +288,12 @@ internal sealed class OAuth2TokenService(
         return latest;
     }
 
-    private async Task<OAuth2Grant> ReadWinnerAsync(IResolvedConnection connection, ConnectionState state,
-        int? previousVersion, CancellationToken cancellationToken)
+    private async Task<OAuth2Grant?> ReadNewerGrantAsync(IResolvedConnection connection, int? previousVersion,
+        CancellationToken cancellationToken)
     {
         // A second worker may have committed the grant before publishing the new connection state.
-        var winner = ReadGrant(await credentials.OpenGrantAsync(connection, cancellationToken));
-        if (winner is null || winner.Version <= (previousVersion ?? 0) || !IsUsable(winner))
-            throw Changed(connection);
-
-        if (state.Version != connection.Version && (state.Status != ConnectionStatuses.Ready ||
-            state.GrantSecretName != OAuth2SecretKeys.Grant(connection.Name) || state.GrantSecretVersion != winner.Version))
-            throw Changed(connection);
-
-        return winner;
+        var current = ReadGrant(await credentials.OpenGrantAsync(connection, cancellationToken));
+        return current is not null && current.Version > (previousVersion ?? 0) && IsUsable(current) ? current : null;
     }
 
     private static ConnectionConflictException Changed(IResolvedConnection connection) =>
@@ -330,41 +322,19 @@ internal sealed class OAuth2TokenService(
         return false;
     }
 
-    [DoesNotReturn]
-    private async ValueTask ThrowForTokenEndpointFailureAsync(
-        IResolvedConnection connection,
-        HttpStatusCode statusCode,
-        string body,
-        CancellationToken cancellationToken)
+    private async Task<OAuth2Grant> HandleTokenFailureAsync(IResolvedConnection connection, OAuth2Grant? previous,
+        string? error, string message, CancellationToken cancellationToken)
     {
-        var error = OAuth2TokenError.TryReadError(body);
-        if (IsInteractive(connection) && OAuth2TokenError.IsPermanentGrantLoss(error))
-        {
-            throw await NeedsAuthorizationAsync(
-                connection,
-                $"Connection '{connection.Name}' needs authorization; the authorization server rejected its grant.",
-                cancellationToken);
-        }
+        if (!IsInteractive(connection) || !OAuth2TokenError.IsPermanentGrantLoss(error))
+            throw new InvalidOperationException(message);
 
-        throw new InvalidOperationException($"Token endpoint returned {(int)statusCode}.");
-    }
+        // A provider can reject an already consumed token after another worker has saved its replacement.
+        if (previous is not null && await ReadNewerGrantAsync(connection, previous.Version, cancellationToken) is { } winner)
+            return winner;
 
-    [DoesNotReturn]
-    private async ValueTask ThrowForMissingAccessTokenAsync(
-        IResolvedConnection connection,
-        JsonElement root,
-        CancellationToken cancellationToken)
-    {
-        var error = OAuth2TokenError.ReadError(root);
-        if (IsInteractive(connection) && OAuth2TokenError.IsPermanentGrantLoss(error))
-        {
-            throw await NeedsAuthorizationAsync(
-                connection,
-                $"Connection '{connection.Name}' needs authorization; the authorization server rejected its grant.",
-                cancellationToken);
-        }
-
-        throw new InvalidOperationException(OAuth2TokenError.MissingAccessTokenMessage(root));
+        throw await NeedsAuthorizationAsync(connection,
+            $"Connection '{connection.Name}' needs authorization; the authorization server rejected its grant.",
+            cancellationToken);
     }
 
     private static bool IsInteractive(IResolvedConnection connection)
@@ -378,30 +348,59 @@ internal sealed class OAuth2TokenService(
         string message,
         CancellationToken cancellationToken)
     {
-        await SetStatusAsync(connection, ConnectionStatuses.NeedsAuthorization, null, cancellationToken);
+        var document = await CurrentConnectionAsync(connection, cancellationToken);
+        if (document.State.Status != ConnectionStatuses.NeedsAuthorization)
+        {
+            if (document.State.Version != connection.Version)
+                throw Changed(connection);
+
+            document.State.Status = ConnectionStatuses.NeedsAuthorization;
+            document.State.UpdatedAt = timeProvider.GetUtcNow();
+            await connections.SaveAsync(document, cancellationToken);
+        }
+
         return new ConnectionUnavailableException(connection.Name, ConnectionFaultCodes.Unavailable, message);
     }
 
-    private async Task SetStatusAsync(IResolvedConnection connection, string status, int? grantVersion, CancellationToken cancellationToken)
+    private async Task<OAuth2Grant> PublishGrantAsync(IResolvedConnection connection, OAuth2Grant written,
+        bool browserReturn, CancellationToken cancellationToken)
     {
-        var document = await CurrentConnectionAsync(connection, cancellationToken);
+        const int maxAttempts = 8;
         var name = OAuth2SecretKeys.Grant(connection.Name);
-        var state = document.State;
-        if (state.Status == status && (grantVersion is null ||
-            state.GrantSecretName == name && state.GrantSecretVersion == grantVersion))
-            return;
-
-        if (state.Version != connection.Version)
-            throw Changed(connection);
-
-        state.Status = status;
-        if (grantVersion is not null)
+        for (var attempt = 1; ; attempt++)
         {
+            var document = await CurrentConnectionAsync(connection, cancellationToken);
+            var state = document.State;
+            if (state.Version != connection.Version)
+            {
+                if (browserReturn)
+                    throw Changed(connection);
+
+                // Recheck the stored grant before publishing over a concurrent status update.
+                var current = ReadGrant(await credentials.OpenGrantAsync(connection, cancellationToken));
+                if (current != written)
+                    return current is not null && current.Version > written.Version && IsUsable(current)
+                        ? current
+                        : throw Changed(connection);
+            }
+
+            if (state.Status == ConnectionStatuses.Ready && state.GrantSecretName == name && state.GrantSecretVersion == written.Version)
+                return written;
+
+            state.Status = ConnectionStatuses.Ready;
             state.GrantSecretName = name;
-            state.GrantSecretVersion = grantVersion;
+            state.GrantSecretVersion = written.Version;
+            state.UpdatedAt = timeProvider.GetUtcNow();
+            try
+            {
+                await connections.SaveAsync(document, cancellationToken);
+                return written;
+            }
+            catch (ConnectionConflictException) when (!browserReturn && attempt < maxAttempts)
+            {
+                // Retry only the status update. The provider has already consumed the refresh token.
+            }
         }
-        state.UpdatedAt = timeProvider.GetUtcNow();
-        await connections.SaveAsync(document, cancellationToken);
     }
 
     private static string RequiredSetting(IResolvedConnection connection, string key) =>

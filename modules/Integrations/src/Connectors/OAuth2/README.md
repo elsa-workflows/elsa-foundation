@@ -36,10 +36,12 @@ approval expires after ten minutes. Restart the flow after a failed or cancelled
 ## Refresh (AC 5)
 
 The connector registers `oauth2-grant` as its runtime field. A workflow can use that field without
-an interactive identity. The connector checks the tenant and the connection’s creation identity,
-revision and settings around the provider call. It saves the grant only if the underlying secret
-still matches the identity and version read with its value. When a concurrent refresh wins, the
-slower caller reads the winning grant and checks that it is still usable.
+an interactive identity. The connector checks the tenant, connection identity, owner, settings and
+revocation around the provider call. The browser return also requires the revision that began sign-in.
+During a runtime refresh, a display name or status update can advance that revision. The grant write
+still requires the secret identity and version read with its value. A slower worker can use a newer,
+usable grant even when the provider rejected the old refresh token. A conflict while recording
+`Ready` retries only the connection update, without repeating the provider call.
 
 Hosts can select a Secrets implementation through `UseSecretOperations`. Preserve the conditional
 create and rotate behavior, including the owner and secret identity checks. The provider call,
