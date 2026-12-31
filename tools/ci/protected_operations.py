@@ -18,6 +18,8 @@ from test_results import NS
 # Enrol a service independently of the tests that exercise it. Each test run also lists
 # the methods of the compiled contract, independently of the data rows in its theories.
 CONTRACTS = {
+    ("modules/Decisions/src/Design/Elsa.Decisions.Design.csproj", "Elsa.Decisions.Design.IDecisionAdministration"):
+        "modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj",
     ("modules/Secrets/src/Core/Elsa.Secrets.Core.csproj", "Elsa.Secrets.Core.Management.ISecretAdministration"):
         "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
 }

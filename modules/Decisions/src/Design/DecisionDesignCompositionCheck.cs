@@ -18,6 +18,7 @@ internal sealed class DecisionDesignCompositionCheck(DecisionDesignComposition c
 
     internal static void Validate(IServiceCollection services, bool requirePolicy)
     {
+        DecisionsDesignRegistration.ValidateAdministration(services, requirePolicy);
         foreach (var contract in new[] { typeof(IDecisionAccessPolicy), typeof(IDecisionReader), typeof(IDecisionWriter) })
         {
             var count = services.Count(item => item.ServiceType == contract && !item.IsKeyedService);

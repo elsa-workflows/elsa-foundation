@@ -7,6 +7,56 @@ namespace Elsa.Decisions.Design;
 
 public static class DecisionsDesignRegistration
 {
+    private static readonly ServiceDescriptor Administration = ServiceDescriptor.Scoped<IDecisionAdministration>(CreateAdministration);
+    internal delegate IDecisionOperations OperationsFactory(IServiceProvider provider, IDecisionAccessPolicy policy);
+    private static readonly ServiceDescriptor DefaultOperations = ServiceDescriptor.Singleton<OperationsFactory>(CreateDefault);
+
+    /// <summary>The factory runs once per scope. The host owns the lifetime of the selected implementation.</summary>
+    public static IServiceCollection UseDecisionOperations(this IServiceCollection services, Func<IServiceProvider, IDecisionOperations> create)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(create);
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(OperationsFactory) && descriptor != DefaultOperations))
+            throw new InvalidOperationException("Decision operations were already selected.");
+
+        DecisionDesignCompositionCheck.BindIfRegistered(services);
+        return services.Replace(ServiceDescriptor.Singleton<OperationsFactory>((provider, _) => create(provider)));
+    }
+
+    private static IDecisionAdministration CreateAdministration(IServiceProvider provider)
+    {
+        var policy = provider.GetRequiredService<IDecisionAccessPolicy>();
+        var operations = provider.GetRequiredService<OperationsFactory>()(provider, policy)
+            ?? throw new InvalidOperationException("The selected decision operations factory returned null.");
+        return new ProtectedDecisionAdministration(operations, new DecisionEntryPolicy(policy));
+    }
+
+    private static IDecisionOperations CreateDefault(IServiceProvider provider, IDecisionAccessPolicy policy) =>
+        new DecisionDesignService(
+            provider.GetService<IDecisionReader>() ?? new UnavailableDecisionPersistence(),
+            provider.GetService<IDecisionWriter>() ?? new UnavailableDecisionPersistence(),
+            provider.GetRequiredService<IDecisionCompiler>(),
+            provider.GetRequiredService<IDecisionEvaluator>(),
+            policy,
+            provider.GetRequiredService<DecisionDesignOptions>());
+
+    public static IServiceCollection ValidateDecisionsDesign(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        DecisionDesignCompositionCheck.Validate(services, requirePolicy: true);
+        return services;
+    }
+
+    internal static void ValidateAdministration(IServiceCollection services, bool required)
+    {
+        var registrations = services.Where(descriptor =>
+            typeof(IDecisionAdministration).IsAssignableFrom(descriptor.ServiceType)).ToArray();
+        if (registrations.Length > 1 || required && registrations.Length == 0
+            || registrations.Any(descriptor => descriptor != Administration)
+            || services.Any(descriptor => typeof(IDecisionOperations).IsAssignableFrom(descriptor.ServiceType)))
+            throw new InvalidOperationException("Keep decision operations behind protected administration. Select them only with UseDecisionOperations.");
+    }
+
     /// <summary>Adds decision authoring. Without an access policy, protected operations report unavailability.</summary>
     public static IServiceCollection AddDecisionsDesign(this IServiceCollection services, DecisionDesignOptions? options = null)
     {
@@ -14,13 +64,8 @@ public static class DecisionsDesignRegistration
         DecisionDesignCompositionCheck.Validate(services, requirePolicy: false);
         services.TryAddSingleton(options ?? new DecisionDesignOptions());
         services.TryAddScoped<IDecisionAccessPolicy, UnsupportedDecisionAccessPolicy>();
-        services.TryAddScoped(provider => new DecisionDesignService(
-            provider.GetService<IDecisionReader>() ?? new UnavailableDecisionPersistence(),
-            provider.GetService<IDecisionWriter>() ?? new UnavailableDecisionPersistence(),
-            provider.GetRequiredService<IDecisionCompiler>(),
-            provider.GetRequiredService<IDecisionEvaluator>(),
-            provider.GetRequiredService<IDecisionAccessPolicy>(),
-            provider.GetRequiredService<DecisionDesignOptions>()));
+        services.TryAdd(DefaultOperations);
+        services.TryAdd(Administration);
         DecisionDesignCompositionCheck.Register(services);
         return services;
     }

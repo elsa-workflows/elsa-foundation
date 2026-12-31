@@ -1,14 +1,21 @@
 # Decisions Design
 
-`DecisionDesignService` is the host-authorized entry point for reusable assets, immutable publication, cloning, saved expectations, exact evaluation and completed test receipts. `DecisionsDesignFeature` registers it and the options snapshot. The host installs a compiler/evaluator, persistence provider and access policy. Missing authorization or persistence fails explicitly as unavailable; no permissive authorization or synthetic empty store is supplied.
+Resolve the scoped `IDecisionAdministration` service to manage assets, publish decisions and run saved tests.
+Both `DecisionsDesignFeature` and plain DI register the same protected entry point. Register the compiler,
+evaluator, persistence provider and access policy in the host. Missing authority or storage reports unavailability.
+
+Each method checks entry permissions before calling the selected implementation. Use `administration.Can`
+to preview that entry decision. Calling the method checks current grants again. Access to sensitive data still depends on the loaded record and current grants.
 
 ## Selecting an access policy
 
 `IDecisionAccessPolicy` receives a trusted caller, the operation and its resource. The HTTP adapter supplies a default through `AddDecisionsDesign<HttpDecisionAccessPolicy>()`. It checks the normalized principal and the current permission. A host can select its own scoped policy before or after adding the adapter.
 
 ```csharp
+services.AddDecisions();
 services.AddDecisionsDesign();
 services.UseDecisionsAccessPolicy<HostDecisionPolicy>();
+services.ValidateDecisionsDesign();
 ```
 
 Use `UseDecisionsAccessPolicy<TPolicy>()` once. It accepts either order. If you register an unkeyed policy directly, do so before adding Design or replace its descriptor explicitly. Adding another policy leaves two registrations and fails validation. Keyed policies are independent. An application evaluating an artifact without protected asset access can call the Core evaluator directly.
