@@ -379,7 +379,7 @@ internal sealed class RegisteredLeafInvocation
             };
         }
         var fault = transition.Fault is { } failure
-            ? new Native.ActivityFault(failure.Code, failure.Message) { Category = failure.Category, FaultType = failure.FaultType, IsRetryable = failure.IsRetryable }
+            ? new Native.ActivityFault(failure.Code, failure.Message) { Category = failure.Category, FaultType = failure.FaultType, IsRetryable = failure.IsRetryable, IsFinal = failure.IsFinal }
             : null;
         return transition.Kind switch
         {

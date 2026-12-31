@@ -239,6 +239,8 @@ internal sealed partial class Frame
     /// <summary>When a host started the background activity whose result this turn applies.</summary>
     [JsonIgnore]
     internal long? JobStartedAt { get; set; }
+    /// <summary>Whether the activity handles the request or event that started the run, which a retry would not get again.</summary>
+    [JsonIgnore] internal bool HandlesStart;
     [JsonIgnore] internal Dictionary<string, JsonNode?>? LiveScope;   // only under NativeFlaw.ScopeInMemory
 }
 
@@ -397,7 +399,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // The caller selected the start node even when the stimulus is JSON null.
                 _s.EmptyEventStartPending = _s.Trigger is null && start.TriggerNode is { } selected &&
                     _wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true };
-                _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
+                // Every activity takes this over from its parent.
+                var retryable = _wf.IncidentStrategy == IncidentStrategy.WaitForRetry;
+                if (retryable) EnableSelectiveRetry();
+                _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id, SelectiveRetry = retryable });
                 break;
             }
             case NativeKinds.Timer:
@@ -630,11 +635,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             {
                 var delivered = PendingTrigger == node.Id;
                 waitCallback = new(null, delivered ? _s.Trigger : null, IsTriggerDelivery: delivered);
+                frame.HandlesStart = delivered;
                 if (delivered) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
             }
             var transition = await RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback);
             if (waitCallback is not null && transition.Kind == TransitionKind.Suspend)
             {
+                frame.HandlesStart = false;
                 frame.RegisteredWaitIterationPath = context.IterationPath;
                 if (frame.RecoveryInputs is null) frame.RegisteredWaitInputs = (JsonObject)inputs.DeepClone();
             }
@@ -1428,8 +1435,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             RetainCancellationNotice(f);
             CancelChildren(frame);
             DisposeLexicalScopes(frame);
-            // A frame that ended in an incident (#6727) keeps its faulted outcome.
-            if (f.Incident is null) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
+            // A frame that ended in an incident (#6727), or was held for a retry, keeps its faulted outcome.
+            if (f is { Incident: null, Intervention: null }) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
         }
         _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
     }
@@ -1441,7 +1448,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private void RetainCancellationNotice(Frame frame)
     {
-        if (_incompatibleCheckpoint || frame is not { Incident: null, State: { } state } ||
+        if (_incompatibleCheckpoint || frame is not { Incident: null, Intervention: null, State: { } state } ||
             _wf.Nodes.GetValueOrDefault(frame.Node) is not { Type: var type, Hosted: { Waiting: true } activity, PreExecutionRefusal: null } ||
             type != typeof(RegisteredLeaf)) return;
         if ((frame.RecoveryInputs ?? frame.RegisteredWaitInputs) is not { } inputs) return;

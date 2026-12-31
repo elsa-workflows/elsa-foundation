@@ -28,6 +28,7 @@ state (workflow run)
   $.Frames.*.Incident.Category: string
   $.Frames.*.Incident.Code: string
   $.Frames.*.Incident.FaultType: string
+  $.Frames.*.Incident.IsFinal: boolean
   $.Frames.*.Incident.Message: string
   $.Frames.*.InputEvaluation.Completed: boolean
   $.Frames.*.InputEvaluation.Composite.CompletedChild.Faulted: boolean
@@ -45,6 +46,7 @@ state (workflow run)
   $.Frames.*.Intervention.Fault.Category: string
   $.Frames.*.Intervention.Fault.Code: string
   $.Frames.*.Intervention.Fault.FaultType: string
+  $.Frames.*.Intervention.Fault.IsFinal: boolean
   $.Frames.*.Intervention.Fault.Message: string
   $.Frames.*.Intervention.Id: string
   $.Frames.*.Intervention.Outcome: string
@@ -79,6 +81,7 @@ state (workflow run)
   $.PendingFault.Category: string
   $.PendingFault.Code: string
   $.PendingFault.FaultType: string
+  $.PendingFault.IsFinal: boolean
   $.PendingFault.Message: string
   $.RecordedBytes: integer
   $.RegisteredWaitReceipts.*.EventId: string
@@ -96,6 +99,7 @@ state (workflow run)
   $.Retries.*.Source.Incident.Category: string
   $.Retries.*.Source.Incident.Code: string
   $.Retries.*.Source.Incident.FaultType: string
+  $.Retries.*.Source.Incident.IsFinal: boolean
   $.Retries.*.Source.Incident.Message: string
   $.Retries.*.Source.InputEvaluation.Completed: boolean
   $.Retries.*.Source.InputEvaluation.Composite.CompletedChild.Faulted: boolean
@@ -113,6 +117,7 @@ state (workflow run)
   $.Retries.*.Source.Intervention.Fault.Category: string
   $.Retries.*.Source.Intervention.Fault.Code: string
   $.Retries.*.Source.Intervention.Fault.FaultType: string
+  $.Retries.*.Source.Intervention.Fault.IsFinal: boolean
   $.Retries.*.Source.Intervention.Fault.Message: string
   $.Retries.*.Source.Intervention.Id: string
   $.Retries.*.Source.Intervention.Outcome: string
@@ -349,6 +354,7 @@ job result (background activity)
   $.Fault.Category: string
   $.Fault.Code: string
   $.Fault.FaultType: string
+  $.Fault.IsFinal: boolean
   $.Fault.Message: string
   $.Kind: integer {0 Complete, 1 Suspend, 2 Fault, 3 Cancel}
   $.Outcome: string

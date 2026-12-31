@@ -48,6 +48,12 @@ public sealed record ActivityFault
     public bool IsRetryable { get; }
 
     /// <summary>
+    /// Whether the activity faults on purpose, so that it would fault again however often it runs. A workflow that waits for
+    /// a retry when an activity faults doesn't wait for this one.
+    /// </summary>
+    public bool IsFinal { get; init; }
+
+    /// <summary>
     /// Optional author-chosen classification of the fault (Elsa 3's <c>Fault.Category</c>). Carried onto the
     /// durable fault record's metadata under <see cref="CategoryMetadataKey"/>; null when unclassified.
     /// </summary>

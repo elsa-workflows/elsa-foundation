@@ -16,7 +16,7 @@ Contracts live in `Elsa.Workflows.Publishing.Core`. The authority and failure in
 `GET publishing/incident-strategies` is the permission-protected authoring discovery surface. It returns the
 descriptor-only `IIncidentStrategyCatalog` in deterministic order together with the exact effective publishing
 default. It never constructs scoped strategy implementations and never exposes CLR type names. The compiler validates and pins the selected alias/version into each executable. An engine host runs only
-`Fault` and `ContinueWithIncidents` (version 1) and refuses any other strategy at publication, including one added with
+`Fault`, `ContinueWithIncidents` and `WaitForRetry` (version 1) and refuses any other strategy at publication, including one added with
 `AddIncidentStrategy<TStrategy>`.
 
 ## Overridable contracts (transport + activity-draft)
