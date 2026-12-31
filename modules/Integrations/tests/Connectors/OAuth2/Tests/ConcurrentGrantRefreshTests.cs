@@ -100,13 +100,13 @@ public sealed class ConcurrentGrantRefreshTests
         await using var harness = await StartInteractiveAsync();
         await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
         await using var connection = await OAuth2TestSupport.ResolveAsync(harness);
-        var repository = new ConcurrentEdit(harness.Services.GetRequiredService<IConnectionRepository>());
-        var tokens = ActivatorUtilities.CreateInstance<OAuth2TokenService>(harness.Services, repository);
+        var connectionStore = new ConcurrentEdit(harness.Services.GetRequiredService<IConnectionStore>());
+        var tokens = ActivatorUtilities.CreateInstance<OAuth2TokenService>(harness.Services, connectionStore);
 
         var grant = await tokens.GetValidGrantAsync(connection, forceRefresh: true);
 
         Assert.Equal(2, grant.Version);
-        Assert.Equal(2, repository.SaveAttempts);
+        Assert.Equal(2, connectionStore.SaveAttempts);
         Assert.Equal(2, harness.Server.TokenRequestCount);
         var saved = await CurrentDocumentAsync(harness);
         Assert.Equal("Edited before save", saved.Definition.DisplayName);
@@ -123,7 +123,7 @@ public sealed class ConcurrentGrantRefreshTests
         {
             var document = await CurrentDocumentAsync(harness);
             document.Definition.Settings[OAuth2SettingKeys.ClientId] = "another-client";
-            await harness.Services.GetRequiredService<IConnectionRepository>().SaveAsync(document);
+            await harness.Services.GetRequiredService<IConnectionStore>().SaveAsync(document);
         };
 
         await Assert.ThrowsAsync<ConnectionConflictException>(() => RefreshAsync(harness));
@@ -156,12 +156,12 @@ public sealed class ConcurrentGrantRefreshTests
         await using var harness = await StartInteractiveAsync();
         await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
         await using var connection = await OAuth2TestSupport.ResolveAsync(harness);
-        var repository = new ConcurrentEdit(harness.Services.GetRequiredService<IConnectionRepository>(), conflicts: 10);
-        var tokens = ActivatorUtilities.CreateInstance<OAuth2TokenService>(harness.Services, repository);
+        var connectionStore = new ConcurrentEdit(harness.Services.GetRequiredService<IConnectionStore>(), conflicts: 10);
+        var tokens = ActivatorUtilities.CreateInstance<OAuth2TokenService>(harness.Services, connectionStore);
 
         await Assert.ThrowsAsync<ConnectionConflictException>(() => tokens.GetValidGrantAsync(connection, forceRefresh: true).AsTask());
 
-        Assert.InRange(repository.SaveAttempts, 2, 10);
+        Assert.InRange(connectionStore.SaveAttempts, 2, 10);
         Assert.Equal(2, harness.Server.TokenRequestCount);
         using var next = await RefreshAsync(harness);
         Assert.Equal(HttpStatusCode.OK, next.StatusCode);
@@ -177,7 +177,7 @@ public sealed class ConcurrentGrantRefreshTests
     {
         var document = await CurrentDocumentAsync(harness);
         document.Definition.DisplayName = "New label";
-        await harness.Services.GetRequiredService<IConnectionRepository>().SaveAsync(document);
+        await harness.Services.GetRequiredService<IConnectionStore>().SaveAsync(document);
     }
 
     private static Task<HttpResponseMessage> RefreshAsync(OAuth2Harness harness) =>
@@ -185,13 +185,13 @@ public sealed class ConcurrentGrantRefreshTests
 
     private static async Task<ConnectionDocument> CurrentDocumentAsync(OAuth2Harness harness)
     {
-        var repository = harness.Services.GetRequiredService<IConnectionRepository>();
-        var document = await repository.FindAsync(OAuth2TestSupport.TenantId, OAuth2TestSupport.ConnectionName);
+        var connectionStore = harness.Services.GetRequiredService<IConnectionStore>();
+        var document = await connectionStore.FindAsync(OAuth2TestSupport.TenantId, OAuth2TestSupport.ConnectionName);
         Assert.NotNull(document);
         return document;
     }
 
-    private sealed class ConcurrentEdit(IConnectionRepository inner, int conflicts = 1) : IConnectionRepository
+    private sealed class ConcurrentEdit(IConnectionStore inner, int conflicts = 1) : IConnectionStore
     {
         public int SaveAttempts { get; private set; }
 

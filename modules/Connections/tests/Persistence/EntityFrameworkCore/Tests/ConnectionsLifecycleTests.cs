@@ -63,7 +63,7 @@ public sealed class ConnectionsLifecycleTests
                 await manager.CreateAsync("tenant", Request());
                 var administration = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
                 await Assert.ThrowsAsync<PermissionDeniedException>(() => administration.FindAsync("tenant", "connection:mail:token"));
-                Assert.True((await scope.ServiceProvider.GetRequiredService<IConnectionRepository>().GetCapabilitiesAsync()).IsDurable);
+                Assert.True((await scope.ServiceProvider.GetRequiredService<IConnectionStore>().GetCapabilitiesAsync()).IsDurable);
             }
             var reload = await registry.ReloadAsync(ShellName);
             if (reload.Drain is not null) await reload.Drain.WaitAsync();

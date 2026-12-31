@@ -88,7 +88,7 @@ public sealed class AuthorizeBeginApiTests
         original.Secret.Revoke();
         var revoked = await store.SaveAsync(original.Secret, original.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, revoked.Status);
-        var connections = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+        var connections = scope.ServiceProvider.GetRequiredService<IConnectionStore>();
         var connection = await connections.FindAsync("tenant-a", "http-oauth");
         Assert.NotNull(connection);
         Assert.Equal(ConnectionStatuses.Ready, connection.State.Status);

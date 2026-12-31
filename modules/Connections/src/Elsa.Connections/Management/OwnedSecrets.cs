@@ -14,7 +14,7 @@ internal sealed record PendingCredential(string FieldName, string SecretName, Pe
 /// <summary>The secrets Connections creates for inline credential values, and deletes when no stored connection uses them.</summary>
 internal sealed class OwnedSecrets(
     ConnectionSecrets secrets,
-    IConnectionRepository repository,
+    IConnectionStore connectionStore,
     ILogger<OwnedSecrets> logger)
 {
     /// <summary>
@@ -118,7 +118,7 @@ internal sealed class OwnedSecrets(
         if (!SameName(field.SecretName, secrets.Credentials.NameOf(target)))
             return;
 
-        if (await repository.IsSecretReferencedAsync(definition.TenantId, field.SecretName, excludedConnectionName, cancellationToken))
+        if (await connectionStore.IsSecretReferencedAsync(definition.TenantId, field.SecretName, excludedConnectionName, cancellationToken))
             return;
 
         await DeleteOwnedAsync(target, cancellationToken);
@@ -171,7 +171,7 @@ internal sealed class OwnedSecrets(
         {
             try
             {
-                if (await repository.IsSecretReferencedAsync(tenantId, field.SecretName, excludedConnectionName: null, CancellationToken.None))
+                if (await connectionStore.IsSecretReferencedAsync(tenantId, field.SecretName, excludedConnectionName: null, CancellationToken.None))
                     field.Creation.Commit();
                 else
                     await field.Creation.RollBackAsync();

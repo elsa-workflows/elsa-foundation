@@ -184,19 +184,19 @@ public sealed class TokenRefreshAndStoreTests
         await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview));
         var tokens = harness.Services.GetRequiredService<OAuth2TokenService>();
         await using var current = await OAuth2TestSupport.ResolveAsync(harness);
-        var repository = harness.Services.GetRequiredService<IConnectionRepository>();
+        var connectionStore = harness.Services.GetRequiredService<IConnectionStore>();
         harness.Server.BeforeNextTokenReply = async () =>
         {
-            var document = await repository.FindAsync(current.TenantId, current.Name);
+            var document = await connectionStore.FindAsync(current.TenantId, current.Name);
             Assert.NotNull(document);
             document.State.Status = ConnectionStatuses.Revoked;
-            await repository.SaveAsync(document);
+            await connectionStore.SaveAsync(document);
         };
 
         await Assert.ThrowsAsync<ConnectionConflictException>(() => tokens.GetValidGrantAsync(current).AsTask());
         Assert.Equal(1, harness.Server.TokenRequestCount);
         Assert.Null(await harness.Secrets.FindAsync(current.TenantId, OAuth2SecretKeys.Grant(current.Name)));
-        Assert.Equal(ConnectionStatuses.Revoked, (await repository.FindAsync(current.TenantId, current.Name))!.State.Status);
+        Assert.Equal(ConnectionStatuses.Revoked, (await connectionStore.FindAsync(current.TenantId, current.Name))!.State.Status);
     }
 
     [Fact]

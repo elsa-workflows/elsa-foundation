@@ -5,7 +5,6 @@ using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Types;
-using Elsa.Connections.Persistence;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Connections.Management.Create;
@@ -23,7 +22,7 @@ namespace Elsa.Connections.Management.Create;
 /// failed step is logged, and the request's own failure is the one thrown.
 /// </summary>
 internal sealed class CreateConnection(
-    IConnectionRepository repository,
+    IConnectionStore store,
     IConnectionTypeRegistry types,
     IAuthenticationSchemeRegistry schemes,
     IConnectionPermissionGate permissionGate,
@@ -95,7 +94,7 @@ internal sealed class CreateConnection(
 
         // Read before the save, which may write the next version back onto the document.
         var addedVersion = document.State.Version;
-        if (!await repository.TryAddAsync(document, cancellationToken))
+        if (!await store.TryAddAsync(document, cancellationToken))
             throw new ConnectionConflictException(name);
 
         var createdOwnedSecrets = new List<PendingCredential>();
@@ -103,7 +102,7 @@ internal sealed class CreateConnection(
         {
             await ownedSecrets.InspectInlineFieldsAsync(document.Definition, request.SecretFields, cancellationToken);
             await WriteSecretFieldsAsync(document.Definition, request.SecretFields, createdOwnedSecrets, cancellationToken);
-            await repository.SaveAndAdvanceAsync(document, cancellationToken);
+            await store.SaveAndAdvanceAsync(document, cancellationToken);
             foreach (var credential in createdOwnedSecrets)
                 credential.Creation.Commit();
         }
@@ -142,7 +141,7 @@ internal sealed class CreateConnection(
         {
             // A row at another version was saved since (this create's own save committing before it failed, or another
             // request's connection after a concurrent delete), so it stays, and so do the secrets it references.
-            await repository.DeleteAsync(tenantId, name, addedVersion, CancellationToken.None);
+            await store.DeleteAsync(tenantId, name, addedVersion, CancellationToken.None);
         }
         catch (Exception exception)
         {

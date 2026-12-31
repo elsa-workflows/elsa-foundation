@@ -8,7 +8,7 @@ using Elsa.Connections.Core.Types;
 namespace Elsa.Connections.Resolution;
 
 internal sealed class DefaultConnectionResolver(
-    IConnectionRepository repository,
+    IConnectionStore store,
     IConnectionTypeRegistry types,
     IAuthenticationSchemeRegistry schemes,
     IConnectionCredentialSourceRegistry credentials) : IConnectionResolver
@@ -28,7 +28,7 @@ internal sealed class DefaultConnectionResolver(
         }
 
         var name = ConnectionName.Normalize(request.Name);
-        var document = await repository.FindAsync(request.TenantId, name, cancellationToken);
+        var document = await store.FindAsync(request.TenantId, name, cancellationToken);
         if (document is null)
         {
             throw new ConnectionUnavailableException(

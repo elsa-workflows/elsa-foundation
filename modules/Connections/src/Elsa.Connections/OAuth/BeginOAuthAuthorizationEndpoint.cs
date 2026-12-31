@@ -12,7 +12,7 @@ namespace Elsa.Connections.OAuth;
 [Post("/connections/{name}/oauth/authorize")]
 [RequirePermission(ConnectionsPermissions.Manage)]
 [RequireTenant]
-internal sealed class BeginOAuthAuthorizationEndpoint(IOptions<ConnectionsOptions> options, IConnectionRepository repository, IEnumerable<IOAuthAuthorizeBeginHandler> handlers) : ApiEndpoint<ConnectionByName, OAuthAuthorizeUrlResponse>
+internal sealed class BeginOAuthAuthorizationEndpoint(IOptions<ConnectionsOptions> options, IConnectionStore store, IEnumerable<IOAuthAuthorizeBeginHandler> handlers) : ApiEndpoint<ConnectionByName, OAuthAuthorizeUrlResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -26,7 +26,7 @@ internal sealed class BeginOAuthAuthorizationEndpoint(IOptions<ConnectionsOption
             throw new OAuthAuthorizationException("Elsa:Connections:PublicBaseUrl must be configured before authorization can begin.");
 
         var tenantId = HttpContext.User.RequireTenantId();
-        if (await repository.FindAsync(tenantId, ConnectionName.Normalize(request.Name), cancellationToken) is null)
+        if (await store.FindAsync(tenantId, ConnectionName.Normalize(request.Name), cancellationToken) is null)
             throw new ConnectionNotFoundException();
 
         try

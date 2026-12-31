@@ -7,7 +7,7 @@ connections. It depends on `Elsa.Secrets`.
 
 Use `services.AddConnections()` to register defaults, then replace these services as needed:
 
-- `IConnectionRepository` for persistence. The default `InMemoryConnectionRepository` drops metadata
+- `IConnectionStore` for persistence. The default `InMemoryConnectionStore` drops metadata
   on restart. Opt into [EF persistence](../Persistence/EntityFrameworkCore/README.md) to retain it;
   choose durable Secrets storage separately for owned credentials (`connection:<name>:<field>`),
   which are created in the store named by `Elsa:Secrets:DefaultWritableStoreName` (default `encrypted`).
@@ -17,9 +17,9 @@ Use `services.AddConnections()` to register defaults, then replace these service
   the document's and then increments the revision; otherwise, including after a delete/recreate at the same revision, it throws
   `ConnectionConflictException` and writes nothing. Its expected-version `DeleteAsync` deletes only while
   the stored version equals the expected one, atomically. Derive the replacement's tests from
-  `ConnectionRepositoryContractTests` in `modules/Connections/tests/Tests/`.
+  `ConnectionStoreContractTests` in `modules/Connections/tests/Tests/`.
 - `IConnectionManager` for creating, finding and deleting a connection from C# code. A replacement must keep the compare-and-swap
-  contract on `IConnectionRepository.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs.
+  contract on `IConnectionStore.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs.
   The HTTP endpoints do not go through it: each calls its own operation, next to it in `Management/<Operation>/`.
   The order in which a create and an update write is documented on `CreateConnection` and `UpdateConnection`.
 - `IConnectionResolver` for point-of-use resolution. A connection in `NeedsAuthorization` is
@@ -42,7 +42,7 @@ Use `services.AddConnections()` to register defaults, then replace these service
   protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
   commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
   resolve that credential. Retrying the create or update with the inline value writes the secret again. The
-  in-memory repository commits visibly or not at all; adding durable metadata does not resolve this limit.
+  in-memory store commits visibly or not at all; adding durable metadata does not resolve this limit.
 - A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
   reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
 - A secret with no active version (revoked or expired) is rotated without an expected version, and Secrets has

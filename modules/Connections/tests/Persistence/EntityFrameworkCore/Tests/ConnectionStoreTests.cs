@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Elsa.Connections.Persistence.EntityFrameworkCore.Tests;
 
-public sealed class ConnectionRepositoryTests
+public sealed class ConnectionStoreTests
 {
     [Fact]
     public async Task A_new_context_reads_committed_metadata_and_keeps_settings_case_insensitive()
@@ -19,26 +19,26 @@ public sealed class ConnectionRepositoryTests
         document.Definition.SecretFields["token"] = new() { SecretName = "private-reference", SourceKind = "secret" };
         await using (var context = database.Context())
         {
-            var store = new EfConnectionRepository(context);
+            var store = new EfConnectionStore(context);
             Assert.True((await store.GetCapabilitiesAsync()).IsDurable);
             Assert.True(await store.TryAddAsync(document));
             Assert.False(await store.TryAddAsync(document));
         }
         document.Definition.Settings["Endpoint"] = "caller-mutated";
         await using var restarted = database.Context();
-        var restored = (await new EfConnectionRepository(restarted).FindAsync("Tenant-A", "MAIL"))!;
+        var restored = (await new EfConnectionStore(restarted).FindAsync("Tenant-A", "MAIL"))!;
         Assert.Equal("https://example.test", restored.Definition.Settings["endpoint"]);
         Assert.Equal(incarnation, restored.Definition.IncarnationId);
         Assert.Equal(0, restored.State.Version);
-        Assert.Null(await new EfConnectionRepository(restarted).FindAsync("tenant-a", "mail"));
-        Assert.True(await new EfConnectionRepository(restarted).IsSecretReferencedAsync("Tenant-A", "PRIVATE-REFERENCE"));
+        Assert.Null(await new EfConnectionStore(restarted).FindAsync("tenant-a", "mail"));
+        Assert.True(await new EfConnectionStore(restarted).IsSecretReferencedAsync("Tenant-A", "PRIVATE-REFERENCE"));
     }
 
     [Fact]
     public async Task Exactly_one_independent_writer_advances_a_version_and_its_references()
     {
         await using var database = await Database.CreateAsync();
-        await using (var context = database.Context()) Assert.True(await new EfConnectionRepository(context).TryAddAsync(Document("tenant", "mail")));
+        await using (var context = database.Context()) Assert.True(await new EfConnectionStore(context).TryAddAsync(Document("tenant", "mail")));
         using var writers = new Barrier(2);
         Task<bool> Write(string secret) => Task.Run(async () =>
         {
@@ -46,13 +46,13 @@ public sealed class ConnectionRepositoryTests
             var document = Document("tenant", "mail");
             document.Definition.SecretFields["token"] = new() { SecretName = secret };
             Assert.True(writers.SignalAndWait(TimeSpan.FromSeconds(30)));
-            try { await new EfConnectionRepository(context).SaveAsync(document); return true; }
+            try { await new EfConnectionStore(context).SaveAsync(document); return true; }
             catch (ConnectionConflictException) { return false; }
         });
         var results = await Task.WhenAll(Write("first"), Write("second"));
         Assert.Single(results, x => x);
         await using var verify = database.Context();
-        var store = new EfConnectionRepository(verify);
+        var store = new EfConnectionStore(verify);
         var document = (await store.FindAsync("tenant", "mail"))!;
         Assert.Equal(1, document.State.Version);
         var winner = document.Definition.SecretFields["token"].SecretName!;
@@ -69,7 +69,7 @@ public sealed class ConnectionRepositoryTests
     {
         await using var database = await Database.CreateAsync();
         await using var context = database.Context();
-        var store = new EfConnectionRepository(context);
+        var store = new EfConnectionStore(context);
         foreach (var (tenant, name) in new[] { ("tenant", "one"), ("tenant", "two"), ("foreign", "one") })
         {
             var document = Document(tenant, name);
@@ -95,7 +95,7 @@ public sealed class ConnectionRepositoryTests
     public async Task Ephemeral_SQLite_options_do_not_claim_restart_persistence(string connectionString)
     {
         await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>().UseSqlite(connectionString).Options);
-        Assert.False((await new EfConnectionRepository(context).GetCapabilitiesAsync()).IsDurable);
+        Assert.False((await new EfConnectionStore(context).GetCapabilitiesAsync()).IsDurable);
     }
 
     [Theory]
@@ -105,7 +105,7 @@ public sealed class ConnectionRepositoryTests
     public async Task Named_SQLite_files_report_the_persistent_provider_profile(string connectionString)
     {
         await using var context = new ConnectionsSqliteDbContext(new DbContextOptionsBuilder<ConnectionsSqliteDbContext>().UseSqlite(connectionString).Options);
-        var capabilities = await new EfConnectionRepository(context).GetCapabilitiesAsync();
+        var capabilities = await new EfConnectionStore(context).GetCapabilitiesAsync();
         Assert.Equal("Microsoft.EntityFrameworkCore.Sqlite", capabilities.Provider);
         Assert.True(capabilities.IsDurable);
     }

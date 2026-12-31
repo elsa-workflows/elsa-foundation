@@ -62,18 +62,18 @@ internal static class ConnectionsProviderContract
             Assert.Null(relational.MigrationsAssembly);
             await context.Database.MigrateAsync();
             Assert.Single(await context.Database.GetAppliedMigrationsAsync());
-            var repository = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-            Assert.True((await repository.GetCapabilitiesAsync()).IsDurable);
-            Assert.True(await repository.TryAddAsync(Document(tenant, "Mail", "shared")));
-            Assert.False(await repository.TryAddAsync(Document(tenant, "MAIL", "must-not-appear")));
-            Assert.True(await repository.TryAddAsync(Document(tenant.ToLowerInvariant(), "mail", "foreign")));
-            Assert.Null(await repository.FindAsync(tenant + " ", "mail"));
-            Assert.True(await repository.TryAddAsync(Document(tenant + " ", "mail", "padded-tenant")));
+            var store = scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+            Assert.True((await store.GetCapabilitiesAsync()).IsDurable);
+            Assert.True(await store.TryAddAsync(Document(tenant, "Mail", "shared")));
+            Assert.False(await store.TryAddAsync(Document(tenant, "MAIL", "must-not-appear")));
+            Assert.True(await store.TryAddAsync(Document(tenant.ToLowerInvariant(), "mail", "foreign")));
+            Assert.Null(await store.FindAsync(tenant + " ", "mail"));
+            Assert.True(await store.TryAddAsync(Document(tenant + " ", "mail", "padded-tenant")));
         }
         await using var firstScope = provider.CreateAsyncScope();
         await using var secondScope = provider.CreateAsyncScope();
-        var first = firstScope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-        var second = secondScope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+        var first = firstScope.ServiceProvider.GetRequiredService<IConnectionStore>();
+        var second = secondScope.ServiceProvider.GetRequiredService<IConnectionStore>();
         var winner = (await first.FindAsync(tenant, "mail"))!;
         var stale = (await second.FindAsync(tenant, "MAIL"))!;
         Assert.Equal(0, winner.State.Version);

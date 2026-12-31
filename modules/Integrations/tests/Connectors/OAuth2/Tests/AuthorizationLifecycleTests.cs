@@ -151,12 +151,12 @@ public sealed class AuthorizationLifecycleTests
         using var first = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var original = await ConnectionAsync(harness);
-        var repository = harness.Services.GetRequiredService<IConnectionRepository>();
+        var connectionStore = harness.Services.GetRequiredService<IConnectionStore>();
         var tokens = harness.Services.GetRequiredService<OAuth2TokenService>();
         await using var stale = await OAuth2TestSupport.ResolveAsync(harness);
-        Assert.True(await repository.DeleteAsync(stale.TenantId, stale.Name, stale.Version));
+        Assert.True(await connectionStore.DeleteAsync(stale.TenantId, stale.Name, stale.Version));
         original.Definition.IncarnationId = "new-creation";
-        Assert.True(await repository.TryAddAsync(original));
+        Assert.True(await connectionStore.TryAddAsync(original));
 
         await Assert.ThrowsAsync<ConnectionConflictException>(() => tokens.GetValidGrantAsync(stale).AsTask());
         await using var replacement = await OAuth2TestSupport.ResolveAsync(harness);
@@ -174,7 +174,7 @@ public sealed class AuthorizationLifecycleTests
         await using var stale = await OAuth2TestSupport.ResolveAsync(harness);
         var document = await ConnectionAsync(harness);
         document.State.Status = ConnectionStatuses.Revoked;
-        await harness.Services.GetRequiredService<IConnectionRepository>().SaveAsync(document);
+        await harness.Services.GetRequiredService<IConnectionStore>().SaveAsync(document);
 
         await Assert.ThrowsAsync<ConnectionConflictException>(() => tokens.GetValidGrantAsync(stale).AsTask());
         Assert.Equal(0, harness.Server.TokenRequestCount);
@@ -183,7 +183,7 @@ public sealed class AuthorizationLifecycleTests
 
     private static async Task<ConnectionDocument> ConnectionAsync(OAuth2Harness harness)
     {
-        var document = await harness.Services.GetRequiredService<IConnectionRepository>()
+        var document = await harness.Services.GetRequiredService<IConnectionStore>()
             .FindAsync(OAuth2TestSupport.TenantId, OAuth2TestSupport.ConnectionName);
         Assert.NotNull(document);
         return document;

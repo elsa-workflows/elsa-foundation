@@ -14,7 +14,7 @@
     <ProjectReference Include="../RestartProbe/Elsa.Connections.Persistence.EntityFrameworkCore.RestartProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../../Tests/ConnectionRepositoryContractTests.cs" Link="ConnectionRepositoryContractTests.cs" />
+    <Compile Include="../../../Tests/ConnectionStoreContractTests.cs" Link="ConnectionStoreContractTests.cs" />
     <Compile Include="..\..\..\..\..\Secrets\tests\Tests\Support\SecretTestIdentity.cs" Link="Support\SecretTestIdentity.cs" />
   </ItemGroup>
   <ItemGroup>

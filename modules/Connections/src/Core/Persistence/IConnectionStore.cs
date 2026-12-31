@@ -6,13 +6,13 @@ namespace Elsa.Connections.Core.Persistence;
 /// Persistence of connection definition and state. The default is in-memory; a durable package
 /// replaces it. Lookups are tenant-scoped.
 /// </summary>
-public interface IConnectionRepository
+public interface IConnectionStore
 {
     /// <summary>Reports the selected metadata backend. Unknown providers do not imply restart persistence.</summary>
-    ValueTask<ConnectionRepositoryCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
+    ValueTask<ConnectionStoreCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(new ConnectionRepositoryCapabilities("unspecified", false));
+        return ValueTask.FromResult(new ConnectionStoreCapabilities("unspecified", false));
     }
 
     ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default);
@@ -31,11 +31,9 @@ public interface IConnectionRepository
     ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Adds the document when the tenant holds no connection under its name, and returns false, adding nothing, when it
-    /// does. The document is stored at its own <see cref="ConnectionState.Version"/>, unchanged, so a caller that read the
-    /// version before the add can delete the document with
-    /// <see cref="DeleteAsync(string, string, int, CancellationToken)"/> at that version. The manager rolls a failed create
-    /// back that way; a repository that bumped the version on insert would leave every failed create's row behind.
+    /// Returns false without writing if the tenant already has a connection with this name.
+    /// On success the store preserves the supplied <see cref="ConnectionState.Version"/> so that the manager
+    /// can roll back a failed creation with <see cref="DeleteAsync(string, string, int, CancellationToken)"/>.
     /// </summary>
     ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default);
 

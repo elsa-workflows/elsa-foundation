@@ -60,7 +60,7 @@ internal static class StoredColumns
         ["elsa_activity_upgrade_apply_receipts.ReceiptJson"] = Json("EfActivityUpgradePlanStore.Json", "ActivityUpgradeApplyReceipt"),
 
         ["elsa_cluster_members.ReportJson"] = Json("MemberReportJson.Options", "MemberReportJson+ReportDocument"),
-        ["elsa_connections.Payload"] = Json("EfConnectionRepository.Json", "ConnectionDocument"),
+        ["elsa_connections.Payload"] = Json("EfConnectionStore.Json", "ConnectionDocument"),
         ["elsa_studio_dashboard_resources.DocumentJson"] = Json("EfDashboardResourceStore.Json", "DashboardResourceDocument"),
         ["elsa_studio_preferences.ValueJson"] = None("Studio chooses what it keeps here."),
         ["elsa_data_protection_keys.Xml"] = None("ASP.NET Core writes and reads this XML."),

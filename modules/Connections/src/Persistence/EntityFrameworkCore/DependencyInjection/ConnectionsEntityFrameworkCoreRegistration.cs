@@ -19,7 +19,7 @@ public static class ConnectionsEntityFrameworkCoreRegistration
             AddContext<ConnectionsSqliteDbContext>, AddContext<ConnectionsSqlServerDbContext>, AddContext<ConnectionsPostgreSqlDbContext>, AddContext<ConnectionsMySqlDbContext>);
         services.AddSingleton(options);
         add(services, options);
-        services.AddConnectionsRepository<ConnectionsDbContext>();
+        services.AddConnectionsStore<ConnectionsDbContext>();
         services.AddEfModuleMigrations<ConnectionsDbContext>(options.Provider);
         return services;
     }
@@ -27,14 +27,14 @@ public static class ConnectionsEntityFrameworkCoreRegistration
     /// <summary>
     /// Installs Connections over a host's registered context. The host installs
     /// <see cref="ConnectionsModelBuilderExtensions.AddConnectionsModel"/> and owns its migrations.
-    /// Repository writes use fresh instances from the context's options and commit independently;
-    /// they do not flush or enlist the caller's tracked changes or transaction.
+    /// Each write commits independently in a fresh context with the same options. It neither saves the
+    /// caller's tracked changes nor joins the caller's transaction.
     /// </summary>
-    public static IServiceCollection AddConnectionsRepository<TContext>(this IServiceCollection services) where TContext : DbContext
+    public static IServiceCollection AddConnectionsStore<TContext>(this IServiceCollection services) where TContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.RemoveAll<IConnectionRepository>();
-        services.AddScoped<IConnectionRepository>(provider => new EfConnectionRepository(provider.GetRequiredService<TContext>()));
+        services.RemoveAll<IConnectionStore>();
+        services.AddScoped<IConnectionStore>(provider => new EfConnectionStore(provider.GetRequiredService<TContext>()));
         return services;
     }
 

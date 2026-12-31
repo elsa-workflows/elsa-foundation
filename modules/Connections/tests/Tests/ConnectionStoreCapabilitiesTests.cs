@@ -6,13 +6,13 @@ using Xunit;
 
 namespace Elsa.Connections.Tests;
 
-public sealed class ConnectionRepositoryCapabilitiesTests
+public sealed class ConnectionStoreCapabilitiesTests
 {
     [Fact]
-    public async Task The_default_repository_identifies_its_disposable_storage()
+    public async Task The_default_store_identifies_its_disposable_storage()
     {
         await using var provider = ConnectionsTestComposition.CreateProvider();
-        var capabilities = await provider.GetRequiredService<IConnectionRepository>().GetCapabilitiesAsync();
+        var capabilities = await provider.GetRequiredService<IConnectionStore>().GetCapabilitiesAsync();
         Assert.Equal("in-memory", capabilities.Provider);
         Assert.False(capabilities.IsDurable);
     }
@@ -20,16 +20,16 @@ public sealed class ConnectionRepositoryCapabilitiesTests
     [Fact]
     public async Task An_existing_contribution_cannot_silently_claim_durability()
     {
-        IConnectionRepository repository = new LegacyRepository();
-        var capabilities = await repository.GetCapabilitiesAsync();
+        IConnectionStore store = new LegacyConnectionStore();
+        var capabilities = await store.GetCapabilitiesAsync();
         Assert.Equal("unspecified", capabilities.Provider);
         Assert.False(capabilities.IsDurable);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await repository.GetCapabilitiesAsync(cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.GetCapabilitiesAsync(cancellation.Token));
     }
 
-    private sealed class LegacyRepository : IConnectionRepository
+    private sealed class LegacyConnectionStore : IConnectionStore
     {
         public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();

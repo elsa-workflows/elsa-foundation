@@ -5,12 +5,12 @@ using Elsa.Connections.Core.Persistence;
 
 namespace Elsa.Connections.Persistence;
 
-internal sealed class InMemoryConnectionRepository : IConnectionRepository
+internal sealed class InMemoryConnectionStore : IConnectionStore
 {
-    public ValueTask<ConnectionRepositoryCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
+    public ValueTask<ConnectionStoreCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(new ConnectionRepositoryCapabilities("in-memory", false));
+        return ValueTask.FromResult(new ConnectionStoreCapabilities("in-memory", false));
     }
 
     private readonly ConcurrentDictionary<(string TenantId, string Name), ConnectionDocument> _documents = new(new ConnectionKeyComparer());

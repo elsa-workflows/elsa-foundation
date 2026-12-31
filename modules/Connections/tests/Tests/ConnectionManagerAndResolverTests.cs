@@ -60,15 +60,15 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     public async Task Resolved_revision_matches_its_snapshot_while_later_resolution_observes_a_save()
     {
         await CreateConnectionAsync("versioned");
-        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-        var before = (await repository.FindAsync(Tenant, "versioned"))!.State.Version;
+        var connectionStore = _scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+        var before = (await connectionStore.FindAsync(Tenant, "versioned"))!.State.Version;
         await using var original = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "versioned" });
         Assert.True(before > 0);
         Assert.Equal(before, original.Version);
         Assert.False(string.IsNullOrWhiteSpace(original.IncarnationId));
 
         await _operations.UpdateAsync(Tenant, "versioned", new UpdateConnectionRequest { DisplayName = "Updated" });
-        var after = (await repository.FindAsync(Tenant, "versioned"))!.State.Version;
+        var after = (await connectionStore.FindAsync(Tenant, "versioned"))!.State.Version;
         await using var current = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "versioned" });
         Assert.True(after > before);
         Assert.Equal(after, current.Version);
@@ -336,10 +336,10 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         {
             [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = "ordinary" }
         });
-        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-        var document = await repository.FindAsync(Tenant, "borrower");
+        var connectionStore = _scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+        var document = await connectionStore.FindAsync(Tenant, "borrower");
         document!.Definition.SecretFields[HttpConnectionSecretFields.Token].SecretName = secretName;
-        await repository.SaveAsync(document);
+        await connectionStore.SaveAsync(document);
 
         await using var resolved = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "borrower" });
         await Assert.ThrowsAsync<ConnectionUnavailableException>(() => resolved.GetSensitiveAsync(HttpConnectionSecretFields.Token).AsTask());
@@ -806,8 +806,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         // The caller cancelled mid-create. Pending cleanup has no request token or general delete authority.
         Assert.Equal(1, _secretHooks.Rollbacks);
         Assert.Empty(_secretHooks.DeleteTokens);
-        Assert.NotEmpty(_interceptor.RepositoryDeleteTokens);
-        Assert.All(_interceptor.RepositoryDeleteTokens, token => Assert.False(token.CanBeCanceled));
+        Assert.NotEmpty(_interceptor.ConnectionDeleteTokens);
+        Assert.All(_interceptor.ConnectionDeleteTokens, token => Assert.False(token.CanBeCanceled));
     }
 
     [Fact]
@@ -817,7 +817,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         var outage = new InvalidOperationException("Simulated secret create failure.");
         var rowFault = new IOException("Simulated connection store outage.");
         _secretHooks.OnCreate = _ => ++creates >= 2 ? outage : null;
-        _interceptor.OnRepositoryDelete = () => rowFault;
+        _interceptor.OnConnectionDelete = () => rowFault;
 
         var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() =>
             CreateConnectionAsync("rollback-row", InlineFields(("token", "first"), ("extra", "second"))).AsTask());
@@ -1025,8 +1025,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             }
         });
 
-        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-        var stored = await repository.FindAsync(Tenant, connectionName);
+        var connectionStore = _scope.ServiceProvider.GetRequiredService<IConnectionStore>();
+        var stored = await connectionStore.FindAsync(Tenant, connectionName);
         Assert.NotNull(stored);
         Assert.False(stored.Definition.SecretFields[HttpConnectionSecretFields.Token].IsOwnedSecret);
         Assert.Equal("replacement", await RevealAsync(connectionName));
@@ -1054,7 +1054,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     [Fact]
     public async Task Update_SelectingTheSameOwnedSecretRetainsProvenanceAndConnectionDeleteCleansIt()
     {
-        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+        var connectionStore = _scope.ServiceProvider.GetRequiredService<IConnectionStore>();
         const string connectionName = "owned-rebind";
         const string secretName = "connection:owned-rebind:token";
 
@@ -1071,7 +1071,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             }
         });
 
-        var stored = await repository.FindAsync(Tenant, connectionName);
+        var stored = await connectionStore.FindAsync(Tenant, connectionName);
         var token = stored!.Definition.SecretFields[HttpConnectionSecretFields.Token];
         Assert.True(token.IsOwnedSecret);
         Assert.Equal(secretName, token.SecretName?.Trim(), StringComparer.OrdinalIgnoreCase);
@@ -1103,21 +1103,21 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     public async Task Create_RollbackKeepsAConnectionAnotherRequestSavedSince()
     {
         const string connectionName = "replaced-mid-create";
-        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+        var connectionStore = _scope.ServiceProvider.GetRequiredService<IConnectionStore>();
         var outage = new IOException("Simulated secret store outage.");
         // While this create writes its second field, another request deletes the row and saves a connection of its own.
         _secretHooks.OnCreate = name =>
         {
             if (!name.EndsWith(":extra", StringComparison.Ordinal))
                 return null;
-            ReplaceConnection(repository, connectionName);
+            ReplaceConnection(connectionStore, connectionName);
             return outage;
         };
 
         await Assert.ThrowsAsync<ConnectionStoreException>(() =>
             CreateConnectionAsync(connectionName, InlineFields(("token", "first"), ("extra", "second"))).AsTask());
 
-        var survivor = await repository.FindAsync(Tenant, connectionName);
+        var survivor = await connectionStore.FindAsync(Tenant, connectionName);
         Assert.Equal("Saved by another request", survivor!.Definition.DisplayName);
         Assert.Null(await _secrets.FindAsync(Tenant, "connection:replaced-mid-create:token"));
     }
@@ -1654,8 +1654,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     private static ServiceProvider CreateInstrumentedProvider(SaveInterceptor interceptor, ScriptedSecretOperations secretHooks, ILogger logger) =>
         ConnectionsTestComposition.CreateProvider(NamedCredentialConfiguration(), configure: services =>
         {
-            services.RemoveAll<IConnectionRepository>();
-            services.AddSingleton<IConnectionRepository>(_ => new InterceptingConnectionRepository(new InMemoryConnectionRepository(), interceptor));
+            services.RemoveAll<IConnectionStore>();
+            services.AddSingleton<IConnectionStore>(_ => new InterceptingConnectionStore(new InMemoryConnectionStore(), interceptor));
             services.DecorateDefaultSecretOperations(manager =>
             {
                 secretHooks.Inner = manager;
@@ -1731,10 +1731,10 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     }
 
     /// <summary>Stands in for another request that deletes the connection and saves one of its own under the name.</summary>
-    private static void ReplaceConnection(IConnectionRepository repository, string connectionName)
+    private static void ReplaceConnection(IConnectionStore connectionStore, string connectionName)
     {
-        // The in-memory repository completes synchronously, so the secret-store hook can run these inline.
-        Assert.True(repository.DeleteAsync(Tenant, connectionName).AsTask().GetAwaiter().GetResult());
+        // The in-memory store completes synchronously, so the secret-store hook can run these inline.
+        Assert.True(connectionStore.DeleteAsync(Tenant, connectionName).AsTask().GetAwaiter().GetResult());
         var replacement = new ConnectionDocument
         {
             Definition = new ConnectionDefinition
@@ -1746,8 +1746,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
                 AuthScheme = HttpAuthSchemes.Bearer
             }
         };
-        Assert.True(repository.TryAddAsync(replacement).AsTask().GetAwaiter().GetResult());
-        repository.SaveAsync(replacement).AsTask().GetAwaiter().GetResult();
+        Assert.True(connectionStore.TryAddAsync(replacement).AsTask().GetAwaiter().GetResult());
+        connectionStore.SaveAsync(replacement).AsTask().GetAwaiter().GetResult();
     }
 
     private Task<SecretMetadata> CreateSecretAsync(string name, string value) =>
@@ -1838,11 +1838,11 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         public Func<Task>? BeforeOuterSave { get; set; }
         public Func<Task>? AfterOuterSave { get; set; }
-        public Func<Exception?>? OnRepositoryDelete { get; set; }
-        public List<CancellationToken> RepositoryDeleteTokens { get; } = [];
+        public Func<Exception?>? OnConnectionDelete { get; set; }
+        public List<CancellationToken> ConnectionDeleteTokens { get; } = [];
     }
 
-    private sealed class InterceptingConnectionRepository(IConnectionRepository inner, SaveInterceptor interceptor) : IConnectionRepository
+    private sealed class InterceptingConnectionStore(IConnectionStore inner, SaveInterceptor interceptor) : IConnectionStore
     {
         private int _saveDepth;
 
@@ -1890,16 +1890,16 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
         public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
-            interceptor.RepositoryDeleteTokens.Add(cancellationToken);
-            if (interceptor.OnRepositoryDelete?.Invoke() is { } fault)
+            interceptor.ConnectionDeleteTokens.Add(cancellationToken);
+            if (interceptor.OnConnectionDelete?.Invoke() is { } fault)
                 throw fault;
             return inner.DeleteAsync(tenantId, name, cancellationToken);
         }
 
         public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default)
         {
-            interceptor.RepositoryDeleteTokens.Add(cancellationToken);
-            if (interceptor.OnRepositoryDelete?.Invoke() is { } fault)
+            interceptor.ConnectionDeleteTokens.Add(cancellationToken);
+            if (interceptor.OnConnectionDelete?.Invoke() is { } fault)
                 throw fault;
             return inner.DeleteAsync(tenantId, name, expectedVersion, cancellationToken);
         }
