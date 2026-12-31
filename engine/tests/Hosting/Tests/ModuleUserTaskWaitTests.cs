@@ -117,7 +117,8 @@ public sealed class ModuleUserTaskWaitTests
     public async Task An_opening_that_gets_no_answer_gives_up_after_a_minute_and_asks_to_be_repeated(Silence silence)
     {
         var clock = new FakeTimeProvider();
-        await using var provider = ComposeSilent(silence, clock);
+        var waits = new Waits { Silence = silence };
+        await using var provider = ComposeSilent(waits, clock);
         await using var scope = provider.CreateAsyncScope();
         var opening = OpenAsync(scope.ServiceProvider, CancellationToken.None);
 
@@ -127,12 +128,13 @@ public sealed class ModuleUserTaskWaitTests
 
         var result = await opening.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(result()!.Value.GetProperty("retry").GetBoolean());
+        Assert.True(waits.Asked.IsCancellationRequested);
     }
 
     [Fact]
     public async Task An_opening_that_its_host_cancels_has_no_result()
     {
-        await using var provider = ComposeSilent(Silence.UntilCancelled, new FakeTimeProvider());
+        await using var provider = ComposeSilent(new Waits { Silence = Silence.UntilCancelled }, new FakeTimeProvider());
         await using var scope = provider.CreateAsyncScope();
         using var stop = new CancellationTokenSource();
         var opening = OpenAsync(scope.ServiceProvider, stop.Token);
@@ -142,8 +144,8 @@ public sealed class ModuleUserTaskWaitTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
-    private static ServiceProvider ComposeSilent(Silence silence, TimeProvider clock) =>
-        Compose("unused.db", new("module-test"), new Waits { Silence = silence }, new Events(), new PermitAssignment())
+    private static ServiceProvider ComposeSilent(Waits waits, TimeProvider clock) =>
+        Compose("unused.db", new("module-test"), waits, new Events(), new PermitAssignment())
             .AddSingleton(clock).BuildServiceProvider();
 
     private static Task<Func<JsonElement?>> OpenAsync(IServiceProvider services, CancellationToken token)
@@ -375,9 +377,11 @@ public sealed class ModuleUserTaskWaitTests
         internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
         internal List<(string Run, string Handle, string Event)> Acknowledged { get; } = [];
         internal Silence Silence { get; init; }
+        internal CancellationToken Asked { get; private set; }
 
         public async ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default)
         {
+            Asked = cancellationToken;
             if (Silence != Silence.None) await Task.Delay(Timeout.Infinite, Silence == Silence.UntilCancelled ? cancellationToken : CancellationToken.None);
             return Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone));
         }
