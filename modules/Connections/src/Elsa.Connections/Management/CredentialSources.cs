@@ -6,18 +6,15 @@ using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Types;
 using Elsa.Connections.Credentials;
 using Elsa.Connections.NamedCredentials;
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
-using Elsa.Secrets.Core.Types;
 
 namespace Elsa.Connections.Management;
 
 /// <summary>Checks where a create or update request takes its credentials from: an inline value, an existing secret or a named credential.</summary>
 internal sealed class CredentialSources(
-    ISecretManager secretManager,
+    ConnectionSecrets secrets,
     IConnectionPermissionGate permissionGate,
-    NamedCredentialLimits namedCredentials,
-    TimeProvider timeProvider)
+    NamedCredentialLimits namedCredentials)
 {
     /// <summary>Checks the shape only, so it can run before the permission gate.</summary>
     public static void ValidateShape(IDictionary<string, ConnectionSecretFieldInput> inputs)
@@ -99,28 +96,32 @@ internal sealed class CredentialSources(
         }
     }
 
-    public async ValueTask EnsureExistingSecretsAvailableAsync(
+    /// <summary>Check all references before any write. Only a matching managed record can retain ownership.</summary>
+    public async Task<IReadOnlySet<string>> ValidateBindingsAsync(
         string tenantId,
         IDictionary<string, ConnectionSecretFieldInput> inputs,
+        ConnectionDefinition? previous,
         CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        foreach (var input in inputs.Values)
+        var retained = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (fieldName, input) in inputs)
         {
             if (string.IsNullOrWhiteSpace(input.ExistingSecretName))
                 continue;
 
-            var secret = await secretManager.FindAsync(tenantId, input.ExistingSecretName.Trim(), cancellationToken);
-            if (secret is null ||
-                !string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal) ||
-                !string.Equals(secret.TypeName, SecretTypeNames.Text, StringComparison.OrdinalIgnoreCase) ||
-                secret.Status != SecretStatus.Active ||
-                secret.CurrentVersion is null ||
-                secret.ExpiresAt is { } expiresAt && expiresAt <= now)
-            {
+            var name = input.ExistingSecretName.Trim();
+            var ownerId = previous is not null && OwnedSecrets.IsOwned(previous.SecretFields, fieldName, name)
+                ? previous.IncarnationId
+                : null;
+            var binding = await secrets.Credentials.CheckBindingAsync(tenantId, name, ownerId, cancellationToken);
+            if (binding == SecretBinding.Unavailable)
                 throw new ArgumentException("The selected secret is unavailable for connection credentials.", nameof(inputs));
-            }
+
+            if (binding == SecretBinding.Owned)
+                retained.Add(fieldName);
         }
+
+        return retained;
     }
 
     /// <summary>

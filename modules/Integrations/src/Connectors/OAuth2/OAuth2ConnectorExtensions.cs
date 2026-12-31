@@ -1,7 +1,10 @@
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Integrations.Sdk.DependencyInjection;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Logging;
@@ -19,6 +22,9 @@ public static class OAuth2ConnectorExtensions
         services.AddHttpClient(OAuth2HttpClientNames.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(OAuth2Credentials)))
+            services.AddManagedSecrets("connection", ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
+                credentials => new OAuth2Credentials(credentials), runtimeField: OAuth2SecretKeys.GrantField);
         services.TryAddScoped<OAuth2TokenService>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthenticationSchemeProvider, OAuth2SchemeProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHttpRequestAuthenticator, OAuth2HttpRequestAuthenticator>());

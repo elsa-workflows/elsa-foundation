@@ -1,6 +1,6 @@
 # Secrets Extension Points
 
-The `Elsa.Secrets` package adds management operations and shell features to the [Core defaults](../Core/EXTENSION_POINTS.md).
+The `Elsa.Secrets` package adds HTTP integration and shell features to the [Core defaults](../Core/EXTENSION_POINTS.md).
 
 ## Persistence
 

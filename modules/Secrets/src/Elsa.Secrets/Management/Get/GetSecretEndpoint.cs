@@ -8,7 +8,7 @@ namespace Elsa.Secrets.Management.Get;
 [Get("/secrets/{name}")]
 [RequirePermission(SecretsPermissions.Read)]
 [RequireTenant]
-internal sealed class GetSecretEndpoint(GetSecret get) : ApiEndpoint<SecretByName, SecretMetadata>
+internal sealed class GetSecretEndpoint(ISecretAdministration secrets) : ApiEndpoint<SecretByName, SecretMetadata>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -16,5 +16,5 @@ internal sealed class GetSecretEndpoint(GetSecret get) : ApiEndpoint<SecretByNam
     }
 
     public override async Task<SecretMetadata> HandleAsync(SecretByName request, CancellationToken cancellationToken) =>
-        await get.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken) ?? throw new SecretNotFoundException();
+        await secrets.FindAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken) ?? throw new SecretNotFoundException();
 }

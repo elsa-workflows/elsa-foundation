@@ -1,3 +1,4 @@
+using Elsa.Secrets.Tests.Support;
 using CShells;
 using CShells.AspNetCore.Configuration;
 using CShells.DependencyInjection;
@@ -8,7 +9,6 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Management.Update;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -74,7 +74,8 @@ public sealed class SecretsPersistenceHostJourneyTests
             {
                 AssertSelectedBackend(scope.ServiceProvider, expectedRecordStore, expectedBackend);
 
-                var manager = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+                SecretTestIdentity.SignIn(scope.ServiceProvider, SecretsHostCatalog.TenantId, SecretAdministration.WritePermission);
+                var manager = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
                 var created = await manager.CreateAsync(
                     SecretsHostCatalog.TenantId,
                     new CreateSecretRequest
@@ -94,9 +95,7 @@ public sealed class SecretsPersistenceHostJourneyTests
                 Assert.True(resolved.Succeeded);
                 Assert.Equal(SecretValue, resolved.Value);
 
-                var updated = await scope.ServiceProvider
-                    .GetRequiredService<UpdateSecret>()
-                    .HandleAsync(SecretsHostCatalog.TenantId, SecretName, "Journey secret updated", description: null, CancellationToken.None);
+                var updated = await manager.UpdateAsync(SecretsHostCatalog.TenantId, SecretName, "Journey secret updated");
                 Assert.Equal("Journey secret updated", updated.DisplayName);
 
                 await AssertRevisionConflictAsync(scope.ServiceProvider);
@@ -112,8 +111,9 @@ public sealed class SecretsPersistenceHostJourneyTests
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
             AssertSelectedBackend(scope.ServiceProvider, expectedRecordStore, expectedBackend);
 
+            SecretTestIdentity.SignIn(scope.ServiceProvider, SecretsHostCatalog.TenantId, SecretAdministration.ReadPermission);
             var found = await scope.ServiceProvider
-                .GetRequiredService<ISecretManager>()
+                .GetRequiredService<ISecretAdministration>()
                 .FindAsync(SecretsHostCatalog.TenantId, SecretName.ToLowerInvariant());
             Assert.NotNull(found);
             Assert.Equal(SecretName, found.Name);

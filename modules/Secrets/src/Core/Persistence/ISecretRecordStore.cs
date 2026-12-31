@@ -31,9 +31,9 @@ public interface ISecretRecordStore
     ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Updates or deletes the secret holding the name only when both its ID and <paramref name="expectedRevision"/>
-    /// match. A null revision creates a record when nothing holds its row yet. A deleted secret's revision saves
-    /// nothing: deleted secrets are history, and a save against one reports <see cref="SecretRevisionSaveStatus.NotFound"/>
+    /// Updates or deletes the secret holding the name only when its ID, owner ID and <paramref name="expectedRevision"/>
+    /// match. An unowned secret must stay unowned. A null revision creates a record when nothing holds its row yet.
+    /// A save against a deleted secret's revision reports <see cref="SecretRevisionSaveStatus.NotFound"/>
     /// or <see cref="SecretRevisionSaveStatus.Conflict"/>.
     /// </summary>
     ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default);

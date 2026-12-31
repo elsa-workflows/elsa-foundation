@@ -2,6 +2,11 @@ namespace Elsa.Secrets.Core.Management;
 
 public sealed class RotateSecretRequest
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExpectedOwnerId { get; internal init; }
+    /// <summary>When present, the stored secret must have this creation identity even when the version matches.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExpectedSecretId { get; internal init; }
     public string? Value { get; set; }
     public string? ConfigurationKey { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }

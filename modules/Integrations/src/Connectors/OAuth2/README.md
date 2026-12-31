@@ -21,20 +21,29 @@ registers as `IAuthenticationSchemeProvider` and `IHttpRequestAuthenticator`.
   [named credentials](../../../../Connections/src/Core/EXTENSION_POINTS.md)
 
 Grants and PKCE secrets are created in the store named by `Elsa:Secrets:DefaultWritableStoreName`
-(default `encrypted`). That store must be registered and writable (`RequiresWritableStore`). A
-host-provided store is selected by that name, not by reusing `encrypted`.
+(default `encrypted`). Select a registered, writable store with `ISecretStore.IsRecordBacked`.
+The conditional write assumes that discarding a record also discards its payload.
 
 ## Callback (D2)
 
 The provider redirects to `/_elsa/connections/oauth/callback`, built from `PublicBaseUrl`.
 This package claims that reserved route through `IOAuthCallbackHandler`.
 `POST /connections/{name}/oauth/authorize` starts the authorization-code flow through
-`IOAuthAuthorizeBeginHandler`.
+`IOAuthAuthorizeBeginHandler`. Starting the flow authorizes one destination and cleanup of its
+temporary verifier. The public return consumes the verifier before contacting the provider. The
+approval expires after ten minutes. Restart the flow after a failed or cancelled exchange.
 
 ## Refresh (AC 5)
 
-On 401 or expiry, the new grant is written with **compare-and-swap on the secret version**
-(`IConnectionGrantWriter`). Concurrent refreshes rely on that compare-and-swap.
+The connector registers `oauth2-grant` as its runtime field. A workflow can use that field without
+an interactive identity. The connector checks the tenant and the connection’s creation identity,
+revision and settings around the provider call. It saves the grant only if the underlying secret
+still matches the identity and version read with its value. When a concurrent refresh wins, the
+slower caller reads the winning grant and checks that it is still usable.
+
+Hosts can select a Secrets implementation through `UseSecretOperations`. Preserve the conditional
+create and rotate behavior, including the owner and secret identity checks. The provider call,
+grant write and connection update are separate operations.
 A 401 (or expiry) with no refresh token faults for authorization-code connections: the
 connection needs authorization again. Client-credentials connections acquire a new grant.
 

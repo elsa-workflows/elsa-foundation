@@ -146,13 +146,6 @@ public sealed class TokenClientIsolationTests
             Assert.False(request.Headers.ContainsKey(ActivityMarkerHeader));
         });
     }
-
-    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
-    {
-        private DateTimeOffset _utc = start;
-        public void Advance(TimeSpan delta) => _utc += delta;
-        public override DateTimeOffset GetUtcNow() => _utc;
-    }
 }
 
 internal sealed class ObservingHandler(List<ObservedRequest> sink, Action<HttpRequestMessage>? mutate = null)

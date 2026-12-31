@@ -17,7 +17,7 @@ public sealed class SecretAuditTests : IDisposable
     private const string TenantId = "tenant-1";
     private readonly RecordingSecretAuditSink _auditSink = new();
     private readonly ServiceProvider _provider;
-    private readonly ISecretManager _manager;
+    private readonly ISecretOperations _manager;
     private readonly ISecretValueResolver _resolver;
 
     public SecretAuditTests()
@@ -28,7 +28,7 @@ public sealed class SecretAuditTests : IDisposable
         services.RemoveAll<ISecretAuditSink>();
         services.AddSingleton<ISecretAuditSink>(_auditSink);
         _provider = services.BuildServiceProvider();
-        _manager = _provider.GetRequiredService<ISecretManager>();
+        _manager = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
         _resolver = _provider.GetRequiredService<ISecretValueResolver>();
     }
 
@@ -36,7 +36,7 @@ public sealed class SecretAuditTests : IDisposable
     public async Task Lifecycle_And_Resolve_Emit_Audit_Records_Without_Values()
     {
         await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
-        await new SecretOperations(_provider).TestAsync(TenantId, "payments.api");
+        await _manager.TestAsync(TenantId, "payments.api");
         await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
 
         Assert.Contains(_auditSink.Records, x => x.Operation == "create" && x.Outcome == "succeeded");

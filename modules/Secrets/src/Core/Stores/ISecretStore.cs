@@ -4,6 +4,10 @@ namespace Elsa.Secrets.Core.Stores;
 public interface ISecretStore
 {
     SecretStoreDescriptor Descriptor { get; }
+
+    /// <summary>True only when withdrawing the exact record also withdraws the payload without external cleanup.</summary>
+    bool IsRecordBacked => false;
+
     ValueTask<SecretPayload> WriteAsync(SecretWriteContext context, CancellationToken cancellationToken = default);
     ValueTask<SecretPayload?> ReadAsync(SecretReadContext context, CancellationToken cancellationToken = default);
     ValueTask DeleteAsync(SecretDeleteContext context, CancellationToken cancellationToken = default);

@@ -9,6 +9,8 @@ public sealed class EncryptedSecretStore(ISecretValueProtector protector) : Secr
     protected override string TestFailureCode => "unavailable";
     protected override string TestFailureMessage => "Secret value could not be decrypted.";
 
+    public override bool IsRecordBacked => true;
+
     public override SecretStoreDescriptor Descriptor { get; } = new(
         SecretStoreNames.Encrypted,
         "Encrypted",

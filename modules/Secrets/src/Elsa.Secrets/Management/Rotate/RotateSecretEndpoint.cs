@@ -8,7 +8,7 @@ namespace Elsa.Secrets.Management.Rotate;
 [Post("/secrets/{name}/rotate")]
 [RequirePermission(SecretsPermissions.UpdateValue)]
 [RequireTenant]
-internal sealed class RotateSecretEndpoint(RotateSecret rotate) : ApiEndpoint<RotateSecretApiRequest, SecretMetadata>
+internal sealed class RotateSecretEndpoint(ISecretAdministration secrets) : ApiEndpoint<RotateSecretApiRequest, SecretMetadata>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -18,7 +18,7 @@ internal sealed class RotateSecretEndpoint(RotateSecret rotate) : ApiEndpoint<Ro
     public override async Task<SecretMetadata> HandleAsync(RotateSecretApiRequest request, CancellationToken cancellationToken)
     {
         SecretValueInUrl.Refuse(HttpContext.Request);
-        return await rotate.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, new RotateSecretRequest
+        return await secrets.RotateAsync(HttpContext.User.RequireTenantId(), request.Name, new RotateSecretRequest
         {
             Value = request.Value,
             ConfigurationKey = request.ConfigurationKey,

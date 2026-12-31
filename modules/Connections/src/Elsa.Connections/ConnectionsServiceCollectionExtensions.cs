@@ -1,12 +1,12 @@
 using Elsa.Connections.AuthenticationSchemes;
 using Elsa.Connections.Authorization;
+using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.NamedCredentials;
-using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
@@ -22,11 +22,12 @@ using Elsa.Connections.Management.Revoke;
 using Elsa.Connections.Management.Test;
 using Elsa.Connections.Management.Update;
 using Elsa.Connections.NamedCredentials;
-using Elsa.Connections.OAuth;
 using Elsa.Connections.Persistence;
 using Elsa.Connections.Resolution;
 using Elsa.Connections.Types;
 using Elsa.Expressions.Core.Contracts;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +51,9 @@ public static class ConnectionsServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IConfiguration>(_ => configuration ?? EmptyConfiguration.Instance);
         services.TryAddSingleton<IConnectionRepository, InMemoryConnectionRepository>();
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(ConnectionSecrets)))
+            services.AddManagedSecrets("connection", ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
+                credentials => new ConnectionSecrets(credentials));
         services.TryAddScoped<CredentialSources>();
         services.TryAddScoped<OwnedSecrets>();
         services.TryAddSingleton<NamedCredentialLimits>();
@@ -63,7 +67,6 @@ public static class ConnectionsServiceCollectionExtensions
         services.TryAddScoped<DeleteConnection>();
         services.TryAddScoped<IConnectionManager, ConnectionManager>();
         services.TryAddScoped<IConnectionResolver, DefaultConnectionResolver>();
-        services.TryAddScoped<IConnectionGrantWriter, DefaultConnectionGrantWriter>();
         services.TryAddSingleton<IConnectionTypeRegistry, ConnectionTypeRegistry>();
         services.TryAddSingleton<IAuthenticationSchemeRegistry, AuthenticationSchemeRegistry>();
         services.TryAddScoped<IConnectionCredentialSourceRegistry, ConnectionCredentialSourceRegistry>();

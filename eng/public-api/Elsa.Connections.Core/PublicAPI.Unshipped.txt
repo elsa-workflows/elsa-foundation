@@ -154,6 +154,8 @@ Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionName.get
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionName.init -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Destinations.get -> Elsa.Connections.Core.Credentials.CredentialDestinations!
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Destinations.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ExpectedSecretOwnerId.get -> string?
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ExpectedSecretOwnerId.init -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.FieldName.get -> string!
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.FieldName.init -> void
 Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.NamedCredentialName.get -> string?
@@ -263,43 +265,8 @@ Elsa.Connections.Core.NamedCredentials.IAccessTokenSourceRegistry
 Elsa.Connections.Core.NamedCredentials.IAccessTokenSourceRegistry.Find(string! kind) -> Elsa.Connections.Core.NamedCredentials.IAccessTokenSource?
 Elsa.Connections.Core.NamedCredentials.IAccessTokenSourceRegistry.List() -> System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.NamedCredentials.IAccessTokenSource!>!
 Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys
-Elsa.Connections.Core.OAuth.GrantWriteRequest
-Elsa.Connections.Core.OAuth.GrantWriteRequest.AccessToken.get -> string!
-Elsa.Connections.Core.OAuth.GrantWriteRequest.AccessToken.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.ConnectionName.get -> string!
-Elsa.Connections.Core.OAuth.GrantWriteRequest.ConnectionName.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpectedSecretVersion.get -> int
-Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpectedSecretVersion.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpiresAt.get -> System.DateTimeOffset?
-Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpiresAt.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.GrantSecretName.get -> string!
-Elsa.Connections.Core.OAuth.GrantWriteRequest.GrantSecretName.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.GrantWriteRequest() -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.RefreshToken.get -> string?
-Elsa.Connections.Core.OAuth.GrantWriteRequest.RefreshToken.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.Scope.get -> string?
-Elsa.Connections.Core.OAuth.GrantWriteRequest.Scope.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.TenantId.get -> string!
-Elsa.Connections.Core.OAuth.GrantWriteRequest.TenantId.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteRequest.TokenType.get -> string?
-Elsa.Connections.Core.OAuth.GrantWriteRequest.TokenType.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteResult
-Elsa.Connections.Core.OAuth.GrantWriteResult.<Clone>$() -> Elsa.Connections.Core.OAuth.GrantWriteResult!
-Elsa.Connections.Core.OAuth.GrantWriteResult.CurrentVersion.get -> int?
-Elsa.Connections.Core.OAuth.GrantWriteResult.CurrentVersion.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteResult.Deconstruct(out Elsa.Connections.Core.OAuth.GrantWriteStatus Status, out int? CurrentVersion) -> void
-Elsa.Connections.Core.OAuth.GrantWriteResult.Equals(Elsa.Connections.Core.OAuth.GrantWriteResult? other) -> bool
-Elsa.Connections.Core.OAuth.GrantWriteResult.GrantWriteResult(Elsa.Connections.Core.OAuth.GrantWriteStatus Status, int? CurrentVersion) -> void
-Elsa.Connections.Core.OAuth.GrantWriteResult.Status.get -> Elsa.Connections.Core.OAuth.GrantWriteStatus
-Elsa.Connections.Core.OAuth.GrantWriteResult.Status.init -> void
-Elsa.Connections.Core.OAuth.GrantWriteStatus
-Elsa.Connections.Core.OAuth.GrantWriteStatus.Conflict = 1 -> Elsa.Connections.Core.OAuth.GrantWriteStatus
-Elsa.Connections.Core.OAuth.GrantWriteStatus.Missing = 2 -> Elsa.Connections.Core.OAuth.GrantWriteStatus
-Elsa.Connections.Core.OAuth.GrantWriteStatus.Written = 0 -> Elsa.Connections.Core.OAuth.GrantWriteStatus
 Elsa.Connections.Core.OAuth.HttpOAuth2GrantTypes
 Elsa.Connections.Core.OAuth.HttpOAuth2SettingKeys
-Elsa.Connections.Core.OAuth.IConnectionGrantWriter
-Elsa.Connections.Core.OAuth.IConnectionGrantWriter.TryCompareAndSwapAsync(Elsa.Connections.Core.OAuth.GrantWriteRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.OAuth.GrantWriteResult!>
 Elsa.Connections.Core.OAuth.IOAuthAuthorizeBeginHandler
 Elsa.Connections.Core.OAuth.IOAuthAuthorizeBeginHandler.TryBeginAsync(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse?>
 Elsa.Connections.Core.OAuth.IOAuthCallbackHandler
@@ -520,9 +487,6 @@ override Elsa.Connections.Core.NamedCredentials.AccessToken.ToString() -> string
 override Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Equals(object? obj) -> bool
 override Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.GetHashCode() -> int
 override Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.ToString() -> string!
-override Elsa.Connections.Core.OAuth.GrantWriteResult.Equals(object? obj) -> bool
-override Elsa.Connections.Core.OAuth.GrantWriteResult.GetHashCode() -> int
-override Elsa.Connections.Core.OAuth.GrantWriteResult.ToString() -> string!
 override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.Equals(object? obj) -> bool
 override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.GetHashCode() -> int
 override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.ToString() -> string!
@@ -562,8 +526,6 @@ static Elsa.Connections.Core.NamedCredentials.AccessToken.operator !=(Elsa.Conne
 static Elsa.Connections.Core.NamedCredentials.AccessToken.operator ==(Elsa.Connections.Core.NamedCredentials.AccessToken? left, Elsa.Connections.Core.NamedCredentials.AccessToken? right) -> bool
 static Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.operator !=(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? left, Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? right) -> bool
 static Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.operator ==(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? left, Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? right) -> bool
-static Elsa.Connections.Core.OAuth.GrantWriteResult.operator !=(Elsa.Connections.Core.OAuth.GrantWriteResult? left, Elsa.Connections.Core.OAuth.GrantWriteResult? right) -> bool
-static Elsa.Connections.Core.OAuth.GrantWriteResult.operator ==(Elsa.Connections.Core.OAuth.GrantWriteResult? left, Elsa.Connections.Core.OAuth.GrantWriteResult? right) -> bool
 static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.operator !=(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? right) -> bool
 static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.operator ==(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? right) -> bool
 static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.operator !=(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? right) -> bool

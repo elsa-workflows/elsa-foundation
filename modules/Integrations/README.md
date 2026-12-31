@@ -38,7 +38,7 @@ composed.
 
 - Callback: reserved `GET /_elsa/connections/oauth/callback` via `IOAuthCallbackHandler`
 - Begin: `POST /connections/{name}/oauth/authorize` via `IOAuthAuthorizeBeginHandler`
-- Refresh: `IConnectionGrantWriter` compare-and-swap on the secret version; a lost race uses the winner
+- [Token refresh](src/Connectors/OAuth2/README.md#refresh-ac-5) uses the version read with the grant. A competing refresh uses the winning grant.
 - Client secret: connection secret field or named credential (`IAccessTokenSource`)
 - Access and refresh tokens: `IRuntimeSecretMask`
 - Grants: `RequiresWritableStore`

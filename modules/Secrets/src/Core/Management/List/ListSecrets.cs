@@ -1,13 +1,11 @@
 using Elsa.Primitives.Persistence;
-using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
 
-namespace Elsa.Secrets.Management.List;
+namespace Elsa.Secrets.Core.Management.List;
 
 internal sealed class ListSecrets(ISecretRecordStore recordStore, SecretInventoryScope inventory, TimeProvider timeProvider)
 {
-    public async ValueTask<Page<SecretMetadata>> HandleAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken)
+    public async Task<Page<SecretMetadata>> HandleAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         var pageSize = Math.Clamp(query.PageSize ?? 50, 1, 250);

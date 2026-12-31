@@ -1,9 +1,8 @@
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 
-namespace Elsa.Secrets.Management.Test;
+namespace Elsa.Secrets.Core.Management.Test;
 
 internal sealed class TestSecret(
     ISecretRecordStore recordStore,
@@ -12,7 +11,7 @@ internal sealed class TestSecret(
     SecretAuditTrail audit,
     TimeProvider timeProvider)
 {
-    public async ValueTask<SecretTestResult> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    public async Task<SecretTestResult> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         var secret = await recordStore.FindAsync(tenantId, nameValidator.Normalize(name), cancellationToken);

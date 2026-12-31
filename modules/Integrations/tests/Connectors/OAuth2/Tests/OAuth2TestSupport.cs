@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Sending;
@@ -11,6 +12,8 @@ using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
 using Elsa.Connections.Workflows;
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Extensions;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
@@ -35,6 +38,31 @@ public enum OAuth2ClientCredentialBinding
 
 internal static class OAuth2TestSupport
 {
+    private sealed class ScopedSecretCaller(ClaimsPrincipal principal, IPermissionAuthorizationService authorization) : ISecretCaller
+    {
+        public string? ActorId => principal.Identity?.Name;
+
+        public async Task<OperationAuthorization> AuthorizeAsync(string permission, string tenantId, string? normalizedName, CancellationToken cancellationToken)
+        {
+            if (principal.Identity?.IsAuthenticated != true)
+                return OperationAuthorization.AuthenticationRequired;
+            if (principal.FindFirst(IdentityClaimTypes.TenantId)?.Value != tenantId)
+                return OperationAuthorization.Forbidden;
+
+            var result = await authorization.AuthorizeAsync(new PermissionEvaluationContext(principal, permission, tenantId, normalizedName), cancellationToken);
+            return result.Succeeded ? OperationAuthorization.Granted : OperationAuthorization.Forbidden;
+        }
+    }
+
+    public static ClaimsPrincipal Principal(string permission) =>
+        new(new ClaimsIdentity(new[]
+        {
+            new Claim(IdentityClaimTypes.Normalized, "v1"),
+            new Claim(IdentityClaimTypes.Provider, "test"),
+            new Claim(IdentityClaimTypes.TenantId, TenantId),
+            new Claim(IdentityClaimTypes.Permission, permission)
+        }, "test"));
+
     public const string TenantId = "tenant-a";
     public const string ConnectionName = "http-oauth";
     public const string ActivityExecutionId = "actexec-oauth2";
@@ -48,7 +76,8 @@ internal static class OAuth2TestSupport
         TimeProvider? timeProvider = null,
         Action<IServiceCollection>? configureServices = null,
         string? clientSecretStoreName = null,
-        bool inlineClientSecret = false)
+        bool inlineClientSecret = false,
+        Func<ClaimsPrincipal>? principal = null)
     {
         var server = new MockOAuthServer();
         configureServer?.Invoke(server);
@@ -72,7 +101,11 @@ internal static class OAuth2TestSupport
             builder.AddProvider(logs);
             builder.SetMinimumLevel(LogLevel.Trace);
         });
+        services.AddScoped<ISecretCaller, ScopedSecretCaller>();
         services.AddSecrets(configuration);
+        services.AddFoundationIdentityAbstractions(options =>
+            options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { "test" });
+        services.AddScoped(_ => principal?.Invoke() ?? Principal(PermissionKey.Wildcard));
         services.Configure<SecretsOptions>(options => options.EncryptionKey ??= EncryptionKey);
         services.AddConnections(configuration);
         services.AddConnectionsWorkflows();
@@ -96,7 +129,7 @@ internal static class OAuth2TestSupport
         var scope = provider.CreateAsyncScope();
         var sp = scope.ServiceProvider;
 
-        var secrets = sp.GetRequiredService<ISecretManager>();
+        var secrets = sp.GetRequiredService<ISecretAdministration>();
         var secretFields = new Dictionary<string, ConnectionSecretFieldInput>();
         if (credentials == OAuth2ClientCredentialBinding.NamedCredential)
         {
@@ -159,14 +192,17 @@ internal static class OAuth2TestSupport
     };
 
     /// <summary>Sends a request the way a connector does: the bound connection is applied, then the named client sends it.</summary>
-    public static async Task<HttpResponseMessage> SendAsync(OAuth2Harness harness, Uri url, bool refreshCredentials = false)
+    public static Task<HttpResponseMessage> SendAsync(OAuth2Harness harness, Uri url, bool refreshCredentials = false) =>
+        SendAsync(harness.Services, url, refreshCredentials);
+
+    public static async Task<HttpResponseMessage> SendAsync(IServiceProvider services, Uri url, bool refreshCredentials = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (refreshCredentials)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
-        await harness.Services.GetRequiredService<IHttpConnectionApplicator>()
+        await services.GetRequiredService<IHttpConnectionApplicator>()
             .ApplyAsync(request, new ConnectionReference(ConnectionName, ConnectionTypeNames.Http));
-        return await harness.Services.GetRequiredService<IHttpClientFactory>()
+        return await services.GetRequiredService<IHttpClientFactory>()
             .CreateClient(HttpActivityConstants.HttpClientName).SendAsync(request);
     }
 
@@ -219,7 +255,7 @@ internal sealed class OAuth2Harness(
     public MockOAuthServer Server => server;
     public CapturingLoggerProvider Logs => logs;
     public IRuntimeSecretMask Mask => Services.GetRequiredService<IRuntimeSecretMask>();
-    public ISecretManager Secrets => Services.GetRequiredService<ISecretManager>();
+    public ISecretAdministration Secrets => Services.GetRequiredService<ISecretAdministration>();
     public ISecretValueResolver SecretValues => Services.GetRequiredService<ISecretValueResolver>();
 
     public async ValueTask DisposeAsync()
@@ -228,6 +264,13 @@ internal sealed class OAuth2Harness(
         await root.DisposeAsync();
         server.Dispose();
     }
+}
+
+internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    private DateTimeOffset _utc = start;
+    public void Advance(TimeSpan delta) => _utc += delta;
+    public override DateTimeOffset GetUtcNow() => _utc;
 }
 
 internal sealed class RecordingMask : IRuntimeSecretMask

@@ -6,7 +6,7 @@ Elsa.Secrets.Core.Auditing.NullSecretAuditSink.NullSecretAuditSink() -> void
 Elsa.Secrets.Core.Auditing.NullSecretAuditSink.RecordAsync(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Secrets.Core.Auditing.SecretAuditTrail
 Elsa.Secrets.Core.Auditing.SecretAuditTrail.RecordAsync(string! tenantId, string! operation, string! secretName, string! outcome, string? reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Secrets.Core.Auditing.SecretAuditTrail.SecretAuditTrail(Elsa.Secrets.Core.Auditing.ISecretAuditSink! sink, System.TimeProvider! timeProvider, System.Collections.Generic.IEnumerable<Elsa.Secrets.Core.Management.ISecretCaller!>! callers) -> void
+Elsa.Secrets.Core.Auditing.SecretAuditTrail.SecretAuditTrail(Elsa.Secrets.Core.Auditing.ISecretAuditSink! sink, System.TimeProvider! timeProvider, System.Collections.Generic.IEnumerable<Elsa.Secrets.Core.Management.ISecretCaller!>! callers, Microsoft.Extensions.Logging.ILogger<Elsa.Secrets.Core.Auditing.SecretAuditTrail!>? logger = null) -> void
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.<Clone>$() -> Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord!
 Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ActorId.get -> string?
@@ -56,7 +56,9 @@ Elsa.Secrets.Core.Management.CreateSecretRequest.ExpiresAt.set -> void
 Elsa.Secrets.Core.Management.CreateSecretRequest.Metadata.get -> System.Collections.Generic.IDictionary<string!, string!>!
 Elsa.Secrets.Core.Management.CreateSecretRequest.Metadata.set -> void
 Elsa.Secrets.Core.Management.CreateSecretRequest.Name.get -> string!
-Elsa.Secrets.Core.Management.CreateSecretRequest.Name.set -> void
+Elsa.Secrets.Core.Management.CreateSecretRequest.Name.init -> void
+Elsa.Secrets.Core.Management.CreateSecretRequest.OwnerId.get -> string?
+Elsa.Secrets.Core.Management.CreateSecretRequest.PendingWrite.get -> Elsa.Secrets.Core.PendingSecretWrite?
 Elsa.Secrets.Core.Management.CreateSecretRequest.Scope.get -> string?
 Elsa.Secrets.Core.Management.CreateSecretRequest.Scope.set -> void
 Elsa.Secrets.Core.Management.CreateSecretRequest.StoreName.get -> string!
@@ -67,13 +69,44 @@ Elsa.Secrets.Core.Management.CreateSecretRequest.TypeName.get -> string!
 Elsa.Secrets.Core.Management.CreateSecretRequest.TypeName.set -> void
 Elsa.Secrets.Core.Management.CreateSecretRequest.Value.get -> string?
 Elsa.Secrets.Core.Management.CreateSecretRequest.Value.set -> void
+Elsa.Secrets.Core.Management.ISecretAdministration
+Elsa.Secrets.Core.Management.ISecretAdministration.Can.get -> Elsa.Secrets.Core.Management.ISecretAdministrationPermissions!
+Elsa.Secrets.Core.Management.ISecretAdministration.CreateAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata!>!
+Elsa.Secrets.Core.Management.ISecretAdministration.CreatePendingAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.PendingSecretCreation!>!
+Elsa.Secrets.Core.Management.ISecretAdministration.DeleteAsync(string! tenantId, string! name, string? expectedOwnerId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministration.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata?>!
+Elsa.Secrets.Core.Management.ISecretAdministration.ListAsync(string! tenantId, Elsa.Secrets.Core.Management.List.SecretQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Primitives.Persistence.Page<Elsa.Secrets.Core.SecretMetadata!>!>!
+Elsa.Secrets.Core.Management.ISecretAdministration.RevokeAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata?>!
+Elsa.Secrets.Core.Management.ISecretAdministration.RotateAsync(string! tenantId, string! name, Elsa.Secrets.Core.Management.RotateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata!>!
+Elsa.Secrets.Core.Management.ISecretAdministration.TestAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Stores.SecretTestResult!>!
+Elsa.Secrets.Core.Management.ISecretAdministration.Try.get -> Elsa.Secrets.Core.Management.ISecretAdministrationAttempts!
+Elsa.Secrets.Core.Management.ISecretAdministration.UpdateAsync(string! tenantId, string! name, string? displayName, string? description = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata!>!
+Elsa.Secrets.Core.Management.ISecretAdministrationAttempts
+Elsa.Secrets.Core.Management.ISecretAdministrationAttempts.RotateAsync(string! tenantId, string! name, Elsa.Secrets.Core.Management.RotateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<Elsa.Secrets.Core.SecretMetadata!>!>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.CreateAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.CreatePendingAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.DeleteAsync(string! tenantId, string! name, string? expectedOwnerId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.ListAsync(string! tenantId, Elsa.Secrets.Core.Management.List.SecretQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.RevokeAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.RotateAsync(string! tenantId, string! name, Elsa.Secrets.Core.Management.RotateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.TestAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretAdministrationPermissions.UpdateAsync(string! tenantId, string! name, string? displayName, string? description = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Elsa.Secrets.Core.Management.ISecretCaller
 Elsa.Secrets.Core.Management.ISecretCaller.ActorId.get -> string?
-Elsa.Secrets.Core.Management.ISecretManager
-Elsa.Secrets.Core.Management.ISecretManager.CreateAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretMetadata!>
-Elsa.Secrets.Core.Management.ISecretManager.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Secrets.Core.Management.ISecretManager.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretMetadata?>
-Elsa.Secrets.Core.Management.ISecretManager.RotateAsync(string! tenantId, string! name, Elsa.Secrets.Core.Management.RotateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretMetadata!>
+Elsa.Secrets.Core.Management.ISecretCaller.AuthorizeAsync(string! permission, string! tenantId, string? normalizedName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization>!
+Elsa.Secrets.Core.Management.ISecretCaller.AuthorizeIntegrationAsync(string! permission, string! integrationPermission, string! tenantId, string! normalizedName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization>!
+Elsa.Secrets.Core.Management.ISecretOperations
+Elsa.Secrets.Core.Management.ISecretOperations.CreateAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata!>!
+Elsa.Secrets.Core.Management.ISecretOperations.CreatePendingAsync(string! tenantId, Elsa.Secrets.Core.Management.CreateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.PendingSecretCreation!>!
+Elsa.Secrets.Core.Management.ISecretOperations.DeleteAsync(string! tenantId, string! name, string? expectedOwnerId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ISecretOperations.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata?>!
+Elsa.Secrets.Core.Management.ISecretOperations.ListAsync(string! tenantId, Elsa.Secrets.Core.Management.List.SecretQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Primitives.Persistence.Page<Elsa.Secrets.Core.SecretMetadata!>!>!
+Elsa.Secrets.Core.Management.ISecretOperations.RevokeAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata?>!
+Elsa.Secrets.Core.Management.ISecretOperations.RotateAsync(string! tenantId, string! name, Elsa.Secrets.Core.Management.RotateSecretRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata!>!
+Elsa.Secrets.Core.Management.ISecretOperations.TestAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Stores.SecretTestResult!>!
+Elsa.Secrets.Core.Management.ISecretOperations.UpdateAsync(string! tenantId, string! name, string? displayName, string? description = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.SecretMetadata!>!
 Elsa.Secrets.Core.Management.InvalidSecretException
 Elsa.Secrets.Core.Management.InvalidSecretException.InvalidSecretException(string? message) -> void
 Elsa.Secrets.Core.Management.List.ISecretNameVisibility
@@ -84,9 +117,77 @@ Elsa.Secrets.Core.Management.List.SecretInventoryScope.GetHandlersMissingPolicy(
 Elsa.Secrets.Core.Management.List.SecretInventoryScope.SecretInventoryScope(System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler!>! handlers, System.Collections.Generic.IEnumerable<Elsa.Secrets.Core.Management.List.ISecretNameVisibility!>! policies) -> void
 Elsa.Secrets.Core.Management.List.SecretInventoryUnavailableException
 Elsa.Secrets.Core.Management.List.SecretInventoryUnavailableException.SecretInventoryUnavailableException() -> void
+Elsa.Secrets.Core.Management.List.SecretQuery
+Elsa.Secrets.Core.Management.List.SecretQuery.<Clone>$() -> Elsa.Secrets.Core.Management.List.SecretQuery!
+Elsa.Secrets.Core.Management.List.SecretQuery.ActiveOnly.get -> bool
+Elsa.Secrets.Core.Management.List.SecretQuery.ActiveOnly.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.Deconstruct(out string? Search, out string? TypeName, out System.Collections.Generic.IReadOnlyList<string!>? TypeNames, out string? StoreName, out System.Collections.Generic.IReadOnlyList<string!>? StoreNames, out string? Scope, out Elsa.Secrets.Core.SecretStatus? Status, out bool ActiveOnly, out int? Page, out int? PageSize) -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.Equals(Elsa.Secrets.Core.Management.List.SecretQuery? other) -> bool
+Elsa.Secrets.Core.Management.List.SecretQuery.Page.get -> int?
+Elsa.Secrets.Core.Management.List.SecretQuery.Page.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.PageSize.get -> int?
+Elsa.Secrets.Core.Management.List.SecretQuery.PageSize.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.Scope.get -> string?
+Elsa.Secrets.Core.Management.List.SecretQuery.Scope.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.Search.get -> string?
+Elsa.Secrets.Core.Management.List.SecretQuery.Search.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.SecretQuery(string? Search = null, string? TypeName = null, System.Collections.Generic.IReadOnlyList<string!>? TypeNames = null, string? StoreName = null, System.Collections.Generic.IReadOnlyList<string!>? StoreNames = null, string? Scope = null, Elsa.Secrets.Core.SecretStatus? Status = null, bool ActiveOnly = false, int? Page = null, int? PageSize = null) -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.Status.get -> Elsa.Secrets.Core.SecretStatus?
+Elsa.Secrets.Core.Management.List.SecretQuery.Status.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.StoreName.get -> string?
+Elsa.Secrets.Core.Management.List.SecretQuery.StoreName.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.StoreNames.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Secrets.Core.Management.List.SecretQuery.StoreNames.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.TypeName.get -> string?
+Elsa.Secrets.Core.Management.List.SecretQuery.TypeName.init -> void
+Elsa.Secrets.Core.Management.List.SecretQuery.TypeNames.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Secrets.Core.Management.List.SecretQuery.TypeNames.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretField
+Elsa.Secrets.Core.Management.ManagedSecretField.<Clone>$() -> Elsa.Secrets.Core.Management.ManagedSecretField!
+Elsa.Secrets.Core.Management.ManagedSecretField.Deconstruct(out string! TenantId, out string! OwnerName, out string! OwnerId, out string! FieldName) -> void
+Elsa.Secrets.Core.Management.ManagedSecretField.DisplayName.get -> string?
+Elsa.Secrets.Core.Management.ManagedSecretField.DisplayName.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretField.Equals(Elsa.Secrets.Core.Management.ManagedSecretField? other) -> bool
+Elsa.Secrets.Core.Management.ManagedSecretField.FieldName.get -> string!
+Elsa.Secrets.Core.Management.ManagedSecretField.FieldName.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretField.ManagedSecretField(string! TenantId, string! OwnerName, string! OwnerId, string! FieldName) -> void
+Elsa.Secrets.Core.Management.ManagedSecretField.OwnerId.get -> string!
+Elsa.Secrets.Core.Management.ManagedSecretField.OwnerId.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretField.OwnerName.get -> string!
+Elsa.Secrets.Core.Management.ManagedSecretField.OwnerName.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretField.TenantId.get -> string!
+Elsa.Secrets.Core.Management.ManagedSecretField.TenantId.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretState
+Elsa.Secrets.Core.Management.ManagedSecretState.<Clone>$() -> Elsa.Secrets.Core.Management.ManagedSecretState!
+Elsa.Secrets.Core.Management.ManagedSecretState.CurrentVersion.get -> int?
+Elsa.Secrets.Core.Management.ManagedSecretState.CurrentVersion.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretState.Deconstruct(out int? CurrentVersion, out Elsa.Secrets.Core.SecretStatus Status, out System.DateTimeOffset? UpdatedAt) -> void
+Elsa.Secrets.Core.Management.ManagedSecretState.Equals(Elsa.Secrets.Core.Management.ManagedSecretState? other) -> bool
+Elsa.Secrets.Core.Management.ManagedSecretState.ManagedSecretState(int? CurrentVersion, Elsa.Secrets.Core.SecretStatus Status, System.DateTimeOffset? UpdatedAt) -> void
+Elsa.Secrets.Core.Management.ManagedSecretState.Status.get -> Elsa.Secrets.Core.SecretStatus
+Elsa.Secrets.Core.Management.ManagedSecretState.Status.init -> void
+Elsa.Secrets.Core.Management.ManagedSecretState.UpdatedAt.get -> System.DateTimeOffset?
+Elsa.Secrets.Core.Management.ManagedSecretState.UpdatedAt.init -> void
+Elsa.Secrets.Core.Management.ManagedSecrets
+Elsa.Secrets.Core.Management.ManagedSecrets.BeginExchangeAsync(Elsa.Secrets.Core.Management.ManagedSecretField! source, int ownerVersion, string! targetField, string! value, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Secrets.Core.Management.ManagedSecrets.CheckBindingAsync(string! tenantId, string! name, string? previousOwnerId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.SecretBinding>!
+Elsa.Secrets.Core.Management.ManagedSecrets.ClaimExchangeAsync(Elsa.Secrets.Core.Management.ManagedSecretField! source, int ownerVersion, string! targetField, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.SecretExchange!>!
+Elsa.Secrets.Core.Management.ManagedSecrets.CreateAsync(Elsa.Secrets.Core.Management.ManagedSecretField! field, string! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Secrets.Core.Management.ManagedSecrets.CreatePendingAsync(Elsa.Secrets.Core.Management.ManagedSecretField! field, string! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.PendingSecretCreation!>!
+Elsa.Secrets.Core.Management.ManagedSecrets.DeleteAsync(Elsa.Secrets.Core.Management.ManagedSecretField! field, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Secrets.Core.Management.ManagedSecrets.FindAsync(Elsa.Secrets.Core.Management.ManagedSecretField! field, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.ManagedSecretState?>!
+Elsa.Secrets.Core.Management.ManagedSecrets.NameOf(Elsa.Secrets.Core.Management.ManagedSecretField! field) -> string!
+Elsa.Secrets.Core.Management.ManagedSecrets.OpenRuntimeFieldAsync(Elsa.Secrets.Core.Management.ManagedSecretField! field, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Management.SecretExchange!>!
+Elsa.Secrets.Core.Management.ManagedSecrets.RotateAsync(Elsa.Secrets.Core.Management.ManagedSecretField! field, string! value, int? expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Secrets.Core.Management.PendingSecretCreation
+Elsa.Secrets.Core.Management.PendingSecretCreation.Commit() -> void
+Elsa.Secrets.Core.Management.PendingSecretCreation.PendingSecretCreation(System.Func<System.Threading.Tasks.Task!>! rollBack) -> void
+Elsa.Secrets.Core.Management.PendingSecretCreation.RollBackAsync() -> System.Threading.Tasks.Task!
 Elsa.Secrets.Core.Management.RotateSecretRequest
 Elsa.Secrets.Core.Management.RotateSecretRequest.ConfigurationKey.get -> string?
 Elsa.Secrets.Core.Management.RotateSecretRequest.ConfigurationKey.set -> void
+Elsa.Secrets.Core.Management.RotateSecretRequest.ExpectedOwnerId.get -> string?
+Elsa.Secrets.Core.Management.RotateSecretRequest.ExpectedSecretId.get -> string?
 Elsa.Secrets.Core.Management.RotateSecretRequest.ExpectedVersion.get -> int?
 Elsa.Secrets.Core.Management.RotateSecretRequest.ExpectedVersion.set -> void
 Elsa.Secrets.Core.Management.RotateSecretRequest.ExpiresAt.get -> System.DateTimeOffset?
@@ -96,8 +197,17 @@ Elsa.Secrets.Core.Management.RotateSecretRequest.Metadata.set -> void
 Elsa.Secrets.Core.Management.RotateSecretRequest.RotateSecretRequest() -> void
 Elsa.Secrets.Core.Management.RotateSecretRequest.Value.get -> string?
 Elsa.Secrets.Core.Management.RotateSecretRequest.Value.set -> void
+Elsa.Secrets.Core.Management.SecretAdministration
+Elsa.Secrets.Core.Management.SecretBinding
+Elsa.Secrets.Core.Management.SecretBinding.External = 1 -> Elsa.Secrets.Core.Management.SecretBinding
+Elsa.Secrets.Core.Management.SecretBinding.Owned = 2 -> Elsa.Secrets.Core.Management.SecretBinding
+Elsa.Secrets.Core.Management.SecretBinding.Unavailable = 0 -> Elsa.Secrets.Core.Management.SecretBinding
 Elsa.Secrets.Core.Management.SecretChangedException
 Elsa.Secrets.Core.Management.SecretChangedException.SecretChangedException() -> void
+Elsa.Secrets.Core.Management.SecretExchange
+Elsa.Secrets.Core.Management.SecretExchange.CompleteAsync(string! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Secrets.Core.Management.SecretExchange.Value.get -> string?
+Elsa.Secrets.Core.Management.SecretExchange.Version.get -> int?
 Elsa.Secrets.Core.Management.SecretNameInUseException
 Elsa.Secrets.Core.Management.SecretNameInUseException.SecretName.get -> string!
 Elsa.Secrets.Core.Management.SecretNameInUseException.SecretNameInUseException(string! secretName) -> void
@@ -222,6 +332,9 @@ Elsa.Secrets.Core.Resolution.SecretLifecycleFailureCode.Revoked = 6 -> Elsa.Secr
 Elsa.Secrets.Core.Resolution.SecretLifecycleFailureCode.ScopeMismatch = 8 -> Elsa.Secrets.Core.Resolution.SecretLifecycleFailureCode
 Elsa.Secrets.Core.Resolution.SecretLifecycleFailureCode.TypeMismatch = 7 -> Elsa.Secrets.Core.Resolution.SecretLifecycleFailureCode
 Elsa.Secrets.Core.Resolution.SecretLifecyclePolicy
+Elsa.Secrets.Core.Resolution.SecretResolutionException
+Elsa.Secrets.Core.Resolution.SecretResolutionException.FailureCode.get -> Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode
+Elsa.Secrets.Core.Resolution.SecretResolutionException.SecretResolutionException(Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode failureCode) -> void
 Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode
 Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode.CorruptState = 10 -> Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode
 Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode.Deleted = 5 -> Elsa.Secrets.Core.Resolution.SecretResolutionFailureCode
@@ -383,6 +496,7 @@ Elsa.Secrets.Core.Stores.EncryptedSecretStore.EncryptedSecretStore(Elsa.Secrets.
 Elsa.Secrets.Core.Stores.ISecretStore
 Elsa.Secrets.Core.Stores.ISecretStore.DeleteAsync(Elsa.Secrets.Core.Stores.SecretDeleteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Secrets.Core.Stores.ISecretStore.Descriptor.get -> Elsa.Secrets.Core.Stores.SecretStoreDescriptor!
+Elsa.Secrets.Core.Stores.ISecretStore.IsRecordBacked.get -> bool
 Elsa.Secrets.Core.Stores.ISecretStore.ReadAsync(Elsa.Secrets.Core.Stores.SecretReadContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretPayload?>
 Elsa.Secrets.Core.Stores.ISecretStore.TestAsync(Elsa.Secrets.Core.Stores.SecretTestContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Stores.SecretTestResult!>
 Elsa.Secrets.Core.Stores.ISecretStore.WriteAsync(Elsa.Secrets.Core.Stores.SecretWriteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretPayload!>
@@ -510,6 +624,11 @@ abstract Elsa.Secrets.Core.Stores.SecretStoreBase.TestFailureMessage.get -> stri
 abstract Elsa.Secrets.Core.Stores.SecretStoreBase.WriteAsync(Elsa.Secrets.Core.Stores.SecretWriteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretPayload!>
 const Elsa.Secrets.Core.Encryption.SecretEncryptionKey.LegacyKeyId = "legacy" -> string!
 const Elsa.Secrets.Core.Management.List.SecretInventoryScope.ReadPermission = "secrets:read" -> string!
+const Elsa.Secrets.Core.Management.SecretAdministration.DeletePermission = "secrets:delete" -> string!
+const Elsa.Secrets.Core.Management.SecretAdministration.ReadPermission = "secrets:read" -> string!
+const Elsa.Secrets.Core.Management.SecretAdministration.RotatePermission = "secrets:update-value" -> string!
+const Elsa.Secrets.Core.Management.SecretAdministration.TestPermission = "secrets:test" -> string!
+const Elsa.Secrets.Core.Management.SecretAdministration.WritePermission = "secrets:write" -> string!
 const Elsa.Secrets.Core.Persistence.SecretNameFilter.MaximumNames = 1000 -> int
 const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumFacetValues = 64 -> int
 const Elsa.Secrets.Core.Persistence.SecretRecordStoreListRequest.MaximumSearchLength = 256 -> int
@@ -528,6 +647,16 @@ const Elsa.Secrets.Core.Types.SecretTypeNames.X509Certificate = "x509-certificat
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.GetHashCode() -> int
 override Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.ToString() -> string!
+override Elsa.Secrets.Core.Management.List.SecretQuery.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.Management.List.SecretQuery.GetHashCode() -> int
+override Elsa.Secrets.Core.Management.List.SecretQuery.ToString() -> string!
+override Elsa.Secrets.Core.Management.ManagedSecretField.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.Management.ManagedSecretField.GetHashCode() -> int
+override Elsa.Secrets.Core.Management.ManagedSecretField.ToString() -> string!
+override Elsa.Secrets.Core.Management.ManagedSecretState.Equals(object? obj) -> bool
+override Elsa.Secrets.Core.Management.ManagedSecretState.GetHashCode() -> int
+override Elsa.Secrets.Core.Management.ManagedSecretState.ToString() -> string!
+override Elsa.Secrets.Core.Management.SecretExchange.ToString() -> string!
 override Elsa.Secrets.Core.PendingSecretWrite.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.PendingSecretWrite.GetHashCode() -> int
 override Elsa.Secrets.Core.PendingSecretWrite.ToString() -> string!
@@ -554,6 +683,7 @@ override Elsa.Secrets.Core.SecretReference.Equals(object? obj) -> bool
 override Elsa.Secrets.Core.SecretReference.GetHashCode() -> int
 override Elsa.Secrets.Core.SecretReference.ToString() -> string!
 override Elsa.Secrets.Core.Stores.EncryptedSecretStore.Descriptor.get -> Elsa.Secrets.Core.Stores.SecretStoreDescriptor!
+override Elsa.Secrets.Core.Stores.EncryptedSecretStore.IsRecordBacked.get -> bool
 override Elsa.Secrets.Core.Stores.EncryptedSecretStore.ReadAsync(Elsa.Secrets.Core.Stores.SecretReadContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretPayload?>
 override Elsa.Secrets.Core.Stores.EncryptedSecretStore.WriteAsync(Elsa.Secrets.Core.Stores.SecretWriteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.SecretPayload!>
 override Elsa.Secrets.Core.Stores.SecretDeleteContext.Equals(object? obj) -> bool
@@ -576,6 +706,12 @@ override Elsa.Secrets.Core.Types.SecretTypeDescriptor.GetHashCode() -> int
 override Elsa.Secrets.Core.Types.SecretTypeDescriptor.ToString() -> string!
 static Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.operator !=(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? left, Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? right) -> bool
 static Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord.operator ==(Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? left, Elsa.Secrets.Core.Auditing.SecretOperationAuditRecord? right) -> bool
+static Elsa.Secrets.Core.Management.List.SecretQuery.operator !=(Elsa.Secrets.Core.Management.List.SecretQuery? left, Elsa.Secrets.Core.Management.List.SecretQuery? right) -> bool
+static Elsa.Secrets.Core.Management.List.SecretQuery.operator ==(Elsa.Secrets.Core.Management.List.SecretQuery? left, Elsa.Secrets.Core.Management.List.SecretQuery? right) -> bool
+static Elsa.Secrets.Core.Management.ManagedSecretField.operator !=(Elsa.Secrets.Core.Management.ManagedSecretField? left, Elsa.Secrets.Core.Management.ManagedSecretField? right) -> bool
+static Elsa.Secrets.Core.Management.ManagedSecretField.operator ==(Elsa.Secrets.Core.Management.ManagedSecretField? left, Elsa.Secrets.Core.Management.ManagedSecretField? right) -> bool
+static Elsa.Secrets.Core.Management.ManagedSecretState.operator !=(Elsa.Secrets.Core.Management.ManagedSecretState? left, Elsa.Secrets.Core.Management.ManagedSecretState? right) -> bool
+static Elsa.Secrets.Core.Management.ManagedSecretState.operator ==(Elsa.Secrets.Core.Management.ManagedSecretState? left, Elsa.Secrets.Core.Management.ManagedSecretState? right) -> bool
 static Elsa.Secrets.Core.PendingSecretWrite.operator !=(Elsa.Secrets.Core.PendingSecretWrite? left, Elsa.Secrets.Core.PendingSecretWrite? right) -> bool
 static Elsa.Secrets.Core.PendingSecretWrite.operator ==(Elsa.Secrets.Core.PendingSecretWrite? left, Elsa.Secrets.Core.PendingSecretWrite? right) -> bool
 static Elsa.Secrets.Core.Persistence.SecretNameFilter.All.get -> Elsa.Secrets.Core.Persistence.SecretNameFilter!
@@ -608,7 +744,10 @@ static Elsa.Secrets.Core.SecretNameConstraints.ValidateRecordId(string! id) -> v
 static Elsa.Secrets.Core.SecretPayload.FromValue(string? value) -> Elsa.Secrets.Core.SecretPayload!
 static Elsa.Secrets.Core.SecretReference.operator !=(Elsa.Secrets.Core.SecretReference? left, Elsa.Secrets.Core.SecretReference? right) -> bool
 static Elsa.Secrets.Core.SecretReference.operator ==(Elsa.Secrets.Core.SecretReference? left, Elsa.Secrets.Core.SecretReference? right) -> bool
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.AddManagedSecrets<TConsumer>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! prefix, string! managePermission, string! bindPermission, System.Func<Elsa.Secrets.Core.Management.ManagedSecrets!, TConsumer!>! create, string? runtimeField = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.AddSecretsCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.DecorateDefaultSecretOperations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Elsa.Secrets.Core.Management.ISecretOperations!, Elsa.Secrets.Core.Management.ISecretOperations!>! decorate) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.UseSecretOperations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Elsa.Secrets.Core.Management.ISecretOperations!>! create) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.UseSecretValueResolver<TResolver>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Secrets.Core.Stores.DefaultWritableSecretStore.EnsureWritable(Elsa.Secrets.Core.Stores.SecretStoreDescriptor! store) -> void
 static Elsa.Secrets.Core.Stores.DefaultWritableSecretStore.GetRequiredWritable(Elsa.Secrets.Core.Stores.ISecretStoreRegistry! stores, string? configured) -> Elsa.Secrets.Core.Stores.ISecretStore!
@@ -630,5 +769,6 @@ static Elsa.Secrets.Core.Types.SecretTypeDescriptor.operator ==(Elsa.Secrets.Cor
 static Elsa.Secrets.Core.Types.SecretValidationResult.Failure(string! error) -> Elsa.Secrets.Core.Types.SecretValidationResult!
 static Elsa.Secrets.Core.Types.SecretValidationResult.Success() -> Elsa.Secrets.Core.Types.SecretValidationResult!
 virtual Elsa.Secrets.Core.Stores.SecretStoreBase.DeleteAsync(Elsa.Secrets.Core.Stores.SecretDeleteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+virtual Elsa.Secrets.Core.Stores.SecretStoreBase.IsRecordBacked.get -> bool
 ~override Elsa.Secrets.Core.Resolution.SecretLifecycleDecision.Equals(object obj) -> bool
 ~override Elsa.Secrets.Core.Resolution.SecretLifecycleDecision.ToString() -> string

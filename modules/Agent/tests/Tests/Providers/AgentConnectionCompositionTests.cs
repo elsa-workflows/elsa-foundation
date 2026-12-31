@@ -8,6 +8,8 @@ using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Secrets;
+using Elsa.Secrets.Core.Management;
+using Elsa.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -20,6 +22,7 @@ public sealed class AgentConnectionCompositionTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
         services.AddScoped<IPersistenceAccessContextAccessor>(_ => new AgentConnectionProviderTests.Access());
         new SecretsFeature { EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }.ConfigureServices(services);
         new ConnectionsFeature().ConfigureServices(services);
@@ -28,7 +31,8 @@ public sealed class AgentConnectionCompositionTests
         new OpenAIAgentsFeature().ConfigureServices(services);
         await using var root = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         await using var scope = root.CreateAsyncScope();
-        var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        await using var setup = root.CreateAsyncScope();
+        var manager = ConnectionSetupCaller.ForTenant(setup.ServiceProvider, "tenant");
         Assert.Equal(new[] { "anthropic", "azure-openai", "openai" },
             scope.ServiceProvider.GetServices<IAgentModelClientFactory>().Select(x => x.ProviderKey).Order(StringComparer.Ordinal));
         Assert.Equal(new[] { "anthropic", "azure-openai", "openai" },

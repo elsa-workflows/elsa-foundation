@@ -3,6 +3,7 @@ using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,6 +35,7 @@ public sealed class DefaultWritableSecretStoreTests
         var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(
             OAuth2TestSupport.AuthorizationCodeScheme(preview),
+            timeProvider: new ManualTimeProvider(DateTimeOffset.UnixEpoch),
             configureServices: services => ConfigureStore(services, store, includeEncryptedStore),
             inlineClientSecret: true);
 
@@ -42,6 +44,8 @@ public sealed class DefaultWritableSecretStoreTests
         var ownedName = $"connection:{OAuth2TestSupport.ConnectionName}:{OAuth2SecretFields.ClientSecret.ToLowerInvariant()}";
         var owned = await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, ownedName);
         Assert.Equal(RecordingSecretStore.StoreName, owned!.StoreName);
+        Assert.Equal($"{OAuth2TestSupport.ConnectionName} {OAuth2SecretFields.ClientSecret}", owned.DisplayName);
+        Assert.Equal(["owned-by-connection", OAuth2TestSupport.ConnectionName], owned.Tags);
         Assert.Contains(ownedName, store.Written);
 
         var tokens = harness.Services.GetRequiredService<OAuth2TokenService>();
@@ -57,7 +61,14 @@ public sealed class DefaultWritableSecretStoreTests
 
         var started = await tokens.BeginAuthorizationCodeAsync(connection);
         var pkce = store.Written.Single(name => name.Contains(":oauth2-pkce:", StringComparison.Ordinal));
-        Assert.Equal(RecordingSecretStore.StoreName, (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, pkce))!.StoreName);
+        var verifier = await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, pkce);
+        Assert.Equal(RecordingSecretStore.StoreName, verifier!.StoreName);
+        Assert.Equal(pkce, verifier.DisplayName);
+        Assert.Empty(verifier.Tags);
+        Assert.Equal(connection.IncarnationId, verifier.OwnerId);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddMinutes(10), verifier.ExpiresAt);
+        Assert.True(OAuth2TokenService.TryParseState(started.State, out _, out _, out var nonce));
+        Assert.Equal(OAuth2SecretKeys.Pkce(connection.Name, nonce), verifier.Name);
 
         var code = harness.Server.ApproveAuthorization(new Uri(started.AuthorizationUrl));
         await tokens.CompleteAuthorizationCodeAsync(connection, code, started.State);
@@ -65,6 +76,8 @@ public sealed class DefaultWritableSecretStoreTests
         var grantName = OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName);
         var grant = await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, grantName);
         Assert.Equal(RecordingSecretStore.StoreName, grant!.StoreName);
+        Assert.Equal(grantName, grant.DisplayName);
+        Assert.Empty(grant.Tags);
         Assert.Contains(grantName, store.Written);
     }
 
@@ -87,6 +100,27 @@ public sealed class DefaultWritableSecretStoreTests
         Assert.DoesNotContain(harness.Services.GetServices<ISecretStore>(), item => item is EncryptedSecretStore);
     }
 
+    [Fact]
+    public async Task A_store_outage_does_not_invalidate_the_grant()
+    {
+        var store = new RecordingSecretStore();
+        using var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(
+            OAuth2TestSupport.AuthorizationCodeScheme(preview),
+            configureServices: services => ConfigureStore(services, store, includeEncryptedStore: true));
+        await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
+
+        store.Unavailable = true;
+        var failure = await Assert.ThrowsAsync<SecretResolutionException>(
+            () => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
+        Assert.Equal(SecretResolutionFailureCode.StoreUnavailable, failure.FailureCode);
+
+        store.Unavailable = false;
+        using var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Equal(1, harness.Server.TokenRequestCount);
+    }
+
     private static void ConfigureStore(IServiceCollection services, RecordingSecretStore store, bool includeEncryptedStore)
     {
         services.Configure<SecretsOptions>(options => options.DefaultWritableStoreName = RecordingSecretStore.StoreName);
@@ -101,10 +135,13 @@ public sealed class DefaultWritableSecretStoreTests
     private sealed class RecordingSecretStore : SecretStoreBase
     {
         public const string StoreName = "custom-writable";
+        public bool Unavailable { get; set; }
         public List<string> Written { get; } = [];
 
         protected override string TestFailureCode => "unavailable";
         protected override string TestFailureMessage => "Custom store has no value.";
+
+        public override bool IsRecordBacked => true;
 
         public override SecretStoreDescriptor Descriptor { get; } = new(
             StoreName,
@@ -124,6 +161,6 @@ public sealed class DefaultWritableSecretStoreTests
         }
 
         public override ValueTask<SecretPayload?> ReadAsync(SecretReadContext context, CancellationToken cancellationToken = default) =>
-            new(context.Version.Payload);
+            Unavailable ? throw new TimeoutException() : new(context.Version.Payload);
     }
 }

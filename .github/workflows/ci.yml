@@ -115,6 +115,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
           python3 -m unittest discover -s tools/ci -p 'test_module_layout.py'
+          python3 -m unittest discover -s tools/ci -p 'test_protected_operations.py'
           python3 -m unittest discover -s tools/ci -p 'test_backend_coverage.py'
           python3 -m unittest discover -s tests/Architecture/Fixtures/EmbeddedOperations/Consumer -p 'test_verify.py'
           python3 -m unittest discover -s tools/ci -p 'test_schema_freeze.py'
@@ -700,6 +701,45 @@ jobs:
         run: |
           python3 tools/versioning/test_public_api.py
           python3 tools/versioning/public_api.py --check
+
+      - name: Verify protected operations against the compiled contract
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/protected-operations"
+          runner=tools/ci/protected_operations.py
+          python3 "$runner" --head "$GITHUB_SHA" --output "$results/head.trx"
+          if [[ -z "$BASE_SHA" ]]; then
+            exit 0
+          fi
+
+          base=$(git rev-parse --verify "$BASE_SHA^{commit}")
+          inputs=(--base "$base" --head "$GITHUB_SHA" --protected-results "$results/head.trx")
+          # Before the first protected service the base has no runner. Otherwise use its own tests.
+          enrolled=$(git ls-tree --name-only "$base" -- "$runner")
+          if [[ -n "$enrolled" ]]; then
+            checkout="$RUNNER_TEMP/elsa-foundation"
+            git worktree add --quiet --detach "$checkout" "$base"
+            trap 'git worktree remove "$checkout"' EXIT
+            (cd "$checkout" && python3 "$runner" --head "$base" --output "$results/base.trx")
+            inputs+=(--base-protected-results "$results/base.trx")
+          fi
+          python3 tools/ci/module_layout.py "${inputs[@]}" --json > "$results/layout.json" || {
+            cat "$results/layout.json"
+            exit 1
+          }
+
+      - name: Keep the protected operation results and layout comparison
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: protected-operations
+          path: ${{ runner.temp }}/protected-operations
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build the architecture guards
         run: dotnet build tests/Architecture/Tests/Elsa.Architecture.Tests.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603

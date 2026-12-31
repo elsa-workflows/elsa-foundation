@@ -1,9 +1,7 @@
-using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
-namespace Elsa.Secrets.Management;
+namespace Elsa.Secrets.Core.Management;
 
 /// <summary>What creating and rotating a secret share: the payload shape and the type/store check.</summary>
 internal static class SecretPayloads

@@ -1499,7 +1499,7 @@
   "shape|Elsa.PacedCalls.Api.PacedCallsJsonContext|System.Int32": "e6c6cad705996ac1a052560a6032c8122d04d35a59da67443d5a3a5bf594f0a3",
   "shape|Elsa.PacedCalls.Api.PacedCallsJsonContext|System.Nullable\u00601[System.DateTimeOffset]": "037740618e4e35b9ff27f0d4b821025989d52e990da986d372fc9a99e0f6d796",
   "shape|Elsa.PacedCalls.Api.PacedCallsJsonContext|System.String": "3b95e732ea3bb8d19b4275603123bb6be3bbc7d4aafc5b35838deecbc31aec2a",
-  "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Management.CreateSecretRequest": "3dbbbb98060745f6920f49d98d171083a216cf5ee14ea59a3bf0e6ec06aa41b6",
+  "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Management.CreateSecretRequest": "cf201f989a44be328ef0fac72b1a96942ac42a5d28caa79b2aef3adef2bdc6d2",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Scopes.SecretScopeDescriptor": "c542a45fc239367ab47a1f6c84613c2ef055a94b4c278afeef49f95200cb8e2d",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.SecretMetadata": "83cd45cdb064c60cff8e96fbf484c9653097ee0b78978709e68dea9f24dd121c",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.SecretStatus": "2cd8770c84dc172ef413e02547dafbf36dfb04feb34415abaf94fc6dcc2351fc",

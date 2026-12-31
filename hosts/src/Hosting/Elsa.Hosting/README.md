@@ -63,6 +63,48 @@ The optional Secrets module has its own scoped `ISecretValueResolver`. If you im
 shown above is unchanged. See [custom secret resolvers](../../../../modules/Secrets/src/Core/EXTENSION_POINTS.md#custom-secret-resolvers)
 for registration and the ownership check.
 
+## Creating connections at startup
+
+If your app creates a connection with an inline credential, it must authorize that setup operation.
+Register a scoped `ISecretCaller` **before** `AddSecrets()`. A missing identity stops creation before the
+connection is saved. An existing workflow can use its bound credential without that setup identity.
+
+Here the host supplies a trusted `ClaimsPrincipal` per scope. The installer identity exists only in
+the provisioning scope. In a background scope the host supplies an empty principal.
+Register `services.AddScoped<ISecretCaller, PayrollSetupCaller>()` and use the following adapter
+for a host that only provisions the API key of the `payroll` connection in tenant `north`.
+
+```csharp
+using System.Security.Claims;
+using Elsa.Connections.Core;
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Secrets.Core.Management;
+
+internal sealed class PayrollSetupCaller(ClaimsPrincipal principal) : ISecretCaller
+{
+    public string? ActorId => principal.Identity?.Name;
+
+    public Task<OperationAuthorization> AuthorizeIntegrationAsync(
+        string permission, string integrationPermission, string tenantId,
+        string normalizedName, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var allowed = principal.Identity?.IsAuthenticated == true
+            && principal.IsInRole("NorthPayrollInstaller")
+            && tenantId == "north" && normalizedName == "connection:payroll:apikey"
+            && integrationPermission == PermissionKey.NormalizeRequirement(ConnectionsPermissions.Manage)
+            && (permission == PermissionKey.NormalizeRequirement(SecretAdministration.ReadPermission)
+                || permission == PermissionKey.NormalizeRequirement(SecretAdministration.WritePermission));
+
+        return Task.FromResult(allowed ? OperationAuthorization.Granted : OperationAuthorization.Forbidden);
+    }
+}
+```
+
+This example permits the lookup and initial write. It grants no direct secret administration,
+rotation, deletion or binding to an existing secret. In a host with multiple integrations, use
+your scoped permission service to evaluate the caller, tenant, integration and named resource.
+
 ## Activities that you don't write as classes
 
 When you already have a list of what can be done, such as the operations of an API, a source can make an activity of each. It returns a descriptor per activity, which has what Elsa reads from a class otherwise, and a function that creates the activity from its input values.

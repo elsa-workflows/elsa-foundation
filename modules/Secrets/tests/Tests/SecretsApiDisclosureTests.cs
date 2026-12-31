@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
@@ -10,6 +11,30 @@ namespace Elsa.Secrets.Tests;
 
 public sealed class SecretsApiDisclosureTests
 {
+    [Fact]
+    public async Task Creating_a_secret_over_HTTP_cannot_assign_ownership_or_schedule_a_managed_write()
+    {
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
+        const string name = "ordinary.name";
+        var request = new
+        {
+            name,
+            value = "ordinary-value",
+            ownerId = "client-supplied-owner",
+            pendingWrite = new { targetName = "another.name", ownerVersion = 1 }
+        };
+
+        using var response = await host.SendAsync(HttpMethod.Post, "/secrets", "write", JsonContent.Create(request));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await using var scope = host.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<ISecretRecordStore>();
+        var saved = await store.FindAsync(SecretsCanaryHost.AlphaTenant, name);
+        Assert.NotNull(saved);
+        Assert.Null(saved.OwnerId);
+        Assert.Null(saved.PendingWrite);
+    }
+
     [Fact]
     public async Task Reading_a_managed_secret_does_not_disclose_its_owner_or_pending_destination()
     {

@@ -1,3 +1,4 @@
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Management.List;
 using Microsoft.AspNetCore.Http;
@@ -10,6 +11,8 @@ internal sealed class SecretsExceptionTranslator : IEndpointExceptionTranslator
 {
     public EndpointProblem? Translate(Exception exception) => exception switch
     {
+        AuthenticationRequiredException => EndpointProblem.General(StatusCodes.Status401Unauthorized, "Authentication is required."),
+        PermissionDeniedException => EndpointProblem.General(StatusCodes.Status403Forbidden, "The operation is forbidden."),
         SecretInventoryUnavailableException => EndpointProblem.General(StatusCodes.Status403Forbidden, "Secrets browsing is not available."),
         InvalidSecretException => EndpointProblem.General(StatusCodes.Status400BadRequest, exception.Message),
         SecretNotFoundException => EndpointProblem.General(StatusCodes.Status404NotFound, exception.Message),

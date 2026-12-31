@@ -6,7 +6,7 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Management.List;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +19,7 @@ public sealed class SecretManagerTests : IDisposable
 {
     private const string TenantId = "tenant-1";
     private readonly ServiceProvider _provider;
-    private readonly ISecretManager _manager;
-    private SecretOperations Operations => new(_provider);
+    private readonly ISecretOperations _manager;
     private readonly ISecretValueResolver _resolver;
     private readonly ISecretRecordStore _recordStore;
 
@@ -35,7 +34,7 @@ public sealed class SecretManagerTests : IDisposable
             .Build();
         var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddSecrets(configuration);
         _provider = services.BuildServiceProvider();
-        _manager = _provider.GetRequiredService<ISecretManager>();
+        _manager = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
         _resolver = _provider.GetRequiredService<ISecretValueResolver>();
         _recordStore = _provider.GetRequiredService<ISecretRecordStore>();
     }
@@ -49,7 +48,7 @@ public sealed class SecretManagerTests : IDisposable
         Assert.Equal(" Payments.Api ".Trim(), created.DisplayName);
         Assert.Null(created.ExpiresAt);
 
-        var listed = Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery())).Items);
+        var listed = Assert.Single((await _manager.ListAsync(TenantId, new SecretQuery())).Items);
         Assert.Equal("Payments.Api", listed.Name);
         Assert.DoesNotContain("secret-value", listed.Description ?? "");
     }
@@ -62,7 +61,7 @@ public sealed class SecretManagerTests : IDisposable
             await CreateEncryptedAsync(" DBCONNECTIONSTRING "));
 
         Assert.Equal("DbConnectionString", (await _manager.FindAsync(TenantId, "dbconnectionstring"))!.Name);
-        var updated = await Operations.UpdateAsync(TenantId, "DBCONNECTIONSTRING",
+        var updated = await _manager.UpdateAsync(TenantId, "DBCONNECTIONSTRING",
             "Database");
         Assert.Equal("DbConnectionString", updated.Name);
         var rotated = await _manager.RotateAsync(TenantId, "dbConnectionString", new RotateSecretRequest { Value = "rotated" });
@@ -71,8 +70,8 @@ public sealed class SecretManagerTests : IDisposable
         Assert.True(resolved.Succeeded);
         Assert.Equal("rotated", resolved.Value);
         Assert.Equal("DbConnectionString", resolved.Metadata!.Name);
-        Assert.True((await Operations.TestAsync(TenantId, "dbconnectionstring")).Succeeded);
-        Assert.Equal("DbConnectionString", (await Operations.RevokeAsync(TenantId, "DBCONNECTIONSTRING"))!.Name);
+        Assert.True((await _manager.TestAsync(TenantId, "dbconnectionstring")).Succeeded);
+        Assert.Equal("DbConnectionString", (await _manager.RevokeAsync(TenantId, "DBCONNECTIONSTRING"))!.Name);
         Assert.True(await _manager.DeleteAsync(TenantId, "dbconnectionstring"));
         Assert.Equal("DBConnectionString", (await CreateEncryptedAsync("DBConnectionString")).Name);
     }
@@ -106,12 +105,12 @@ public sealed class SecretManagerTests : IDisposable
     {
         await CreateEncryptedAsync("payments.api");
 
-        var revoked = await Operations.RevokeAsync(TenantId, "payments.api");
+        var revoked = await _manager.RevokeAsync(TenantId, "payments.api");
         var resolved = await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
 
         Assert.NotNull(revoked);
         Assert.Equal(SecretStatus.Revoked, (await _manager.FindAsync(TenantId, "payments.api"))!.Status);
-        Assert.Equal(SecretStatus.Revoked, Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery(Status: SecretStatus.Revoked))).Items).Status);
+        Assert.Equal(SecretStatus.Revoked, Assert.Single((await _manager.ListAsync(TenantId, new SecretQuery(Status: SecretStatus.Revoked))).Items).Status);
         Assert.False(resolved.Succeeded);
         Assert.Equal(SecretResolutionFailureCode.Revoked, resolved.FailureCode);
     }
@@ -120,7 +119,7 @@ public sealed class SecretManagerTests : IDisposable
     public async Task Rotating_a_revoked_secret_makes_it_resolvable_with_the_new_value()
     {
         await CreateEncryptedAsync("payments.api");
-        await Operations.RevokeAsync(TenantId, "payments.api");
+        await _manager.RevokeAsync(TenantId, "payments.api");
 
         await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "new-value" });
 
@@ -133,11 +132,11 @@ public sealed class SecretManagerTests : IDisposable
         await CreateEncryptedAsync("payments.api");
 
         Assert.True(await _manager.DeleteAsync(TenantId, "payments.api"));
-        Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery())).Items);
-        Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery(Status: SecretStatus.Deleted))).Items);
+        Assert.Empty((await _manager.ListAsync(TenantId, new SecretQuery())).Items);
+        Assert.Empty((await _manager.ListAsync(TenantId, new SecretQuery(Status: SecretStatus.Deleted))).Items);
         Assert.Null(await _manager.FindAsync(TenantId, "payments.api"));
         Assert.False(await _manager.DeleteAsync(TenantId, "payments.api"));
-        Assert.Equal("not-found", (await Operations.TestAsync(TenantId, "payments.api")).Code);
+        Assert.Equal("not-found", (await _manager.TestAsync(TenantId, "payments.api")).Code);
 
         var resolved = await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
 
@@ -151,7 +150,7 @@ public sealed class SecretManagerTests : IDisposable
         await _manager.DeleteAsync(TenantId, "payments.api");
 
         await Assert.ThrowsAsync<SecretNotFoundException>(async () =>
-            await Operations.UpdateAsync(TenantId, "payments.api", "Updated"));
+            await _manager.UpdateAsync(TenantId, "payments.api", "Updated"));
 
         var tombstone = (await _recordStore.FindAsync(TenantId, "payments.api"))!;
 
@@ -191,7 +190,7 @@ public sealed class SecretManagerTests : IDisposable
         Assert.Equal("third-value", (await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"))).Value);
         // Nothing of the deleted secret shows through: the new one rotates on from its own first version.
         Assert.Equal(2, (await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "fourth-value" })).CurrentVersion);
-        Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery())).Items);
+        Assert.Single((await _manager.ListAsync(TenantId, new SecretQuery())).Items);
 
         var deleted = Assert.Single((await _recordStore.ListPageAsync(
             TenantId,
@@ -232,7 +231,7 @@ public sealed class SecretManagerTests : IDisposable
     public async Task Create_Is_Still_Refused_While_A_Revoked_Secret_Holds_The_Name()
     {
         var original = await CreateEncryptedAsync("payments.api", value: "first-value");
-        await Operations.RevokeAsync(TenantId, "payments.api");
+        await _manager.RevokeAsync(TenantId, "payments.api");
 
         var refused = await Assert.ThrowsAsync<SecretNameInUseException>(async () =>
             await CreateEncryptedAsync("payments.api", value: "replacement-value"));
@@ -339,18 +338,18 @@ public sealed class SecretManagerTests : IDisposable
         await CreateEncryptedAsync("shared.name", "alpha-value", "tenant-alpha");
         await CreateEncryptedAsync("shared.name", "beta-value", "tenant-beta");
 
-        await Operations.UpdateAsync("tenant-alpha", "shared.name", "Alpha");
+        await _manager.UpdateAsync("tenant-alpha", "shared.name", "Alpha");
         await _manager.RotateAsync("tenant-alpha", "shared.name", new RotateSecretRequest { Value = "alpha-rotated" });
-        await Operations.RevokeAsync("tenant-beta", "shared.name");
+        await _manager.RevokeAsync("tenant-beta", "shared.name");
 
         Assert.Equal("Alpha", (await _manager.FindAsync("tenant-alpha", "shared.name"))!.DisplayName);
         Assert.Equal(SecretStatus.Revoked, (await _manager.FindAsync("tenant-beta", "shared.name"))!.Status);
         Assert.Equal("alpha-rotated", (await _resolver.ResolveAsync("tenant-alpha", new SecretReference("shared.name"))).Value);
         Assert.Equal(SecretResolutionFailureCode.Revoked, (await _resolver.ResolveAsync("tenant-beta", new SecretReference("shared.name"))).FailureCode);
-        Assert.True((await Operations.TestAsync("tenant-alpha", "shared.name")).Succeeded);
-        Assert.Equal("inactive", (await Operations.TestAsync("tenant-beta", "shared.name")).Code);
-        Assert.Single((await Operations.ListAsync("tenant-alpha", new SecretQuery())).Items);
-        Assert.Single((await Operations.ListAsync("tenant-beta", new SecretQuery())).Items);
+        Assert.True((await _manager.TestAsync("tenant-alpha", "shared.name")).Succeeded);
+        Assert.Equal("inactive", (await _manager.TestAsync("tenant-beta", "shared.name")).Code);
+        Assert.Single((await _manager.ListAsync("tenant-alpha", new SecretQuery())).Items);
+        Assert.Single((await _manager.ListAsync("tenant-beta", new SecretQuery())).Items);
 
         Assert.True(await _manager.DeleteAsync("tenant-alpha", "shared.name"));
         Assert.Null(await _manager.FindAsync("tenant-alpha", "shared.name"));
@@ -371,7 +370,7 @@ public sealed class SecretManagerTests : IDisposable
             .AddSecrets(configuration)
             .AddSingleton<ISecretTypeProvider, ConfigurationOnlyType>()
             .BuildServiceProvider();
-        var manager = provider.GetRequiredService<ISecretManager>();
+        var manager = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(provider);
 
         var refused = await Assert.ThrowsAsync<SecretStoreConfigurationException>(async () => await manager.CreateAsync(TenantId, new CreateSecretRequest
         {
@@ -393,7 +392,7 @@ public sealed class SecretManagerTests : IDisposable
         public const string Name = "configuration-only-text";
     }
 
-    private ValueTask<SecretMetadata> CreateEncryptedAsync(
+    private Task<SecretMetadata> CreateEncryptedAsync(
         string name,
         string value = "secret-value",
         string tenantId = TenantId) =>
@@ -418,8 +417,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
     private readonly TestIdentities _identities = new();
     private readonly DelayedAuditSink _audit;
     private readonly ServiceProvider _provider;
-    private readonly ISecretManager _manager;
-    private SecretOperations Operations => new(_provider);
+    private readonly ISecretOperations _manager;
     private readonly ISecretRecordStore _recordStore;
 
     public SecretManagerDeterministicClockTests()
@@ -435,7 +433,7 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
             .AddSingleton<TimeProvider>(_timeProvider)
             .AddSecrets(configuration);
         _provider = services.BuildServiceProvider();
-        _manager = _provider.GetRequiredService<ISecretManager>();
+        _manager = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
         _recordStore = _provider.GetRequiredService<ISecretRecordStore>();
     }
 
@@ -520,24 +518,24 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
         var reference = new SecretReference(name);
         var active = new SecretQuery(ActiveOnly: true);
         Assert.Equal(1, (await _manager.FindAsync(TenantId, name))!.CurrentVersion);
-        Assert.True((await Operations.TestAsync(TenantId, name)).Succeeded);
+        Assert.True((await _manager.TestAsync(TenantId, name)).Succeeded);
         var resolved = await resolver.ResolveAsync(TenantId, reference);
         Assert.True(resolved.Succeeded);
         Assert.Equal(1, resolved.Metadata!.CurrentVersion);
 
         // A second clock read while mapping this page would drop the version that the filter admitted.
         _timeProvider.AutoAdvanceAmount = TimeSpan.FromTicks(1);
-        var listed = Assert.Single((await Operations.ListAsync(TenantId, active)).Items);
+        var listed = Assert.Single((await _manager.ListAsync(TenantId, active)).Items);
         Assert.Equal(1, listed.CurrentVersion);
         _timeProvider.AutoAdvanceAmount = TimeSpan.Zero;
         _timeProvider.SetUtcNow(expiresAt);
 
-        Assert.Empty((await Operations.ListAsync(TenantId, active)).Items);
+        Assert.Empty((await _manager.ListAsync(TenantId, active)).Items);
         var expired = await _manager.FindAsync(TenantId, name);
         Assert.NotNull(expired);
         Assert.Null(expired.CurrentVersion);
         Assert.Null(expired.ExpiresAt);
-        Assert.Equal("inactive", (await Operations.TestAsync(TenantId, name)).Code);
+        Assert.Equal("inactive", (await _manager.TestAsync(TenantId, name)).Code);
         Assert.Equal(SecretResolutionFailureCode.Expired, (await resolver.ResolveAsync(TenantId, reference)).FailureCode);
     }
 

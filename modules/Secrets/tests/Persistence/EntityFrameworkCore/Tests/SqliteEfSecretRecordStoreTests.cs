@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Secrets.Core;
@@ -15,12 +16,224 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 
 public sealed class SqliteEfSecretRecordStoreTests
 {
+    [Fact]
+    public async Task A_reopened_record_preserves_its_owner_and_refuses_a_stale_connection()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "token");
+        await using (var first = Open(fixture.RecordStore))
+        {
+            await using var scope = first.CreateAsyncScope();
+            var credentials = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+            var creation = await credentials.CreatePendingAsync(field, "initial");
+            creation.Commit();
+        }
+
+        await using var reopened = await fixture.CreateSiblingAsync();
+        await using var second = Open(reopened.RecordStore);
+        await using var anotherScope = second.CreateAsyncScope();
+        var service = anotherScope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        var stale = field with { OwnerId = "incarnation-2" };
+        Assert.Equal(1, (await service.FindAsync(field))!.CurrentVersion);
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.FindAsync(stale));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.RotateAsync(stale, "wrong", 1));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => service.DeleteAsync(stale));
+        await service.RotateAsync(field, "new", 1);
+
+        var stored = await fixture.RecordStore.FindAsync(field.TenantId, service.NameOf(field));
+        Assert.Equal(field.OwnerId, stored!.OwnerId);
+        Assert.Equal(2, stored.Versions.Count);
+        Assert.True(await service.DeleteAsync(field));
+    }
+
+    [Fact]
+    public async Task A_matching_name_gives_a_connection_no_right_to_change_an_unowned_record()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "token");
+        var original = Secret(field.TenantId, "connection:service:token", "original");
+        Assert.True(await fixture.RecordStore.TryAddAsync(original));
+
+        await using var reopened = await fixture.CreateSiblingAsync();
+        await using var provider = Open(reopened.RecordStore);
+        await using var scope = provider.CreateAsyncScope();
+        var credentials = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.RotateAsync(field, "replacement", 1));
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => credentials.DeleteAsync(field));
+
+        var stored = await fixture.RecordStore.FindAsync(field.TenantId, original.Name);
+        Assert.NotNull(stored);
+        Assert.Equal(original.Id, stored.Id);
+        Assert.Null(stored.OwnerId);
+        Assert.Equal("original", Assert.Single(stored.Versions).Payload.Value);
+    }
+
+    [Fact]
+    public async Task Reopening_allows_one_result_for_the_original_owner_revision_and_destination()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "temporary");
+        await using (var first = Open(fixture.RecordStore))
+        {
+            await using var scope = first.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+            var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+            await service.BeginExchangeAsync(field, 3, "result", "transient", now.AddMinutes(10));
+        }
+
+        await using var reopened = await fixture.CreateSiblingAsync();
+        await using var second = Open(reopened.RecordStore);
+        await using var anotherScope = second.CreateAsyncScope();
+        var credentials = anotherScope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        await Assert.ThrowsAsync<SecretNotFoundException>(() => credentials.ClaimExchangeAsync(field, 4, "result"));
+        await Assert.ThrowsAsync<SecretNotFoundException>(() => credentials.ClaimExchangeAsync(field, 3, "other"));
+        await Assert.ThrowsAsync<SecretNotFoundException>(() => credentials.ClaimExchangeAsync(field with { OwnerId = "other" }, 3, "result"));
+
+        var exchange = await credentials.ClaimExchangeAsync(field, 3, "result");
+        Assert.NotNull(exchange.Value);
+        Assert.Equal("transient", exchange.Value);
+        Assert.DoesNotContain(exchange.Value, exchange.ToString());
+        Assert.DoesNotContain(exchange.Value, System.Text.Json.JsonSerializer.Serialize(exchange));
+        await Assert.ThrowsAsync<SecretNotFoundException>(() => credentials.ClaimExchangeAsync(field, 3, "result"));
+        Assert.Equal(1, await exchange.CompleteAsync("issued"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => exchange.CompleteAsync("later"));
+
+        var stored = await fixture.RecordStore.FindAsync(field.TenantId, "connection:service:result");
+        Assert.Equal(field.OwnerId, stored!.OwnerId);
+        Assert.Single(stored.Versions);
+        Assert.Null(await fixture.RecordStore.FindAsync(field.TenantId, "connection:service:other"));
+    }
+
+    [Fact]
+    public async Task A_later_update_to_the_result_wins_over_the_pending_exchange()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        await using var provider = Open(fixture.RecordStore);
+        await using var scope = provider.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "temporary");
+        var target = field with { FieldName = "result" };
+        await service.CreateAsync(target, "first");
+        await service.BeginExchangeAsync(field, 3, target.FieldName, "transient", now.AddMinutes(10));
+        var exchange = await service.ClaimExchangeAsync(field, 3, target.FieldName);
+        await service.RotateAsync(target, "winner", 1);
+
+        await Assert.ThrowsAsync<SecretVersionConflictException>(() => exchange.CompleteAsync("stale"));
+        Assert.Equal(2, (await service.FindAsync(target))!.CurrentVersion);
+    }
+
+    [Fact]
+    public async Task A_runtime_write_is_limited_to_the_registered_field_and_the_version_it_read()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        await using var provider = Open(fixture.RecordStore, runtimeField: "grant");
+        await using var scope = provider.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "grant");
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await service.OpenRuntimeFieldAsync(field with { FieldName = "client" }));
+
+        var create = await service.OpenRuntimeFieldAsync(field);
+        Assert.Null(create.Value);
+        Assert.Equal(1, await create.CompleteAsync("first"));
+        var older = await service.OpenRuntimeFieldAsync(field);
+        Assert.Equal("first", older.Value);
+        Assert.Equal(1, older.Version);
+        Assert.DoesNotContain("first", System.Text.Json.JsonSerializer.Serialize(older));
+        var winner = await service.OpenRuntimeFieldAsync(field);
+        Assert.Equal(2, await winner.CompleteAsync("newer"));
+
+        await Assert.ThrowsAsync<SecretVersionConflictException>(() => older.CompleteAsync("stale"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => older.CompleteAsync("again"));
+        Assert.Equal("newer", (await service.OpenRuntimeFieldAsync(field)).Value);
+    }
+
+    [Fact]
+    public async Task Registering_an_integration_does_not_grant_runtime_write_access_by_default()
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        await using var provider = Open(fixture.RecordStore);
+        await using var scope = provider.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<CredentialConsumer>().Credentials;
+        var field = new ManagedSecretField("tenant-a", "service", "incarnation-1", "grant");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await service.OpenRuntimeFieldAsync(field));
+        Assert.Null(await fixture.RecordStore.FindAsync(field.TenantId, "connection:service:grant"));
+    }
+
+    private static ServiceProvider Open(ISecretRecordStore store, string? runtimeField = null) => new ServiceCollection()
+        .AddSecrets()
+        .Configure<SecretsOptions>(options => options.EncryptionKey = "local-test-key")
+        .Replace(ServiceDescriptor.Scoped<ISecretRecordStore>(_ => store))
+        .Replace(ServiceDescriptor.Scoped<ISecretCaller, CredentialCaller>())
+        .AddManagedSecrets("connection", "connections:manage", "connections:bind-secret", credentials => new CredentialConsumer(credentials), runtimeField)
+        .BuildServiceProvider(validateScopes: true);
+
+    private sealed class CredentialConsumer(ManagedSecrets credentials)
+    {
+        public ManagedSecrets Credentials { get; } = credentials;
+    }
+
+    private sealed class CredentialCaller : ISecretCaller
+    {
+        public string ActorId => "sqlite-test";
+
+        public Task<OperationAuthorization> AuthorizeAsync(string permission, string tenantId, string? normalizedName, CancellationToken cancellationToken) =>
+            Task.FromResult(tenantId == "tenant-a" ? OperationAuthorization.Granted : OperationAuthorization.Forbidden);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Withdrawing_a_creation_respects_writes_between_the_revision_check_and_save(bool competingWrite)
+    {
+        const string tenant = "tenant-a";
+        const string name = "pending.token";
+        var race = new BeforeSaveInterceptor();
+        await using var fixture = await SqliteFixture.CreateAsync(race);
+        await using var sibling = await fixture.CreateSiblingAsync();
+        await using var container = Open(fixture.RecordStore);
+        await using var scope = container.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+        var request = new CreateSecretRequest { Name = name, Value = "submitted-value" };
+        var pending = await service.CreatePendingAsync(tenant, request);
+        var original = (await sibling.RecordStore.FindWithRevisionAsync(tenant, name))!;
+        if (competingWrite)
+        {
+            race.BeforeSave = async () =>
+            {
+                // The sibling uses the same interceptor. Release it before the competing save.
+                race.BeforeSave = () => Task.CompletedTask;
+                original.Secret.Description = "winner";
+                var result = await sibling.RecordStore.SaveAsync(original.Secret, original.Revision);
+                Assert.Equal(SecretRevisionSaveStatus.Saved, result.Status);
+            };
+        }
+
+        await pending.RollBackAsync();
+
+        var stored = (await sibling.RecordStore.FindAsync(tenant, name))!;
+        Assert.Equal(original.Secret.Id, stored.Id);
+        if (competingWrite)
+            Assert.Equal((SecretStatus.Active, "winner"), (stored.Status, stored.Description));
+        else
+        {
+            Assert.Equal(SecretStatus.Deleted, stored.Status);
+            await service.CreateAsync(tenant, request);
+            Assert.NotEqual(original.Secret.Id, (await sibling.RecordStore.FindAsync(tenant, name))!.Id);
+        }
+    }
+
     [Fact]
     public async Task Preserved_Casing_Uses_Normalized_Keys_For_Every_Write_And_Reopen()
     {

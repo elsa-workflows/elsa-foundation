@@ -1,4 +1,6 @@
 using Elsa.Foundation.Identity.Authorization;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Management.List;
 using MinimalEndpoints;
 
 namespace Elsa.Secrets.Management.List;
@@ -6,7 +8,7 @@ namespace Elsa.Secrets.Management.List;
 [Get("/secrets")]
 [RequirePermission(SecretsPermissions.Read)]
 [RequireTenant]
-internal sealed class ListSecretsEndpoint(ListSecrets list) : ApiEndpoint<SecretQuery, ListSecretsResponse>
+internal sealed class ListSecretsEndpoint(ISecretAdministration secrets) : ApiEndpoint<SecretQuery, ListSecretsResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -15,5 +17,5 @@ internal sealed class ListSecretsEndpoint(ListSecrets list) : ApiEndpoint<Secret
     }
 
     public override async Task<ListSecretsResponse> HandleAsync(SecretQuery request, CancellationToken cancellationToken) =>
-        ListSecretsResponse.FromPage(await list.HandleAsync(HttpContext.User.RequireTenantId(), request, cancellationToken));
+        ListSecretsResponse.FromPage(await secrets.ListAsync(HttpContext.User.RequireTenantId(), request, cancellationToken));
 }

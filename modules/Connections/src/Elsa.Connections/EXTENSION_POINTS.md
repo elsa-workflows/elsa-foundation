@@ -26,7 +26,6 @@ Use `services.AddConnections()` to register defaults, then replace these service
   refused unless the request sets `AllowNeedsAuthorization` (authorization begin and callback).
   Callers that need credentials receive `ConnectionUnavailableException`, which implements
   `IRuntimeFaultClassification` so the runtime records it as a non-retryable fault.
-- `IConnectionGrantWriter` for compare-and-swap grant writes (expected secret version).
 - `IAccessTokenSource` implementations, keyed by `Kind`, for named credentials
   (`Elsa:Credentials:<name>`). Cloud-vendor kinds belong in an extension package.
 
@@ -74,8 +73,8 @@ The built-in `http` connection type supports `api-key` (header or query), `basic
 ## OAuth callback
 
 The redirect URI is `{PublicBaseUrl}/_elsa/connections/oauth/callback`. `PublicBaseUrl` is required; the API does not
-fall back to the request host. Token refresh writes the grant with compare-and-swap on the expected
-secret version (`IConnectionGrantWriter`). `HttpConnectionApplication`,
+fall back to the request host. The [OAuth2 connector](../../../Integrations/src/Connectors/OAuth2/README.md#refresh-ac-5)
+checks the connection and updates its grant through Secrets. `HttpConnectionApplication`,
 `HttpConnectionRequestOptionKeys` and `HttpConnectionHostGuard` stay internal; authenticators use
 `HttpConnectionCredentials`.
 

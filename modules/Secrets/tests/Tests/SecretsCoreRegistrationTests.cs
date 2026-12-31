@@ -33,7 +33,7 @@ public sealed class SecretsCoreRegistrationTests
         Assert.Same(resolver, first.ServiceProvider.GetRequiredService<ISecretValueResolver>());
         Assert.NotSame(resolver, second.ServiceProvider.GetRequiredService<ISecretValueResolver>());
         Assert.NotSame(first.ServiceProvider.GetRequiredService<ISecretNameValidator>(), second.ServiceProvider.GetRequiredService<ISecretNameValidator>());
-        Assert.Null(first.ServiceProvider.GetService<ISecretManager>());
+        Assert.Null(first.ServiceProvider.GetService<ISecretOperations>());
     }
 
     [Theory]

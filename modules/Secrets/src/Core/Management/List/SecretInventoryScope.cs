@@ -17,6 +17,8 @@ public sealed class SecretInventoryScope(
         _ => throw new InvalidOperationException("Register only one ISecretNameVisibility policy for Secrets browsing.")
     };
 
+    internal bool CanBrowse => _policy is not null || !handlers.Any(MayRestrictNames);
+
     /// <summary>Identify restrictive handlers with no query policy during host startup.</summary>
     public IReadOnlyList<Type> GetHandlersMissingPolicy() =>
         _policy is null ? handlers.Where(MayRestrictNames).Select(handler => handler.GetType()).ToArray() : [];
@@ -29,7 +31,7 @@ public sealed class SecretInventoryScope(
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_policy is null)
-            return handlers.Any(MayRestrictNames) ? throw new SecretInventoryUnavailableException() : SecretNameFilter.All;
+            return CanBrowse ? SecretNameFilter.All : throw new SecretInventoryUnavailableException();
 
         var names = await _policy.GetFilterAsync(tenantId, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

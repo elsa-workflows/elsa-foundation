@@ -3,6 +3,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../../tests/Shared/ConnectionSetupCaller.cs" Link="ConnectionSetupCaller.cs" />
     <ProjectReference Include="../../src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
     <ProjectReference Include="../../src/Anthropic/Elsa.Agent.Anthropic.csproj" />

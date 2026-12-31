@@ -1,8 +1,7 @@
-using Elsa.Secrets.Core;
+namespace Elsa.Secrets.Core.Management.List;
 
-namespace Elsa.Secrets.Management.List;
-
-internal sealed record SecretQuery(
+/// <summary>Filters and zero-based paging for visible secret metadata.</summary>
+public sealed record SecretQuery(
     string? Search = null,
     string? TypeName = null,
     IReadOnlyList<string>? TypeNames = null,
@@ -12,4 +11,7 @@ internal sealed record SecretQuery(
     SecretStatus? Status = null,
     bool ActiveOnly = false,
     int? Page = null,
-    int? PageSize = null);
+    int? PageSize = null)
+{
+    public override string ToString() => nameof(SecretQuery);
+}

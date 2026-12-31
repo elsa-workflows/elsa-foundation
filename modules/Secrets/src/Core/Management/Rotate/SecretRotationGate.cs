@@ -1,10 +1,10 @@
-namespace Elsa.Secrets.Management.Rotate;
+namespace Elsa.Secrets.Core.Management.Rotate;
 
 /// <summary>Serializes rotations of the same secret across service scopes in this process.</summary>
 internal sealed class SecretRotationGate
 {
-    private static readonly Lock _registryLock = new();
-    private static readonly Dictionary<(string TenantId, string Name), SecretRotationGate> _gates = [];
+    private static readonly Lock RegistryLock = new();
+    private static readonly Dictionary<(string TenantId, string Name), SecretRotationGate> Gates = [];
 
     private readonly (string TenantId, string Name) _key;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
@@ -16,12 +16,12 @@ internal sealed class SecretRotationGate
     {
         var key = (tenantId, normalizedName);
         SecretRotationGate? gate;
-        lock (_registryLock)
+        lock (RegistryLock)
         {
-            if (!_gates.TryGetValue(key, out gate))
+            if (!Gates.TryGetValue(key, out gate))
             {
                 gate = new SecretRotationGate(key);
-                _gates.Add(key, gate);
+                Gates.Add(key, gate);
             }
 
             // Count waiters before releasing the registry lock so a handoff cannot create a second gate.
@@ -48,12 +48,12 @@ internal sealed class SecretRotationGate
 
     private void RemoveUser()
     {
-        lock (_registryLock)
+        lock (RegistryLock)
         {
             if (--_users != 0)
                 return;
 
-            _gates.Remove(_key);
+            Gates.Remove(_key);
             _semaphore.Dispose();
         }
     }

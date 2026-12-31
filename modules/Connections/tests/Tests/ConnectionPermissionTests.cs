@@ -79,7 +79,7 @@ public sealed class ConnectionPermissionTests
     {
         await using var provider = CreateProvider(new RecordingGate { DenyBindSecret = true });
         await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
 
         await secrets.CreateAsync(Tenant, new CreateSecretRequest
@@ -145,7 +145,7 @@ public sealed class ConnectionPermissionTests
         var gate = new RecordingGate();
         await using var provider = CreateProvider(gate);
         await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
@@ -180,7 +180,7 @@ public sealed class ConnectionPermissionTests
         var gate = new RecordingGate();
         await using var provider = CreateProvider(gate);
         await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         var operations = new ConnectionOperations(scope.ServiceProvider);
         const string secretName = "connection:prefix-retarget:token";
@@ -211,7 +211,7 @@ public sealed class ConnectionPermissionTests
         var gate = new RecordingGate();
         await using var provider = CreateProvider(gate);
         await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         var operations = new ConnectionOperations(scope.ServiceProvider);
 
@@ -249,7 +249,7 @@ public sealed class ConnectionPermissionTests
         var gate = new RecordingGate();
         await using var provider = CreateProvider(gate, scheme: new TokenEndpointScheme());
         await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
         var operations = new ConnectionOperations(scope.ServiceProvider);
         var settings = new Dictionary<string, string>
         {

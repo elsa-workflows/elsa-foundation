@@ -7,6 +7,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../../tests/Shared/ConnectionSetupCaller.cs" Link="ConnectionSetupCaller.cs" />
     <Using Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <ProjectReference Include="../Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
     <ProjectReference Include="../../../../foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />

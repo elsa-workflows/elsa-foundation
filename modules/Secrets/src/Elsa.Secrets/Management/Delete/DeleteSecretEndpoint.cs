@@ -7,7 +7,7 @@ namespace Elsa.Secrets.Management.Delete;
 [Delete("/secrets/{name}")]
 [RequirePermission(SecretsPermissions.Delete)]
 [RequireTenant]
-internal sealed class DeleteSecretEndpoint(DeleteSecret delete) : ApiEndpoint<SecretByName>
+internal sealed class DeleteSecretEndpoint(ISecretAdministration secrets) : ApiEndpoint<SecretByName>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -17,7 +17,7 @@ internal sealed class DeleteSecretEndpoint(DeleteSecret delete) : ApiEndpoint<Se
 
     public override async Task HandleAsync(SecretByName request, CancellationToken cancellationToken)
     {
-        if (!await delete.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken))
+        if (!await secrets.DeleteAsync(HttpContext.User.RequireTenantId(), request.Name, expectedOwnerId: null, cancellationToken))
             throw new SecretNotFoundException();
     }
 }

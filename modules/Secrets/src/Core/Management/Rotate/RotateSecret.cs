@@ -1,9 +1,7 @@
-using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
-namespace Elsa.Secrets.Management.Rotate;
+namespace Elsa.Secrets.Core.Management.Rotate;
 
 internal sealed class RotateSecret(
     SecretEditor editor,
@@ -12,7 +10,7 @@ internal sealed class RotateSecret(
     SecretTypeRegistry typeRegistry,
     TimeProvider timeProvider)
 {
-    public async ValueTask<SecretMetadata> HandleAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken)
+    public async Task<SecretMetadata> HandleAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         var gate = await SecretRotationGate.EnterAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
@@ -34,8 +32,12 @@ internal sealed class RotateSecret(
         }
     }
 
-    private async ValueTask AddVersionAsync(Secret secret, RotateSecretRequest request, CancellationToken cancellationToken)
+    private async Task AddVersionAsync(Secret secret, RotateSecretRequest request, CancellationToken cancellationToken)
     {
+        if (request.ExpectedOwnerId is not null && request.ExpectedOwnerId != secret.OwnerId ||
+            request.ExpectedSecretId is not null && request.ExpectedSecretId != secret.Id)
+            throw new SecretNameInUseException(secret.Name);
+
         var now = timeProvider.GetUtcNow();
         var currentVersion = secret.GetLatestActiveVersion(now)?.Version;
         if (request.ExpectedVersion is { } expected && currentVersion != expected)
