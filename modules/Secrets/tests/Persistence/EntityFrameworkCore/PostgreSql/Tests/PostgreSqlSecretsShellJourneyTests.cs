@@ -11,6 +11,7 @@ using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -194,6 +195,7 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
 
     private static Secret Secret((string TypeName, string StoreName, string Scope) identity) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = TenantId,
         Name = "identity.postgresql",
         DisplayName = "München PostgreSQL identity",

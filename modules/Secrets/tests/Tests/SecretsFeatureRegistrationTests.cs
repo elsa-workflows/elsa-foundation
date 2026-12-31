@@ -2,6 +2,7 @@ using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
+using Elsa.Primitives.Contracts;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Encryption;
 using Elsa.Secrets.Core.Management;
@@ -13,12 +14,38 @@ using Elsa.Secrets.Management;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
 
 public sealed class SecretsFeatureRegistrationTests
 {
+    [Fact]
+    public async Task A_secret_keeps_its_compact_id_with_a_different_host_generator_and_a_simulated_clock()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var services = new ServiceCollection()
+            .AddSingleton<TimeProvider>(clock)
+            .AddScoped<IIdentityGenerator, ApplicationIdentities>()
+            .AddSecrets();
+        services.Configure<SecretsOptions>(options => options.EncryptionKey = "tests-only-secret-key");
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var scope = provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+
+        var created = await manager.CreateAsync("tenant-a", new CreateSecretRequest { Name = "sample", Value = "synthetic" });
+
+        Assert.Equal(DateTimeOffset.UnixEpoch, created.CreatedAt);
+        Assert.Equal(Support.SecretKeyLimit.SecretIdLength, created.Id.Length);
+        Assert.IsType<ApplicationIdentities>(scope.ServiceProvider.GetRequiredService<IIdentityGenerator>());
+    }
+
+    private sealed class ApplicationIdentities : IIdentityGenerator
+    {
+        public string Generate() => throw new InvalidOperationException("Only application entities should use this generator.");
+    }
+
     [Fact]
     public void AddSecrets_Registers_Default_Services()
     {

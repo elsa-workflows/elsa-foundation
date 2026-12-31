@@ -13,6 +13,14 @@ Stores secrets per tenant, encrypts them, serves them over REST and resolves the
 [Secrets Core](../Core/EXTENSION_POINTS.md) owns resolution, encryption, storage, type and scope registries, name validation and auditing.
 The host supplies the authenticated actor. `ISecretManager` supports creation, lookup, rotation and deletion for existing integrations.
 
+## Record identity
+
+Creation allocates the ID once. A read keeps the stored ID. A missing, null or blank ID is invalid.
+Secrets uses an 11-character compact ID because the SQL Server key combines the tenant, normalized
+name and ID of a deleted record within 450 characters. The application’s default ID format stays independent.
+The allocator uses the host’s `ISystemClock` when available. The operation’s `TimeProvider` controls business
+timestamps and expiry, including simulated dates before the compact ID epoch.
+
 ## Features
 
 - `Secrets` registers the services, without any HTTP endpoint.

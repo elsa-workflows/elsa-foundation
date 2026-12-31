@@ -102,7 +102,8 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
                 return new(TryAdd(saved) ? Saved() : Conflict());
             if (!_secrets.TryGetValue(key, out var holder))
                 return new(new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound));
-            if (!string.Equals(holder.Revision, expectedRevision, StringComparison.Ordinal))
+            if (!string.Equals(holder.Revision, expectedRevision, StringComparison.Ordinal) ||
+                !string.Equals(holder.Secret.Id, secret.Id, StringComparison.Ordinal))
                 return new(Conflict());
 
             // Taking the old state out first is what frees the name when the secret is saved as deleted.
@@ -140,9 +141,7 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
         ArgumentNullException.ThrowIfNull(secret);
         SecretNameConstraints.Validate(secret.Name);
         ValidateTenantId(secret.TenantId);
-        // A deleted secret is kept by its id, so it needs one.
-        if (secret.Status == SecretStatus.Deleted)
-            ArgumentException.ThrowIfNullOrWhiteSpace(secret.Id, nameof(secret));
+        ArgumentException.ThrowIfNullOrWhiteSpace(secret.Id, nameof(secret));
     }
 
     private static void ValidateTenantId(string tenantId) => ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);

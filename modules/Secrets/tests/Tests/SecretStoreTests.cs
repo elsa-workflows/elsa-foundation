@@ -65,6 +65,7 @@ public sealed class SecretStoreTests
 
     private static Secret Secret(string storeName) => new()
     {
+        Id = "store-test",
         Name = "payments.api",
         StoreName = storeName,
         Versions = [new SecretVersion { Version = 1 }]

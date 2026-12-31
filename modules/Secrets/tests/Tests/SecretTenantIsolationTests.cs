@@ -1,5 +1,6 @@
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
+using Elsa.Secrets.Tests.Support;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
@@ -48,6 +49,7 @@ public sealed class SecretTenantIsolationTests
 
     private static Secret Secret(string tenantId, string name, string value) => new()
     {
+        Id = SecretTestIds.Next(),
         TenantId = tenantId,
         Name = name,
         DisplayName = name,
