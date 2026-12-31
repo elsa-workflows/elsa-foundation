@@ -231,6 +231,9 @@ public sealed class DecisionDesignService(IDecisionReader reader, IDecisionWrite
             identities.Add(new(item.Id, item.Revision, Fingerprint(item)));
             if (remainingOperations <= 0) throw new DecisionDesignException("budget", "The complete test exceeds its operation budget; no completed receipt was recorded.");
             var result = evaluator.Evaluate(artifact!, item.Inputs, remainingOperations, ct);
+            ct.ThrowIfCancellationRequested();
+            if (result.Status == "Cancelled")
+                throw new DecisionDesignException("cancelled", "Decision evaluation was cancelled. No completed receipt was recorded.");
             remainingOperations -= result.Operations;
             if (result.Status == "BudgetExceeded") throw new DecisionDesignException("budget", "The complete test exceeds its operation budget; no completed receipt was recorded.");
             var path = item.ExpectedStatus == result.Status ? Difference(item.ExpectedResult, result.Result, "$") : "$.status";
