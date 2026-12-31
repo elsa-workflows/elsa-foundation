@@ -12,8 +12,10 @@ internal static class ConnectionDestinations
     public static CredentialDestinations Of(string fieldName, IConnectionTypeProvider type, IAuthenticationSchemeProvider? scheme,
         IReadOnlyDictionary<string, string> settings)
     {
-        var requests = new CredentialDestinations(
-            type.ResolveHosts(settings), HttpConnectionHostGuard.AllowsInsecureHttp(settings), type.EndpointsOf(settings));
+        var requests = OfRequests(type, settings);
         return scheme?.DestinationsOf(fieldName, settings, requests) ?? requests;
     }
+
+    public static CredentialDestinations OfRequests(IConnectionTypeProvider type, IReadOnlyDictionary<string, string> settings) =>
+        new(type.ResolveHosts(settings), HttpConnectionHostGuard.AllowsInsecureHttp(settings), type.EndpointsOf(settings));
 }

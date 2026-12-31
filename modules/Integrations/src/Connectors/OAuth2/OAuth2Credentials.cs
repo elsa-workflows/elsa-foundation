@@ -1,3 +1,4 @@
+using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Secrets.Core.Management;
 
@@ -7,13 +8,13 @@ namespace Elsa.Integrations.Connectors.OAuth2;
 internal sealed class OAuth2Credentials(ManagedSecrets credentials)
 {
     public Task CreateAsync(IResolvedConnection connection, string nonce, string verifier, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
-        credentials.BeginExchangeAsync(Field(connection, OAuth2SecretKeys.PkceField(nonce)), connection.Version, OAuth2SecretKeys.GrantField, verifier, expiresAt, cancellationToken);
+        credentials.BeginExchangeAsync(Field(connection, OAuth2SecretKeys.PkceField(nonce)), connection.Version, OAuthGrantFields.Grant, verifier, expiresAt, cancellationToken);
 
     public Task<SecretExchange> ClaimAsync(IResolvedConnection connection, string nonce, CancellationToken cancellationToken) =>
-        credentials.ClaimExchangeAsync(Field(connection, OAuth2SecretKeys.PkceField(nonce)), connection.Version, OAuth2SecretKeys.GrantField, cancellationToken);
+        credentials.ClaimExchangeAsync(Field(connection, OAuth2SecretKeys.PkceField(nonce)), connection.Version, OAuthGrantFields.Grant, cancellationToken);
 
     public Task<SecretExchange> OpenGrantAsync(IResolvedConnection connection, CancellationToken cancellationToken) =>
-        credentials.OpenRuntimeFieldAsync(Field(connection, OAuth2SecretKeys.GrantField), cancellationToken);
+        credentials.OpenRuntimeFieldAsync(Field(connection, OAuthGrantFields.Grant), cancellationToken);
 
     private static ManagedSecretField Field(IResolvedConnection connection, string field)
     {

@@ -37,7 +37,7 @@ internal sealed class BeginOAuthAuthorizationEndpoint(IOptions<ConnectionsOption
                     return new OAuthAuthorizeUrlResponse { AuthorizationUrl = begun.AuthorizationUrl };
             }
         }
-        catch (InvalidOperationException exception) when (exception is not ConnectionConflictException)
+        catch (Exception exception) when (exception is ConnectionUnavailableException or InvalidOperationException and not ConnectionConflictException)
         {
             throw new OAuthAuthorizationException(exception.Message, exception);
         }

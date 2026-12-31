@@ -28,7 +28,7 @@ catalog ([#2726](https://github.com/elsa-workflows/elsa-foundation/issues/2726) 
    [named credential of the host's identity](../../modules/Connections/src/AzureIdentity/README.md).
    The Authorization header is `Bearer` unless `tokenHeaderScheme` overrides it. An authorization-code
    connection stays `NeedsAuthorization` until the callback writes a grant, then `Ready`. Permanent
-   grant loss (`invalid_grant`, a missing grant, or a 401 with no refresh token) returns it to
+   grant loss (`invalid_grant`, a missing grant, one issued for other settings, or a 401 with no refresh token) returns it to
    `NeedsAuthorization` and faults with `ConnectionUnavailableException`. Transient token-endpoint
    failures (5xx or network errors) leave status unchanged.
 7. Access and refresh tokens resolve through `ISecretValueResolver` and are registered with

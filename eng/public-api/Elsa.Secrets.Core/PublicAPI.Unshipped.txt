@@ -206,6 +206,7 @@ Elsa.Secrets.Core.Management.SecretChangedException
 Elsa.Secrets.Core.Management.SecretChangedException.SecretChangedException() -> void
 Elsa.Secrets.Core.Management.SecretExchange
 Elsa.Secrets.Core.Management.SecretExchange.CompleteAsync(string! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Secrets.Core.Management.SecretExchange.DiscardAsync() -> System.Threading.Tasks.Task!
 Elsa.Secrets.Core.Management.SecretExchange.Value.get -> string?
 Elsa.Secrets.Core.Management.SecretExchange.Version.get -> int?
 Elsa.Secrets.Core.Management.SecretNameInUseException
@@ -217,6 +218,7 @@ Elsa.Secrets.Core.Management.SecretVersionConflictException
 Elsa.Secrets.Core.Management.SecretVersionConflictException.CurrentVersion.get -> int?
 Elsa.Secrets.Core.Management.SecretVersionConflictException.SecretName.get -> string!
 Elsa.Secrets.Core.Management.SecretVersionConflictException.SecretVersionConflictException(string! secretName, int? currentVersion) -> void
+Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions
 Elsa.Secrets.Core.PendingSecretWrite
 Elsa.Secrets.Core.PendingSecretWrite.<Clone>$() -> Elsa.Secrets.Core.PendingSecretWrite!
 Elsa.Secrets.Core.PendingSecretWrite.Deconstruct(out string! TargetName, out string? TargetId, out int? ExpectedVersion, out int OwnerVersion) -> void
@@ -479,7 +481,6 @@ Elsa.Secrets.Core.SecretVersion.Status.get -> Elsa.Secrets.Core.SecretStatus
 Elsa.Secrets.Core.SecretVersion.Status.set -> void
 Elsa.Secrets.Core.SecretVersion.Version.get -> int
 Elsa.Secrets.Core.SecretVersion.Version.set -> void
-Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions
 Elsa.Secrets.Core.SecretsOptions
 Elsa.Secrets.Core.SecretsOptions.ActiveKeyId.get -> string?
 Elsa.Secrets.Core.SecretsOptions.ActiveKeyId.set -> void
@@ -712,6 +713,11 @@ static Elsa.Secrets.Core.Management.ManagedSecretField.operator !=(Elsa.Secrets.
 static Elsa.Secrets.Core.Management.ManagedSecretField.operator ==(Elsa.Secrets.Core.Management.ManagedSecretField? left, Elsa.Secrets.Core.Management.ManagedSecretField? right) -> bool
 static Elsa.Secrets.Core.Management.ManagedSecretState.operator !=(Elsa.Secrets.Core.Management.ManagedSecretState? left, Elsa.Secrets.Core.Management.ManagedSecretState? right) -> bool
 static Elsa.Secrets.Core.Management.ManagedSecretState.operator ==(Elsa.Secrets.Core.Management.ManagedSecretState? left, Elsa.Secrets.Core.Management.ManagedSecretState? right) -> bool
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.AddManagedSecrets<TConsumer>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! prefix, string! managePermission, string! bindPermission, System.Func<Elsa.Secrets.Core.Management.ManagedSecrets!, TConsumer!>! create, string? runtimeField = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.AddSecretsCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.DecorateDefaultSecretOperations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Elsa.Secrets.Core.Management.ISecretOperations!, Elsa.Secrets.Core.Management.ISecretOperations!>! decorate) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.UseSecretOperations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Elsa.Secrets.Core.Management.ISecretOperations!>! create) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.UseSecretValueResolver<TResolver>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Secrets.Core.PendingSecretWrite.operator !=(Elsa.Secrets.Core.PendingSecretWrite? left, Elsa.Secrets.Core.PendingSecretWrite? right) -> bool
 static Elsa.Secrets.Core.PendingSecretWrite.operator ==(Elsa.Secrets.Core.PendingSecretWrite? left, Elsa.Secrets.Core.PendingSecretWrite? right) -> bool
 static Elsa.Secrets.Core.Persistence.SecretNameFilter.All.get -> Elsa.Secrets.Core.Persistence.SecretNameFilter!
@@ -744,11 +750,6 @@ static Elsa.Secrets.Core.SecretNameConstraints.ValidateRecordId(string! id) -> v
 static Elsa.Secrets.Core.SecretPayload.FromValue(string? value) -> Elsa.Secrets.Core.SecretPayload!
 static Elsa.Secrets.Core.SecretReference.operator !=(Elsa.Secrets.Core.SecretReference? left, Elsa.Secrets.Core.SecretReference? right) -> bool
 static Elsa.Secrets.Core.SecretReference.operator ==(Elsa.Secrets.Core.SecretReference? left, Elsa.Secrets.Core.SecretReference? right) -> bool
-static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.AddManagedSecrets<TConsumer>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! prefix, string! managePermission, string! bindPermission, System.Func<Elsa.Secrets.Core.Management.ManagedSecrets!, TConsumer!>! create, string? runtimeField = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.AddSecretsCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.DecorateDefaultSecretOperations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Elsa.Secrets.Core.Management.ISecretOperations!, Elsa.Secrets.Core.Management.ISecretOperations!>! decorate) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.UseSecretOperations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Elsa.Secrets.Core.Management.ISecretOperations!>! create) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Secrets.Core.Management.SecretsCoreServiceCollectionExtensions.UseSecretValueResolver<TResolver>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Secrets.Core.Stores.DefaultWritableSecretStore.EnsureWritable(Elsa.Secrets.Core.Stores.SecretStoreDescriptor! store) -> void
 static Elsa.Secrets.Core.Stores.DefaultWritableSecretStore.GetRequiredWritable(Elsa.Secrets.Core.Stores.ISecretStoreRegistry! stores, string? configured) -> Elsa.Secrets.Core.Stores.ISecretStore!
 static Elsa.Secrets.Core.Stores.DefaultWritableSecretStore.ResolveName(string? configured) -> string!

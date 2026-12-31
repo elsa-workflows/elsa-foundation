@@ -52,7 +52,7 @@ public static class ConnectionsServiceCollectionExtensions
         services.TryAddSingleton<IConfiguration>(_ => configuration ?? EmptyConfiguration.Instance);
         services.TryAddSingleton<IConnectionRepository, InMemoryConnectionRepository>();
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(ConnectionSecrets)))
-            services.AddManagedSecrets("connection", ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
+            services.AddManagedSecrets(ConnectionSecrets.Prefix, ConnectionsPermissions.Manage, ConnectionsPermissions.BindSecret,
                 credentials => new ConnectionSecrets(credentials));
         services.TryAddScoped<CredentialSources>();
         services.TryAddScoped<OwnedSecrets>();

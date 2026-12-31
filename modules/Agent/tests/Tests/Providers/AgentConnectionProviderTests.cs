@@ -5,6 +5,7 @@ using Elsa.Agent.Core;
 using Elsa.Agent.OpenAI;
 using Elsa.Agent.Connections;
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
@@ -161,6 +162,7 @@ public sealed partial class AgentConnectionProviderTests
         };
         public IReadOnlyDictionary<string, string> Settings => Values;
         public AllowedHostsPolicy Hosts { get; set; } = AllowedHostsPolicy.Fixed("provider.fixture.invalid");
+        public CredentialBinding DescribeCredential(string fieldName) => throw new NotSupportedException();
         public int CredentialReads { get; private set; }
         public bool CredentialUnavailable { get; set; }
         public string Credential { get; set; } = "fixture-not-a-real-credential";

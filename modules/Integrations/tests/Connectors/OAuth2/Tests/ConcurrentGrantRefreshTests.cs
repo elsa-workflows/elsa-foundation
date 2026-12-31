@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
@@ -80,7 +81,9 @@ public sealed class ConcurrentGrantRefreshTests
         harness.Server.BeforeNextTokenReply = async () =>
         {
             var pending = await credentials.OpenGrantAsync(connection, default);
-            Assert.Equal(2, await pending.CompleteAsync("""{"access_token":"winner"}"""));
+            var winner = JsonNode.Parse(pending.Value!)!;
+            winner["access_token"] = "winner";
+            Assert.Equal(2, await pending.CompleteAsync(winner.ToJsonString()));
         };
 
         var grant = await tokens.GetValidGrantAsync(connection, forceRefresh: true);

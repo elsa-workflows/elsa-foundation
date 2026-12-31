@@ -42,8 +42,7 @@ public static class OAuth2SecretFields
 
 internal static class OAuth2SecretKeys
 {
-    public const string GrantField = "oauth2-grant";
-    public static string Grant(string connectionName) => $"connection:{connectionName}:{GrantField}";
+    public static string Grant(string connectionName) => $"connection:{connectionName}:{OAuthGrantFields.Grant}";
 
     public static string PkceField(string nonce) => $"oauth2-pkce:{nonce}";
 
