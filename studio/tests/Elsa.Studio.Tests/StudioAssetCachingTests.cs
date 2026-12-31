@@ -45,7 +45,7 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PublishedFilesAreSentFromTheirCompressedCopy()
+    public async Task PublishedFilesAreSentFromTheirCompressedCopyAndRevalidated()
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, PublishedUrl);
         request.Headers.AcceptEncoding.ParseAdd("gzip");
@@ -54,6 +54,18 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
         response.EnsureSuccessStatusCode();
         Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
         Assert.Equal("compressed copy", await response.Content.ReadAsStringAsync());
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task APublishedFileThatIsGoneIsNotFound()
+    {
+        File.Delete(Path.Join(WebRoot, "studio", "assets", "published.js.gz"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, PublishedUrl);
+        request.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]
@@ -161,6 +173,7 @@ public sealed class StudioAssetCachingTests : IAsyncLifetime
               "Route": "studio/assets/published.js", "AssetFile": "studio/assets/published.js.gz",
               "Selectors": [{ "Name": "Content-Encoding", "Value": "gzip", "Quality": "0.1" }],
               "ResponseHeaders": [{ "Name": "Content-Encoding", "Value": "gzip" }, { "Name": "Content-Length", "Value": "15" },
+                { "Name": "Cache-Control", "Value": "max-age=3600, must-revalidate" },
                 { "Name": "ETag", "Value": "\"published\"" }, { "Name": "Last-Modified", "Value": "Wed, 30 Dec 2026 10:00:00 GMT" }],
               "EndpointProperties": [] }] }
             """);

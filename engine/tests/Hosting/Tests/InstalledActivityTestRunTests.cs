@@ -51,6 +51,15 @@ public sealed class InstalledActivityTestRunTests
         Assert.Equal(0, host.Calls);
     }
 
+    /// <summary>The catalog leaves out the commit that a package version ends with (ADR 0107).</summary>
+    [Fact]
+    public async Task The_commit_in_the_version_of_a_package_does_not_make_it_another_version()
+    {
+        using var host = new Host();
+
+        Assert.Equal(Contract.ActorStatus.Finished, (await host.RunAsync(Published<PackagedLookup>("{}"))).Status);
+    }
+
     [Fact]
     public async Task An_accepted_run_settles_when_its_activity_was_uninstalled()
     {
@@ -111,6 +120,7 @@ public sealed class InstalledActivityTestRunTests
         {
             var services = new ServiceCollection();
             Declared.ActivityServiceCollectionExtensions.AddActivity<Lookup>(services);
+            Declared.ActivityServiceCollectionExtensions.AddActivity<PackagedLookup>(services);
             Declared.ActivityServiceCollectionExtensions.AddActivity<SendsMail>(services);
             Declared.ActivityServiceCollectionExtensions.AddActivity<WaitsForReply>(services);
             _provider = services.BuildServiceProvider();
@@ -140,7 +150,7 @@ public sealed class InstalledActivityTestRunTests
 
     [Declared.Activity("Tests.Lookup"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Found")]
     [Declared.ActivitySideEffectProfile(Declared.SideEffectProfile.ReplaySafe)]
-    public sealed class Lookup : Declared.Activity<JsonElement?>
+    public class Lookup : Declared.Activity<JsonElement?>
     {
         [Declared.ActivityInput]
         public string? Json { get; set; }
@@ -149,6 +159,10 @@ public sealed class InstalledActivityTestRunTests
             ValueTask.FromResult(new Declared.ActivityTransition(Declared.ActivityTransitionKind.Complete,
                 Json is null ? null : JsonSerializer.Deserialize<JsonElement>(Json), "Found"));
     }
+
+    [Declared.Activity("Tests.PackagedLookup"), Declared.Version("1.0.0+c8281dae2c"), Declared.ActivityOutcome("Found")]
+    [Declared.ActivitySideEffectProfile(Declared.SideEffectProfile.ReplaySafe)]
+    public sealed class PackagedLookup : Lookup;
 
     [Declared.Activity("Tests.SendsMail"), Declared.Version("1.0.0")]
     public sealed class SendsMail : Declared.Activity<string>
