@@ -22,9 +22,10 @@ A held run stays active. Studio shows a **Retry** button on the held activity, a
 `GET` and `POST runtime/workflows/instances/{id}/recovery` do the same through the API. A retry uses the input values that
 the activity had when it failed. Completed activities don't run again. An activity that fails again is held again.
 
-Every retry needs a reason and an operation id. Sending the same operation id again doesn't retry twice. The retry resolves
-the incident, and the new attempt shows in its details which attempt it is, which one it repeats and the reason. Only someone
-who may see values sees the reason. Each request for a retry also writes an [audit event](reference/audit-events.md).
+Every retry needs a reason and an operation id. Sending the same operation id again doesn't retry twice. If the answer stays
+503, the run turned the retry down: send it with a new operation id. The retry resolves the incident, and the new attempt
+shows in its details which attempt it is, which one it repeats and the reason. Only someone who may see values sees the
+reason. Each request for a retry also writes an [audit event](reference/audit-events.md).
 
 - It needs persistence mode Balanced or Durable. Publishing and test runs refuse it for an Ephemeral workflow.
 - An activity runs again from its start. One that failed after it received an event or a request waits for a new one.
