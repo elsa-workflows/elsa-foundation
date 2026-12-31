@@ -118,7 +118,7 @@ internal sealed partial class EfStore
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
                     rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal,
-                        SequencedJournalEntryCount(turn.Journal), JournalBytes(turn.Journal));
+                        SequencedJournal.EntryCount(turn.Journal), SequencedJournal.EntryBytes(turn.Journal));
             }
             // The set-based deletes of a terminate and a delete, written last (nothing before the fence held).
             if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);

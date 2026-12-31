@@ -74,7 +74,7 @@ internal static class PostgresFormatHold
             await using var reader = await batch.ExecuteReaderAsync(token);
             if (!await reader.NextResultAsync(token) || !await reader.ReadAsync(token))
                 throw new StoreFormatException("The engine store version marker is missing.");
-            EfStore.RequireFormat(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+            StoreFormat.RequireCurrent(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
             var head = new StoreHead(reader.GetInt64(3), reader.IsDBNull(4) ? null : new(reader.GetFieldValue<byte[]>(4), reader.GetInt32(5)));
             return await read(reader, head, token);
         }
@@ -82,7 +82,7 @@ internal static class PostgresFormatHold
         {
             // A store of another format can lack the table. Report the format rather than the table.
             await current.RollbackAsync(token);
-            await EfStore.RequireStoreVersionsAsync(db, token);
+            await StoreFormat.RequireStoredAsync(db, token);
             throw new StoreFormatException("The engine store schema is unreadable.", error);
         }
 

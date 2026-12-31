@@ -1,15 +1,16 @@
 using System.Text.Json;
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-internal sealed partial class EfStore
+/// <summary>How a commit appends to the journal, in which every entry of an actor has its sequence number.</summary>
+internal static class SequencedJournal
 {
     /// <summary>
     /// Appends the journal rows of <paramref name="rows"/>, a derived table <c>r</c> with "vPartition", "vPosition",
-    /// "vActor", "vRevision", "vEntries", "vCount" (<see cref="SequencedJournalEntryCount"/>) and "vBytes". A row's entries
+    /// "vActor", "vRevision", "vEntries", "vCount" (<see cref="EntryCount"/>) and "vBytes" (<see cref="EntryBytes"/>). A row's entries
     /// take the actor's next sequence numbers. A statement holds at most one row of an actor: a batch changes an actor once
     /// (StoreBatchRules).
     /// </summary>
-    internal static string JournalRows(CommitDialect dialect, string rows) => $"""
+    internal static string InsertStatement(CommitDialect dialect, string rows) => $"""
         INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
             "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
         SELECT a."vPartition", a."vPosition", a."vActor", a."vRevision", a."vEntries", a."Last" + 1, a."Last" + a."vCount", a."vBytes", {dialect.Now}
@@ -25,7 +26,7 @@ internal sealed partial class EfStore
 
     /// <summary>The entries a journal row holds in the sequenced journal: a JSON array's length, at least one; one for any other value.</summary>
     /// <remarks>Nesting is not limited (the databases' own json accepted any depth); invalid JSON is refused as a store format error.</remarks>
-    internal static long SequencedJournalEntryCount(string entries)
+    internal static long EntryCount(string entries)
     {
         try { return Count(); }
         catch (JsonException error) { throw new StoreFormatException("A journal row holds invalid JSON.", error); }
@@ -52,5 +53,5 @@ internal sealed partial class EfStore
     }
 
     /// <summary>The size of a journal row's entries in UTF-8, as the databases store them.</summary>
-    internal static long JournalBytes(string entries) => System.Text.Encoding.UTF8.GetByteCount(entries);
+    internal static long EntryBytes(string entries) => System.Text.Encoding.UTF8.GetByteCount(entries);
 }

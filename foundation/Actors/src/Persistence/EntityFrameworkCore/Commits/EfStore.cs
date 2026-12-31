@@ -52,6 +52,22 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
     // Made at each use, not in the constructor: the mutation and the admission pressure are set after it has run. A part keeps only its arguments.
     private EfActorOwnershipStore Ownership => new(create, _database, _admission) { HoldsNodeRead = HoldsNodeRead };
 
+    private bool SupportsDueBacklog => _owner is not null;
+
+    // Made at each use: an owner is bound after the constructor has run.
+    private EfDueBacklogStore DueBacklogReads => new(create, _database, SupportsDueBacklog);
+
+    bool IDueBacklogStore.MeasuresDueBacklog => SupportsDueBacklog;
+
+    ValueTask<int> IDueBacklogStore.ReadPublishedDueBacklogAsync(int partition, CancellationToken cancellationToken) =>
+        DueBacklogReads.ReadPublishedDueBacklogAsync(partition, cancellationToken);
+
+    ValueTask<int> IDueBacklogStore.CountDueBacklogAsync(int partition, int cap, CancellationToken cancellationToken) =>
+        DueBacklogReads.CountDueBacklogAsync(partition, cap, cancellationToken);
+
+    ValueTask<IReadOnlyList<DueBacklogSample>> IDueBacklogStore.SampleDueBacklogAsync(IReadOnlyList<DueBacklogRead> reads, int cap,
+        CancellationToken cancellationToken) => DueBacklogReads.SampleDueBacklogAsync(reads, cap, cancellationToken);
+
     public ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
         Ownership.TakeAsync(partition, node, lease, cancellationToken);
 
@@ -238,7 +254,7 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
     public async ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await RequireStoreVersionsAsync(db, cancellationToken);
+        await StoreFormat.RequireStoredAsync(db, cancellationToken);
         var rows = await db.Journal.AsNoTracking().Where(j => j.Partition == partition && j.Position > after).OrderBy(j => j.Position).Take(take).ToListAsync(cancellationToken);
         return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Actor, j.Revision, j.Entries)).ToList();
     }

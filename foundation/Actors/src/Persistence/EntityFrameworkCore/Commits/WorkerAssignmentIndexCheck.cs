@@ -6,13 +6,14 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
-internal sealed partial class EfStore
+/// <summary>The check that a store has the indexes of the worker assignments that the engine relies on.</summary>
+internal static class WorkerAssignmentIndexCheck
 {
     /// <summary>
     /// Refuses a store in which an index of the worker assignments is not as the EF model has it, which the migrations come from. One of
     /// them is what refuses a second job in a slot.
     /// </summary>
-    internal static async Task RequireWorkerIndexesAsync(ActorDb db, CancellationToken token)
+    internal static async Task RequireInstalledAsync(ActorDb db, CancellationToken token)
     {
         var dialect = EngineDialect.For(db);
         await using var engine = dialect.Open(db);

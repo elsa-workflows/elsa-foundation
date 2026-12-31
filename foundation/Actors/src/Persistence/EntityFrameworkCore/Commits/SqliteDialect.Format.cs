@@ -1,6 +1,5 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using static Elsa.Actors.Persistence.EntityFrameworkCore.Commits.EfStore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 
@@ -52,12 +51,12 @@ internal sealed partial class SqliteDialect
             {
                 // A store of another format can lack a table. Report the connection or the format rather than the table.
                 await RequireSafeConnectionAsync(db, token);
-                await RequireStoreVersionsAsync(db, token);
+                await StoreFormat.RequireStoredAsync(db, token);
                 throw new StoreFormatException("The engine store schema is unreadable.", error);
             }
 
             if (!head.SafeConnection) throw new StoreFormatException(UnsafeConnection);
-            RequireFormat(head.StoreSchema, head.MessageProtocol, head.JournalCodec);
+            StoreFormat.RequireCurrent(head.StoreSchema, head.MessageProtocol, head.JournalCodec);
             return new(head.Now, head.Key is null ? null : new(head.Key, head.PartitionCount!.Value));
         }
         finally { await db.Database.CloseConnectionAsync(); }

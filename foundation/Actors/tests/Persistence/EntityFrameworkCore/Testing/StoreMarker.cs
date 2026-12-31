@@ -33,5 +33,5 @@ public sealed class StoreMarker
         db.StoreVersions.Where(row => row.Id == id).ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, protocol), token);
 
     public static Task HoldSqliteFormatAsync(ActorDb db, CancellationToken token) => SqliteDialect.Instance.HoldFormatAsync(db, token);
-    public static Task RequireAsync(ActorDb db, CancellationToken token) => EfStore.RequireStoreVersionsAsync(db, token);
+    public static Task RequireAsync(ActorDb db, CancellationToken token) => StoreFormat.RequireStoredAsync(db, token);
 }
