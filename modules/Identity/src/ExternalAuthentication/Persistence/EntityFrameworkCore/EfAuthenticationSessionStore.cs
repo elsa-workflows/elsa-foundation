@@ -9,11 +9,12 @@ using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
 
 internal sealed class EfAuthenticationSessionStore(ExternalAuthenticationDbContext context,
-    IPersistenceAccessContextAccessor access, IDataProtectionProvider protection) : IAuthenticationSessionStore
+    IPersistenceAccessContextAccessor access, IDataProtectionProvider protection, ILogger<EfAuthenticationSessionStore> logger) : IAuthenticationSessionStore
 {
     // This protected owner metadata retains its established CLR member names. Carried JSON
     // still uses the shared baseline; no tolerant reader or workflow conversion policy is added.
@@ -91,9 +92,17 @@ internal sealed class EfAuthenticationSessionStore(ExternalAuthenticationDbConte
             var query = context.Sessions.AsNoTracking().Where(row => row.TenantKey == tenant && row.UserKey == user);
             var count = await query.CountAsync(cancellationToken);
             var entities = await query.OrderByDescending(row => row.CreatedAtMilliseconds).ThenBy(row => row.Id).Skip(page.Skip).Take(page.Take).ToArrayAsync(cancellationToken);
-            var records = entities.Select(row => Read(row, tenantId)).ToArray();
+            var records = new List<AuthenticationSessionRecord>();
+            foreach (var entity in entities)
+            {
+                try { records.Add(Read(entity, tenantId)); }
+                // Its key is lost, so nobody can use this session. It must not hide the ones that work.
+                catch (AuthenticationStoreException exception) when (exception.InnerException is CryptographicException)
+                { logger.LogWarning("A sign-in session was left out of the list, because the Data Protection keys of this host cannot decrypt it."); }
+            }
             if (records.Any(record => record.UserId != userId)) throw new InvalidOperationException("Invalid authentication session owner.");
-            return new(records, count);
+            var unreadable = entities.Length - records.Count;
+            return new(records, count - unreadable);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not EfSchemaVersionSkewException and not AuthenticationStoreException)
         {

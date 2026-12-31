@@ -59,7 +59,7 @@ internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataPro
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var current = await store.FindGlobalWithRevisionAsync(Provider(key), token);
-            var previous = current is null ? [] : Read(current.Record, key);
+            var previous = current is null ? [] : ReadReplaceable(current.Record, key);
             var merged = previous.Where(item => item.ObservedAt >= oldest &&
                 !(item.RecordId == proof.RecordId && item.UserId == proof.UserId && item.Issuer == proof.Issuer && item.Subject == proof.Subject))
                 .Append(proof).OrderByDescending(item => item.ObservedAt).ThenBy(item => item.UserId, StringComparer.Ordinal)
@@ -72,6 +72,13 @@ internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataPro
             if (saved.Status == IamRevisionSaveStatus.Saved) return;
         }
         throw new InvalidOperationException("Recovery observation changed concurrently.");
+    }
+
+    // Observations whose key is lost can't be checked anymore, so a new one takes their place.
+    private IReadOnlyList<ConnectionProof> ReadReplaceable(ProviderConfigurationRecord record, string key)
+    {
+        try { return Read(record, key); }
+        catch (InvalidOperationException exception) when (exception.InnerException is CryptographicException) { return []; }
     }
 
     private IReadOnlyList<ConnectionProof> Read(ProviderConfigurationRecord record, string key)
@@ -88,7 +95,7 @@ internal sealed class ConnectionProofStore(IServiceScopeFactory scopes, IDataPro
             return envelope.Proofs;
         }
         catch (Exception exception) when (exception is JsonException or CryptographicException)
-        { throw new InvalidOperationException("Recovery observations cannot be read."); }
+        { throw new InvalidOperationException("Recovery observations cannot be read.", exception); }
     }
 
     private IDataProtector Protector(string key) => protection.CreateProtector("Elsa.ExternalAuthentication.Recovery.v1", options.Value.TenantId, key);
