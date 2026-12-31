@@ -1,7 +1,8 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 
-namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+namespace Elsa.Actors.Persistence.EntityFrameworkCore.Ownership;
 
 /// <summary>
 /// Ends the server session of one MySQL transaction when its call is cancelled or outlasts its lease (#6509), so the

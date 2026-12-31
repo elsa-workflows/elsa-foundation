@@ -42,8 +42,9 @@ partition. It counts a death only when requested.
   operations and is experimental in 4.0 (`ELSAEXP001`). [`InMemoryStore`](Durable/InMemoryStore.cs)
   supplies them for the reference runtime. [`WatchedStore`](Durable/Watchdog.cs)
   forwards the calls to the selected store.
-- [`EfStore`](../Persistence/EntityFrameworkCore/Commits/EfStore.NodeLease.cs) supplies
-  relational ownership for the embedded and server stores.
+- [`EfActorOwnershipStore`](../Persistence/EntityFrameworkCore/Ownership/EfActorOwnershipStore.cs) supplies
+  relational ownership for the embedded and server stores, behind
+  [`EfStore`](../Persistence/EntityFrameworkCore/Commits/EfStore.cs).
 
 ### Wake signals
 

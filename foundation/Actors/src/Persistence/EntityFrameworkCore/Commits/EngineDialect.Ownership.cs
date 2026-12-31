@@ -1,3 +1,4 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Ownership;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
@@ -13,6 +14,17 @@ internal abstract partial class EngineDialect
 
     /// <summary>What an error of the database says about the transaction that it ended. It is null for an error from elsewhere.</summary>
     internal abstract Failure? Classify(Exception error);
+
+    /// <summary>What a failure means: it did not happen and may be retried, it did not happen and never will, or nobody knows.</summary>
+    internal StoreException ToStoreException(Exception error)
+    {
+        for (var inner = error; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is StoreException classified) return classified;
+            if (Classify(inner) is { } failure) return new StoreException(failure, inner.Message, error);
+        }
+        return new StoreException(Failure.Unknown, error.Message, error);
+    }
 
     /// <summary>
     /// Whether the driver can go on waiting for the database after its caller has cancelled. The store then ends the session

@@ -191,8 +191,8 @@ inactivity when the sample crosses a mark. A successor starts from the published
 The short-poll estimate and the behind-partition sample optimisation qualify with the provider poll path at K4.
 Release configuration, refusal policy and the production pressure list stay with K11.
 Ingress nodes keep a list of the virtual partitions above the low-water mark. Under the built-in runtime, the heartbeat
-already queries the partition rows for free ones (`EfStore.HeartbeatAsync`), and that query can return the list as
-well. Another runtime refreshes it with one query per node per interval:
+already queries the partition rows for free ones (`EfActorOwnershipStore.HeartbeatAsync`), and that query can return the
+list as well. Another runtime refreshes it with one query per node per interval:
 
 ```sql
 SELECT id, backlog FROM partition WHERE backlog >= :lowWater;

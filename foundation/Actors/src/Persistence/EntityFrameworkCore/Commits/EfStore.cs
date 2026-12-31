@@ -1,3 +1,5 @@
+using Elsa.Actors.Persistence.EntityFrameworkCore.Admissions;
+using Elsa.Actors.Persistence.EntityFrameworkCore.Ownership;
 using Microsoft.EntityFrameworkCore;
 using NodeSignalEntity = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.NodeSignalEntity;
 using StoredNode = Elsa.Actors.Persistence.Schema.EntityFrameworkCore.NodeEntity;
@@ -20,6 +22,9 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
     /// <summary>MUTATION: a definite error is reported as definite even when the fence did not match.</summary>
     internal bool DefiniteBeatsFence { get; init; }
 
+    /// <summary>MUTATION, for NL-9: the take holds the other owners' node records that it reads until it ends.</summary>
+    internal bool HoldsNodeRead { get; init; }
+
     /// <summary>How often the store turned a key violation into "the fence matched nothing". For the stress test's report.</summary>
     public int KeyViolationsAsFence => _keyViolationsAsFence;
     private int _keyViolationsAsFence;
@@ -34,37 +39,41 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
 
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
-    public async ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default)
+    internal RootAdmissionPressure? AdmissionPressure
     {
-        await using var db = create();
-        await using var pinned = await Database.BeginHoldingFormatAsync(db, readOnly: true, cancellationToken);
-        return (await StoreIssuer.ReadAsync(db, cancellationToken)).PartitionCount;
+        get => _admission?.Pressure;
+        init => _admission = value is null ? null : new AdmissionPressureRefresh(create, value);
     }
 
-    public async ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        await TakeAsync([partition], node, lease, cancellationToken) is { Taken: [var one] } set ? new Lease(one.Epoch, one.Position, set.Now) : null;
+    private readonly AdmissionPressureRefresh? _admission;
 
-    public async ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
-        var now = await Database.BeatAsync(db, node, lease: null, cancellationToken);
-        var membership = await MembershipAsync(db, now, window, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return membership;
-    }
+    internal Task PrimeAdmissionPressureAsync(CancellationToken cancellationToken) => _admission?.PrimeAsync(cancellationToken) ?? Task.CompletedTask;
 
-    // The membership reads: the nodes heard within the window, and the free partitions. Under the node lease a partition
-    // is free when it has no owner, or its owner's node record is missing or expired.
-    private async Task<ClusterView> MembershipAsync(ActorDb db, long now, TimeSpan window, CancellationToken cancellationToken)
-    {
-        var heard = await db.Nodes.Where(n => n.SeenAt >= now - (long)window.TotalMilliseconds).Select(n => n.Id).ToListAsync(cancellationToken);
-        var free = await db.Partitions.Where(p => p.Owner == null || !db.Nodes.Any(n => n.Id == p.Owner && n.LeaseUntil >= now)).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(cancellationToken);
-        return new ClusterView(heard, free, now);
-    }
+    // Made at each use, not in the constructor: the mutation and the admission pressure are set after it has run. A part keeps only its arguments.
+    private EfActorOwnershipStore Ownership => new(create, _database, _admission) { HoldsNodeRead = HoldsNodeRead };
+
+    public ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
+        Ownership.TakeAsync(partition, node, lease, cancellationToken);
+
+    public ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
+        Ownership.TakeAsync(partitions, node, lease, cancellationToken);
+
+    public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
+        Ownership.RetakeAsync(held, node, lease, countDeaths, cancellationToken);
 
     public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) =>
-        ReleaseAsync([new PartitionFence(partition, epoch, 0)], cancellationToken);
+        Ownership.ReleaseAsync(partition, epoch, cancellationToken);
+
+    public ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default) =>
+        Ownership.ReleaseAsync(owned, cancellationToken);
+
+    public ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) =>
+        Ownership.NodeHeartbeatAsync(node, lease, window, cancellationToken);
+
+    public ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default) =>
+        Ownership.HeartbeatAsync(node, window, cancellationToken);
+
+    public ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default) => Ownership.PartitionCountAsync(cancellationToken);
 
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
@@ -282,14 +291,5 @@ internal sealed partial class EfStore(Func<ActorDb> create, JournalProjection? p
         return entity;
     }
 
-    /// <summary>What a failure means: it did not happen and may be retried, it did not happen and never will, or nobody knows.</summary>
-    private StoreException Classify(Exception e)
-    {
-        for (var inner = e; inner is not null; inner = inner.InnerException)
-        {
-            if (inner is StoreException classified) return classified;
-            if (Database.Classify(inner) is { } failure) return new StoreException(failure, inner.Message, e);
-        }
-        return new StoreException(Failure.Unknown, e.Message, e);
-    }
+    private StoreException Classify(Exception e) => e as StoreException ?? Database.ToStoreException(e);
 }

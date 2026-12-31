@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Elsa.Actors.Persistence.EntityFrameworkCore.Commits;
+namespace Elsa.Actors.Persistence.EntityFrameworkCore.Ownership;
 
 /// <summary>One client deadline for the node's renewal work.</summary>
 internal sealed class LeaseIoDeadline : IAsyncDisposable
