@@ -88,6 +88,8 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
             ? Contract.ScheduleControlOutcome.Duplicate : Contract.ScheduleControlOutcome.Conflict;
     }
 
+    private int SelectGroup(string tenant, StartSpec workflow) => pressure?.GroupOf(tenant, workflow) ?? 0;
+
     private async Task<ActorCore.Admission> AdmitOccurrenceAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow,
         CancellationToken cancellationToken)
     {
@@ -196,7 +198,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
         {
             ArgumentNullException.ThrowIfNull(occurrence);
             return new(new(occurrence.DefinitionId, occurrence.ScheduleKey), occurrence.Schedule.Id, occurrence.ArmGeneration,
-                occurrence.TimerDeliveryId, occurrence.DueAtUnixMilliseconds);
+                occurrence.TimerDeliveryId, occurrence.DueAtUnixMilliseconds) { Group = occurrence.Group };
         }
 
         private StartSpec WorkflowStart(ActorCore.StartSpec workflow)
@@ -206,6 +208,8 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
                 throw new ArgumentException("An occurrence must start the configured durable workflow actor type.", nameof(workflow));
             return StartSpec.ForRoot(workflow, StartLabels.Encode(workflow.Labels));
         }
+
+        public int SelectGroup(ActorCore.StartSpec workflow) => schedules.SelectGroup(scope.Tenant, WorkflowStart(workflow));
 
         public async ValueTask<ActorCore.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             CancellationToken cancellationToken = default)

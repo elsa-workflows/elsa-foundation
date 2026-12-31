@@ -10,6 +10,8 @@ Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.DefinitionId.init -> void
 Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.DueAtUnixMilliseconds.get -> long
 Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.DueAtUnixMilliseconds.init -> void
 Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.Equals(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence? other) -> bool
+Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.Group.get -> int
+Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.Group.init -> void
 Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.Schedule.get -> Elsa.Actors.Core.ActorRef
 Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.Schedule.init -> void
 Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence.ScheduleKey.get -> string!
@@ -187,6 +189,7 @@ Elsa.Workflows.Engine.Core.IModelTerminalDeletionGuard.ProtectsTerminalDeletionA
 Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions
 Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions.AdmitAsync(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence! occurrence, Elsa.Actors.Core.StartSpec! workflow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Admission!>
 Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions.ConfirmRetiredAsync(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence! occurrence, Elsa.Actors.Core.StartSpec! workflow, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions.SelectGroup(Elsa.Actors.Core.StartSpec! workflow) -> int
 Elsa.Workflows.Engine.Core.IScheduleRootControls
 Elsa.Workflows.Engine.Core.IScheduleRootControls.ApplyRecurringEventControlAsync(Elsa.Actors.Core.BoundScope! scope, string! eventKey, long revision, Elsa.Workflows.Engine.Core.ScheduleControlKind kind, string? setHeader = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.ScheduleControlResult!>
 Elsa.Workflows.Engine.Core.IScheduleRootControls.ApplyScheduleControlAsync(Elsa.Actors.Core.BoundScope! scope, string! definition, string! scheduleKey, long revision, Elsa.Workflows.Engine.Core.ScheduleControlKind kind, string? setHeader = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.ScheduleControlResult!>

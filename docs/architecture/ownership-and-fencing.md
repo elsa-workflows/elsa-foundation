@@ -274,7 +274,8 @@ setting creates a group yet.
   partitions, whose number is in the reference issuer's row. So a group only adds rows, at the end, and no start goes there by hash.
 - **A start goes to a group because the host says so.** A start asks `SelectStartGroup` before it gets its partition, and
   everything that it starts itself follows it. A run that may never be saved needs no partition and stays with the ordinary owners.
-  An occurrence of a schedule stays in the ordinary partitions, because its address follows from its name.
+  The address of a scheduled start follows from its occurrence and its group, and another group would start it a second time. So the
+  Runtime stores the group with the occurrence when it accepts it, and every host delivers it there.
 - **The name of a node tells which group it serves**: it ends with `-group-1` to `-group-4`. Every host can read that from the node
   records that it reads anyway. The nodes of a group share only its partitions, and the other nodes share the ordinary ones.
 - **Work in a group is never left behind.** When a group has had no live node for one lease, the ordinary nodes share its

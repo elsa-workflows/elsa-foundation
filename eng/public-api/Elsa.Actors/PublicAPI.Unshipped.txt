@@ -355,6 +355,8 @@
 [ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Due.get -> long
 [ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Due.init -> void
 [ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Equals(Elsa.Actors.Admissions.RootScheduleOccurrence? other) -> bool
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Group.get -> int
+[ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Group.init -> void
 [ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.RootScheduleOccurrence(Elsa.Actors.Admissions.ScheduleRootKey Schedule, string! ScheduleReference, long ArmGeneration, string! TimerDelivery, long Due) -> void
 [ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Schedule.get -> Elsa.Actors.Admissions.ScheduleRootKey
 [ELSAEXP001]Elsa.Actors.Admissions.RootScheduleOccurrence.Schedule.init -> void
@@ -869,6 +871,7 @@
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Begin(string! tenant, Elsa.Actors.Durable.RootAdmissionKind kind) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.BeginStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.BeginTriggeredStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.GroupOf(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> int
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.LogTo(Microsoft.Extensions.Logging.ILogger! logger) -> void
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RefreshOnDemand(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! read) -> void
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RequireRoomForStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> void

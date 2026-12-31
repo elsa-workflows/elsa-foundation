@@ -25,8 +25,8 @@ public enum RootAdmissionKind
 /// </summary>
 /// <remarks>
 /// It is asked before any work in the database, on the caller's thread, and sometimes more than once. So it answers quickly, from memory,
-/// and the same for the same start. It is not asked for a child, which follows its parent, nor for an occurrence of a schedule and a run
-/// that may never be saved, which stay in the ordinary partitions. It can't tell from <see cref="StartSpec.Ephemeral"/> whether the run is saved:
+/// and the same for the same start. It is not asked for a child, which follows its parent, nor for a run that may never be saved, which
+/// stays with the ordinary owners. It can't tell from <see cref="StartSpec.Ephemeral"/> whether the run is saved:
 /// a first turn that runs in memory before it is saved carries that mark too.
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.Experimental("ELSAEXP001")]
@@ -152,7 +152,7 @@ public sealed class RootAdmissionPressure
         Begin(tenant, RootAdmissionKind.TriggeredStart, GroupOf(tenant, start));
 
     /// <summary>The partition group in which <paramref name="start"/> runs when it is admitted now.</summary>
-    internal int GroupOf(string tenant, StartSpec start)
+    public int GroupOf(string tenant, StartSpec start)
     {
         var group = SelectGroup?.Invoke(tenant, start) ?? 0;
         // Nothing would ever run a start in a group that the database doesn't have.

@@ -47,7 +47,7 @@ public sealed class EngineScheduleAuthorityTests
         {
             Assert.Equal(attempt.Token, token);
             return ValueTask.FromResult(checkedOn.AddSeconds(reads++).ToUnixTimeMilliseconds());
-        }, async (occurrence, material, deadline, readClock, token) =>
+        }, start => start.Type == WorkflowActor.ActorType ? 2 : 0, async (occurrence, material, deadline, readClock, token) =>
         {
             Assert.Equal(fixture.Control.Owner!.Executable, material);
             Assert.Equal(attempt.Token, token);
@@ -73,6 +73,7 @@ public sealed class EngineScheduleAuthorityTests
         Assert.Equal(1, stored.PublicationRevision);
         Assert.Equal(6, stored.ArmGeneration);
         Assert.Equal(Timer, stored.TimerDeliveryId);
+        Assert.Equal(2, stored.Group);
         Assert.Equal(Now, stored.Due);
         Assert.Equal(Now.AddMinutes(1), stored.AcceptBefore);
         Assert.Equal(fixture.Source.ArtifactId, stored.Executable.ArtifactId);
@@ -149,7 +150,7 @@ public sealed class EngineScheduleAuthorityTests
         var original = Offer(fixture, header);
         var calls = 0;
         var acceptor = new EngineScheduleOccurrenceAcceptor(fixture.Control.Scope, fixture.Tenant,
-            _ => throw new InvalidOperationException("A preflight refusal cannot read the Foundation clock."),
+            _ => throw new InvalidOperationException("A preflight refusal cannot read the Foundation clock."), _ => 0,
             (_, _, _, _, _) => { calls++; return ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted); });
         var payload = JsonNode.Parse(header.Authority!)!.AsObject();
         var pinned = JsonSerializer.Deserialize<StartSpec>(payload["PinnedStart"]!.GetValue<string>())!;
@@ -173,7 +174,7 @@ public sealed class EngineScheduleAuthorityTests
 
         Assert.Equal(0, calls);
         Assert.Throws<ArgumentException>(() => new EngineScheduleOccurrenceAcceptor(new(new("tenant-a"), null), ContractScopes.Bind("tenant-a"),
-            _ => ValueTask.FromResult(0L), (_, _, _, _, _) => ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted)));
+            _ => ValueTask.FromResult(0L), _ => 0, (_, _, _, _, _) => ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted)));
     }
 
     [Fact]
@@ -228,7 +229,7 @@ public sealed class EngineScheduleAuthorityTests
         // Configure the host with the explicit default alias. Each committed source carries its own exact alias.
         var configured = control.Scope with { TenantId = PersistenceScope.DefaultValue };
         var acceptor = new EngineScheduleOccurrenceAcceptor(configured, fixture.Tenant,
-            _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), (occurrence, _, _, _, _) =>
+            _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), _ => 0, (occurrence, _, _, _, _) =>
             {
                 offers.Add(occurrence);
                 return ValueTask.FromResult(RuntimeScheduleAttemptOutcome.Accepted);

@@ -27,6 +27,9 @@ internal sealed record EngineScheduleProvider(
     Func<RuntimeScheduleOccurrence, ActorRef, CancellationToken, ValueTask<bool>> ConfirmRetiredAsync)
 {
     internal Func<string, long, ScheduleControlKind, string?, CancellationToken, ValueTask<ScheduleControlResult>>? ApplyRecurringEventAsync { get; init; }
+
+    /// <summary>The partition group in which an occurrence that is accepted now starts its workflow.</summary>
+    internal Func<StartSpec, int> SelectGroup { get; init; } = _ => 0;
 }
 
 /// <summary>The shell-owned schedule reconciliation loop. Start it after the provider can route both actor types.</summary>
@@ -73,7 +76,7 @@ internal sealed class EngineScheduleReconciliationWorker
     }
 
     internal IScheduleOccurrenceAcceptor CreateAcceptor() =>
-        new EngineScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, (occurrence, material, attemptDeadline, readClock, token) =>
+        new EngineScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, _provider.SelectGroup, (occurrence, material, attemptDeadline, readClock, token) =>
             WithRuntimeAsync(services => services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
                 .TryAcceptAsync(occurrence, material, attemptDeadline, readClock, token)), HandoffToSuccessorAsync);
 
@@ -101,7 +104,7 @@ internal sealed class EngineScheduleReconciliationWorker
                 return RuntimeScheduleAttemptOutcome.Retry;
 
             return await services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
-                .TryHandoffAsync(origin, successor.Occurrence, successor.Material, continuity, attemptDeadline, readClock, token);
+                .TryHandoffAsync(origin, successor.Place(_provider.SelectGroup), successor.Material, continuity, attemptDeadline, readClock, token);
         });
 
     internal async Task RunAsync(CancellationToken token)
