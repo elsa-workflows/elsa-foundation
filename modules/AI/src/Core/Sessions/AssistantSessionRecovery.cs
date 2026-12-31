@@ -53,7 +53,7 @@ internal static class AssistantSessionRecovery
             row.EnsurePause();
         foreach (var proposal in proposals.Select(x => x.Proposal))
         {
-            if (proposal.PreparedInvocation is not { } prepared || InMemoryAssistantProposalService.Settled(proposal)) continue;
+            if (proposal.PreparedInvocation is not { } prepared || AssistantProposalJournal.Settled(proposal)) continue;
             var claim = row.NewClaim(AssistantSessionClaimKind.Proposal, prepared.ExpiresAt);
             claim.Dispatched = proposal.Status is AssistantActionProposalStatus.Executing or AssistantActionProposalStatus.AwaitingClient
                 or AssistantActionProposalStatus.Uncertain;
