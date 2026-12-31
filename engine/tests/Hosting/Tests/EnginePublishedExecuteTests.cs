@@ -27,6 +27,7 @@ using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
+using Elsa.Workflows.Runtime.Api.Runs;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
@@ -628,14 +629,15 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             async Task VerifyRetryOfSeveralRunsAsync(string run)
             {
                 var before = await WaitingItemAsync();
-                Assert.Equal([new(run, "Requested", 1), new("missing-run", "NotFound", 0)], await RetryRunsAsync("all-1"));
+                Assert.Equal([new(run, "Requested"), new("missing-run", "NotFound")], await RetryRunsAsync("all-1"));
                 string? after;
                 do after = await WaitingItemAsync();
                 while (after is null || after == before);
 
                 // The item failed again. Repeating the request doesn't retry it once more; a new request does.
-                Assert.Equal(new(run, "Requested", 1), (await RetryRunsAsync("all-1"))[0]);
-                Assert.Equal(2, audit.Items.Count(item => item.Target == run && item.Action == "workflow-run.retry-activity"));
+                Assert.Equal(new(run, "Requested"), (await RetryRunsAsync("all-1"))[0]);
+                var recorded = Assert.Single(audit.Items, item => item.Target == run && item.Detail.GetValueOrDefault("OperationId") == "all-1");
+                Assert.Equal(before, recorded.Detail["ActivityExecutionId"]);
                 Assert.Equal(after, await WaitingItemAsync());
                 using var tooMany = await SendAsync(HttpMethod.Post, "retry", new { workflowExecutionIds = Enumerable.Range(0, 101).Select(i => "run-" + i), operationId = "all-2", reason = "Repaired." });
                 Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);

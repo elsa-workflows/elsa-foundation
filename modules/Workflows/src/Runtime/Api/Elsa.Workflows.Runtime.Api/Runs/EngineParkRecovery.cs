@@ -131,7 +131,7 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), Kinds.Recover,
             JsonSerializer.Serialize(command), cancellationToken: token);
         if (admission.Outcome is AdmissionOutcome.Accepted or AdmissionOutcome.Duplicate) return Results.Accepted();
-        if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
+        if (IsBusy(admission))
         {
             if (admission.RetryAfter is { } retry)
                 context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
@@ -160,8 +160,8 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
             return Results.Conflict(new { status = "StaleActivityRetrySelection" });
 
         var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason);
-        var admission = await SendRetryAsync(await OpenRetriesAsync(actor, token), run, request, token);
-        if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
+        var admission = await SendRetryAsync(await OpenRetriesAsync(token), run, request, operation, token);
+        if (IsBusy(admission))
         {
             if (admission.RetryAfter is { } retry)
                 context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
@@ -187,11 +187,17 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         }
     }
 
-    internal Task<IIngress> OpenRetriesAsync(ActorRef actor, CancellationToken token) =>
-        operators.Open((scope, target, kind) => scope.Tenant == foundation.Tenant.Tenant && target == actor && kind == NativeRetry.Kind, token);
+    internal Task<IIngress> OpenRetriesAsync(CancellationToken token) =>
+        operators.Open((scope, _, kind) => scope.Tenant == foundation.Tenant.Tenant && kind == NativeRetry.Kind, token);
+
+    /// <summary>Whether the host turned the message down for the moment, so that the same one can be sent again.</summary>
+    internal static bool IsBusy(Admission admission) =>
+        admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull;
 
     /// <summary>Asks the run to retry one held activity. The run may do so from here on, also when the caller doesn't wait for it.</summary>
-    internal async Task<Admission> SendRetryAsync(IIngress ingress, EngineRunReader.Run run, NativeRetry request, CancellationToken token)
+    /// <param name="operationId">The id that the caller gave the request, for the audit.</param>
+    internal async Task<Admission> SendRetryAsync(IIngress ingress, EngineRunReader.Run run, NativeRetry request, string operationId,
+        CancellationToken token)
     {
         var actor = run.View.Header.Ref;
         // Every repeat of this retry has the same message id, so only the first is admitted.
@@ -199,7 +205,7 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         var admission = await ingress.SendAsync(foundation.Tenant, new Target.Ref(actor), id, NativeRetry.Kind,
             JsonSerializer.Serialize(request), cancellationToken: token);
         if (admission.Outcome == AdmissionOutcome.Accepted)
-            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, request.Id);
+            await audit.ActivityRetryAcceptedAsync(run.State, request.Source, operationId);
         return admission;
     }
 

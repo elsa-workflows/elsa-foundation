@@ -6,8 +6,10 @@ import { createRequestId } from "../../shared/requestId";
 const recoveryLink = "workflow-instance-recovery";
 const runsRetryLink = "workflow-instances-retry";
 const retryReason = "Retried from Studio";
-/** Few enough for the server to answer in time. */
+/** Few enough for the server to get to most of them in the time that it takes for one request. */
 const runsPerRequest = 25;
+const triesPerRequest = 3;
+const pauseBetweenTries = 1000;
 
 export type WorkflowParkRecovery =
   | { status: "Available"; parkedAt: string; token: string; canRetry?: boolean; canResume?: boolean }
@@ -48,22 +50,34 @@ export async function requestActivityRetry(context: StudioEndpointContext, path:
   await context.http.postJson(path, { token, operationId: createRequestId(), reason: retryReason });
 }
 
-export interface RunRetry {
-  workflowExecutionId: string;
-  status: "Requested" | "NothingToRetry" | "NotFound" | "Busy";
-}
+/** What happened to a run whose failed activities had to be retried. No answer came for "Unknown", so it may have been retried. */
+export type RunRetryStatus = "Requested" | "NothingToRetry" | "NotFound" | "Busy" | "Failed" | "Unknown";
 
 export function supportsRetryOfRuns(context: StudioEndpointContext) {
   return hasCapabilityLink(context, capabilityIds.runtime, runsRetryLink);
 }
 
 /** Retries all failed activities that wait for it in these runs. The answer doesn't wait for the runs. */
-export async function requestRetryOfRuns(context: StudioEndpointContext, workflowExecutionIds: string[], onAnswer: (runs: RunRetry[]) => void) {
+export async function requestRetryOfRuns(context: StudioEndpointContext, workflowExecutionIds: string[]) {
   const path = await resolveCapabilityLink(context, capabilityIds.runtime, runsRetryLink);
+  // The server never retries an activity twice for the same operation, so asking again is safe.
   const operationId = createRequestId();
-  for (let start = 0; start < workflowExecutionIds.length; start += runsPerRequest)
-    onAnswer(await context.http.postJson<RunRetry[]>(path,
-      { workflowExecutionIds: workflowExecutionIds.slice(start, start + runsPerRequest), operationId, reason: retryReason }));
+  const statuses = new Map<string, RunRetryStatus>();
+  for (let start = 0; start < workflowExecutionIds.length; start += runsPerRequest) {
+    let left = workflowExecutionIds.slice(start, start + runsPerRequest);
+    for (let tries = 1; left.length > 0 && tries <= triesPerRequest; tries++) {
+      if (tries > 1) await new Promise(resolve => setTimeout(resolve, pauseBetweenTries));
+      try {
+        const runs = await context.http.postJson<{ workflowExecutionId: string; status: RunRetryStatus }[]>(path,
+          { workflowExecutionIds: left, operationId, reason: retryReason });
+        runs.forEach(run => statuses.set(run.workflowExecutionId, run.status));
+        left = left.filter(id => statuses.get(id) === "Busy");
+      } catch {
+        left.forEach(id => statuses.set(id, "Unknown"));
+      }
+    }
+  }
+  return statuses;
 }
 
 /** Says why this user gets no way to retry a failed activity that waits for it. */

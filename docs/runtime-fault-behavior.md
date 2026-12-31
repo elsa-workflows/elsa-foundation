@@ -30,9 +30,10 @@ reason. Each request for a retry also writes an [audit event](reference/audit-ev
 To retry several runs at once, select them in the Runs list of Studio, or send
 `POST runtime/workflows/instances/retry` with `workflowExecutionIds` (at most 100), an `operationId` and a `reason`. It
 retries every failed activity that waits in those runs. The answer gives a `status` for each run and doesn't wait for the
-activities: `Requested`, `NothingToRetry`, `NotFound`, or `Busy`. After `Busy`, or without an answer, send the same request again
-with the same `operationId`: an activity that it already retried isn't retried twice. Use a new one to retry an activity that
-failed again.
+activities: `Requested`, `NothingToRetry`, `NotFound`, `Busy` or `Failed`. Send the request again with the same `operationId` for the runs
+that are `Busy`, which also happens when the time for one request is over, or when no answer came: an activity that it already
+retried isn't retried twice. `Failed` means an unexpected error, which is in the log of the host. Use a new `operationId` to
+retry an activity that failed again, or one that still waits because the run turned the retry down.
 
 - It needs persistence mode Balanced or Durable. Publishing and test runs refuse it for an Ephemeral workflow.
 - An activity runs again from its start. One that failed after it received an event or a request waits for a new one.

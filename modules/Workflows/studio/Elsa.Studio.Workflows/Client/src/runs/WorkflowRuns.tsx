@@ -12,7 +12,7 @@ import { formatDuration } from "../shared/workflowFormatting";
 import { WorkflowStatusBadge } from "../shared/WorkflowStatusBadge";
 import type { WorkflowInstanceSummary } from "../workflow-model/workflowTypes";
 import { loadDefinitionDisplayNames } from "./definitionDisplayNames";
-import { requestRetryOfRuns, supportsRetryOfRuns, type RunRetry } from "./operations/parkRecoveryApi";
+import { requestRetryOfRuns, supportsRetryOfRuns, type RunRetryStatus } from "./operations/parkRecoveryApi";
 import { isCancellableWorkflowStatus } from "./operations/runCancellationApi";
 import { useRunCancellation } from "./operations/useRunCancellation";
 import { readRunListLocation, replaceRunListLocation, runListPath, type RunListLocation } from "./runListLocation";
@@ -120,17 +120,14 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   const retry = async (targets: Run[]) => {
     clearFeedback();
     setRetrying(true);
-    const answers = new Map<string, RunRetry["status"]>();
-    let error = "The server didn't answer. Check the run before you try again.";
-    try {
-      await requestRetryOfRuns(context, targets.map(run => run.id), runs => runs.forEach(run => answers.set(run.workflowExecutionId, run.status)));
-    } catch (cause) {
-      error = cause instanceof Error ? cause.message : error;
-    }
-    const failures = targets.filter(run => answers.get(run.id) !== "Requested")
-      .map(run => ({ name: labelOf(run), reason: describeRefusedRetry(answers.get(run.id)) ?? error }));
-    setSelected(current => new Set([...current].filter(id => answers.get(id) !== "Requested")));
-    setResult({ count: targets.length - failures.length, done: "asked to retry", failed: "could not be retried", failures });
+    const statuses = await requestRetryOfRuns(context, targets.map(run => run.id));
+    const failures = targets.filter(run => statuses.get(run.id) !== "Requested")
+      .map(run => ({ name: labelOf(run), reason: describeMissingRetry(statuses.get(run.id)) }));
+    setSelected(current => new Set([...current].filter(id => statuses.get(id) !== "Requested")));
+    setResult({
+      count: targets.length - failures.length, done: "asked to retry",
+      failed: [...statuses.values()].includes("Unknown") ? "could not be confirmed as retried" : "could not be retried", failures
+    });
     setRetrying(false);
     await list.onRefresh();
   };
@@ -191,12 +188,13 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     ]} />;
 }
 
-function describeRefusedRetry(status?: RunRetry["status"]) {
+function describeMissingRetry(status?: RunRetryStatus) {
   switch (status) {
     case "NothingToRetry": return "No failed activity waits for a retry anymore.";
     case "NotFound": return "The run no longer exists, or you can't manage it.";
     case "Busy": return "The server is busy. Try again in a moment.";
-    default: return undefined;
+    case "Failed": return "The server ran into an unexpected error. Its log has the details.";
+    default: return "The server didn't answer. Check the run before you try again.";
   }
 }
 
