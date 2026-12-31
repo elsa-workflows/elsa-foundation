@@ -71,6 +71,7 @@
 
 	<!-- The computed-vs-source-build production configuration swap this host shares with Elsa.Foundation.Host (#2084, #2126). -->
 	<Import Project="$(MSBuildThisFileDirectory)../ComputedProductionSettings.targets" />
+	<Import Project="$(MSBuildThisFileDirectory)../RuntimeSettings.targets" />
 
 	<ItemGroup>
 		<ProjectReference Include="../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />

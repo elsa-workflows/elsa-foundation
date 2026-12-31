@@ -126,5 +126,6 @@
 
   <!-- The computed-vs-source-build production configuration swap this host shares with Elsa.Workbench (#2084, #2126). -->
   <Import Project="$(MSBuildThisFileDirectory)../ComputedProductionSettings.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)../RuntimeSettings.targets" />
 
 </Project>

@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    .NET puts every object of 85,000 bytes or more on the large object heap, which it cleans only together with the oldest generation.
+    A workflow value of 50,000 characters is already that large and mostly lives for one request, so a host with many such values
+    spends much of its time in full collections. Up to 1 MiB they now count as ordinary objects.
+    DOTNET_GCLOHThreshold (hexadecimal) overrides this at the start of a host.
+  -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="1048576" />
+  </ItemGroup>
+
+</Project>

@@ -20,6 +20,9 @@ credential-protected package management API, including the registry, uploads, pr
 `Elsa:Persistence:EntityFramework:Migrate:GuardFeatureActivation` enables the migration guard for features
 activated through module management.
 
+Workflow values of up to 1 MiB count as ordinary objects for the garbage collector. `DOTNET_GCLOHThreshold` changes that limit; see
+[the settings of the backend image](docker.md).
+
 ### Foundation source host workflow runtime
 
 The default source shell serves Native and Flowchart on the workflow engine. Its SQLite database path
