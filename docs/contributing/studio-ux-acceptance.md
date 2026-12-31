@@ -50,7 +50,7 @@ gh workflow run studio-ux-focused.yml --ref main \
 
 Use `gh workflow run nightly.yml --ref <PR-branch> -f suite=studio-ux` for the full composed suite or `suite=studio` for the broader Studio checks. You can also share an archive of task-specific local proof with the source report, screenshots, accessibility snapshots and traces.
 
-For Studio, the required **Build & test** covers only the .NET build, lint, typecheck and unit tests. A pull request that changes the frontend also runs the browser tests, which don't block the merge. The .NET test and composed UX suites run nightly and on demand, so start the one your change needs before merging.
+For Studio, the required **Build & test** covers only the .NET build, lint, typecheck and unit tests. A pull request that changes the frontend also runs the browser tests, which must pass before the merge queue accepts it. The .NET test and composed UX suites run nightly and on demand, so start the one your change needs before merging.
 
 ## Independent UX acceptance review
 
