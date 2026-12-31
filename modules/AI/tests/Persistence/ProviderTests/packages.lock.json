@@ -476,14 +476,6 @@
         "resolved": "0.8.8",
         "contentHash": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
       },
-      "elsa.ai": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.AI.Core": "[4.0.0-dev, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
-        }
-      },
       "elsa.ai.core": {
         "type": "Project",
         "dependencies": {
@@ -502,7 +494,7 @@
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.AI": "[4.0.0-dev, )",
+          "Elsa.AI.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
