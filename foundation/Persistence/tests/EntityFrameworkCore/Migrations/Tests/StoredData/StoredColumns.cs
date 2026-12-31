@@ -44,8 +44,8 @@ internal static class StoredColumns
         ["elsa_ai_proposals.Payload"] = Assistant("AssistantProposalRecord"),
         ["elsa_ai_audit.Payload"] = Assistant("AssistantAuditEvent"),
 
-        ["elsa_agent_sources_copies.Content"] = Json("EfAgentSources.Json", "AgentSourceContent"),
-        ["elsa_agent_sources_snapshots.Content"] = Json("EfAgentSources.Json", "AgentSourceContent"),
+        ["elsa_agent_sources_copies.Content"] = Json(Baseline, "AgentSourceContent"),
+        ["elsa_agent_sources_snapshots.Content"] = Json(Baseline, "AgentSourceContent"),
 
         ["elsa_activity_management_definitions.ContentAuthority"] = Json(TypedProperties, typeof(ActivityContentAuthority)),
         ["elsa_activity_definition_versions_v2.DescriptorPayloadSource"] = None("The descriptor of an activity is defined by the provider that made it."),

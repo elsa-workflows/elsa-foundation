@@ -11,5 +11,6 @@ internal sealed record AgentSourceHistory(string AgentId, string DraftId, int Sk
 internal sealed class ListAgentSourceHistory(IAgentSourceReader sources) : ApiEndpoint<AgentSourceHistory, IReadOnlyList<AgentSourceRevision>>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "AgentSourcesHistory";
+
     public override Task<IReadOnlyList<AgentSourceRevision>> HandleAsync(AgentSourceHistory request, CancellationToken cancellationToken) => sources.HistoryAsync(request.AgentId, request.DraftId, request.Skip, request.Take, cancellationToken);
 }

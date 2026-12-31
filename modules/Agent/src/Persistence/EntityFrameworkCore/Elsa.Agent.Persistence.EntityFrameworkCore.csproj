@@ -9,7 +9,6 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <ProjectReference Include="../../Core/Elsa.Agent.Core.csproj" />
     <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
     <InternalsVisibleTo Include="Elsa.Agent.Tests" />
   </ItemGroup>

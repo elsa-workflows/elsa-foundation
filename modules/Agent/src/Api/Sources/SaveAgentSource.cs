@@ -17,6 +17,7 @@ internal sealed class SaveAgentSource(IAgentSourceWriter sources) : ApiEndpoint<
         options.BodyMode = EndpointBodyMode.RequiredWithContentType;
         options.StrictTypedParsing = true;
     }
+
     public override Task<AgentSourceDraft> HandleAsync(AgentSourceSave request, CancellationToken cancellationToken) =>
         sources.SaveAsync(request.AgentId, request.DraftId, request.ExpectedRevision, request.Name, request.Content, cancellationToken);
 }
