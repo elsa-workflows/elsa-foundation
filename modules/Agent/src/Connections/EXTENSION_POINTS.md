@@ -2,7 +2,8 @@
 
 `AgentConnectionModelProvider` in [this package](README.md) implements the existing model
 capability/client ports for explicit model profiles. A third-party
-SDK package derives it to reuse scope, revision, allowed-host, schema and request authorization checks.
+SDK package derives it to reuse scope, revision, allowed-host, schema and request authorization checks,
+and registers it with `services.AddAgentModelProvider<TProvider>(providerKey, connectionTypeName)`.
 The concrete SDK client is transient and owned by the returned lease. Do not serialize credentials,
 SDK sessions or clients into published descriptors or native execution state.
 
