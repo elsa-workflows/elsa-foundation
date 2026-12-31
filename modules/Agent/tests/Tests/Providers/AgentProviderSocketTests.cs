@@ -163,6 +163,36 @@ public sealed class AgentProviderSocketTests
         Assert.Empty(target.Requests);
     }
 
+    [Theory]
+    [InlineData("azure-openai", "Fixture refusal")]
+    [InlineData("azure-openai", "")]
+    [InlineData("azure-openai", null)]
+    [InlineData("openai", "Fixture refusal")]
+    [InlineData("openai", "")]
+    [InlineData("openai", null)]
+    public async Task A_streamed_refusal_is_reported_as_filtered_content(string vendor, string? refusal)
+    {
+        using var certificate = Certificate();
+        await using var server = await Server.StartAsync(certificate, async context =>
+        {
+            context.Response.ContentType = "text/event-stream";
+            var chunk = new { id = "chatcmpl-fixture", @object = "chat.completion.chunk", created = 1700000000, model = "fixture-model", choices = new[] { new { index = 0, delta = new { role = "assistant", content = "", refusal }, finish_reason = (string?)null } } };
+            await context.Response.WriteAsync($"data: {JsonSerializer.Serialize(chunk)}\n\ndata: [DONE]\n\n");
+        });
+        var connection = new Resolved(vendor);
+        connection.Values["endpoint"] = server.Address;
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
+        AgentConnectionModelProvider provider = Provider(vendor, new Resolver(connection));
+        provider.ConfigureTransport = handler => Trust(handler, certificate);
+        await using var lease = await provider.OpenAsync(Request(Model(vendor), await provider.GetCapabilitiesAsync(Model(vendor))));
+
+        var updates = new List<ChatResponseUpdate>();
+        await foreach (var update in lease.Client.GetStreamingResponseAsync([new(ChatRole.User, "Fixture brief.")], lease.Options)) updates.Add(update);
+
+        Assert.NotEmpty(updates);
+        Assert.Equal(!string.IsNullOrEmpty(refusal), updates.Any(x => x.FinishReason == ChatFinishReason.ContentFilter));
+    }
+
     private static async Task Success(HttpContext context, string vendor, string mode)
     {
         context.Response.ContentType = "application/json";
