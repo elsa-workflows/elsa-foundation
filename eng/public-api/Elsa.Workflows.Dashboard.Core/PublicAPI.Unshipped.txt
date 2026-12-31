@@ -1,0 +1,249 @@
+#nullable enable
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.IsAvailable.get -> bool
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.QueryBaseCountsAsync(string! tenantId, System.DateTimeOffset asOf, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts!>!
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.StreamCurrentDraftsAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft!>!
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioService
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioService.QueryAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot!>!
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.<Clone>$() -> Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts!
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.ActiveDefinitionCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.ActiveDefinitionCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.Deconstruct(out int ActiveDefinitionCount, out int PublishedDefinitionCount, out int UnpublishedDraftCount) -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.Equals(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts? other) -> bool
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.PublishedDefinitionCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.PublishedDefinitionCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.UnpublishedDraftCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.UnpublishedDraftCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.WorkflowPortfolioBaseCounts(int ActiveDefinitionCount, int PublishedDefinitionCount, int UnpublishedDraftCount) -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioOptions
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioOptions.MaximumConcurrentValidations.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioOptions.MaximumConcurrentValidations.set -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioOptions.WorkflowPortfolioOptions() -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.<Clone>$() -> Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot!
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.ActiveDefinitionCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.ActiveDefinitionCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.Deconstruct(out Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus Status, out System.DateTimeOffset GeneratedAt, out int ActiveDefinitionCount, out int PublishedDefinitionCount, out int UnpublishedDraftCount, out int InvalidDraftCount, out string? ErrorCode) -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.Equals(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot? other) -> bool
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.ErrorCode.get -> string?
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.ErrorCode.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.GeneratedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.GeneratedAt.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.InvalidDraftCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.InvalidDraftCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.PublishedDefinitionCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.PublishedDefinitionCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.Status.get -> Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.Status.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.UnpublishedDraftCount.get -> int
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.UnpublishedDraftCount.init -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.WorkflowPortfolioSnapshot(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus Status, System.DateTimeOffset GeneratedAt, int ActiveDefinitionCount, int PublishedDefinitionCount, int UnpublishedDraftCount, int InvalidDraftCount, string? ErrorCode = null) -> void
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus.Ready = 0 -> Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus
+Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus.Unavailable = 1 -> Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioStatus
+Elsa.Workflows.Dashboard.Core.RunHealth.IWorkflowRunHealthDataSource
+Elsa.Workflows.Dashboard.Core.RunHealth.IWorkflowRunHealthDataSource.IsAvailable.get -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.IWorkflowRunHealthDataSource.QueryAsync(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate?>!
+Elsa.Workflows.Dashboard.Core.RunHealth.IWorkflowRunHealthService
+Elsa.Workflows.Dashboard.Core.RunHealth.IWorkflowRunHealthService.QueryAsync(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot!>!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.Deconstruct(out string! DefinitionId, out int FailedCount) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.DefinitionId.get -> string!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.DefinitionId.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.FailedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.FailedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.WorkflowFailureDefinitionSnapshot(string! DefinitionId, int FailedCount) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.Buckets.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!>!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.Buckets.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.CancelledCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.CancelledCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.Deconstruct(out int StartedCount, out int SucceededCount, out int FailedCount, out int CancelledCount, out int IncompleteCount, out int? IncidentBearingRunCount, out int? IncidentCount, out int RunningCount, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!>! Buckets, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!>! HighestFailureDefinitions) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.FailedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.FailedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.HighestFailureDefinitions.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!>!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.HighestFailureDefinitions.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.IncidentBearingRunCount.get -> int?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.IncidentBearingRunCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.IncidentCount.get -> int?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.IncidentCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.IncompleteCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.IncompleteCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.RunningCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.RunningCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.StartedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.StartedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.SucceededCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.SucceededCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.WorkflowRunHealthAggregate(int StartedCount, int SucceededCount, int FailedCount, int CancelledCount, int IncompleteCount, int? IncidentBearingRunCount, int? IncidentCount, int RunningCount, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!>! Buckets, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!>! HighestFailureDefinitions) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.CancelledCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.CancelledCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.Deconstruct(out System.DateTimeOffset From, out System.DateTimeOffset To, out int StartedCount, out int SucceededCount, out int FailedCount, out int CancelledCount, out int IncompleteCount, out int? IncidentBearingRunCount, out int? IncidentCount) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.FailedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.FailedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.From.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.From.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.IncidentBearingRunCount.get -> int?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.IncidentBearingRunCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.IncidentCount.get -> int?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.IncidentCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.IncompleteCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.IncompleteCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.StartedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.StartedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.SucceededCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.SucceededCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.To.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.To.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.WorkflowRunHealthBucket(System.DateTimeOffset From, System.DateTimeOffset To, int StartedCount, int SucceededCount, int FailedCount, int CancelledCount, int IncompleteCount, int? IncidentBearingRunCount, int? IncidentCount) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.Deconstruct(out int Index, out System.DateTimeOffset From, out System.DateTimeOffset To) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.From.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.From.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.Index.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.Index.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.To.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.To.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.WorkflowRunHealthBucketRange(int Index, System.DateTimeOffset From, System.DateTimeOffset To) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize.Day = 1 -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize.Hour = 0 -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Buckets.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange!>!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Buckets.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Deconstruct(out Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery! Query, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange!>! Buckets) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Query.get -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Query.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.WorkflowRunHealthDataQuery(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery! Query, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange!>! Buckets) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.Bucket.get -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.Bucket.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.Deconstruct(out System.DateTimeOffset From, out System.DateTimeOffset To, out string! TimeZone, out Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize Bucket, out string! TenantId, out bool IncludeTestRuns) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.From.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.From.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.IncludeTestRuns.get -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.IncludeTestRuns.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.TenantId.get -> string!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.TenantId.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.TimeZone.get -> string!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.TimeZone.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.To.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.To.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.WorkflowRunHealthQuery(System.DateTimeOffset From, System.DateTimeOffset To, string! TimeZone, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize Bucket, string! TenantId, bool IncludeTestRuns = false) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.<Clone>$() -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Bucket.get -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Bucket.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Buckets.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!>!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Buckets.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.CancelledCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.CancelledCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Deconstruct(out Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus Status, out System.DateTimeOffset GeneratedAt, out System.DateTimeOffset From, out System.DateTimeOffset To, out string! TimeZone, out Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize Bucket, out bool IncludeTestRuns, out int StartedCount, out int SucceededCount, out int FailedCount, out int CancelledCount, out int IncompleteCount, out int? IncidentBearingRunCount, out int? IncidentCount, out int RunningCount, out decimal FailurePercentage, out decimal? IncidentBearingPercentage, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!>! Buckets, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!>! HighestFailureDefinitions, out string? ErrorCode) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Equals(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot? other) -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.ErrorCode.get -> string?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.ErrorCode.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.FailedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.FailedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.FailurePercentage.get -> decimal
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.FailurePercentage.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.From.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.From.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.GeneratedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.GeneratedAt.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.HighestFailureDefinitions.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!>!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.HighestFailureDefinitions.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncidentBearingPercentage.get -> decimal?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncidentBearingPercentage.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncidentBearingRunCount.get -> int?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncidentBearingRunCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncidentCount.get -> int?
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncidentCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncludeTestRuns.get -> bool
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncludeTestRuns.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncompleteCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.IncompleteCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.RunningCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.RunningCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.StartedCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.StartedCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Status.get -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Status.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.SucceededCount.get -> int
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.SucceededCount.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.TimeZone.get -> string!
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.TimeZone.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.To.get -> System.DateTimeOffset
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.To.init -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.WorkflowRunHealthSnapshot(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus Status, System.DateTimeOffset GeneratedAt, System.DateTimeOffset From, System.DateTimeOffset To, string! TimeZone, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketSize Bucket, bool IncludeTestRuns, int StartedCount, int SucceededCount, int FailedCount, int CancelledCount, int IncompleteCount, int? IncidentBearingRunCount, int? IncidentCount, int RunningCount, decimal FailurePercentage, decimal? IncidentBearingPercentage, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket!>! Buckets, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot!>! HighestFailureDefinitions, string? ErrorCode = null) -> void
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus.Ready = 0 -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus
+Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus.Unavailable = 1 -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthStatus
+Elsa.Workflows.Dashboard.Core.WorkflowDashboardEnumConverter<TEnum>
+Elsa.Workflows.Dashboard.Core.WorkflowDashboardEnumConverter<TEnum>.WorkflowDashboardEnumConverter() -> void
+Elsa.Workflows.Dashboard.Core.WorkflowDashboardQueryException
+Elsa.Workflows.Dashboard.Core.WorkflowDashboardQueryException.WorkflowDashboardQueryException(string! message) -> void
+Elsa.Workflows.Dashboard.Core.WorkflowDashboardRegistration
+const Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.ProviderUnavailable = "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE" -> string!
+const Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.RunsNotPermitted = "WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED" -> string!
+override Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.ToString() -> string!
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.ToString() -> string!
+static Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.operator !=(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts? left, Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts? right) -> bool
+static Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts.operator ==(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts? left, Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts? right) -> bool
+static Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.operator !=(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot? left, Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot? right) -> bool
+static Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot.operator ==(Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot? left, Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowFailureDefinitionSnapshot? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthAggregate? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucket? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthBucketRange? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthDataQuery? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.Unavailable(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthQuery! query, System.DateTimeOffset generatedAt, string! errorCode = "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE") -> Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot!
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.operator !=(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot? right) -> bool
+static Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot.operator ==(Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot? left, Elsa.Workflows.Dashboard.Core.RunHealth.WorkflowRunHealthSnapshot? right) -> bool
+static Elsa.Workflows.Dashboard.Core.WorkflowDashboardRegistration.AddWorkflowDashboard(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Workflows.Dashboard.Core.WorkflowDashboardRegistration.UseWorkflowPortfolioDataSource<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

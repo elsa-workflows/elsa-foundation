@@ -15,7 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Workflows\src\Design\Persistence\EntityFrameworkCore\Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../engine/src/Runtime/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../Retained/Elsa.Workflows.Dashboard.Retained.csproj" />
+    <ProjectReference Include="../../Core/Elsa.Workflows.Dashboard.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

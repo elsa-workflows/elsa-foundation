@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
@@ -99,7 +100,7 @@ internal static class WorkflowPortfolioProviderSmoke
         var source = new EfWorkflowPortfolioDataSource(reopenedDesign, reopenedRuntime,
             new FixedAccessor(tenant), new PayloadSerializer());
         Assert.Equal(new(3, 1, 1), await source.QueryBaseCountsAsync(tenant, AsOf));
-        var drafts = new List<WorkflowDefinitionDraft>();
+        var drafts = new List<IWorkflowDefinitionDraft>();
         await foreach (var draft in source.StreamCurrentDraftsAsync(tenant))
             drafts.Add(draft);
         Assert.Equal(draftId, Assert.Single(drafts).Id);

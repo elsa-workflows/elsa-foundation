@@ -1,4 +1,4 @@
-using Elsa.Workflows.Dashboard.Retained;
+using Elsa.Workflows.Dashboard.Core;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Contracts;

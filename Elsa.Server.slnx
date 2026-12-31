@@ -852,6 +852,7 @@
   </Folder>
   <Folder Name="/modules/Workflows.Dashboard/" />
   <Folder Name="/modules/Workflows.Dashboard/src/">
+    <Project Path="modules/Workflows.Dashboard/src/Core/Elsa.Workflows.Dashboard.Core.csproj" />
     <Project Path="modules/Workflows.Dashboard/src/Retained/Elsa.Workflows.Dashboard.Retained.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows.Dashboard/src/Persistence/">

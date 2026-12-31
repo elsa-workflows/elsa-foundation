@@ -1,3 +1,5 @@
+using Elsa.Workflows.Dashboard.Core.RunHealth;
+using Elsa.Workflows.Dashboard.Core;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -67,7 +69,7 @@ public sealed class WorkflowRunHealthServiceTests
         Assert.Equal(744, source.ObservedQuery?.Buckets.Count);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        await Assert.ThrowsAsync<WorkflowRunHealthQueryException>(async () =>
+        await Assert.ThrowsAsync<WorkflowDashboardQueryException>(async () =>
             await service.QueryAsync(query with { To = Now.AddYears(20) }));
 
         // Twenty years of hours take several megabytes.
@@ -120,7 +122,7 @@ public sealed class WorkflowRunHealthServiceTests
         var source = new AvailableDataSource();
         var service = new WorkflowRunHealthService(source);
 
-        await Assert.ThrowsAsync<WorkflowRunHealthQueryException>(async () =>
+        await Assert.ThrowsAsync<WorkflowDashboardQueryException>(async () =>
             await service.QueryAsync(Query(Now, Now.AddHours(1)) with { TimeZone = timeZone }));
         Assert.Null(source.ObservedQuery);
     }
@@ -142,7 +144,7 @@ public sealed class WorkflowRunHealthServiceTests
         var source = new AvailableDataSource();
         var service = new WorkflowRunHealthService(source);
 
-        await Assert.ThrowsAsync<WorkflowRunHealthQueryException>(async () =>
+        await Assert.ThrowsAsync<WorkflowDashboardQueryException>(async () =>
             await service.QueryAsync(Query(Now, Now.AddHours(1)) with { TenantId = "" }));
         Assert.Null(source.ObservedQuery);
     }
@@ -155,11 +157,11 @@ public sealed class WorkflowRunHealthServiceTests
         public bool IsAvailable => true;
         public WorkflowRunHealthDataQuery? ObservedQuery { get; private set; }
 
-        public ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
+        public Task<WorkflowRunHealthAggregate?> QueryAsync(
             WorkflowRunHealthDataQuery query, CancellationToken cancellationToken = default)
         {
             ObservedQuery = query;
-            return ValueTask.FromResult<WorkflowRunHealthAggregate?>(aggregate ?? new(0, 0, 0, 0, 0, 0, 0, 0, [], []));
+            return Task.FromResult<WorkflowRunHealthAggregate?>(aggregate ?? new(0, 0, 0, 0, 0, 0, 0, 0, [], []));
         }
     }
 }

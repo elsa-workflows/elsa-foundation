@@ -1,3 +1,5 @@
+using Elsa.Workflows.Dashboard.Core.RunHealth;
+using Elsa.Workflows.Dashboard.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,18 +79,34 @@ public sealed class RetainedWorkflowRunHealthDataSourceTests
         Assert.Equal(WorkflowRunHealthStatus.Ready, empty.Status);
     }
 
-    [Fact]
-    public void Is_available_in_a_shell_with_a_retained_run_source()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_health_requires_both_retained_runs_and_inspection_access(bool useShell)
     {
         var services = new ServiceCollection();
-        new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
-        using var without = services.BuildServiceProvider();
-        services.AddScoped<IWorkflowRetainedRunSource>(_ => new Runs([]));
-        services.AddScoped<IActivityInspectionContextAsync>(_ => new Inspection(null));
-        using var with = services.BuildServiceProvider();
+        if (useShell)
+            new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+        else
+            services.AddWorkflowDashboard();
 
-        Assert.False(without.CreateScope().ServiceProvider.GetRequiredService<IWorkflowRunHealthDataSource>().IsAvailable);
-        Assert.True(with.CreateScope().ServiceProvider.GetRequiredService<IWorkflowRunHealthDataSource>().IsAvailable);
+        await AssertAvailabilityAsync(false);
+        services.AddScoped<IWorkflowRetainedRunSource>(_ => new Runs([Run("visible", WorkflowExecutionStatus.Faulted, From)]));
+        await AssertAvailabilityAsync(false);
+        services.AddScoped<IActivityInspectionContextAsync>(_ => new Inspection(null));
+        await AssertAvailabilityAsync(true);
+
+        async Task AssertAvailabilityAsync(bool expected)
+        {
+            await using var provider = services.BuildServiceProvider(validateScopes: true);
+            await using var scope = provider.CreateAsyncScope();
+            var reader = Assert.Single(scope.ServiceProvider.GetServices<IWorkflowRunHealthDataSource>());
+            Assert.Equal(expected, reader.IsAvailable);
+            var service = scope.ServiceProvider.GetRequiredService<IWorkflowRunHealthService>();
+            var snapshot = await service.QueryAsync(Query());
+            Assert.Equal(expected ? WorkflowRunHealthStatus.Ready : WorkflowRunHealthStatus.Unavailable, snapshot.Status);
+            Assert.Equal(expected ? 1 : 0, snapshot.FailedCount);
+        }
     }
 
     [Fact]
@@ -123,7 +141,7 @@ public sealed class RetainedWorkflowRunHealthDataSourceTests
     {
         var runs = Enumerable.Repeat<WorkflowExecutionState?>(null, 100_001);
 
-        await Assert.ThrowsAsync<WorkflowRunHealthQueryException>(async () => await QueryAsync(runs));
+        await Assert.ThrowsAsync<WorkflowDashboardQueryException>(async () => await QueryAsync(runs));
     }
 
     private static async Task<WorkflowRunHealthAggregate> QueryAsync(IEnumerable<WorkflowExecutionState?> runs,

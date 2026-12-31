@@ -1,10 +1,31 @@
+using Elsa.Events.Core.Contracts;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Dashboard.Core.RunHealth;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
-namespace Elsa.Workflows.Dashboard.Retained;
+namespace Elsa.Workflows.Dashboard.Core;
 
-/// <summary>Selects the reader used by the workflow portfolio.</summary>
-public static class WorkflowPortfolioRegistration
+public static class WorkflowDashboardRegistration
 {
+    /// <summary>Registers scoped portfolio and run health queries without HTTP or shell services.</summary>
+    public static IServiceCollection AddWorkflowDashboard(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddOptions<WorkflowPortfolioOptions>();
+        services.TryAddScoped<IWorkflowPortfolioDataSource, UnavailableWorkflowPortfolioDataSource>();
+        services.TryAddScoped<IWorkflowPortfolioService>(provider => new WorkflowPortfolioService(
+            provider.GetRequiredService<IWorkflowPortfolioDataSource>(),
+            provider.GetService<IInlineEventPublisher>(),
+            provider.GetRequiredService<IOptions<WorkflowPortfolioOptions>>().Value,
+            provider.GetService<TimeProvider>()));
+        services.TryAddScoped<IWorkflowRunHealthDataSource, RetainedWorkflowRunHealthDataSource>();
+        services.TryAddScoped<IWorkflowRunHealthService, WorkflowRunHealthService>();
+        return services;
+    }
+
     /// <summary>
     /// Selects one scoped reader. Repeating the same selection has no effect. Only the built-in
     /// unavailable reader may be replaced. Keyed readers are independent of this choice.

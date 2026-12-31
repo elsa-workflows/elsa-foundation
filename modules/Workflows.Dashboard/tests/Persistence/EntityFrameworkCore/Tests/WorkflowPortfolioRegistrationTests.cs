@@ -1,5 +1,7 @@
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Dashboard.Core;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;
@@ -46,7 +48,7 @@ public sealed class WorkflowPortfolioRegistrationTests
     public void The_EF_reader_replaces_the_unavailable_default_and_is_shared_within_its_scope()
     {
         var services = WithOwnedContexts();
-        new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+        services.AddWorkflowDashboard();
         using (var original = services.BuildServiceProvider())
         using (var scope = original.CreateScope())
             Assert.False(scope.ServiceProvider.GetRequiredService<IWorkflowPortfolioDataSource>().IsAvailable);
@@ -84,7 +86,7 @@ public sealed class WorkflowPortfolioRegistrationTests
     {
         var services = WithOwnedContexts();
         if (includeFallback)
-            new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+            services.AddWorkflowDashboard();
         services.AddScoped<IWorkflowPortfolioDataSource>(_ => throw new NotSupportedException("Do not instantiate readers during registration."));
 
         AssertRefusedWithoutMutation(services);

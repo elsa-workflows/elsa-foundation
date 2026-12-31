@@ -1,5 +1,6 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tests;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
@@ -77,7 +78,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
         SeedDraft("a-current", "alpha", AsOf.AddHours(1));
         SeedDraft("deleted-current", "deleted", AsOf.AddHours(3));
 
-        var drafts = new List<WorkflowDefinitionDraft>();
+        var drafts = new List<IWorkflowDefinitionDraft>();
         await foreach (var draft in Source().StreamCurrentDraftsAsync(Tenant))
             drafts.Add(draft);
 
@@ -111,7 +112,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
         row.DefinitionIdHash = EfRelationalIdentity.Hash("different-definition");
         await runtime.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf));
     }
 
     [Fact]
@@ -121,7 +122,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
         await design.Database.ExecuteSqlRawAsync(
             "UPDATE elsa_workflow_definitions_v2 SET IdSearchKey = '|000041'");
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().QueryBaseCountsAsync(Tenant, AsOf));
     }
 
     [Fact]
@@ -155,7 +156,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
             new FixedAccessor(PersistenceAccessContext.Global),
             PayloadSerializer);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.QueryBaseCountsAsync(Tenant, AsOf).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.QueryBaseCountsAsync(Tenant, AsOf));
     }
 
     private EfWorkflowPortfolioDataSource Source() => new(
