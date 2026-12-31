@@ -41,7 +41,19 @@ internal sealed class DefaultSecretValueResolver(
     private const int SqliteBusy = 5;
     private const int SqliteLocked = 6;
 
-    public async ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default)
+    public Task<ResolvedSecret> ResolveAsync(
+        string tenantId, SecretReference reference, CancellationToken cancellationToken = default) =>
+        ResolveAsync(tenantId, reference, expectedOwnerId: null, cancellationToken);
+
+    public Task<ResolvedSecret> ResolveOwnedAsync(
+        string tenantId, string name, string ownerId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
+        return ResolveAsync(tenantId, new SecretReference(name), ownerId, cancellationToken);
+    }
+
+    private async Task<ResolvedSecret> ResolveAsync(
+        string tenantId, SecretReference reference, string? expectedOwnerId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         if (!nameValidator.IsValid(reference.Name, out var nameError))
@@ -60,6 +72,10 @@ internal sealed class DefaultSecretValueResolver(
             cancellationToken.ThrowIfCancellationRequested();
             return await ReadFailureAsync(tenantId, reference.Name, exception, "Secret metadata could not be read.", "Secret metadata is unusable.", cancellationToken);
         }
+
+        // Check the record that supplies the payload. A separate name lookup could see a replacement.
+        if (expectedOwnerId is not null && (secret?.OwnerId != expectedOwnerId || secret.TenantId != tenantId))
+            return await FailureAsync(tenantId, reference.Name, SecretResolutionFailureCode.NotFound, "Secret not found.", cancellationToken);
 
         var decision = SecretLifecyclePolicy.EvaluateRuntimeResolution(secret, reference);
 
@@ -96,12 +112,12 @@ internal sealed class DefaultSecretValueResolver(
         }
     }
 
-    private ValueTask<ResolvedSecret> ReadFailureAsync(string tenantId, string name, Exception exception, string outageError, string unusableError, CancellationToken cancellationToken) =>
+    private Task<ResolvedSecret> ReadFailureAsync(string tenantId, string name, Exception exception, string outageError, string unusableError, CancellationToken cancellationToken) =>
         IsOutage(exception)
             ? FailureAsync(tenantId, name, SecretResolutionFailureCode.StoreUnavailable, outageError, cancellationToken)
             : FailureAsync(tenantId, name, SecretResolutionFailureCode.CorruptState, unusableError, cancellationToken);
 
-    private async ValueTask<ResolvedSecret> FailureAsync(string tenantId, string? name, SecretResolutionFailureCode code, string error, CancellationToken cancellationToken)
+    private async Task<ResolvedSecret> FailureAsync(string tenantId, string? name, SecretResolutionFailureCode code, string error, CancellationToken cancellationToken)
     {
         await audit.RecordAsync(tenantId, "resolve", name ?? "", "failed", code.ToString(), cancellationToken);
         return ResolvedSecret.Failure(code, error);

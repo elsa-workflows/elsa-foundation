@@ -1501,7 +1501,7 @@
   "shape|Elsa.PacedCalls.Api.PacedCallsJsonContext|System.String": "3b95e732ea3bb8d19b4275603123bb6be3bbc7d4aafc5b35838deecbc31aec2a",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Management.CreateSecretRequest": "3dbbbb98060745f6920f49d98d171083a216cf5ee14ea59a3bf0e6ec06aa41b6",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Scopes.SecretScopeDescriptor": "c542a45fc239367ab47a1f6c84613c2ef055a94b4c278afeef49f95200cb8e2d",
-  "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.SecretMetadata": "5fe7bfaa5c738a50793f6de8a1536f4f3a67372e5dcab812a12aecdfed10fda9",
+  "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.SecretMetadata": "83cd45cdb064c60cff8e96fbf484c9653097ee0b78978709e68dea9f24dd121c",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.SecretStatus": "2cd8770c84dc172ef413e02547dafbf36dfb04feb34415abaf94fc6dcc2351fc",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Stores.SecretStoreCapabilities": "531f68bd488ddd2e53b6cfd19904bd383b255b1aef359720851f980f7e08a947",
   "shape|Elsa.Secrets.SecretsJsonContext|Elsa.Secrets.Core.Stores.SecretStoreDescriptor": "8c2061882e3daf081bcc1bad3ea790c2c0e73635a4901cc48b97c071374e06b5",

@@ -40,7 +40,7 @@ Elsa.Integrations.Sdk.Testing.InMemoryHttpConnectionApplicator.LastApplied.get -
 Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver
 Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.Add(string! tenantId, string! name, string! value) -> void
 Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.InMemorySecretValueResolver() -> void
-Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.ResolveAsync(string! tenantId, Elsa.Secrets.Core.SecretReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Secrets.Core.Resolution.ResolvedSecret!>
+Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.ResolveAsync(string! tenantId, Elsa.Secrets.Core.SecretReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Secrets.Core.Resolution.ResolvedSecret!>!
 Elsa.Integrations.Sdk.Testing.InMemorySecretValueResolver.ResolveCount.get -> int
 Elsa.Integrations.Sdk.Testing.RecordedHttpRequest
 Elsa.Integrations.Sdk.Testing.RecordedHttpRequest.Authorization.get -> System.Net.Http.Headers.AuthenticationHeaderValue?

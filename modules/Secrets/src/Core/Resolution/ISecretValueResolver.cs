@@ -8,5 +8,16 @@ namespace Elsa.Secrets.Core.Resolution;
 /// </summary>
 public interface ISecretValueResolver
 {
-    ValueTask<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default);
+    Task<ResolvedSecret> ResolveAsync(string tenantId, SecretReference reference, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resolve a managed field only when the same record supplying its value belongs to the expected owner.
+    /// A resolver supporting only ordinary name references cannot establish ownership.
+    /// </summary>
+    Task<ResolvedSecret> ResolveOwnedAsync(
+        string tenantId, string name, string ownerId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(ResolvedSecret.Failure(SecretResolutionFailureCode.NotFound, "Secret not found."));
+    }
 }

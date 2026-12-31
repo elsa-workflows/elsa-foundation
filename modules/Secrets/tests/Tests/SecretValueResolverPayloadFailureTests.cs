@@ -147,8 +147,43 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
         Assert.Equal(1, _store.Reads);
     }
 
-    /// <summary>Seeds an active secret in <paramref name="storeName"/>, then resolves it.</summary>
-    private async Task<ResolvedSecret> ResolveAsync(string storeName, string? protectedValue = null, CancellationToken cancellationToken = default)
+    [Fact]
+    public async Task A_managed_read_returns_the_current_value_and_owner_from_the_same_record()
+    {
+        const string ownerId = "original-owner";
+        await SeedAsync(FailingSecretStore.Name, ownerId: ownerId);
+        _store.Payload = SecretPayload.FromValue("current-value");
+
+        var result = await _resolver.ResolveOwnedAsync(TenantId, SecretName, ownerId);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("current-value", result.Value);
+        Assert.Equal(ownerId, result.Metadata?.OwnerId);
+        Assert.Equal(1, _store.Reads);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("another-owner")]
+    public async Task A_managed_read_checks_ownership_before_opening_the_payload(string? ownerId)
+    {
+        await SeedAsync(FailingSecretStore.Name, ownerId: ownerId);
+
+        var result = await _resolver.ResolveOwnedAsync(TenantId, SecretName, "original-owner");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(SecretResolutionFailureCode.NotFound, result.FailureCode);
+        Assert.Equal(0, _store.Reads);
+    }
+
+    private async Task<ResolvedSecret> ResolveAsync(
+        string storeName, string? protectedValue = null, CancellationToken cancellationToken = default)
+    {
+        await SeedAsync(storeName, protectedValue);
+        return await _resolver.ResolveAsync(TenantId, new SecretReference(SecretName), cancellationToken);
+    }
+
+    private async Task SeedAsync(string storeName, string? protectedValue = null, string? ownerId = null)
     {
         var payload = new SecretPayload();
         if (protectedValue is not null)
@@ -157,14 +192,13 @@ public sealed class SecretValueResolverPayloadFailureTests : IAsyncDisposable
         await _provider.GetRequiredService<ISecretRecordStore>().TryAddAsync(new Secret
         {
             Id = $"{TenantId}:{SecretName}",
+            OwnerId = ownerId,
             TenantId = TenantId,
             Name = SecretName,
             DisplayName = SecretName,
             StoreName = storeName,
             Versions = [new SecretVersion { Version = 1, Payload = payload }]
         }, CancellationToken.None);
-
-        return await _resolver.ResolveAsync(TenantId, new SecretReference(SecretName), cancellationToken);
     }
 
     private static void AssertFailed(ResolvedSecret resolved, SecretResolutionFailureCode code)
