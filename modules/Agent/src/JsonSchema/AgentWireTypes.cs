@@ -3,8 +3,6 @@ using Elsa.Primitives.Models;
 
 namespace Elsa.Agent.JsonSchema;
 
-internal sealed record AgentJsonMember(string Name, string Alias, CollectionKind Collection, bool Required, bool Nullable);
-
 // Schema validity and conversion into Elsa's declared CLR boundary are separate requirements.
 // Match the ordinary activity hydrator's System.Text.Json conversion; never normalize the accepted JSON.
 internal static class AgentWireTypes
@@ -16,7 +14,7 @@ internal static class AgentWireTypes
         var problems = new List<AgentSchemaProblem>();
         foreach (var member in members)
         {
-            var path = AgentSchemaValidator.Path("$", member.Name);
+            var path = AgentJsonPath.Append("$", member.Name);
             if (!value.TryGetProperty(member.Name, out var field))
             {
                 if (member.Required) problems.Add(new(path, "agent.value.required", "A required business member is absent."));
@@ -58,8 +56,11 @@ internal static class AgentWireTypes
         catch (OverflowException) { return false; }
     }
 
+    /// <summary>Whether the type accepts every JSON value, null included.</summary>
+    internal static bool IsAnyJson(string alias) => alias is TypeAliasConvention.AnyAlias or "JsonElement" or "System.Text.Json.JsonElement";
+
     private static bool CanConvertItem(JsonElement item, string alias) =>
         item.ValueKind == JsonValueKind.Null
-            ? alias is TypeAliasConvention.AnyAlias or "JsonElement" or "System.Text.Json.JsonElement"
+            ? IsAnyJson(alias)
             : CanConvert(item, alias, CollectionKind.Single);
 }

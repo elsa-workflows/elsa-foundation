@@ -1,5 +1,5 @@
 using Elsa.Agent.Connections;
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.ModelClients;
 using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;

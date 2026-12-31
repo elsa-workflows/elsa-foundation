@@ -1,6 +1,6 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 
-/** The provider key agent definitions are authored with (Elsa.Agent.Core AgentRuntimeIds.ProviderKey). */
+/** The provider key agent definitions are authored with (Elsa.Agent.Design AgentRuntimeIds.ProviderKey). */
 export const agentProviderKey = "elsa.agent";
 
 // Generic activity design API (capability elsa.api.activity-design v1); this module adds no second catalog.

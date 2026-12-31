@@ -1,5 +1,5 @@
 /**
- * The agent implementation payload (Elsa.Agent.Core AgentManifest), in web casing. The generic
+ * The agent implementation payload (Elsa.Agent.Design AgentManifest), in web casing. The generic
  * activity contract owns the public inputs and results; this payload holds only implementation settings. The form
  * patches the saved payload member by member, so anything it does not edit (or cannot read) is kept as saved.
  */
@@ -13,7 +13,7 @@ export interface AgentManifest {
   allowContinuity?: boolean;
 }
 
-/** Published bounds the server enforces (AgentActivityProvider and AgentTurnLimits). */
+/** Published bounds the server enforces (AgentManifestReader and AgentTurnLimits). */
 export const agentBounds = {
   instructionsLength: 32_768,
   modelCalls: { minimum: 1, maximum: 32, default: 8 },

@@ -1,4 +1,4 @@
-using Elsa.Agent.Core;
+using Elsa.Agent.Core.ModelClients;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
