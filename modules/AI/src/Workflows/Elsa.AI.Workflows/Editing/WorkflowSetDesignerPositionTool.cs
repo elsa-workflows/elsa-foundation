@@ -24,7 +24,7 @@ internal sealed class WorkflowSetDesignerPositionTool(IAssistantToolAuthorizer a
     {
         ModuleId = WorkflowAssistantSnapshot.ModuleId, ContractVersion = "1", ExecutionLocation = AssistantExecutionLocation.ClientWorkingState,
         ResultType = ResultType, ResultSchemaVersion = "1", ResultRendererId = "workflows.assistant.layout-result",
-        DisclosureSourceId = "workflows.context"
+        DisclosureSourceId = WorkflowDraftContextProvider.SourceId
     };
 
     public AssistantToolDescriptor Descriptor => Contract;

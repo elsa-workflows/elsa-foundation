@@ -24,6 +24,11 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
 {
     public const string ToolName = "workflow_apply_operation_batch";
     public const string RendererId = "assistant.workflows.batch-result";
+    public const string ResultType = "workflows.batch-result";
+
+    /// <summary>The schema of the frozen batch that the editor applies.</summary>
+    public const string SchemaVersion = "1";
+
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     // Static so the context source can report the same host decision the engine applies to this tool's advertisement.
@@ -31,12 +36,12 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
         "Proposes one reviewed Operation Batch for the exact open workflow working draft: add catalog activities into an explicit scope and slot, " +
         "set the root, move, set declared inputs (literal or a visible Secret Reference), update the display name, description or start setting, " +
         "remove, connect and disconnect. All operations apply together or not at all, as one Undo step. Does not save or publish.",
-        AssistantToolMutability.Mutating, AssistantRisk.ReviewRequired, WorkflowOperationBatch.InputSchema,
+        AssistantToolMutability.Mutating, AssistantRisk.ReviewRequired, WorkflowBatchSchema.Json,
         ["workflows/design:manage"], ["/workflows"])
     {
         ModuleId = WorkflowAssistantSnapshot.ModuleId, ContractVersion = "1", ExecutionLocation = AssistantExecutionLocation.ClientWorkingState,
-        ResultType = WorkflowOperationBatch.ResultType, ResultSchemaVersion = "1", ResultRendererId = RendererId,
-        DisclosureSourceId = "workflows.context"
+        ResultType = ResultType, ResultSchemaVersion = "1", ResultRendererId = RendererId,
+        DisclosureSourceId = WorkflowDraftContextProvider.SourceId
     };
 
     public AssistantToolDescriptor Descriptor => Contract;
@@ -73,17 +78,21 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
         try { arguments = JsonSerializer.SerializeToElement(invocation.Arguments, JsonOptions); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or JsonException)
         {
-            return Failure(WorkflowOperationBatch.SchemaInvalid, "The batch arguments must be JSON. The whole batch was refused and nothing changed.", 400);
+            return Failure(WorkflowBatchRefusedException.SchemaInvalid, "The batch arguments must be JSON. The whole batch was refused and nothing changed.", 400);
         }
-        var (operations, parseFailure) = WorkflowOperationBatch.Parse(arguments);
-        if (parseFailure is not null) return Failure(parseFailure);
-
-        // The catalog is read fresh from its owner for this preparation, never taken from the (possibly truncated) disclosure.
-        var catalog = WorkflowOperationBatch.NeedsCatalog(operations!) ? await WorkflowActivityCatalog.ReadAsync(catalogs, cancellationToken, logger) : null;
-        var (prepared, failure) = WorkflowOperationBatch.Validate(operations!, snapshot, catalog);
-        if (failure is not null) return Failure(failure);
-        return AssistantResult<AssistantToolPreparation>.Success(new(snapshot.Target, prepared!.Arguments, prepared.Risk,
-            new(WorkflowOperationBatch.ResultType, "1", prepared.Preview), RequiresApproval: true) { Client = snapshot.Client });
+        try
+        {
+            var operations = WorkflowBatchParser.Parse(arguments);
+            // The catalog is read fresh from its owner for this preparation, never taken from the (possibly truncated) disclosure.
+            var catalog = WorkflowBatchPreparation.NeedsCatalog(operations) ? await WorkflowActivityCatalog.ReadAsync(catalogs, cancellationToken, logger) : null;
+            var prepared = WorkflowBatchPreparation.Prepare(operations, snapshot, catalog);
+            return AssistantResult<AssistantToolPreparation>.Success(new(snapshot.Target, prepared.Arguments, prepared.Risk,
+                new(ResultType, "1", prepared.Preview), RequiresApproval: true) { Client = snapshot.Client });
+        }
+        catch (WorkflowBatchRefusedException refused)
+        {
+            return Failure(refused.Code, refused.Message, refused.Status);
+        }
     }
 
     public Task<AssistantResult<AssistantToolResult>> ExecuteAsync(AssistantPreparedToolInvocation invocation, CancellationToken cancellationToken = default)
@@ -106,7 +115,7 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
             before.ModuleId != after.ModuleId || before.ResourceType != after.ResourceType || before.ResourceId != after.ResourceId ||
             string.IsNullOrWhiteSpace(after.Revision) || after.Revision == before.Revision || after.Revision.Length > 256 ||
             invocation.Client != acknowledgement.Client || invocation.ApprovalDigest != acknowledgement.ApprovalDigest ||
-            payload is not { TypeId: WorkflowOperationBatch.ResultType, SchemaVersion: "1" } || data.ValueKind != JsonValueKind.Object ||
+            payload is not { TypeId: ResultType, SchemaVersion: "1" } || data.ValueKind != JsonValueKind.Object ||
             !data.TryGetProperty("observed", out var observed) || observed.ValueKind != JsonValueKind.True ||
             WorkflowAssistantSnapshot.Text(data, "revision") != after.Revision || WorkflowAssistantSnapshot.Text(data, "baseRevision") != before.Revision ||
             !data.TryGetProperty("appliedCount", out var count) || count.ValueKind != JsonValueKind.Number || !count.TryGetInt32(out var applied) || applied != frozen.Length ||
@@ -118,7 +127,7 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
                 "The editor did not confirm the exact approved batch in local working state.", 409));
         // The admitted result carries the server's own review labels, never the client's account of them.
         var preview = invocation.Preview.Data;
-        var admitted = new AssistantPayload(WorkflowOperationBatch.ResultType, "1", JsonSerializer.SerializeToElement(new
+        var admitted = new AssistantPayload(ResultType, "1", JsonSerializer.SerializeToElement(new
         {
             revision = after.Revision, baseRevision = before.Revision, appliedCount = applied, addedNodeIds, undoToken, observed = true,
             historyEntry = true, risk = WorkflowAssistantSnapshot.Text(preview, "risk"),
@@ -134,7 +143,4 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
 
     private static AssistantResult<AssistantToolPreparation> Failure(string code, string message, int status)
         => AssistantResult<AssistantToolPreparation>.Failure(code, message, status);
-
-    private static AssistantResult<AssistantToolPreparation> Failure(WorkflowOperationBatch.Failure failure)
-        => AssistantResult<AssistantToolPreparation>.Failure(failure.Code, failure.Message, failure.Status);
 }

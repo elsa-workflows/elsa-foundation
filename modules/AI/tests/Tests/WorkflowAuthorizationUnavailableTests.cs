@@ -182,8 +182,8 @@ public sealed class WorkflowAuthorizationUnavailableTests
         internal SwitchableOwner Owner { get; } = new();
         internal IServiceProvider Services => scope.ServiceProvider;
         internal AssistantSession Session { get; private set; } = null!;
-        internal DefaultWorkflowAssistantContextProvider Source =>
-            Services.GetServices<IAssistantContextProvider>().OfType<DefaultWorkflowAssistantContextProvider>().Single();
+        internal WorkflowDraftContextProvider Source =>
+            Services.GetServices<IAssistantContextProvider>().OfType<WorkflowDraftContextProvider>().Single();
 
         private Fixture(Action<IServiceCollection>? configure)
         {

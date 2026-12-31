@@ -141,6 +141,7 @@ Elsa.AI.Core.Capabilities.IAssistantCapabilityCatalog
 Elsa.AI.Core.Capabilities.IAssistantCapabilityCatalog.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Capabilities.AssistantCapability!>!>!
 Elsa.AI.Core.Capabilities.IAssistantCapabilityProvider
 Elsa.AI.Core.Capabilities.IAssistantCapabilityProvider.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Core.Capabilities.AssistantCapability!>!>
+Elsa.AI.Core.Context.AssistantContextAdmission
 Elsa.AI.Core.Context.AssistantContextAttachment
 Elsa.AI.Core.Context.AssistantContextAttachment.<Clone>$() -> Elsa.AI.Core.Context.AssistantContextAttachment!
 Elsa.AI.Core.Context.AssistantContextAttachment.AssistantContextAttachment(string! Id, string! Source, string? SourceId, string! Label, string! ContentType, Elsa.AI.Core.Context.AssistantContextSensitivity Sensitivity, string! Scope, string! Summary, System.Text.Json.JsonElement? Content, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! References) -> void
@@ -1910,6 +1911,8 @@ static Elsa.AI.Core.Audit.AssistantAuditQueryResult.operator !=(Elsa.AI.Core.Aud
 static Elsa.AI.Core.Audit.AssistantAuditQueryResult.operator ==(Elsa.AI.Core.Audit.AssistantAuditQueryResult? left, Elsa.AI.Core.Audit.AssistantAuditQueryResult? right) -> bool
 static Elsa.AI.Core.Capabilities.AssistantCapability.operator !=(Elsa.AI.Core.Capabilities.AssistantCapability? left, Elsa.AI.Core.Capabilities.AssistantCapability? right) -> bool
 static Elsa.AI.Core.Capabilities.AssistantCapability.operator ==(Elsa.AI.Core.Capabilities.AssistantCapability? left, Elsa.AI.Core.Capabilities.AssistantCapability? right) -> bool
+static Elsa.AI.Core.Context.AssistantContextAdmission.AsAdmitted(this Elsa.AI.Core.Context.AssistantContextSensitivity caller) -> Elsa.AI.Core.Context.AssistantContextSensitivity
+static Elsa.AI.Core.Context.AssistantContextAdmission.FindActiveAsync(this Elsa.AI.Core.Sessions.IAssistantSessionService! sessions, string! sessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Sessions.AssistantSession?>!
 static Elsa.AI.Core.Context.AssistantContextAttachment.operator !=(Elsa.AI.Core.Context.AssistantContextAttachment? left, Elsa.AI.Core.Context.AssistantContextAttachment? right) -> bool
 static Elsa.AI.Core.Context.AssistantContextAttachment.operator ==(Elsa.AI.Core.Context.AssistantContextAttachment? left, Elsa.AI.Core.Context.AssistantContextAttachment? right) -> bool
 static Elsa.AI.Core.Context.AssistantContextContribution.operator !=(Elsa.AI.Core.Context.AssistantContextContribution? left, Elsa.AI.Core.Context.AssistantContextContribution? right) -> bool

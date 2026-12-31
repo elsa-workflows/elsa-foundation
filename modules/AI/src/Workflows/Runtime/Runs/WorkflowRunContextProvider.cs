@@ -30,7 +30,7 @@ internal sealed class WorkflowRunContextProvider(
     {
         var callers = request.CallerAttachments.Where(item => item.ContentType == WorkflowRunContext.RunKind).ToArray();
         if (callers.Length == 0) return new([], []);
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var attachments = new List<AssistantContextAttachment>();
         var diagnostics = new List<AssistantContributionDiagnostic>();
@@ -51,7 +51,7 @@ internal sealed class WorkflowRunContextProvider(
             if (Refusal(read.Outcome) is { } refusal) diagnostics.Add(refusal);
             else
             {
-                var attachment = WorkflowRunContext.Attachment(read.Run!, reference.ActivityExecutionId, Admitted(caller.Sensitivity), reference.Client);
+                var attachment = WorkflowRunContext.Attachment(read.Run!, reference.ActivityExecutionId, caller.Sensitivity.AsAdmitted(), reference.Client);
                 var same = attachments.FirstOrDefault(item => item.Id == attachment.Id);
                 if (same is null) attachments.Add(attachment);
                 else if (same.Target != attachment.Target) diagnostics.Add(new(Descriptor.Id, "assistant.workflow.run_context_invalid", "One Run is referenced with two selections.", true));
@@ -63,7 +63,7 @@ internal sealed class WorkflowRunContextProvider(
 
     public async ValueTask<AssistantContextContribution> AdmitDisclosureAsync(AssistantContextDisclosureRequest request, CancellationToken cancellationToken = default)
     {
-        var session = await FindSessionAsync(request.SessionId, cancellationToken);
+        var session = await sessions.FindActiveAsync(request.SessionId, cancellationToken);
         if (session is null) return SessionDenied();
         var inspection = WorkflowRunContext.Inspection(inspections);
         var projection = new List<AssistantContextAttachment>();
@@ -109,19 +109,6 @@ internal sealed class WorkflowRunContextProvider(
         WorkflowRunContext.Outcome.ActivityNotFound => new(Descriptor.Id, WorkflowRunContext.ActivityNotFoundCode, WorkflowRunContext.ActivityNotFoundMessage, true),
         _ => new(Descriptor.Id, WorkflowRunContext.UnavailableCode, WorkflowRunContext.UnavailableMessage, true) { OwnerUnavailable = true }
     };
-
-    // A caller classification can restrict module-owned data; it cannot certify prior redaction.
-    private static AssistantContextSensitivity Admitted(AssistantContextSensitivity caller) =>
-        caller == AssistantContextSensitivity.SecretRedacted ? AssistantContextSensitivity.Secret :
-        caller < AssistantContextSensitivity.Internal ? AssistantContextSensitivity.Internal : caller;
-
-    private async Task<AssistantSession?> FindSessionAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var session = await sessions.FindAsync(sessionId, cancellationToken);
-        return session is { Status: AssistantSessionStatus.Active } && !string.IsNullOrWhiteSpace(session.ActorId)
-            && !string.IsNullOrWhiteSpace(session.TenantId) && (session.ExpiresAt is null || session.ExpiresAt > DateTimeOffset.UtcNow) ? session : null;
-    }
 
     private AssistantContextContribution SessionDenied() => new([], [new(Descriptor.Id, "assistant.workflow.session_denied",
         "A current workflow session with an authenticated actor and tenant is required.", true)]);
