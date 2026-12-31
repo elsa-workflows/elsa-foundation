@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Dashboard.Core.Portfolio;
 
 internal sealed class WorkflowPortfolioService(
     IWorkflowPortfolioDataSource dataSource,
-    IInlineEventPublisher eventPublisher,
+    IInlineEventPublisher? eventPublisher,
     WorkflowPortfolioOptions options,
     TimeProvider? timeProvider = null) : IWorkflowPortfolioService
 {
@@ -25,6 +25,8 @@ internal sealed class WorkflowPortfolioService(
         if (!dataSource.IsAvailable)
             return new(WorkflowPortfolioStatus.Unavailable, generatedAt, 0, 0, 0, 0, "WORKFLOW_PORTFOLIO_PROVIDER_UNAVAILABLE");
 
+        var publisher = eventPublisher ?? throw new InvalidOperationException(
+            $"Register {nameof(IInlineEventPublisher)} to validate workflow portfolio drafts.");
         var counts = await dataSource.QueryBaseCountsAsync(tenantId, generatedAt, cancellationToken).ConfigureAwait(false);
         var invalid = 0;
         await Parallel.ForEachAsync(
@@ -36,7 +38,7 @@ internal sealed class WorkflowPortfolioService(
             },
             async (draft, validationCancellationToken) =>
             {
-                var errors = await eventPublisher.TryDeriveValidationErrorsAsync(draft, validationCancellationToken)
+                var errors = await publisher.TryDeriveValidationErrorsAsync(draft, validationCancellationToken)
                     .ConfigureAwait(false);
                 if (errors.Any(error => !string.Equals(error.Severity, ValidationSeverities.Warning, StringComparison.Ordinal)))
                     Interlocked.Increment(ref invalid);

@@ -2,7 +2,7 @@
 Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource
 Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.IsAvailable.get -> bool
 Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.QueryBaseCountsAsync(string! tenantId, System.DateTimeOffset asOf, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts!>!
-Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.StreamCurrentDraftsAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft!>!
+Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioDataSource.StreamCurrentDraftsAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft!>!
 Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioService
 Elsa.Workflows.Dashboard.Core.Portfolio.IWorkflowPortfolioService.QueryAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioSnapshot!>!
 Elsa.Workflows.Dashboard.Core.Portfolio.WorkflowPortfolioBaseCounts

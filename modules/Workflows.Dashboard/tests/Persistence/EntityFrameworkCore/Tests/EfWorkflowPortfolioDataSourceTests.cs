@@ -1,5 +1,6 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Tests;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
@@ -77,7 +78,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
         SeedDraft("a-current", "alpha", AsOf.AddHours(1));
         SeedDraft("deleted-current", "deleted", AsOf.AddHours(3));
 
-        var drafts = new List<WorkflowDefinitionDraft>();
+        var drafts = new List<IWorkflowDefinitionDraft>();
         await foreach (var draft in Source().StreamCurrentDraftsAsync(Tenant))
             drafts.Add(draft);
 

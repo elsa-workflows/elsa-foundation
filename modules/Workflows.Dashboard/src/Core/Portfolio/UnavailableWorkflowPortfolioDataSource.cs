@@ -1,4 +1,4 @@
-using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Core.Contracts;
 
 namespace Elsa.Workflows.Dashboard.Core.Portfolio;
 
@@ -12,8 +12,8 @@ internal sealed class UnavailableWorkflowPortfolioDataSource : IWorkflowPortfoli
         CancellationToken cancellationToken = default) =>
         throw new InvalidOperationException("Unavailable portfolio provider cannot execute queries.");
 
-    public IAsyncEnumerable<WorkflowDefinitionDraft> StreamCurrentDraftsAsync(
+    public IAsyncEnumerable<IWorkflowDefinitionDraft> StreamCurrentDraftsAsync(
         string tenantId,
         CancellationToken cancellationToken = default) =>
-        AsyncEnumerable.Empty<WorkflowDefinitionDraft>();
+        AsyncEnumerable.Empty<IWorkflowDefinitionDraft>();
 }

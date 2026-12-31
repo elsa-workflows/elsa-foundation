@@ -125,14 +125,11 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
-      "elsa.tasks.core": {
-        "type": "Project"
-      },
       "elsa.workflows.dashboard.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Events.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Design.Persistence.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Inspection.Core": "[4.0.0-dev, )"
@@ -147,15 +144,6 @@
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.design.persistence.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Persistence.Core": "[4.0.0-dev, )",
-          "Elsa.Tasks.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.design.validations.core": {

@@ -1,6 +1,7 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -66,7 +67,7 @@ internal sealed class EfWorkflowPortfolioDataSource(
             currentDraftDefinitionIds.Count);
     }
 
-    public async IAsyncEnumerable<WorkflowDefinitionDraft> StreamCurrentDraftsAsync(
+    public async IAsyncEnumerable<IWorkflowDefinitionDraft> StreamCurrentDraftsAsync(
         string tenantId,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {

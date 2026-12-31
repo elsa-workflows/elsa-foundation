@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Core.Contracts;
 
 namespace Elsa.Workflows.Dashboard.Core.Portfolio;
 
@@ -12,7 +12,7 @@ public interface IWorkflowPortfolioDataSource
         DateTimeOffset asOf,
         CancellationToken cancellationToken = default);
 
-    IAsyncEnumerable<WorkflowDefinitionDraft> StreamCurrentDraftsAsync(
+    IAsyncEnumerable<IWorkflowDefinitionDraft> StreamCurrentDraftsAsync(
         string tenantId,
         CancellationToken cancellationToken = default);
 }

@@ -25,9 +25,9 @@ The defaults use the host's `TimeProvider` when present. Invalid queries raise
 ## Portfolio
 
 - `IWorkflowPortfolioService` counts definitions, publications, drafts and validation failures.
-  The default requires the host's `IInlineEventPublisher` for draft validation. Set a positive
+  When a reader is available, register `IInlineEventPublisher` for draft validation. Set a positive
   `WorkflowPortfolioOptions.MaximumConcurrentValidations` to limit parallel validation.
-- `IWorkflowPortfolioDataSource` reads counts and current drafts for a single tenant.
+- `IWorkflowPortfolioDataSource` reads counts and streams `IWorkflowDefinitionDraft` values for a single tenant.
   Choose a reader with `UseWorkflowPortfolioDataSource<TSource>()` before or after
   `AddWorkflowDashboard()`. Selecting the same reader again is safe. Selecting a competing
   reader throws. Without a reader, the portfolio reports unavailable.

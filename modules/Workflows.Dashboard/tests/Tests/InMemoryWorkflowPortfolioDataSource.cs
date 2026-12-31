@@ -1,4 +1,5 @@
 using Elsa.Workflows.Dashboard.Core.Portfolio;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -28,7 +29,7 @@ internal sealed class InMemoryWorkflowPortfolioDataSource(
             currentDrafts.Length));
     }
 
-    public async IAsyncEnumerable<WorkflowDefinitionDraft> StreamCurrentDraftsAsync(
+    public async IAsyncEnumerable<IWorkflowDefinitionDraft> StreamCurrentDraftsAsync(
         string tenantId,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {

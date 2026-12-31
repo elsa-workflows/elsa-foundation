@@ -18,7 +18,7 @@ public static class WorkflowDashboardRegistration
         services.TryAddScoped<IWorkflowPortfolioDataSource, UnavailableWorkflowPortfolioDataSource>();
         services.TryAddScoped<IWorkflowPortfolioService>(provider => new WorkflowPortfolioService(
             provider.GetRequiredService<IWorkflowPortfolioDataSource>(),
-            provider.GetRequiredService<IInlineEventPublisher>(),
+            provider.GetService<IInlineEventPublisher>(),
             provider.GetRequiredService<IOptions<WorkflowPortfolioOptions>>().Value,
             provider.GetService<TimeProvider>()));
         services.TryAddScoped<IWorkflowRunHealthDataSource, RetainedWorkflowRunHealthDataSource>();

@@ -1,6 +1,6 @@
 using Elsa.Events.Core.Contracts;
-using Elsa.Workflows.Dashboard.Core.Portfolio;
 using Elsa.Workflows.Dashboard.Core;
+using Elsa.Workflows.Dashboard.Core.Portfolio;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Validations.Core.Events;
@@ -15,6 +15,35 @@ namespace Elsa.Workflows.Dashboard.Tests;
 public sealed class WorkflowPortfolioServiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 7, 13, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task The_portfolio_is_unavailable_without_a_reader_or_validation_services()
+    {
+        var services = new ServiceCollection().AddWorkflowDashboard();
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var portfolio = scope.ServiceProvider.GetRequiredService<IWorkflowPortfolioService>();
+
+        var result = await portfolio.QueryAsync("tenant-a");
+
+        Assert.Equal(WorkflowPortfolioStatus.Unavailable, result.Status);
+        Assert.Equal("WORKFLOW_PORTFOLIO_PROVIDER_UNAVAILABLE", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task An_available_reader_requires_draft_validation()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IWorkflowPortfolioDataSource>(new InMemoryWorkflowPortfolioDataSource([], [], []));
+        services.AddWorkflowDashboard();
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var portfolio = scope.ServiceProvider.GetRequiredService<IWorkflowPortfolioService>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => portfolio.QueryAsync("tenant-a"));
+
+        Assert.Contains(nameof(IInlineEventPublisher), error.Message);
+    }
 
     [Theory]
     [InlineData(false)]
