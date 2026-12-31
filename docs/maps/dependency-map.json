@@ -24636,6 +24636,85 @@
       ]
     },
     {
+      "path": "modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj",
+      "name": "Elsa.PacedCalls.Http",
+      "kind": "source",
+      "domain": "Elsa.PacedCalls",
+      "sub_domain": "Http",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.PacedCalls.Http",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Core",
+          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.Core",
+          "path": "foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Core",
+          "path": "modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Http",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
       "path": "modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj",
       "name": "Elsa.PacedCalls.Persistence.EntityFrameworkCore",
       "kind": "source",
@@ -24819,6 +24898,45 @@
           "type": "external",
           "id": "Microsoft.EntityFrameworkCore.Sqlite",
           "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
+      "path": "modules/PacedCalls/tests/Http/Tests/Elsa.PacedCalls.Http.Tests.csproj",
+      "name": "Elsa.PacedCalls.Http.Tests",
+      "kind": "test",
+      "domain": "Elsa.PacedCalls",
+      "sub_domain": "Http.Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Http",
+          "path": "modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj"
         },
         {
           "type": "external",
@@ -29931,6 +30049,11 @@
           "type": "internal",
           "id": "Elsa.PacedCalls",
           "path": "modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.PacedCalls.Http",
+          "path": "modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj"
         },
         {
           "type": "internal",
