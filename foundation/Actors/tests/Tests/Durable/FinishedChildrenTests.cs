@@ -66,6 +66,19 @@ public sealed class FinishedChildrenTests
     }
 
     [Fact]
+    public async Task A_message_that_waits_for_the_children_returns_after_their_turn()
+    {
+        await using var family = await Family.StartAsync();
+        await family.TellParentAsync("question");
+        Assert.False(family.Parent.HasAnswered);
+
+        await family.FinishChildrenAsync();
+
+        Assert.Equal([family.Children], family.Parent.Turns);
+        Assert.True(family.Parent.HasAnswered);
+    }
+
+    [Fact]
     public async Task A_child_that_its_parent_does_not_know_is_refused_without_the_others()
     {
         await using var family = await Family.StartAsync();
@@ -136,6 +149,9 @@ public sealed class FinishedChildrenTests
         /// <summary>Holds each finished child until a message "continue" arrives.</summary>
         internal bool HoldsUntilTold { get; set; }
 
+        /// <summary>Whether the parent took the message "question", which it holds until a child has finished.</summary>
+        internal bool HasAnswered { get; private set; }
+
         public string Type => "family";
 
         public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
@@ -143,6 +159,11 @@ public sealed class FinishedChildrenTests
             if (turn.Inbox is [{ Kind: Kinds.Start, Payload: "parent" }])
                 for (var child = 0; child < 3; child++) Started.Add(turn.Start(new(Type, "", "child")).Id);
             else if (turn.Inbox is [{ Kind: "finish" }]) turn.End(ActorStatus.Finished, Outputs.GetValueOrDefault(turn.Header.Ref.Id));
+            else if (turn.Inbox is [{ Kind: "question" } question])
+            {
+                if (Turns.Count == 0) turn.Hold(question);
+                else HasAnswered = true;
+            }
             else if (turn.Header.Parent is null) TakeChildren(turn);
             return default;
         }

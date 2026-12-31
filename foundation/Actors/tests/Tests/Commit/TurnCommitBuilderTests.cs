@@ -232,13 +232,14 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_turn_that_took_several_inputs_releases_no_held_rows()
+    public void Several_inputs_that_revisit_held_messages_release_the_held_rows_that_came_before_the_last_one()
     {
         var slot = new Slot();
-        Held(slot, "question-1", seq: 1);
+        var before = Held(slot, "question-1", seq: 1);
         var turn = new TurnOutcome(Workflow) { Row = Stored(), Slot = slot, Consumed = [Row("answer", seq: 2), Row("another", seq: 3)] };
+        Held(slot, "question-2", seq: 4);
 
-        Assert.Null(Build(turn, new RevisitingType()).FoundationReleasedHolds);
+        Assert.Equal([before.Message.InboxKey], Build(turn, new RevisitingType()).FoundationReleasedHolds);
     }
 
     [Fact]

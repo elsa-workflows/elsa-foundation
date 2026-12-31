@@ -1779,6 +1779,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             inputs = inputs.OrderBy(item => item, Comparer<Delivery>.Create((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot)));
         if (control is not null && !onTrial && !cohortFirst) inputs = inputs.Append(control);
         var selectedOnly = false;
+        var takesChildren = false;
         var childResults = 0;
         foreach (var item in inputs)
         {
@@ -1817,9 +1818,20 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (due.TrueForAll(i => i.Held)) due = [item];
                 break;
             }
-            // Held results always go along: a held message would wait for ever behind the limit.
-            if (item is { Held: false, Message.Kind: Kinds.ChildFinished })
+            // Finished children are taken together, but apart from other messages: a message that the actor holds until a child has finished
+            // is offered again after their turn.
+            if (item is not { Held: false, Message.Kind: Kinds.ChildFinished })
             {
+                if (takesChildren) break;
+            }
+            else
+            {
+                if (!takesChildren)
+                {
+                    if (!due.TrueForAll(i => i.Held)) break;
+                    due.Clear();
+                    takesChildren = true;
+                }
                 var size = item.Message.Payload?.Length ?? 0;
                 if (childResults > 0 && childResults + size > MaxChildResultsInTurn) break;
                 childResults += size;
@@ -3516,8 +3528,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         slot.Busy = false;
         // Committed completion can be a new stimulus without requiring singleton selection. Revisit only after its
         // checkpoint lands; identity refusals have no row and must not activate that authored input.
-        if (unit.Row is not null && unit.Consumed is [var completion] && _type.RevisitsHeld(unit.Row.Model, unit.Row, completion))
-            foreach (var held in slot.Inbox.Where(i => i.Held && i.InboxOrder < completion.InboxOrder)) held.Held = false;
+        if (unit.Row is not null && unit.Consumed is [.., var last] && unit.Consumed.TrueForAll(i => _type.RevisitsHeld(unit.Row.Model, unit.Row, i)))
+            foreach (var held in slot.Inbox.Where(i => i.Held && i.InboxOrder < last.InboxOrder)) held.Held = false;
         if (inlineReceipt is not null)
         {
             var disposition = (unit.CreationRefused, release, unit.Row, unit.Status) switch

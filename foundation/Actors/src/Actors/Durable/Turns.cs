@@ -38,7 +38,7 @@ internal interface IActorType
     bool SelectsAlone(string? model, InstanceRow? row, Delivery delivery) =>
         row is { Creation: > 0 } && SingleMessage(model, row, delivery);
 
-    /// <summary>Whether a sole consumed delivery, after its row commits, revisits earlier held input.
+    /// <summary>Whether a turn that consumes only such deliveries revisits earlier held input after its row commits.
     /// Existing actor types keep their contextual boundary as the default committed stimulus.</summary>
     bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => SingleMessage(model, row, delivery);
 
