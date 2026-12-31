@@ -13,7 +13,7 @@ public interface IDecisionCompiler
 public interface IDecisionEvaluator
 {
     DecisionEvaluation Evaluate(DecisionArtifact artifact, IReadOnlyDictionary<string, DecisionValue> inputs,
-        int operationBudget = 1_000_000, CancellationToken cancellationToken = default);
+        int operationBudget = DecisionXml.MaximumOperations, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A tagged scalar. Numbers are exact invariant decimal text; booleans are lowercase text.</summary>
@@ -25,7 +25,7 @@ public sealed record DecisionDiagnostic(string Code, string Message, string? Dec
 /// <summary>Portable, untrusted-until-verified frozen content. The evaluator validates every identity and byte.</summary>
 public sealed class DecisionArtifact
 {
-    private readonly byte[] executableBytes;
+    private readonly byte[] _executableBytes;
 
     [JsonConstructor]
     public DecisionArtifact(string decisionId, string sourceHash, string contentHash, string profileId, string semanticsId, byte[] executableBytes)
@@ -35,7 +35,7 @@ public sealed class DecisionArtifact
         ContentHash = contentHash;
         ProfileId = profileId;
         SemanticsId = semanticsId;
-        this.executableBytes = executableBytes?.ToArray() ?? [];
+        _executableBytes = executableBytes?.ToArray() ?? [];
     }
 
     public string DecisionId { get; }
@@ -43,7 +43,7 @@ public sealed class DecisionArtifact
     public string ContentHash { get; }
     public string ProfileId { get; }
     public string SemanticsId { get; }
-    public byte[] ExecutableBytes => executableBytes.ToArray();
+    public byte[] ExecutableBytes => _executableBytes.ToArray();
 }
 
 public sealed class DecisionCompilation

@@ -17,6 +17,7 @@ internal sealed class DecisionXml
     internal const string Profile = "elsa-dmn-table-v1";
     internal const string Semantics = "elsa-dmn-table-v1.0";
     internal const int MaximumXmlBytes = 1_048_576;
+    internal const int MaximumInputs = 32;
     internal const int MaximumOperations = 1_000_000;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly HashSet<string> Reserved = new("and between context else every external false for function if in instance list not null of or return satisfies some then true".Split(' '), StringComparer.Ordinal);
@@ -32,6 +33,7 @@ internal sealed class DecisionXml
     internal DecisionXml(CancellationToken token) => this.token = token;
     internal IReadOnlyList<DecisionDiagnostic> Diagnostics => diagnostics;
     internal static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    internal static string Decode(byte[] bytes) => Utf8.GetString(bytes);
     internal static byte[] Bytes(string value) => Utf8.GetBytes(value);
 
     internal DecisionTable? Parse(string xml)
@@ -79,7 +81,7 @@ internal sealed class DecisionXml
         var inputElements = table.Elements(N("input")).ToArray();
         var outputElements = table.Elements(N("output")).ToArray();
         var ruleElements = table.Elements(N("rule")).ToArray();
-        if (inputElements.Length is < 1 or > 32 || outputElements.Length is < 1 or > 16 || ruleElements.Length is < 1 or > 1000)
+        if (inputElements.Length is < 1 or > MaximumInputs || outputElements.Length is < 1 or > 16 || ruleElements.Length is < 1 or > 1000)
         { Error("TableDimensions", table); return null; }
         var inputs = inputElements.Select(input =>
         {

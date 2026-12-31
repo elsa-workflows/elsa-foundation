@@ -12,7 +12,7 @@ namespace Elsa.Decisions.Evaluation.Tests;
 
 public class DecisionEvaluationTests
 {
-    private readonly DecisionEngine engine = new();
+    private readonly DecisionEngine _engine = new();
 
     [Theory]
     [InlineData("<= 1000", "1000", true)]
@@ -147,7 +147,7 @@ public class DecisionEvaluationTests
     [InlineData("\"unterminated")]
     public void Unsupported_or_invalid_cells_are_refused_before_execution(string expression)
     {
-        var compilation = engine.Compile(Table(["-", expression], "FIRST"));
+        var compilation = _engine.Compile(Table(["-", expression], "FIRST"));
         Assert.False(compilation.Success);
         Assert.Null(compilation.Artifact);
         Assert.NotEmpty(compilation.Diagnostics);
@@ -164,23 +164,23 @@ public class DecisionEvaluationTests
     [InlineData("Amount Total")]
     public void Reserved_or_non_profile_input_symbols_are_rejected(string symbol)
     {
-        Assert.False(engine.Compile(Table(["-"], inputName: symbol)).Success);
+        Assert.False(_engine.Compile(Table(["-"], inputName: symbol)).Success);
     }
 
     [Fact]
     public void Valid_similar_names_remain_case_sensitive()
     {
-        Assert.True(engine.Compile(Table(["-"], inputName: "trueValue")).Success);
+        Assert.True(_engine.Compile(Table(["-"], inputName: "trueValue")).Success);
         var artifact = Compile(Table(["-"], inputName: "True"));
-        Assert.Equal("InvalidInput", engine.Evaluate(artifact, new Dictionary<string, DecisionValue> { ["true"] = new("number", "1") }).Status);
-        Assert.Equal("Success", engine.Evaluate(artifact, new Dictionary<string, DecisionValue> { ["True"] = new("number", "1") }).Status);
+        Assert.Equal("InvalidInput", _engine.Evaluate(artifact, new Dictionary<string, DecisionValue> { ["true"] = new("number", "1") }).Status);
+        Assert.Equal("Success", _engine.Evaluate(artifact, new Dictionary<string, DecisionValue> { ["True"] = new("number", "1") }).Status);
     }
 
     [Theory]
     [InlineData("PRIORITY")]
     [InlineData("OUTPUT ORDER")]
     [InlineData("bogus")]
-    public void Unsupported_policies_are_not_silently_downgraded(string policy) => Assert.False(engine.Compile(Table(["-"], policy)).Success);
+    public void Unsupported_policies_are_not_silently_downgraded(string policy) => Assert.False(_engine.Compile(Table(["-"], policy)).Success);
 
     [Theory]
     [InlineData("aggregation", "SUM")]
@@ -190,7 +190,7 @@ public class DecisionEvaluationTests
     {
         var doc = XDocument.Parse(Table(["-"]));
         doc.Descendants(XName.Get("decisionTable", DecisionNamespace)).Single().SetAttributeValue(name, value);
-        Assert.False(engine.Compile(doc.ToString()).Success);
+        Assert.False(_engine.Compile(doc.ToString()).Success);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class DecisionEvaluationTests
         })
         {
             var doc = XDocument.Parse(Table(["-"])); change(doc);
-            Assert.False(engine.Compile(doc.ToString()).Success);
+            Assert.False(_engine.Compile(doc.ToString()).Success);
         }
     }
 
@@ -222,7 +222,7 @@ public class DecisionEvaluationTests
             Table(["-"]).Replace("<text>-</text>", "<text>", StringComparison.Ordinal),
             Table(["-"]).Replace("<inputEntry", "<outputEntry", StringComparison.Ordinal).Replace("</inputEntry>", "</outputEntry>", StringComparison.Ordinal),
             "<broken>", new string('x', 1_048_577)
-        }) Assert.False(engine.Compile(xml).Success);
+        }) Assert.False(_engine.Compile(xml).Success);
     }
 
     [Fact]
@@ -248,24 +248,86 @@ public class DecisionEvaluationTests
             new() { ["amount"] = new("number", "NaN") }, new() { ["amount"] = new("number", "1e3") },
             new() { ["amount"] = new("boolean", "True") }, new() { ["amount"] = new("null", "null") },
             new() { ["amount"] = new("number", "1"), ["extra"] = new("number", "1") }
-        }) Assert.Equal("InvalidInput", engine.Evaluate(artifact, values).Status);
+        }) Assert.Equal("InvalidInput", _engine.Evaluate(artifact, values).Status);
         Assert.Equal("InvalidInput", Evaluate(Table(["-"], inputType: "string"), new("string", new string('x', 4097))).Status);
+    }
+
+    [Fact]
+    public void The_input_limit_counts_UTF8_bytes_without_HTML_escaping()
+    {
+        XNamespace ns = DecisionNamespace;
+        var document = XDocument.Parse(Table(["-"]));
+        var columns = Enumerable.Range(1, 24).Select(index => $"column{index}").ToArray();
+        document.Descendants(ns + "input").Single().ReplaceWith(columns.Select(name =>
+            new XElement(ns + "input", new XAttribute("id", name),
+                new XElement(ns + "inputExpression", new XAttribute("id", name + "Expression"),
+                    new XAttribute("typeRef", "string"), new XElement(ns + "text", name)))));
+        document.Descendants(ns + "inputEntry").Single().ReplaceWith(columns.Select(name =>
+            new XElement(ns + "inputEntry", new XAttribute("id", name + "Test"), new XElement(ns + "text", "-"))));
+        var artifact = Compile(document.ToString());
+
+        // The same number of characters fits below 256 KiB at one byte each but exceeds it at three.
+        DecisionEvaluation EvaluateRepeated(char character)
+        {
+            var value = new DecisionValue("string", new string(character, 3900));
+            return _engine.Evaluate(artifact, columns.ToDictionary(name => name, _ => value));
+        }
+
+        Assert.Equal("Success", EvaluateRepeated('<').Status);
+        var oversized = EvaluateRepeated('漢');
+        Assert.Equal("InvalidInput", oversized.Status);
+        Assert.Equal("InputPayloadTooLarge", Assert.Single(oversized.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void A_match_still_charges_every_remaining_alternative()
+    {
+        var artifact = Compile(Table(["1, 2"]));
+        var inputs = Inputs(new("number", "1"));
+
+        // Input, rule, cell, two alternatives, selection, then output.
+        var shortByOne = _engine.Evaluate(artifact, inputs, operationBudget: 6);
+        Assert.Equal("BudgetExceeded", shortByOne.Status);
+        Assert.True(Assert.Single(shortByOne.Trace).Selected);
+        Assert.Equal(JsonValueKind.Null, shortByOne.Result.ValueKind);
+
+        var exact = _engine.Evaluate(artifact, inputs, operationBudget: 7);
+        Assert.Equal("Success", exact.Status);
+        Assert.Equal(7, exact.Operations);
+    }
+
+    [Fact]
+    public void Any_cannot_return_the_common_value_until_every_match_is_selected()
+    {
+        var artifact = Compile(Table(["-", "-"], "ANY"));
+        var inputs = Inputs(new("number", "1"));
+
+        // Five operations to match, one to compare, two to select and one to write the common value.
+        var shortByOne = _engine.Evaluate(artifact, inputs, operationBudget: 8);
+        Assert.Equal("BudgetExceeded", shortByOne.Status);
+        Assert.Equal(JsonValueKind.Null, shortByOne.Result.ValueKind);
+        Assert.Collection(shortByOne.Trace, first => Assert.True(first.Selected), second => Assert.False(second.Selected));
+
+        var exact = _engine.Evaluate(artifact, inputs, operationBudget: 9);
+        Assert.Equal("Success", exact.Status);
+        Assert.Equal(9, exact.Operations);
+        Assert.All(exact.Trace, rule => Assert.True(rule.Selected));
     }
 
     [Fact]
     public void Bounds_and_cancellation_never_return_partial_success()
     {
         var artifact = Compile(Table(["-", "-"], "FIRST"));
-        var low = engine.Evaluate(artifact, Inputs(new("number", "1")), 1);
+        var low = _engine.Evaluate(artifact, Inputs(new("number", "1")), 1);
         Assert.Equal("BudgetExceeded", low.Status);
         Assert.Equal(JsonValueKind.Null, low.Result.ValueKind);
         Assert.True(low.Operations <= 1);
         using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
-        Assert.Equal("Cancelled", engine.Evaluate(artifact, Inputs(new("number", "1")), cancellationToken: cancellation.Token).Status);
-        Assert.Equal("Cancelled", Assert.Single(engine.Compile(Table(["-"]), cancellation.Token).Diagnostics).Code);
-        Assert.False(engine.Compile(Table([string.Join(',', Enumerable.Repeat("1", 129))])).Success);
-        Assert.False(engine.Compile(Table(Enumerable.Repeat("-", 1001).ToArray())).Success);
-        Assert.False(engine.Compile(Table([new string('1', 4097)])).Success);
+        Assert.Equal("Cancelled", _engine.Evaluate(artifact, Inputs(new("number", "1")), cancellationToken: cancellation.Token).Status);
+        Assert.Equal("Cancelled", Assert.Single(_engine.Compile(Table(["-"]), cancellation.Token).Diagnostics).Code);
+        Assert.False(_engine.Compile(Table([string.Join(',', Enumerable.Repeat("1", 129))])).Success);
+        Assert.False(_engine.Compile(Table(Enumerable.Repeat("-", 1001).ToArray())).Success);
+        Assert.False(_engine.Compile(Table([new string('1', 4097)])).Success);
     }
 
     [Fact]
@@ -274,24 +336,24 @@ public class DecisionEvaluationTests
         var artifact = Compile(Table(["-"]));
         DecisionArtifact Change(byte[] bytes, string? hash = null, string? semantics = null) => new(artifact.DecisionId, artifact.SourceHash, hash ?? artifact.ContentHash, artifact.ProfileId, semantics ?? artifact.SemanticsId, bytes);
         var modified = artifact.ExecutableBytes; modified[^4] ^= 1;
-        Assert.Equal("Unsupported", engine.Evaluate(Change(modified), Inputs(new("number", "1"))).Status);
-        Assert.Equal("Unavailable", engine.Evaluate(Change(artifact.ExecutableBytes, semantics: "future"), Inputs(new("number", "1"))).Status);
+        Assert.Equal("Unsupported", _engine.Evaluate(Change(modified), Inputs(new("number", "1"))).Status);
+        Assert.Equal("Unavailable", _engine.Evaluate(Change(artifact.ExecutableBytes, semantics: "future"), Inputs(new("number", "1"))).Status);
         var whitespace = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(artifact.ExecutableBytes) + " ");
-        Assert.Equal("Unsupported", engine.Evaluate(Change(whitespace, Convert.ToHexStringLower(SHA256.HashData(whitespace))), Inputs(new("number", "1"))).Status);
+        Assert.Equal("Unsupported", _engine.Evaluate(Change(whitespace, Convert.ToHexStringLower(SHA256.HashData(whitespace))), Inputs(new("number", "1"))).Status);
         var returned = artifact.ExecutableBytes; returned[0] = 0;
-        Assert.Equal("Success", engine.Evaluate(artifact, Inputs(new("number", "1"))).Status);
+        Assert.Equal("Success", _engine.Evaluate(artifact, Inputs(new("number", "1"))).Status);
     }
 
     [Fact]
     public void All_public_result_and_artifact_contracts_survive_default_and_web_json_roundtrips()
     {
-        var compiled = engine.Compile(Table(["-"]));
-        var evaluation = engine.Evaluate(compiled.Artifact!, Inputs(new("number", "1")));
+        var compiled = _engine.Compile(Table(["-"]));
+        var evaluation = _engine.Evaluate(compiled.Artifact!, Inputs(new("number", "1")));
         foreach (var options in new[] { new JsonSerializerOptions(), new JsonSerializerOptions(JsonSerializerDefaults.Web) })
         {
             var copiedCompilation = JsonSerializer.Deserialize<DecisionCompilation>(JsonSerializer.Serialize(compiled, options), options)!;
             Assert.True(copiedCompilation.Success);
-            Assert.Equal("Success", engine.Evaluate(copiedCompilation.Artifact!, Inputs(new("number", "1"))).Status);
+            Assert.Equal("Success", _engine.Evaluate(copiedCompilation.Artifact!, Inputs(new("number", "1"))).Status);
             var copiedEvaluation = JsonSerializer.Deserialize<DecisionEvaluation>(JsonSerializer.Serialize(evaluation, options), options)!;
             Assert.Equal(evaluation.Result.GetRawText(), copiedEvaluation.Result.GetRawText());
             Assert.Equal("r0", Assert.Single(copiedEvaluation.Trace).RuleId);
@@ -307,8 +369,8 @@ public class DecisionEvaluationTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("nl-NL");
-            Assert.Equal("Success", engine.Evaluate(artifact, Inputs(new("number", "0.1"))).Status);
-            Assert.All(Enumerable.Range(0, 16).AsParallel().Select(_ => engine.Evaluate(artifact, Inputs(new("number", "0.10")))), result => Assert.Equal("Success", result.Status));
+            Assert.Equal("Success", _engine.Evaluate(artifact, Inputs(new("number", "0.1"))).Status);
+            Assert.All(Enumerable.Range(0, 16).AsParallel().Select(_ => _engine.Evaluate(artifact, Inputs(new("number", "0.10")))), result => Assert.Equal("Success", result.Status));
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }
@@ -373,7 +435,7 @@ public class DecisionEvaluationTests
         var doc = XDocument.Parse(Table(["-"]));
         XNamespace diagram = "https://www.omg.org/spec/DMN/20191111/DMNDI/";
         doc.Root!.Add(new XElement(diagram + "DMNDI", new XElement(diagram + "DMNDiagram", new XAttribute("id", "input"))));
-        Assert.Contains(engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "InvalidOrDuplicateId");
+        Assert.Contains(_engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "InvalidOrDuplicateId");
     }
 
     [Fact]
@@ -385,12 +447,12 @@ public class DecisionEvaluationTests
             new XElement(ns + "variable", new XAttribute("id", "externalVariable"), new XAttribute("name", "amount"), new XAttribute("typeRef", "number"))));
         var decision = doc.Descendants(ns + "decision").Single();
         decision.AddFirst(new XElement(ns + "informationRequirement", new XAttribute("id", "dependency"), new XElement(ns + "requiredInput", new XAttribute("href", "#external"))));
-        Assert.True(engine.Compile(doc.ToString()).Success);
+        Assert.True(_engine.Compile(doc.ToString()).Success);
         doc.Descendants(ns + "requiredInput").Single().SetAttributeValue("href", "#missing");
-        Assert.Contains(engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "UnsupportedDependency");
+        Assert.Contains(_engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "UnsupportedDependency");
         doc.Descendants(ns + "requiredInput").Single().SetAttributeValue("href", "#external");
         decision.Add(new XElement(ns + "variable", new XAttribute("id", "resultVariable"), new XAttribute("name", "approval"), new XAttribute("typeRef", "string")));
-        Assert.Contains(engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "DecisionVariableType");
+        Assert.Contains(_engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "DecisionVariableType");
     }
 
     [Fact]
@@ -401,25 +463,25 @@ public class DecisionEvaluationTests
         var decision = doc.Descendants(ns + "decision").Single();
         decision.Add(new XElement(ns + "variable", new XAttribute("id", "v1"), new XAttribute("name", "approval")));
         decision.Add(new XElement(ns + "variable", new XAttribute("id", "v2"), new XAttribute("name", "approval")));
-        Assert.Contains(engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "DuplicateDecisionVariable");
+        Assert.Contains(_engine.Compile(doc.ToString()).Diagnostics, d => d.Code == "DuplicateDecisionVariable");
     }
 
     [Fact]
     public void Xml_depth_and_element_limits_precede_semantic_admission()
     {
         var deep = "<a>" + string.Concat(Enumerable.Repeat("<b>", 65)) + string.Concat(Enumerable.Repeat("</b>", 65)) + "</a>";
-        Assert.Contains(engine.Compile(deep).Diagnostics, d => d.Code == "DocumentLimitExceeded");
+        Assert.Contains(_engine.Compile(deep).Diagnostics, d => d.Code == "DocumentLimitExceeded");
         var wide = "<a>" + string.Concat(Enumerable.Repeat("<x/>", 100_001)) + "</a>";
-        Assert.Contains(engine.Compile(wide).Diagnostics, d => d.Code == "DocumentLimitExceeded");
+        Assert.Contains(_engine.Compile(wide).Diagnostics, d => d.Code == "DocumentLimitExceeded");
     }
 
     [Fact]
     public void Invalid_scalar_encoding_missing_input_and_output_type_have_specific_outcomes()
     {
         var artifact = Compile(Table(["-"]));
-        Assert.Equal("MissingInput", Assert.Single(engine.Evaluate(artifact, new Dictionary<string, DecisionValue>()).Diagnostics).Code);
+        Assert.Equal("MissingInput", Assert.Single(_engine.Evaluate(artifact, new Dictionary<string, DecisionValue>()).Diagnostics).Code);
         Assert.Equal("InvalidInput", Evaluate(Table(["-"], inputType: "string"), new("string", new string((char)0xD800, 1))).Status);
-        Assert.Contains(engine.Compile(Table(["-"], outputTexts: ["true"])).Diagnostics, d => d.Code == "OutputTypeMismatch");
+        Assert.Contains(_engine.Compile(Table(["-"], outputTexts: ["true"])).Diagnostics, d => d.Code == "OutputTypeMismatch");
         var boolResult = Evaluate(Table(["true"], inputType: "boolean", outputTexts: ["false"], outputType: "boolean"), new("boolean", "true"));
         Assert.Equal("Success", boolResult.Status);
         Assert.Equal("false", boolResult.Result.GetProperty("value").GetString());
@@ -432,7 +494,7 @@ public class DecisionEvaluationTests
         var bytes = artifact.ExecutableBytes;
         var snapshot = new DecisionArtifact(artifact.DecisionId, artifact.SourceHash, artifact.ContentHash, artifact.ProfileId, artifact.SemanticsId, bytes);
         bytes[0] = 0;
-        Assert.Equal("Success", engine.Evaluate(snapshot, Inputs(new("number", "1"))).Status);
+        Assert.Equal("Success", _engine.Evaluate(snapshot, Inputs(new("number", "1"))).Status);
         var cells = new List<DecisionCellTrace> { new("input", "true") };
         var trace = new DecisionRuleTrace("r0", true, true, cells); cells.Clear();
         Assert.Single(trace.Cells);
@@ -448,8 +510,8 @@ public class DecisionEvaluationTests
         Assert.NotEqual(original.SourceHash, signed.SourceHash);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(signedXml))), signed.SourceHash);
         Assert.Equal(original.ContentHash, signed.ContentHash);
-        Assert.Equal("original value", engine.Evaluate(signed, Inputs(new("number", "1"))).Result.GetProperty("value").GetString());
-        Assert.False(engine.Compile("\uFEFF\uFEFF" + xml).Success);
+        Assert.Equal("original value", _engine.Evaluate(signed, Inputs(new("number", "1"))).Result.GetProperty("value").GetString());
+        Assert.False(_engine.Compile("\uFEFF\uFEFF" + xml).Success);
     }
 
     [Fact]
@@ -468,10 +530,10 @@ public class DecisionEvaluationTests
         var canonical = XDocument.Parse(Encoding.UTF8.GetString(named.ExecutableBytes));
         Assert.Null(canonical.Descendants(ns + "output").Single().Attribute("name"));
         Assert.Equal("output", canonical.Descendants(ns + "output").Single().Attribute("id")!.Value);
-        var result = engine.Evaluate(unnamed, Inputs(new("number", "1")));
+        var result = _engine.Evaluate(unnamed, Inputs(new("number", "1")));
         Assert.Equal("Success", result.Status);
         Assert.Equal("Approved", result.Result.GetProperty("value").GetString());
-        Assert.Equal("Success", engine.Evaluate(JsonSerializer.Deserialize<DecisionArtifact>(JsonSerializer.Serialize(unnamed))!, Inputs(new("number", "1"))).Status);
+        Assert.Equal("Success", _engine.Evaluate(JsonSerializer.Deserialize<DecisionArtifact>(JsonSerializer.Serialize(unnamed))!, Inputs(new("number", "1"))).Status);
     }
 
     [Theory]
@@ -487,16 +549,16 @@ public class DecisionEvaluationTests
         if (secondName is not null) second.SetAttributeValue("name", secondName);
         output.AddAfterSelf(second);
         doc.Descendants(ns + "rule").Single().Add(new XElement(ns + "outputEntry", new XAttribute("id", "second_value"), new XElement(ns + "text", "2")));
-        Assert.Contains(engine.Compile(doc.ToString()).Diagnostics, diagnostic => diagnostic.Code == (secondName == "result" ? "DuplicateOutputName" : "InvalidOutputName"));
+        Assert.Contains(_engine.Compile(doc.ToString()).Diagnostics, diagnostic => diagnostic.Code == (secondName == "result" ? "DuplicateOutputName" : "InvalidOutputName"));
     }
 
     private DecisionArtifact Compile(string xml)
     {
-        var result = engine.Compile(xml);
+        var result = _engine.Compile(xml);
         Assert.True(result.Success, string.Join(';', result.Diagnostics.Select(d => d.Code + ":" + d.ClauseId)));
         return result.Artifact!;
     }
-    private DecisionEvaluation Evaluate(string xml, DecisionValue value) => engine.Evaluate(Compile(xml), Inputs(value));
+    private DecisionEvaluation Evaluate(string xml, DecisionValue value) => _engine.Evaluate(Compile(xml), Inputs(value));
     private static Dictionary<string, DecisionValue> Inputs(DecisionValue value) => new(StringComparer.Ordinal) { ["amount"] = value };
     private const string DecisionNamespace = "https://www.omg.org/spec/DMN/20191111/MODEL/";
 
