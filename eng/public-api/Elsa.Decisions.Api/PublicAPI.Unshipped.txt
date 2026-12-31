@@ -41,6 +41,7 @@ Elsa.Decisions.Api.DecisionVersionsResponse.Items.init -> void
 Elsa.Decisions.Api.DecisionsApi
 Elsa.Decisions.Api.DecisionsApiFeature
 Elsa.Decisions.Api.DecisionsApiFeature.DecisionsApiFeature() -> void
+MinimalEndpoints.Generated.ElsaDecisionsApiEndpoints
 override Elsa.Decisions.Api.DecisionAssetsResponse.Equals(object? obj) -> bool
 override Elsa.Decisions.Api.DecisionAssetsResponse.GetHashCode() -> int
 override Elsa.Decisions.Api.DecisionAssetsResponse.ToString() -> string!
@@ -67,5 +68,6 @@ static Elsa.Decisions.Api.DecisionRunsResponse.operator ==(Elsa.Decisions.Api.De
 static Elsa.Decisions.Api.DecisionVersionsResponse.operator !=(Elsa.Decisions.Api.DecisionVersionsResponse? left, Elsa.Decisions.Api.DecisionVersionsResponse? right) -> bool
 static Elsa.Decisions.Api.DecisionVersionsResponse.operator ==(Elsa.Decisions.Api.DecisionVersionsResponse? left, Elsa.Decisions.Api.DecisionVersionsResponse? right) -> bool
 static Elsa.Decisions.Api.DecisionsApi.MapDecisionsApi(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static MinimalEndpoints.Generated.ElsaDecisionsApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
 virtual Elsa.Decisions.Api.DecisionsApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 virtual Elsa.Decisions.Api.DecisionsApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
