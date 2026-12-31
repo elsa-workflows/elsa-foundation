@@ -264,6 +264,27 @@ capacity for concurrent unpooled cancellations, administration and other clients
 Cancellation has to reach the server that owns the transaction. Only direct, single-server connections have been
 qualified here. Proxies and multi-host connection strings require separate verification.
 
+## Partition groups
+
+A database may have up to four groups of 64 extra partitions behind the ordinary ones (`PartitionGroups`). A group is meant for one
+workload class: a kind of work, such as batches, that gets hosts of its own so that other work never waits for it. Nothing
+creates a group yet.
+
+- **The address of existing work never changes.** Events, schedules and names that a caller chose are hashed over the ordinary
+  partitions, whose number is in the reference issuer's row. So a group only adds rows, at the end, and no start goes there by hash.
+- **The name of a node tells which group it serves**: it ends with `-group-1` to `-group-4`. Every host can read that from the node
+  records that it reads anyway. The nodes of a group share only its partitions, and the other nodes share the ordinary ones.
+- **Work in a group is never left behind.** When a group has had no live node for one lease, the ordinary nodes share its
+  partitions too. They give them back as soon as a node of the group appears; one that is busy at that moment follows in a later
+  balancing round. So an operator can stop a class's hosts while work waits there: the other hosts finish it, and until then that
+  work and theirs compete again.
+- **A mistake costs speed, not correctness.** The fence of a partition decides who may write, whoever takes it.
+
+Every host on a server database keeps room for the groups, so it also takes over a group that was added after it started. A host of a
+release from before groups doesn't start on a database that has one, and ignores the group when it already runs. So every
+host needs a release that knows groups before the first one is added, and going back to an older release means removing the empty
+groups first.
+
 ## What the fence transaction also does
 
 The fence transaction also marks newly polled messages `seen` at the current epoch before they are delivered. Polling itself is a read. A poll result is not evidence that the owner still owns the partition, and reading a message does not authorize its execution. The fenced mark establishes that this generation saw it; trial markers then identify the work whose repeated owner losses count toward poison handling.

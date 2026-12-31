@@ -14,6 +14,8 @@ internal sealed partial class SqliteDialect : EngineDialect
     internal static readonly SqliteDialect Instance = new();
 
 
+    internal override bool HasPartitionGroups => false;
+
     internal override string ForUpdate(params string[] tables) => "";
 
     internal override async Task NumberAsync(DbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)

@@ -113,6 +113,9 @@ internal abstract partial class EngineDialect
     /// <summary>Whether nodes reach each other through a table, because the database can't notify its clients.</summary>
     internal virtual bool HasNodeSignals => false;
 
+    /// <summary>Whether several hosts can share the database, and with it groups of partitions behind the ordinary ones.</summary>
+    internal virtual bool HasPartitionGroups => true;
+
     /// <summary>Whether a query can take the first rows for each row of another table.</summary>
     internal virtual bool CanLimitPerRow => true;
 

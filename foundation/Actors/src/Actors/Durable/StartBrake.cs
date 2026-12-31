@@ -54,7 +54,7 @@ internal sealed class StartBrake(TimeProvider clock)
     /// <param name="Elsewhere">The partitions of owners on other hosts that are behind.</param>
     /// <param name="CountWithLocal">How many partitions those are together with the ones that this host's owners hold. The two come
     /// from reads at different times, so after a partition changed hands both may name it: it counts once.</param>
-    /// <param name="Partitions">How many partitions the store has; 0 before the first heartbeat.</param>
+    /// <param name="Partitions">How many ordinary partitions the store has, the only ones that a start goes to; 0 before the first heartbeat.</param>
     private sealed record Closed(IReadOnlySet<int> Elsewhere, int CountWithLocal, int Partitions);
 
     private static readonly IReadOnlySet<int> None = new HashSet<int>();
@@ -204,7 +204,7 @@ internal sealed class StartBrake(TimeProvider clock)
 
     /// <summary>Takes in what the store knew of the other hosts.</summary>
     /// <param name="behind">The partitions of owners on other hosts that are behind.</param>
-    /// <param name="partitions">How many partitions the store has.</param>
+    /// <param name="partitions">How many ordinary partitions the store has.</param>
     internal void Elsewhere(IReadOnlySet<int> behind, int partitions)
     {
         lock (_sync) Volatile.Write(ref _closed, ClosedNow(behind, partitions));
@@ -215,7 +215,7 @@ internal sealed class StartBrake(TimeProvider clock)
     {
         var all = new HashSet<int>(elsewhere);
         foreach (var owner in _owners) all.UnionWith(owner.Partitions);
-        return new(elsewhere, all.Count, partitions);
+        return new(elsewhere, all.Count(partition => partition < partitions), partitions);
     }
 
     /// <summary>The refusal of a start that would wait too long. Its caller may try again in a second.</summary>

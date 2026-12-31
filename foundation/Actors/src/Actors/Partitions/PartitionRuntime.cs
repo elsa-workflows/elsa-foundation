@@ -24,11 +24,17 @@ public static class Defaults
 /// Like the rest of the engine it has no clock, thread, timer or random number of its own: its host decides when a
 /// round or a pass happens.
 /// </summary>
-internal sealed class PartitionRuntime(string node, IMembership membership, int partitions, TimeSpan window, IWakeSignal? wake = null, Flaw flaws = Flaw.None) : IActorRuntime
+/// <param name="partitions">The ordinary partitions.</param>
+/// <param name="groups">How many partition groups there may be behind them (<see cref="PartitionGroups"/>).</param>
+internal sealed class PartitionRuntime(string node, IMembership membership, int partitions, TimeSpan window, IWakeSignal? wake = null, Flaw flaws = Flaw.None,
+    int groups = 0) : IActorRuntime
 {
-    private readonly IScopeActivation?[] _active = new IScopeActivation?[partitions];
-    private readonly bool[] _activating = new bool[partitions], _passing = new bool[partitions];
-    private readonly bool[] _releasing = new bool[partitions];
+    private readonly int _scopes = PartitionGroups.Total(partitions, groups);
+    private readonly int _home = PartitionGroups.ServedBy(node);
+    private readonly long?[] _unservedSince = new long?[groups + 1];     // since when no node of a group has been heard from
+    private readonly IScopeActivation?[] _active = new IScopeActivation?[PartitionGroups.Total(partitions, groups)];
+    private readonly bool[] _activating = new bool[PartitionGroups.Total(partitions, groups)], _passing = new bool[PartitionGroups.Total(partitions, groups)];
+    private readonly bool[] _releasing = new bool[PartitionGroups.Total(partitions, groups)];
     private readonly object _lifecycle = new();
     private IScopeHost? _host;
     private IScopeHostRun? _hostRun;
@@ -42,6 +48,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
     private int _working;              // passes and activations under way
     private TaskCompletionSource? _idle;
     private bool _balancing, _listening;
+    private volatile bool _foundGroup;
     private ClusterView? _cluster;      // What the node's last renewing heartbeat saw, for the balancing round
 
     // A group launching together should not make its first node take the entire store
@@ -52,6 +59,11 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
 
     public string Node => node;
     public int Partitions => partitions;
+    /// <summary>
+    /// How far the partitions go that this node may hold: only the ordinary ones, until a balancing round finds a group. It doesn't tell
+    /// whether the database has one, because other nodes may hold all of it.
+    /// </summary>
+    internal int MayHold => _foundGroup ? _scopes : partitions;
     public IWakeSignal Wake { get; } = wake ?? IWakeSignal.InProcess();
 
     public int ScopeOf(InstanceRef actor) => actor.Partition;
@@ -203,7 +215,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
             // The clocked host joins its loops before stopping. Retain the scalar path when a caller stops with work in flight.
             var held = _host is IScopeSetRelease { SupportsSetRelease: true } &&
                 !_passing.Contains(true) && !_activating.Contains(true) && !_releasing.Contains(true)
-                ? Enumerable.Range(0, partitions).Select(Activation).OfType<IScopeActivation>().ToArray()
+                ? Enumerable.Range(0, _scopes).Select(Activation).OfType<IScopeActivation>().ToArray()
                 : [];
             if (held.Length > 1)
             {
@@ -212,7 +224,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
                 cancellationToken.ThrowIfCancellationRequested();
             }
             else
-                for (var scope = 0; scope < partitions && !cancellationToken.IsCancellationRequested; scope++)
+                for (var scope = 0; scope < _scopes && !cancellationToken.IsCancellationRequested; scope++)
                 {
                     operation = GiveUpAsync(scope);
                     await operation.WaitAsync(cancellationToken);
@@ -381,10 +393,10 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
             try { cluster = await membership.HeartbeatAsync(node, window, cancellationToken); }
             catch (Exception) { return; }
         }
-        var scopes = Enumerable.Range(0, partitions).ToList();
+        var scopes = Enumerable.Range(0, _scopes).ToList();
         var owned = scopes.Where(Owns).ToList();
         var activating = scopes.Where(Activating).ToList();
-        var (release, take) = Balancer.Plan(partitions, cluster, owned, activating, flaws);
+        var (release, take) = Plan(cluster, owned, activating);
         if (InitialLocalOwners > 1)
         {
             _firstMembership ??= cluster.Now;
@@ -392,7 +404,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
                 InitialLocalOwners = 1;
             else
             {
-                var share = 1 + (partitions - 1) / InitialLocalOwners;
+                var share = 1 + (PartitionGroups.Range(_home, partitions).Count - 1) / InitialLocalOwners;
                 var available = Math.Max(0, share - owned.Union(activating).Count());
                 if (take.Count > available) take = take.Take(available).ToArray();
             }
@@ -436,6 +448,41 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
         else await Task.WhenAll(take.Select(s => ActivateAsync(s, cancellationToken)));
     }
 
+    /// <summary>The node's share of its own partitions, and of every group that has lost its nodes.</summary>
+    private (IReadOnlyList<int> Release, IReadOnlyList<int> Take) Plan(ClusterView cluster, List<int> owned, List<int> activating)
+    {
+        List<int> release = [], take = [];
+        for (var group = 0; group <= groups; group++)
+        {
+            var range = PartitionGroups.Range(group, partitions);
+            var held = owned.Where(range.Contains).ToList();
+            var free = cluster.Free.Where(range.Contains).ToList();
+            _foundGroup |= group > 0 && (free.Count > 0 || cluster.NodesOfGroup(group) > 0);
+            if (group != _home)
+            {
+                if (_home != 0) continue;
+                if (cluster.NodesOfGroup(group) > 0)
+                {
+                    _unservedSince[group] = null;
+                    release.AddRange(held.Where(Idle));
+                    continue;
+                }
+                // The nodes of a group whose host restarts get the time to come back, unless other nodes already took it over.
+                _unservedSince[group] ??= cluster.Now;
+                if (free.Count == range.Count && cluster.Now - _unservedSince[group] < (long)(NodeLease ?? window).TotalMilliseconds) continue;
+            }
+            var share = Balancer.Plan(range.Count,
+                cluster with { Nodes = _home == 0 ? cluster.Nodes : cluster.NodesOfGroup(group), Free = free },
+                held, [.. activating.Where(range.Contains)], flaws);
+            release.AddRange(group == _home ? share.Release : share.Release.Where(Idle));
+            take.AddRange(share.Take);
+        }
+        return (release, take);
+
+        // A set is released when all of it is idle. In a group with much work some partition is always busy: it follows in a later round.
+        bool Idle(int scope) => !_passing[scope] && !_activating[scope];
+    }
+
     // A cancellation after the host's release is the caller's to act on.
     private async Task ReleaseSetAsync(IScopeSetRelease host, IScopeActivation[] activations, CancellationToken cancellationToken)
     {
@@ -469,7 +516,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
             return false;
         }
         // The free list is the store's; this runtime places its own scopes only (a world that places part of the store's).
-        Volatile.Write(ref _cluster, cluster.Free.All(p => p < partitions) ? cluster : cluster with { Free = [.. cluster.Free.Where(p => p < partitions)] });
+        Volatile.Write(ref _cluster, cluster.Free.All(p => p < _scopes) ? cluster : cluster with { Free = [.. cluster.Free.Where(p => p < _scopes)] });
         return true;
     }
 
@@ -484,7 +531,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
         try
         {
             foreach (var scope in await host.PassAsync(cancellationToken))
-                if ((uint)scope < (uint)partitions && !Owns(scope) && !_activating[scope]) await ActivateAsync(scope, cancellationToken);
+                if ((uint)scope < (uint)_scopes && !Owns(scope) && !_activating[scope]) await ActivateAsync(scope, cancellationToken);
         }
         finally { EndWork(); }
     }

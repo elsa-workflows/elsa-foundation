@@ -45,7 +45,7 @@ public interface IActorOwnershipStore : IMembership
     ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This store keeps no node lease.");
 
-    /// <summary>The partitions the database was created with, or null when the store does not say.</summary>
+    /// <summary>The ordinary partitions, which the database was created with, or null when the store does not say.</summary>
     ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<int?>(null);
 
     /// <summary>

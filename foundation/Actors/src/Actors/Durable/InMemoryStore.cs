@@ -648,7 +648,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
     {
         var free = Enumerable.Range(0, Partitions.Length).Where(p => Free(Partitions[p], now)).ToList();
         var heard = Nodes.Where(n => n.Value.SeenAt >= now - (long)window.TotalMilliseconds).Select(n => n.Key).Order(StringComparer.Ordinal).ToList();
-        return new ClusterView(heard.Count, free, now, heard.IndexOf(node));
+        return new ClusterView(heard, free, now, heard.IndexOf(node));
     }
 
     /// <summary>The node heartbeat: the node record's write first, then the read of this node's partitions and membership.</summary>

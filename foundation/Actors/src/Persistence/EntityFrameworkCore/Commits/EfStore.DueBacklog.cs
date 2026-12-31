@@ -23,7 +23,7 @@ internal sealed partial class EfStore
         await RefreshAdmissionPressureAsync(db, null, cancellationToken);
     }
 
-    private int? _partitionCount;   // a store's number of partitions never changes
+    private int? _partitionCount;   // a store's number of ordinary partitions never changes
 
     /// <param name="beat">The owner whose heartbeat this is, with the partitions that it holds and the store's time. Null on a host that only receives requests.</param>
     private async Task RefreshAdmissionPressureAsync(ActorDb db, (string Node, IReadOnlyList<OwnedEpoch> Owned, long Now)? beat, CancellationToken cancellationToken)
@@ -36,10 +36,10 @@ internal sealed partial class EfStore
         // The owners of this host tell the brake themselves, without the delay of a heartbeat. An owner that died while its host was
         // behind keeps its partitions out of reach until another owner takes them, which is right: nobody works on them until then.
         var local = pressure.Brake.LocalNodes;
-        var behind = await db.Partitions.Where(partition => partition.Owner != null && !local.Contains(partition.Owner) &&
+        _partitionCount ??= (await StoreIssuer.ReadAsync(db, cancellationToken)).PartitionCount;
+        var behind = await db.Partitions.Where(partition => partition.Id < _partitionCount && partition.Owner != null && !local.Contains(partition.Owner) &&
                 db.Nodes.Any(owner => owner.Id == partition.Owner && owner.LagMs > 0))
             .Select(partition => partition.Id).ToListAsync(cancellationToken);
-        _partitionCount ??= await db.Partitions.CountAsync(cancellationToken);
         pressure.Brake.Elsewhere(behind.ToHashSet(), _partitionCount.Value);
         if (beat is not var (node, owned, now)) return;
         var partitions = owned.Select(held => held.Partition).ToArray();
