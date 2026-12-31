@@ -16,6 +16,8 @@ internal sealed class GradualPacingRule : IPacingRule
 
     public EndpointGate Settle(EndpointGate gate, CallResult result, bool isTest, PacedEndpoint endpoint, DateTimeOffset now)
     {
+        // Nothing was sent, so a closed gate tests with the next call.
+        if (result.Kind == CallResultKind.Invalid) return gate;
         return (gate.IsClosed, isTest, result.IsAnswer) switch
         {
             // The call left before the gate closed, so it says nothing about the endpoint as it is now.

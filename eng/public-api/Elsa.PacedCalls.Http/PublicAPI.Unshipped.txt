@@ -1,0 +1,37 @@
+#nullable enable
+Elsa.PacedCalls.Http.PacedHttpAnswer
+Elsa.PacedCalls.Http.PacedHttpAnswer.<Clone>$() -> Elsa.PacedCalls.Http.PacedHttpAnswer!
+Elsa.PacedCalls.Http.PacedHttpAnswer.Body.get -> string?
+Elsa.PacedCalls.Http.PacedHttpAnswer.Body.init -> void
+Elsa.PacedCalls.Http.PacedHttpAnswer.Deconstruct(out System.Net.HttpStatusCode Status, out string? Body) -> void
+Elsa.PacedCalls.Http.PacedHttpAnswer.Equals(Elsa.PacedCalls.Http.PacedHttpAnswer? other) -> bool
+Elsa.PacedCalls.Http.PacedHttpAnswer.PacedHttpAnswer(System.Net.HttpStatusCode Status, string? Body) -> void
+Elsa.PacedCalls.Http.PacedHttpAnswer.Status.get -> System.Net.HttpStatusCode
+Elsa.PacedCalls.Http.PacedHttpAnswer.Status.init -> void
+Elsa.PacedCalls.Http.PacedHttpAnswer.ToResult() -> Elsa.PacedCalls.Core.CallResult!
+Elsa.PacedCalls.Http.PacedHttpServiceCollectionExtensions
+Elsa.PacedCalls.Http.PacedHttpSettings
+Elsa.PacedCalls.Http.PacedHttpSettings.<Clone>$() -> Elsa.PacedCalls.Http.PacedHttpSettings!
+Elsa.PacedCalls.Http.PacedHttpSettings.BaseAddress.get -> System.Uri!
+Elsa.PacedCalls.Http.PacedHttpSettings.BaseAddress.init -> void
+Elsa.PacedCalls.Http.PacedHttpSettings.Connection.get -> string?
+Elsa.PacedCalls.Http.PacedHttpSettings.Connection.init -> void
+Elsa.PacedCalls.Http.PacedHttpSettings.Equals(Elsa.PacedCalls.Http.PacedHttpSettings? other) -> bool
+Elsa.PacedCalls.Http.PacedHttpSettings.HealthCheckPath.get -> string?
+Elsa.PacedCalls.Http.PacedHttpSettings.HealthCheckPath.init -> void
+Elsa.PacedCalls.Http.PacedHttpSettings.IdHeader.get -> string!
+Elsa.PacedCalls.Http.PacedHttpSettings.IdHeader.init -> void
+Elsa.PacedCalls.Http.PacedHttpSettings.Interpret.get -> System.Func<Elsa.PacedCalls.Http.PacedHttpAnswer!, Elsa.PacedCalls.Core.CallResult!>!
+Elsa.PacedCalls.Http.PacedHttpSettings.Interpret.init -> void
+Elsa.PacedCalls.Http.PacedHttpSettings.PacedHttpSettings() -> void
+override Elsa.PacedCalls.Http.PacedHttpAnswer.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Http.PacedHttpAnswer.GetHashCode() -> int
+override Elsa.PacedCalls.Http.PacedHttpAnswer.ToString() -> string!
+override Elsa.PacedCalls.Http.PacedHttpSettings.Equals(object? obj) -> bool
+override Elsa.PacedCalls.Http.PacedHttpSettings.GetHashCode() -> int
+override Elsa.PacedCalls.Http.PacedHttpSettings.ToString() -> string!
+static Elsa.PacedCalls.Http.PacedHttpAnswer.operator !=(Elsa.PacedCalls.Http.PacedHttpAnswer? left, Elsa.PacedCalls.Http.PacedHttpAnswer? right) -> bool
+static Elsa.PacedCalls.Http.PacedHttpAnswer.operator ==(Elsa.PacedCalls.Http.PacedHttpAnswer? left, Elsa.PacedCalls.Http.PacedHttpAnswer? right) -> bool
+static Elsa.PacedCalls.Http.PacedHttpServiceCollectionExtensions.AddPacedHttpEndpoint(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.PacedCalls.Core.PacedEndpoint! endpoint, Elsa.PacedCalls.Http.PacedHttpSettings! settings) -> Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!
+static Elsa.PacedCalls.Http.PacedHttpSettings.operator !=(Elsa.PacedCalls.Http.PacedHttpSettings? left, Elsa.PacedCalls.Http.PacedHttpSettings? right) -> bool
+static Elsa.PacedCalls.Http.PacedHttpSettings.operator ==(Elsa.PacedCalls.Http.PacedHttpSettings? left, Elsa.PacedCalls.Http.PacedHttpSettings? right) -> bool

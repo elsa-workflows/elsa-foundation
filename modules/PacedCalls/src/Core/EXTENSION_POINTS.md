@@ -23,9 +23,11 @@ services.AddPacedEndpoint<OrderHandler>(new PacedEndpoint
 
 A handler sends a call once and says what came back. It doesn't retry, because the module does that within the limits
 of the endpoint. An exception counts as `Unknown`, so a handler returns `Unavailable` when it is certain that the
-endpoint did nothing with the call. A host that can't create the handler also
+endpoint did nothing with the call, and `Invalid` when it refuses to send a request that can't be right. A host that can't create the handler also
 reports `Unavailable`, and that counts against the endpoint for all hosts. Turn `RecognizesRepeats` on only when the
 handler sends `PacedCall.Id` along and the endpoint ignores an id that it has seen.
+
+For an endpoint with an HTTP API you need no handler: see [Paced Calls over HTTP](../Http/EXTENSION_POINTS.md).
 
 A handler can do two more things, by implementing another interface next to `IPacedCallHandler`:
 
@@ -54,6 +56,7 @@ Another store keeps its promises by running each method as one atomic step per e
 | --- | --- | --- |
 | `Accepted` | Done | The endpoint is up |
 | `Rejected` | Done, never repeated | The endpoint is up |
+| `Invalid` | Done as `Rejected`, never sent | Nothing changes |
 | `Unavailable` | Tried again until `MaxAttempts` or `MaxAge` | Counts as a failure |
 | `Unknown` | Tried again only when `RecognizesRepeats` is on or the handler can look the call up. Otherwise done, for a person to look into | Counts as a failure |
 

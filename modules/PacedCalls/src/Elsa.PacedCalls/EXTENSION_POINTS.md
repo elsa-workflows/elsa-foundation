@@ -7,8 +7,8 @@
 
 A run can wait for 64 calls at the same time: the engine allows no more tracked waits. Send a longer list in batches.
 
-You add an endpoint and the code that sends its calls through [Paced Calls Core](../Core/EXTENSION_POINTS.md), which
-also describes the rules you can replace.
+You add an endpoint [over HTTP](../Http/EXTENSION_POINTS.md) or with [your own code](../Core/EXTENSION_POINTS.md) to send
+its calls. The second page also describes the rules you can replace.
 
 ## How a call travels
 

@@ -25,9 +25,10 @@ Elsa.PacedCalls.Core.CallResult.Response.get -> string?
 Elsa.PacedCalls.Core.CallResult.Response.init -> void
 Elsa.PacedCalls.Core.CallResultKind
 Elsa.PacedCalls.Core.CallResultKind.Accepted = 0 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Invalid = 2 -> Elsa.PacedCalls.Core.CallResultKind
 Elsa.PacedCalls.Core.CallResultKind.Rejected = 1 -> Elsa.PacedCalls.Core.CallResultKind
-Elsa.PacedCalls.Core.CallResultKind.Unavailable = 2 -> Elsa.PacedCalls.Core.CallResultKind
-Elsa.PacedCalls.Core.CallResultKind.Unknown = 3 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Unavailable = 3 -> Elsa.PacedCalls.Core.CallResultKind
+Elsa.PacedCalls.Core.CallResultKind.Unknown = 4 -> Elsa.PacedCalls.Core.CallResultKind
 Elsa.PacedCalls.Core.EndpointGate
 Elsa.PacedCalls.Core.EndpointGate.<Clone>$() -> Elsa.PacedCalls.Core.EndpointGate!
 Elsa.PacedCalls.Core.EndpointGate.ClosedAt.get -> System.DateTimeOffset?
@@ -198,6 +199,7 @@ override Elsa.PacedCalls.Core.PacedEndpointRegistration.ToString() -> string!
 static Elsa.PacedCalls.Core.Backoff.operator !=(Elsa.PacedCalls.Core.Backoff? left, Elsa.PacedCalls.Core.Backoff? right) -> bool
 static Elsa.PacedCalls.Core.Backoff.operator ==(Elsa.PacedCalls.Core.Backoff? left, Elsa.PacedCalls.Core.Backoff? right) -> bool
 static Elsa.PacedCalls.Core.CallResult.Accepted(string? response) -> Elsa.PacedCalls.Core.CallResult!
+static Elsa.PacedCalls.Core.CallResult.Invalid(string! reason) -> Elsa.PacedCalls.Core.CallResult!
 static Elsa.PacedCalls.Core.CallResult.Rejected(string! reason, string? response = null) -> Elsa.PacedCalls.Core.CallResult!
 static Elsa.PacedCalls.Core.CallResult.Unavailable(string! reason) -> Elsa.PacedCalls.Core.CallResult!
 static Elsa.PacedCalls.Core.CallResult.Unknown(string! reason) -> Elsa.PacedCalls.Core.CallResult!

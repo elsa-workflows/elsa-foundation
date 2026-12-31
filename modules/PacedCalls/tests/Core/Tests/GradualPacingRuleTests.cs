@@ -123,6 +123,17 @@ public sealed class GradualPacingRuleTests
     }
 
     [Fact]
+    public void An_invalid_call_was_not_sent_so_it_says_nothing_about_the_endpoint()
+    {
+        var invalid = CallResult.Invalid("no path");
+        var failing = Settle(OpenGate(), Unavailable);
+        var closed = ClosedGate();
+
+        Assert.Equal(failing, Settle(failing, invalid));
+        Assert.Equal(closed, Settle(closed, invalid, isTest: true));
+    }
+
+    [Fact]
     public void An_endpoint_with_a_health_check_gets_no_test_calls()
     {
         Assert.Null(_rule.TryStart(ClosedGate(), 0, _endpoint with { HasHealthCheck = true }, Now.AddHours(1)));

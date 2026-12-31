@@ -756,6 +756,7 @@
   <Folder Name="/modules/PacedCalls/src/">
     <Project Path="modules/PacedCalls/src/Core/Elsa.PacedCalls.Core.csproj" />
     <Project Path="modules/PacedCalls/src/Elsa.PacedCalls/Elsa.PacedCalls.csproj" />
+    <Project Path="modules/PacedCalls/src/Http/Elsa.PacedCalls.Http.csproj" />
   </Folder>
   <Folder Name="/modules/PacedCalls/src/Persistence/">
     <Project Path="modules/PacedCalls/src/Persistence/EntityFrameworkCore/Elsa.PacedCalls.Persistence.EntityFrameworkCore.csproj" />
@@ -766,6 +767,9 @@
   </Folder>
   <Folder Name="/modules/PacedCalls/tests/Elsa.PacedCalls/">
     <Project Path="modules/PacedCalls/tests/Elsa.PacedCalls/Tests/Elsa.PacedCalls.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/PacedCalls/tests/Http/">
+    <Project Path="modules/PacedCalls/tests/Http/Tests/Elsa.PacedCalls.Http.Tests.csproj" />
   </Folder>
   <Folder Name="/modules/PacedCalls/tests/Persistence/" />
   <Folder Name="/modules/PacedCalls/tests/Persistence/EntityFrameworkCore/">

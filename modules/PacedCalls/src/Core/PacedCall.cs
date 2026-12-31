@@ -76,7 +76,7 @@ public sealed record PacedCall
     public PacedCall Settle(CallResult result, PacedEndpoint endpoint, IRetryRule retries, DateTimeOffset now)
     {
         if (result.Kind == CallResultKind.Accepted) return Finish(now, PacedCallOutcome.Accepted, result.Reason, result.Response);
-        if (result.Kind == CallResultKind.Rejected) return Finish(now, PacedCallOutcome.Rejected, result.Reason, result.Response);
+        if (result.Kind is CallResultKind.Rejected or CallResultKind.Invalid) return Finish(now, PacedCallOutcome.Rejected, result.Reason, result.Response);
         if (result.Kind == CallResultKind.Unknown && !endpoint.CanRepeat) return Finish(now, PacedCallOutcome.Unknown, result.Reason) with { MayHaveArrived = true };
 
         var failed = this with
@@ -130,7 +130,7 @@ public enum PacedCallOutcome
     /// <summary>The endpoint did what was asked.</summary>
     Accepted,
 
-    /// <summary>The endpoint refused the call. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
+    /// <summary>The endpoint refused the call, or its handler did because the request can't be right. With <see cref="PacedCall.MayHaveArrived"/> it refused a repeat, and may have acted on an earlier attempt.</summary>
     Rejected,
 
     /// <summary>The call ran out of attempts or time. The endpoint certainly did nothing with it.</summary>
