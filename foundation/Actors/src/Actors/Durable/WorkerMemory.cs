@@ -53,6 +53,8 @@ internal sealed class WorkerMemory(IReadOnlyDictionary<string, int> turnWeights,
     public int JobsDeferredByCancellation;
     public bool JobsWaitingForTrial, JobsWaitingForTerminate, DeferredJobEligibility;
 
+    public readonly List<Delivery> HandedInResults = [];
+
     // ---- starts handed over in memory ----
     public readonly Queue<QueuedInlineRoot> QueuedInlineRoots = new(); // protected by the Worker's turn lock with their pending receipts
     public readonly Dictionary<string, PendingInlineRoot> PendingInlineRoots = new(StringComparer.Ordinal);

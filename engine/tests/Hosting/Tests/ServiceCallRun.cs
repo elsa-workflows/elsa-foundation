@@ -76,9 +76,9 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
     /// <summary>Waits until the failed job waits for its next attempt.</summary>
     internal Task WaitForRetryAsync() => WaitForJobAsync("FailedAttempts = 1 AND AvailableAt IS NOT NULL");
 
-    /// <summary>Waits until a job waits for a host after another one has finished.</summary>
+    /// <summary>Waits until the running job has ended and the next one waits for a host.</summary>
     internal Task WaitForNextJobAsync() => WaitForJobAsync(
-        "Slot IS NULL AND ReceiptUntil IS NULL AND EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE ReceiptUntil IS NOT NULL)");
+        "Slot IS NULL AND AttemptNumber = 0 AND ReceiptUntil IS NULL AND NOT EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE Slot IS NOT NULL)");
 
     private async Task WaitForJobAsync(string condition)
     {

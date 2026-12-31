@@ -13,7 +13,10 @@ public abstract class JobHost(JobOwner owner) : IAsyncDisposable
     public abstract string EndKind { get; }
     public abstract string ChildKind { get; }
     public abstract string JobKind { get; }
-    public abstract Task MayEnd { set; }
+    /// <summary>The key of a job that may take two seconds.</summary>
+    public abstract string ShortJob { get; }
+    /// <summary>What a turn waits for that ends its actor or takes the result of a job.</summary>
+    public abstract Task Gate { set; }
     public abstract Task<Admission> StartJobActorAsync(string operation);
     public abstract Task SendStopAsync(Admission actor, string id, string kind);
     public abstract Task ControlAsync(Admission actor, string operation, string kind);
@@ -34,6 +37,18 @@ public abstract class JobHost(JobOwner owner) : IAsyncDisposable
         return await accepted;
     }
 
+    /// <summary>Gives the owner a result in memory, without running it.</summary>
+    internal Task<bool> HandIn(WorkerJobGrant grant, JobFinished result) => owner.HandIn(grant, result);
+
+    /// <summary>Gives the owner a result in memory. False when the workflow doesn't take it from there.</summary>
+    internal async Task<bool> HandInAsync(WorkerJobGrant grant, JobFinished result)
+    {
+        await RunAsync();
+        var taken = HandIn(grant, result);
+        await RunUntilAsync(() => taken.IsCompleted);
+        return await taken;
+    }
+
     public ValueTask DisposeAsync() => owner.DisposeAsync();
 }
 
@@ -42,16 +57,19 @@ public sealed class JobOwner : IAsyncDisposable
 {
     private readonly Func<Core.IActorType, Core.IActorType, Worker> _create;
     private readonly Func<Worker, WorkerJobGrant, JobFinished?, TimeSpan, Task<WorkerResultDisposition>> _accept;
+    private readonly Func<Worker, WorkerJobGrant, JobFinished, Task<bool>> _handIn;
     private IScopeActivation? _activation;
     private Worker? _worker;
 
     internal JobOwner(IWorkerAssignmentStore store, Func<Core.IActorType, Core.IActorType, Worker> create,
-        Func<Worker, WorkerJobGrant, JobFinished?, TimeSpan, Task<WorkerResultDisposition>> accept) =>
-        (Store, _create, _accept) = (store, create, accept);
+        Func<Worker, WorkerJobGrant, JobFinished?, TimeSpan, Task<WorkerResultDisposition>> accept,
+        Func<Worker, WorkerJobGrant, JobFinished, Task<bool>> handIn) =>
+        (Store, _create, _accept, _handIn) = (store, create, accept, handIn);
 
     internal IWorkerAssignmentStore Store { get; }
     internal Task<WorkerResultDisposition> Accept(WorkerJobGrant grant, JobFinished? result, TimeSpan retention) =>
         _accept(_worker!, grant, result, retention);
+    internal Task<bool> HandIn(WorkerJobGrant grant, JobFinished result) => _handIn(_worker!, grant, result);
 
     public async Task RunAsync(Core.IActorType primary, Core.IActorType auxiliary)
     {

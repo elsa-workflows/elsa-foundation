@@ -38,7 +38,10 @@ Every host runs background jobs, for all workflows of the cluster
 2. Any host with a free slot takes the job, unless the job belongs to a [worker pool](#worker-pools) that the host is not
    in. The database hands out the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds
    and renews that every 5 seconds while the job runs.
-3. The host saves the result. The workflow's current owner applies it once, whichever host that is.
+3. The workflow's current owner applies the result once, whichever host that is. An owner in the same host takes it from memory and ends the
+   job in the turn that applies it. When that turn is not saved within 250 milliseconds, or the owner is another host, the job's host saves
+   the result by itself. A host that dies before either leaves the job to be run again. While the owner's turn runs, the job keeps its
+   place among those that the workflow may run at once.
 4. If the host dies, the job goes to another host when the 15 seconds are over. A host that is
    told to stop takes no more jobs. It lets the running ones finish for a third of `ShutdownTimeoutSeconds`, 10 seconds by default,
    and then gives them back at once.
@@ -242,7 +245,7 @@ services.AddSingleton<IJobDispatcher, HangfireDispatcher>();
 
 Elsa saves the job first, takes a slot of its workflow and then passes on a reference, without the job's arguments. A reference
 starts one attempt, on any host that has the job's code and runs Elsa. From there the attempt is like any other: the host renews
-its lease, watches the time limit and the cancellation, and saves the result. So the scheduler cannot change what happens:
+its lease, watches the time limit and the cancellation, and hands in the result. So the scheduler cannot change what happens:
 
 | When the scheduler | Elsa |
 |---|---|

@@ -461,6 +461,18 @@ public sealed class TurnCommitBuilderTests
         Assert.True(command.CommandsOnly);
     }
 
+    [Fact]
+    public void A_turn_that_takes_a_result_from_memory_ends_its_job()
+    {
+        var grant = new WorkerJobGrant(new("tenant", 0, Workflow, 1, "charge", 3), new("tenant", 0, Workflow, 1), "worker", "attempt", Slot: 1, AttemptNumber: 1, 0, 0);
+        var result = Row("charge");
+        result.HandedIn = new(grant, (_, _) => throw new InvalidOperationException(), new());
+
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [result] };
+
+        Assert.Same(grant, Assert.IsType<ContinueActor>(Build(turn).Command).EndsJob);
+    }
+
     [Theory]
     [InlineData(Kinds.Suspend)]
     [InlineData(Kinds.Resume)]

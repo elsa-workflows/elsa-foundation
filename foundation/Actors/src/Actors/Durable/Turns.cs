@@ -126,6 +126,7 @@ internal sealed class Delivery(Message message, long seq)
     internal bool Again;              // its polled row already had a seen or trial marker (DurableTurn.Redelivered)
     internal long HeldThrough;        // latest stimulus used to revisit a held command
     internal bool Held;               // a turn handed it back: it waits for something new to come with
+    internal HandedInResult? HandedIn;   // the result of a job that a worker of this host still answers for: it has no row of its own
     internal Message? Original;       // a job's ticket as it was before its result replaced it (decision 4: what is written)
     internal int Attempts;
     internal ParkRelease? ReleasedBy;

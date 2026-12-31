@@ -77,7 +77,8 @@ internal interface IWorkerAssignmentTransaction
     /// <summary>
     /// Ends the held job: its result replaces the held ticket and deadline in the actor's inbox, and a receipt replaces its slot.
     /// </summary>
-    Task AcceptResultAsync(WorkerJobIdentity job, string payload, WorkerResultReceipt receipt, CancellationToken token);
+    /// <param name="grant">The attempt that made the result. The job can have been released since.</param>
+    Task AcceptResultAsync(WorkerJobGrant grant, string payload, long now, WorkerResultReceipt receipt, CancellationToken token);
 
     /// <summary>Whether a receipt of the tenant ended at <paramref name="now"/> or earlier.</summary>
     Task<bool> HasExpiredReceiptAsync(string tenant, long now, CancellationToken token);

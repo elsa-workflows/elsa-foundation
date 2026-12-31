@@ -104,7 +104,8 @@ internal sealed class TestHost(HostSide side) : JobHost(side.Owner)
     public override string EndKind => TestWorkflow.End;
     public override string ChildKind => TestWorkflow.Child;
     public override string JobKind => TestWorkflow.Job;
-    public override Task MayEnd { set => Workflows.MayEnd = value; }
+    public override string ShortJob => TestWorkflow.ShortJob;
+    public override Task Gate { set => Workflows.Gate = value; }
     public override Task<Admission> StartJobActorAsync(string operation) => StartAsync(operation);
     public override Task SendStopAsync(Admission actor, string id, string kind) => SendAsync(actor, id, kind);
     public override Task ControlAsync(Admission actor, string operation, string kind) => CommandAsync(actor, operation, kind);

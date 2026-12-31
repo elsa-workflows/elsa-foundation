@@ -61,6 +61,9 @@ internal readonly record struct WorkerScan
 
 internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGrant grant, TimeSpan receiptRetention, CancellationToken token);
 
+/// <summary>Offers a result that is stored nowhere to the owner of the workflow. False when the worker still has to store it.</summary>
+internal delegate Task<bool> HandInResult(WorkerJobGrant grant, JobFinished outcome, TimeSpan receiptRetention);
+
 internal sealed record WorkerCallbackBinding(string Reference, string Model, string TypeData,
     KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, WorkerGeneratedChild? Generated = null)
 {

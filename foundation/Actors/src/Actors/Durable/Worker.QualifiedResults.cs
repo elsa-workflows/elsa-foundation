@@ -11,7 +11,7 @@ internal readonly record struct QualifiedWorkerResult(WorkerResultDisposition Di
 internal sealed partial class Worker
 {
     private readonly record struct QualifiedResultOwner(long Epoch, long Generation);
-    private sealed record WorkerResultRequest(int Partition, QualifiedResultOwner Owner,
+    private sealed record WorkerResultRequest(WorkerJobIdentity Job, QualifiedResultOwner Owner,
         Func<PartitionFence, CancellationToken, Task<QualifiedWorkerResult>> Commit,
         TaskCompletionSource<WorkerResultDisposition> Reply, CancellationToken Caller);
 
@@ -28,11 +28,11 @@ internal sealed partial class Worker
         get
         {
             if (_type is not ActorAdapter { HoldsRoots: true }) return 0;
-            lock (_workerResultsSync) return _workerResults.Count;
+            lock (_workerResultsSync) return _workerResults.Count + _handedInResults.Count;
         }
     }
 
-    internal Task<WorkerResultDisposition> QueueQualifiedWorkerResultAsync(int partition, FoundationSelfIssuer? issuer,
+    internal Task<WorkerResultDisposition> QueueQualifiedWorkerResultAsync(WorkerJobIdentity job, FoundationSelfIssuer? issuer,
         Func<PartitionFence, CancellationToken, Task<QualifiedWorkerResult>> commit, CancellationToken cancellationToken, out bool queued)
     {
         queued = false;
@@ -42,7 +42,7 @@ internal sealed partial class Worker
 
         QualifiedResultOwner owner;
         lock (_workerResultsSync)
-            if (_workerResultsClosed || _workerResultOwners is null || !_workerResultOwners.TryGetValue(partition, out owner))
+            if (_workerResultsClosed || _workerResultOwners is null || !_workerResultOwners.TryGetValue(job.Partition, out owner))
                 return Task.FromResult(WorkerResultDisposition.Refused);
         if (!_leaseGuard.MayStartWork(owner.Generation, ownsAtAdmission: true))
             return Task.FromResult(WorkerResultDisposition.Refused);
@@ -52,10 +52,10 @@ internal sealed partial class Worker
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch || !_leaseGuard.Current(owner.Generation) ||
-                _workerResultOwners is null || !_workerResultOwners.TryGetValue(partition, out var current) || current != owner)
+                _workerResultOwners is null || !_workerResultOwners.TryGetValue(job.Partition, out var current) || current != owner)
                 return Task.FromResult(WorkerResultDisposition.Refused);
             reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _workerResults.Enqueue(new(partition, owner, commit, reply, cancellationToken));
+            _workerResults.Enqueue(new(job, owner, commit, reply, cancellationToken));
             _woken = true;
             queued = true;
         }
@@ -115,14 +115,15 @@ internal sealed partial class Worker
                     request.Reply.TrySetCanceled(request.Caller);
                     return true;
                 }
-                if (_memory.Releasing || _handingOver.Contains(request.Partition) || !_memory.Held.TryGetValue(request.Partition, out var held) ||
-                    held.Epoch != request.Owner.Epoch || _generation != request.Owner.Generation)
+                if (_memory.Releasing || _handingOver.Contains(request.Job.Partition) || !_memory.Held.TryGetValue(request.Job.Partition, out var held) ||
+                    held.Epoch != request.Owner.Epoch || _generation != request.Owner.Generation ||
+                    !TryWithdrawHandedInResult(request.Job))
                 {
                     request.Reply.TrySetResult(WorkerResultDisposition.Refused);
                     return true;
                 }
                 generation = _generation;
-                fence = new(request.Partition, held.Epoch, held.Position);
+                fence = new(request.Job.Partition, held.Epoch, held.Position);
                 _acceptingWorkerResult = request;
                 _memory.Flushing = true;
             }
@@ -199,7 +200,7 @@ internal sealed partial class Worker
         lock (_workerResultsSync)
         {
             RemoveQualifiedResultOwners(partitions);
-            if (_acceptingWorkerResult is { } accepting && (partitions is null || partitions.Contains(accepting.Partition)))
+            if (_acceptingWorkerResult is { } accepting && (partitions is null || partitions.Contains(accepting.Job.Partition)))
             {
                 accepting.Reply.TrySetException(UncertainWorkerResult());
                 _acceptingWorkerResult = null;
@@ -210,10 +211,11 @@ internal sealed partial class Worker
 
     private void RefusePendingWorkerResults(IReadOnlySet<int>? partitions)
     {
+        RefuseQueuedHandIns(job => partitions is null || partitions.Contains(job.Partition));
         for (var remaining = _workerResults.Count; remaining > 0; remaining--)
         {
             var pending = _workerResults.Dequeue();
-            if (partitions is null || partitions.Contains(pending.Partition)) pending.Reply.TrySetResult(WorkerResultDisposition.Refused);
+            if (partitions is null || partitions.Contains(pending.Job.Partition)) pending.Reply.TrySetResult(WorkerResultDisposition.Refused);
             else _workerResults.Enqueue(pending);
         }
     }

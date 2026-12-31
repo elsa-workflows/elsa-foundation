@@ -78,10 +78,25 @@ internal sealed class RootTurnWriter(ActorDb db, DbContext engine, RootTurnCheck
 
     /// <summary>A turn takes the result of a background job, or the first messages that are due.</summary>
     private async Task<bool> TrySettleInputsAsync(WorkflowInbox inbox, CancellationToken token) =>
-        turn.Inputs is [{ FoundationJobResult: true } result]
-            ? await new JobMessages(EngineDialect.For(db), engine, _root.Actor).TryDeleteResultAsync(result, token)
+        turn.EndsJob is { } grant ? await TryEndJobAsync(grant, token)
+            : turn.Inputs is [{ FoundationJobResult: true } result]
+            ? await Jobs.TryDeleteResultAsync(result, token)
             : await inbox.SettleDueAsync(_root.Reference, turn.Inputs.Select(input => input.InboxKey).ToArray(),
                 turn.Inputs is [{ Operator: not null } command] ? [WithoutParkFacts(command)] : null, turn.Issuer, turn.CommandsOnly, token) is not null;
+
+    private JobMessages Jobs => new(EngineDialect.For(db), engine, _root.Actor);
+
+    /// <summary>Ends a job with a result that the owner has in memory. False when another attempt has the job.</summary>
+    private async Task<bool> TryEndJobAsync(WorkerJobGrant grant, CancellationToken token)
+    {
+        // The lease and the deadline don't count: until another attempt has the job, only this owner can end it. A job that is released, as at its
+        // deadline, keeps its attempt number until then.
+        var job = new JobRegistration(grant.Job.Key, grant.Job.Generation);
+        var key = DurableKeyJson.Write(job.Key);
+        return await OpenAssignments(engine, _root.Tenant, _root.Actor).Where(row => row.Generation == job.Generation && row.JobKey == key &&
+                row.AttemptNumber == grant.AttemptNumber && (row.Attempt == grant.Attempt || row.Attempt == null))
+            .ExecuteDeleteAsync(token) == 1 && await Jobs.TryDeleteTicketAsync(job, token);
+    }
 
     /// <summary>A recalled message can be gone already.</summary>
     private static Task RecallAsync(WorkflowInbox inbox, string[] ids, CancellationToken token) =>

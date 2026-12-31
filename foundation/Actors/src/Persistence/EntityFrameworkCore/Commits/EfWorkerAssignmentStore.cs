@@ -142,12 +142,14 @@ internal sealed class EfWorkerAssignmentTransaction(ActorDb db, DbContext engine
     public Task SavePendingResultAsync(WorkerJobIdentity job, string payload, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row.SetProperty(x => x.PendingResult, payload), token));
 
-    public async Task AcceptResultAsync(WorkerJobIdentity job, string payload, WorkerResultReceipt receipt,
+    public async Task AcceptResultAsync(WorkerJobGrant grant, string payload, long now, WorkerResultReceipt receipt,
         CancellationToken token)
     {
+        var job = grant.Job;
         await Messages(job).ReplaceTicketAsync(new(job.Key, job.Generation), payload, token);
         await WriteAsync(Find(job).ExecuteUpdateAsync(row => row
             .SetProperty(x => x.Slot, (int?)null).SetProperty(x => x.LeaseUntil, (long?)null).SetProperty(x => x.PendingResult, (string?)null)
+            .SetProperty(x => x.Worker, grant.Worker).SetProperty(x => x.Attempt, grant.Attempt).SetProperty(x => x.EnteredAt, x => x.EnteredAt ?? now)
             .SetProperty(x => x.ReceiptUntil, receipt.Until).SetProperty(x => x.ReceiptResult, receipt.Digest), token));
     }
 
