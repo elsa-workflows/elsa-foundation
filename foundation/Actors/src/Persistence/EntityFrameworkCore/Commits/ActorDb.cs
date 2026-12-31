@@ -76,6 +76,9 @@ public abstract partial class ActorDb(DbContextOptions options) : DbContext(opti
     /// <summary>The partitions whose inbox the open transaction wrote where their owner cannot see it. Whoever commits
     /// tells those owners (<see cref="OwnerWake"/>); otherwise they find the rows at their next periodic poll.</summary>
     internal HashSet<int> InboxWrites { get; } = [];
+
+    /// <summary>The jobs that the open transaction gives to the host that commits.</summary>
+    internal List<StartedJob> StartedJobs { get; } = [];
     internal DbSet<StoreVersionEntity> StoreVersions => Set<StoreVersionEntity>();
     public DbSet<PartitionEntity> Partitions => Set<PartitionEntity>();
     public DbSet<NodeEntity> Nodes => Set<NodeEntity>();

@@ -82,6 +82,15 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
                 now < stored.LeaseUntil ? await ReadWorkAsync(jobs, job, actor, stored, stateForActorType, ct) : null, now);
         }, token);
 
+    /// <summary>The job that a commit gives to the host that asked for it, from what that commit writes. The actor has no parent.</summary>
+    internal static StartedJob Give(WorkerJobGrant grant, WorkerCallbackBinding binding, Message message, JobTicket ticket, long now) =>
+        new(grant, Work(new(grant.Job, grant.AttemptNumber), binding, message, ticket, grant.Deadline, state: null, detachedFrom: null, failedAttempts: 0), now);
+
+    private static (QueuedWorkerDispatch Dispatch, WorkerEntry Entry) Work(QueuedWorkerJob queued, WorkerCallbackBinding binding, Message message,
+        JobTicket ticket, long deadline, string? state, WorkerJobOrigin? detachedFrom, int failedAttempts) =>
+        (new(queued, binding.Model, ticket.Arguments, message.Payload!, binding, deadline, state, detachedFrom, ticket.Pool ?? JobPool.Default),
+            new(binding, message.Target, ticket, failedAttempts));
+
     /// <summary>What a worker needs to run the job, or null when its actor starts no jobs now.</summary>
     private static async Task<(QueuedWorkerDispatch Dispatch, WorkerEntry Entry)?> ReadWorkAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job,
         StoredJobActor actor, StoredWorkerJob stored, string? stateForActorType, CancellationToken token)
@@ -108,9 +117,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         if (await ReadTicketAsync(jobs, job, stored, token) is not { } message ||
             RootJobTicket.Read(message, job.Actor, actor.Model) is not { } ticket) return null;
         var state = actor.Model == stateForActorType ? await jobs.ReadActorStateAsync(job, token) : null;
-        var binding = Binding(actor, generated);
-        return (new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, binding, stored.Deadline, state, detachedFrom,
-            ticket.Pool ?? JobPool.Default), new(binding, message.Target, ticket, stored.FailedAttempts));
+        return Work(new(job, stored.AttemptNumber), Binding(actor, generated), message, ticket, stored.Deadline, state, detachedFrom, stored.FailedAttempts);
     }
 
     public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease,

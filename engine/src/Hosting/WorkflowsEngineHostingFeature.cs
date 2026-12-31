@@ -72,7 +72,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         Category = "Persistence")]
     public bool? AtomicFirstTurn { get; set; }
 
-    /// <summary>One to four. Unset: four with the atomic first turn, else one. More than one requires the atomic first turn.</summary>
+    /// <summary>One to eight. Unset: four with the atomic first turn, else one. More than one requires the atomic first turn.</summary>
     [ManifestSetting(DisplayName = "Atomic first-turn local owners",
         Description = "Run several independent owners in this host for the atomic first turn. Unset runs four with the atomic first turn, one without it.",
         Category = "Performance")]
@@ -218,9 +218,9 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             throw new InvalidOperationException(storage.SupportsAtomicAdmission
                 ? "The atomic first turn requires atomic admission."
                 : "The atomic first turn requires atomic admission, which requires an engine store that supports it, such as a database server.");
-        if (AtomicFirstTurnOwners is < 1 or > 4 ||
+        if (AtomicFirstTurnOwners is < 1 or > 8 ||
             AtomicFirstTurnOwners > 1 && (AtomicFirstTurn == false || AtomicAdmission == false || !storage.SupportsAtomicAdmission))
-            throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic first turn.");
+            throw new InvalidOperationException("One to eight local owners can be selected, and more than one only with the atomic first turn.");
         storage.AtomicAdmissionSetting = AtomicAdmission;
         storage.AtomicFirstTurnSetting = AtomicFirstTurn;
         storage.AtomicFirstTurnOwnersSetting = AtomicFirstTurnOwners;

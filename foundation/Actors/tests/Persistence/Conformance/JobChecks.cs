@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Actors.Jobs;
 using static Elsa.Actors.Persistence.Conformance.Context;
@@ -27,6 +28,8 @@ public static class JobChecks
             New("a workflow gets the result of its job once", Result),
             New("a result goes to the workflow without being saved first", DirectResult),
             New("a workflow takes a result from memory and ends the job in the same commit", HandedInResult),
+            New("many workflows take their results from memory at once", HandedInTogether),
+            New("results that are handed in with one of a lost worker can still be saved", HandedInBesideLostWorker),
             New("only the attempt that has the job can hand in its result", HandedInByAnother),
             New("a lost worker can't hand in its result once another has the job", HandedInByLostWorker),
             New("a result that is stored while the workflow takes it counts once", HandedInAndStored),
@@ -38,8 +41,10 @@ public static class JobChecks
             New("an owner that stops gives back the results that wait for it", HandedInWhileStopping),
             New("a suspended workflow gives a handed-in result back", HandedInWhileSuspended),
             New("a workflow that fails on a handed-in result keeps it", HandedInFailure),
-            New("a commit gives its job to the host that commits", OwnJob),
+            New("a commit gives its job to the host that commits", host => OwnJob(host, ofLaterTurn: false)),
+            New("a commit gives its job to the host that commits, also in a later turn", host => OwnJob(host, ofLaterTurn: true)),
             New("a commit gives a host no more jobs than the workflow may run", OwnJobsWithinLimit),
+            New("workflows that ask for jobs at once each keep to their own limit", OwnJobsTogether),
             New("a host that can't run its own job gives it back uncounted", OwnJobReturned),
             New("a job that its host doesn't start waits again when the lease ends", OwnJobOfLostHost),
             New("the receipt of a result goes once its time is over", ExpiredReceipt),
@@ -130,6 +135,51 @@ public static class JobChecks
         }
         Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
         Equal(2, host.ReceivedBy(workflow).Count(message => message.Kind == Kinds.JobFinished), "the results that the workflow received");
+    }
+
+    private static async Task HandedInTogether(JobHost host)
+    {
+        var running = await RunJobsOfManyAsync(host);
+        That((await HandInAllAsync(host, running)).All(taken => taken), "a workflow did not take its result");
+        Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 100, null, default), "the counts");
+        foreach (var (workflow, _) in running) await ReceivesAsync(host, workflow, "sent");
+    }
+
+    private static async Task HandedInBesideLostWorker(JobHost host)
+    {
+        var running = await RunJobsOfManyAsync(host);
+        var lost = running[3].Grant;
+        That(await host.Jobs.TryReleaseWorkerGrantAsync(lost, default), "the job was not taken from the worker");
+        await TakeAsync(host, "mail");
+
+        var taken = await HandInAllAsync(host, running);
+        That(!taken[3], "the workflow took the result of the lost worker");
+        for (var index = 0; index < running.Count; index++)
+            if (!taken[index])
+                Equal(index == 3 ? StageWorkerCompletion.Refused : StageWorkerCompletion.Staged,
+                    await host.Jobs.StageWorkerCompletionAsync(running[index].Grant, Sent, default), $"the result of job {index}, saved after all");
+    }
+
+    /// <summary>Runs a job for each of more workflows than the databases compare one by one in a commit.</summary>
+    private static async Task<List<(Admission Workflow, WorkerJobGrant Grant)>> RunJobsOfManyAsync(JobHost host)
+    {
+        var running = new List<(Admission, WorkerJobGrant)>();
+        for (var index = 0; index < 12; index++)
+        {
+            var workflow = await StartAsync(host, "order " + index, "mail");
+            var (grant, dispatch) = await TakeAsync(host, "mail");
+            await EnterAsync(host, grant, dispatch);
+            running.Add((workflow, grant));
+        }
+        return running;
+    }
+
+    private static async Task<bool[]> HandInAllAsync(JobHost host, List<(Admission Workflow, WorkerJobGrant Grant)> running)
+    {
+        await host.RunAsync();
+        var taken = Task.WhenAll(running.Select(item => host.HandIn(item.Grant, Sent)));
+        await host.RunUntilAsync(() => taken.IsCompleted);
+        return await taken;
     }
 
     private static async Task HandedInByAnother(JobHost host)
@@ -300,17 +350,24 @@ public static class JobChecks
         Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
     }
 
-    private static async Task OwnJob(JobHost host)
+    private static async Task OwnJob(JobHost host, bool ofLaterTurn)
     {
         var starter = new RecordingStarter(limit: 2);
         host.Starter = starter.Starter;
-        var workflow = await StartAsync(host, "order", "mail");
-        var start = starter.Started.Single();
+        var workflow = await StartAsync(host, "order");
+        if (ofLaterTurn)
+            await host.RunUntilAsync(async () => await host.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is not null);
+        await host.TellAsync(workflow, "mail", host.JobKind);
+        var (start, told) = starter.Started.Single();
         Equal(0, (await WaitingAsync(host)).Length, "jobs that wait for a worker");
 
         var started = await host.Jobs.ReadStartedWorkerJobAsync(start, null, default);
         That(started is { Grant.AttemptNumber: 1, Work: not null }, "the host did not get its job");
-        That(await host.HandInAsync(started!.Grant, Sent), "the workflow did not take the result");
+        That(told is { Work: not null }, "the commit did not tell what it gave to the host");
+        Equal(started!.Grant, told!.Grant, "the attempt that the commit told");
+        Equal(JsonSerializer.Serialize(started.Work!.Value.Dispatch), JsonSerializer.Serialize(told.Work!.Value.Dispatch), "the job that the commit told");
+        Equal(JsonSerializer.Serialize(started.Work.Value.Entry), JsonSerializer.Serialize(told.Work.Value.Entry), "the entry that the commit told");
+        That(await host.HandInAsync(started.Grant, Sent), "the workflow did not take the result");
         await ReceivesAsync(host, workflow, "sent");
     }
 
@@ -319,8 +376,25 @@ public static class JobChecks
         var starter = new RecordingStarter(limit: 1);
         host.Starter = starter.Starter;
         await StartAsync(host, "order", "mail", "invoice");
-        That(starter.Started is [var mail, var invoice] && await host.Jobs.ReadStartedWorkerJobAsync(mail, null, default) is not null &&
+        var ((mail, toldMail), (invoice, toldInvoice)) = (starter.Started[0], starter.Started[1]);
+        That(await host.Jobs.ReadStartedWorkerJobAsync(mail, null, default) is not null &&
             await host.Jobs.ReadStartedWorkerJobAsync(invoice, null, default) is null, "the host got more jobs than one, or none");
+        That(toldMail is not null && toldInvoice is null, "the commit did not tell which job it gave to the host");
+        Equal("invoice", (await WaitingAsync(host)).Single().Job.Key, "the job that waits");
+    }
+
+    private static async Task OwnJobsTogether(JobHost host)
+    {
+        var starter = new RecordingStarter(limit: 1);
+        host.Starter = starter.Starter;
+        var busy = await StartAsync(host, "busy", "mail");
+        var free = await StartAsync(host, "free");
+        await host.RunUntilAsync(async () => await host.ReadStatusAsync(Tenant, free.Actor!.Value.Id, default) is not null);
+        await host.SendStopAsync(busy, "invoice", host.JobKind);
+        await host.SendStopAsync(free, "print", host.JobKind);
+        await host.RunUntilAsync(() => starter.Started.Count == 3);
+        Equal("mail print", string.Join(' ', starter.Started.Where(job => job.Told is not null).Select(job => job.Start.Job.Key).Order(StringComparer.Ordinal)),
+            "the jobs that the host got");
         Equal("invoice", (await WaitingAsync(host)).Single().Job.Key, "the job that waits");
     }
 
@@ -329,7 +403,7 @@ public static class JobChecks
         var starter = new RecordingStarter(limit: 2);
         host.Starter = starter.Starter;
         await StartAsync(host, "order", "mail");
-        That(await host.Jobs.TryReturnStartedWorkerJobAsync(starter.Started.Single(), default), "the host could not give the job back");
+        That(await host.Jobs.TryReturnStartedWorkerJobAsync(starter.Started.Single().Start, default), "the host could not give the job back");
         Equal(1, (await TakeAsync(host, "mail")).Grant.AttemptNumber, "the first attempt that can run");
     }
 
@@ -340,7 +414,7 @@ public static class JobChecks
         await StartAsync(host, "order", "mail");
         await Task.Delay(ShortLease);
         var lost = (await ExpiredAsync(host)).Single();
-        Equal(starter.Started.Single().Attempt, lost.Attempt, "the lost job");
+        Equal(starter.Started.Single().Start.Attempt, lost.Attempt, "the lost job");
         That(await host.Jobs.TryExpireWorkerGrantAsync(lost, default), "the job was not taken from the lost host");
         Equal(2, (await TakeAsync(host, "mail")).Grant.AttemptNumber, "the next attempt");
     }
@@ -348,8 +422,8 @@ public static class JobChecks
     /// <summary>Asks for every job, and leaves it to the case to run it.</summary>
     private sealed class RecordingStarter(int limit, TimeSpan? lease = null)
     {
-        internal JobStarter Starter => new(Reserve, Started.Add, _ => throw new ConformanceException("the job was not created"));
-        internal List<JobStart> Started { get; } = [];
+        internal JobStarter Starter => new(Reserve, (start, told) => Started.Add((start, told)), _ => throw new ConformanceException("the job was not created"));
+        internal List<(JobStart Start, StartedJob? Told)> Started { get; } = [];
 
         private IReadOnlyList<JobStart> Reserve(TurnOutcome turn) =>
             [.. turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: > 0 }).Select(message => new JobStart(
