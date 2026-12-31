@@ -18,6 +18,7 @@ internal static class PlaybackWriter
     /// <summary>
     /// The candidates' Playback rows: each joins its journal row for the actor, sequence, revision and time, takes the next
     /// ordinals after the actor's earlier rows in slot order, and is skipped when the activity already has a row.
+    /// The scalar subquery keeps PostgreSQL from reading every row of the table, as it can for a NOT EXISTS.
     /// <paramref name="candidates"/> is a derived table <c>f</c> with "vPartition", "vPosition", "vSlot", "vActivity",
     /// "vObservation" and "vParent".
     /// </summary>
@@ -31,16 +32,16 @@ internal static class PlaybackWriter
                 """, "prior.\"Sequence\"")}, -1)
                 + ROW_NUMBER() OVER (PARTITION BY j."Partition", j."Actor" ORDER BY f."vSlot"),
             j."FirstSequence" + f."vSlot", j."Revision", f."vSlot", f."vObservation", j."RecordedAt", f."vParent"
-        FROM {candidates} JOIN "elsa_engine_journal" j ON j."Partition" = f."vPartition" AND j."Position" = f."vPosition"
-        WHERE NOT EXISTS (SELECT 1 FROM "{PlaybackName}" existing WHERE existing."Partition" = j."Partition"
-            AND existing."Actor" = j."Actor" AND existing."Activity" = f."vActivity" AND existing."Sequence" < j."FirstSequence")
+        FROM {candidates} {dialect.JoinByKey("elsa_engine_journal", "j", """j."Partition" = f."vPartition" AND j."Position" = f."vPosition" """)}
+        WHERE (SELECT existing."Sequence" FROM "{PlaybackName}" existing WHERE existing."Partition" = j."Partition"
+            AND existing."Actor" = j."Actor" AND existing."Activity" = f."vActivity") IS NULL
         """;
 
     /// <summary>The marks of rows with an invalid entry: <paramref name="invalid"/> is a derived table <c>i</c> with "vPartition", "vPosition" and "vSlot".</summary>
-    internal static string PlaybackInvalidMarks(string invalid) => $"""
+    internal static string PlaybackInvalidMarks(IJournalSql dialect, string invalid) => $"""
         INSERT INTO "{PlaybackInvalidName}" ("Partition", "Actor", "Sequence")
         SELECT j."Partition", j."Actor", j."FirstSequence" + i."vSlot"
-        FROM {invalid} JOIN "elsa_engine_journal" j ON j."Partition" = i."vPartition" AND j."Position" = i."vPosition"
+        FROM {invalid} {dialect.JoinByKey("elsa_engine_journal", "j", """j."Partition" = i."vPartition" AND j."Position" = i."vPosition" """)}
         """;
 
     /// <summary>
@@ -56,13 +57,16 @@ internal static class PlaybackWriter
         ancestry ("Partition", "Actor", "FirstSequence", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
             SELECT p."Partition", p."Actor", j."FirstSequence", p."Sequence", p."Activity", p."Sequence", p."Parent", 0
             FROM (SELECT DISTINCT f."vPartition", f."vPosition" FROM {candidates}) q
-            JOIN "elsa_engine_journal" j ON j."Partition" = q."vPartition" AND j."Position" = q."vPosition"
-            JOIN "{PlaybackName}" p ON p."Partition" = j."Partition" AND p."Actor" = j."Actor"
-                AND p."Sequence" BETWEEN j."FirstSequence" AND j."LastSequence"
+            {dialect.JoinByKey("elsa_engine_journal", "j", """j."Partition" = q."vPartition" AND j."Position" = q."vPosition" """)}
+            {dialect.JoinByKey(PlaybackName, "p", """
+                p."Partition" = j."Partition" AND p."Actor" = j."Actor" AND p."Sequence" BETWEEN j."FirstSequence" AND j."LastSequence"
+                """)}
             UNION ALL
             SELECT a."Partition", a."Actor", a."FirstSequence", a."Sequence", parent."Activity", parent."Sequence", parent."Parent", a."Depth" + 1
-            FROM ancestry a JOIN "{PlaybackName}" parent ON parent."Partition" = a."Partition"
-                AND parent."Actor" = a."Actor" AND parent."Activity" = a."Parent" AND parent."Sequence" < a."AncestorSequence"
+            FROM ancestry a {dialect.JoinByKey(PlaybackName, "parent", """
+                parent."Partition" = a."Partition" AND parent."Actor" = a."Actor" AND parent."Activity" = a."Parent"
+                    AND parent."Sequence" < a."AncestorSequence"
+                """)}
             WHERE a."Depth" < 255
         ), verified AS (
             SELECT "Partition", "Actor", "Sequence", MAX(CASE WHEN "Parent" IS NULL THEN 1 ELSE 0 END) AS "Known"

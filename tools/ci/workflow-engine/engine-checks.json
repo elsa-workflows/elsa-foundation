@@ -152,7 +152,8 @@
     ["sqlite-paired-labels seed {directory}", "sqlite-paired-labels resume {directory}"],
     "server-runtime-cluster 4|1024 wake",
     "pg-wake-sender",
-    "pg-root-poll-plan"
+    "pg-root-poll-plan",
+    "pg-playback-plan"
   ],
   "simulation": [
     "--check-flaws",

@@ -71,19 +71,57 @@ public static partial class WorkerStagedWakeChecks
         // The slot comes back shortly after the end of the job before.
         async Task<JobStart> ReserveAsync(string key)
         {
-            var job = Job(1, key);
-            var turn = new TurnOutcome(job.Actor)
-            {
-                Row = new(job.Actor, Model, "", InstanceStatus.Running, "{}", 1, null, Creation: job.Creation)
-                    { FoundationDispatchHeader = new(Tenant, Binding.Reference, new("", new Dictionary<string, string>())) }
-            };
-            turn.Sent.Add(new Message("job-" + key, InstanceRef.In(job.Partition, job.Actor), Kinds.Job, Json.Write(new JobTicket(Model, key, null, Deadline)))
-                { JobGeneration = job.Generation }.WithInboxScope(1));
             while (true)
             {
-                if (starter.Reserve(turn) is [var start]) return start;
+                if (Reserve(starter, key) is [var start]) return start;
                 await Task.Delay(10, token);
             }
         }
+    }
+
+    private static async Task VerifyReservationsPerPoolAsync()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var store = new SaturatedStore();
+        store.ReleaseStartup.TrySetResult();
+        var pump = new JobWorkers([Tenant], null, (_, _) => throw new ConformanceException("no job runs"), jobsPerHost: 4, jobsPerWorkflow: 2,
+            pools: [JobPool.Default, "batch"]);
+        var loop = pump.RunAsync(store, new ActorAdapter(new Headers(), new Actor(store.InvokeAsync), store.WorkerIssuer, key => key), store.AcceptAsync, 8,
+            store.Owns, () => stop.IsCancellationRequested, _ => { }, TimeSpan.FromMinutes(1), stop.Token);
+        var starter = pump.OwnJobs;
+        try
+        {
+            await store.StartupScan.Task.WaitAsync(stop.Token);
+            JobStart[] kept = [.. Reserve(starter, "first", "batch"), .. Reserve(starter, "second", "batch")];
+            Check(kept.Length == 2 && Reserve(starter, "third", "batch") is [] &&
+                Reserve(starter, ("fourth", "batch"), ("interactive", null)) is [{ Pool: JobPool.Default }],
+                "commits with jobs for one pool keep no more than its part of the slots, so that another pool still has some");
+            starter.Withdraw(kept[0]);
+            Check(Reserve(starter, "third", "batch") is [_], "a job that was not created makes room for another");
+        }
+        finally
+        {
+            stop.Cancel();
+            await loop;
+        }
+    }
+
+    private static IReadOnlyList<JobStart> Reserve(JobStarter starter, string key, string? pool = null) => Reserve(starter, (key, pool));
+
+    private static IReadOnlyList<JobStart> Reserve(JobStarter starter, params (string Key, string? Pool)[] asked)
+    {
+        var (actor, creation) = (Job(1, "").Actor, Job(1, "").Creation);
+        var turn = new TurnOutcome(actor)
+        {
+            Row = new(actor, Model, "", InstanceStatus.Running, "{}", 1, null, Creation: creation)
+                { FoundationDispatchHeader = new(Tenant, Binding.Reference, new("", new Dictionary<string, string>())) }
+        };
+        foreach (var (key, pool) in asked)
+        {
+            var job = Job(1, key);
+            turn.Sent.Add(new Message("job-" + key, InstanceRef.In(job.Partition, job.Actor), Kinds.Job,
+                Json.Write(new JobTicket(Model, key, null, Deadline) { Pool = pool })) { JobGeneration = job.Generation }.WithInboxScope(1));
+        }
+        return starter.Reserve(turn);
     }
 }

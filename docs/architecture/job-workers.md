@@ -35,10 +35,10 @@ Every host runs background jobs, for all workflows of the cluster
 
 1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
    `elsa_engine_worker_assignment`.
-2. The host that saves the job starts it at once when it has a free slot: the same save gives it the job. Otherwise any host with
-   a free slot takes it, unless the job belongs to a [worker pool](#worker-pools) that the host is not in. The database hands out
-   the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds and renews that every 5 seconds
-   while the job runs.
+2. The host that saves the job starts it at once when it has a slot to spare: the same save gives it the job. The jobs of one pool
+   that are still being saved keep no more than an equal part of the slots. Otherwise any host with a free slot takes it, unless
+   the job belongs to a [worker pool](#worker-pools) that the host is not in. The database hands out the slots of a workflow, so
+   its limit holds over all hosts. The host has the job for 15 seconds and renews that every 5 seconds while the job runs.
 3. The workflow's current owner applies the result once, whichever host that is. An owner in the same host takes it from memory and ends the
    job in the turn that applies it. When that turn is not saved within 250 milliseconds, or the owner is another host, the job's host saves
    the result by itself. A host that dies before either leaves the job to be run again. While the owner's turn runs, the job keeps its

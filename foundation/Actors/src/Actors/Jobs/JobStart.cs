@@ -7,8 +7,9 @@ namespace Elsa.Actors.Jobs;
 /// The wish of a host to run a job itself, right after the commit that creates the job. The host keeps a slot free for it, so that the commit
 /// can give the job to the host at once and no worker has to look for it.
 /// </summary>
+/// <param name="Pool">The worker pool of the job.</param>
 /// <param name="Limit">How many jobs of the workflow may run. The commit leaves the job waiting when so many run already.</param>
-internal sealed record JobStart(WorkerJobIdentity Job, string Worker, string Attempt, TimeSpan Lease, int Limit)
+internal sealed record JobStart(WorkerJobIdentity Job, string Pool, string Worker, string Attempt, TimeSpan Lease, int Limit)
 {
     internal long ReservedAt { get; } = Stopwatch.GetTimestamp();
 

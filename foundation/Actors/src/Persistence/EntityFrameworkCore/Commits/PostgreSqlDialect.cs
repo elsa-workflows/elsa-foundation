@@ -51,10 +51,14 @@ internal sealed class PostgreSqlDialect : EngineDialect
     internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
         connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
 
-    // A query that takes keys as an array and seeks each has one good plan, whatever the array holds. But a short array always seems cheaper to
-    // PostgreSQL than the plan it could keep, so it plans the query again on every call. A kept plan can't use a partial index whose condition
-    // names a value that the query passes as a parameter. So only the transactions that need it ask for it.
-    protected override string KeepPlans => "SET LOCAL plan_cache_mode = force_generic_plan; ";
+    // A query that takes keys as a list and seeks each has one good plan, whatever the list holds. But a short list always seems cheaper to
+    // PostgreSQL than the plan it could keep, so it plans the query again on every call. And when one partition has most of the messages, or the
+    // tables were small when PostgreSQL last measured them, reading a whole table seems cheaper to it than a seek for each key.
+    // A kept plan can't use a partial index whose condition names a value that the query passes as a parameter. So only the transactions that need
+    // it ask for it. The settings stay on until the transaction ends.
+    internal const string SeekWithKeptPlans = "SET LOCAL plan_cache_mode = force_generic_plan; SET LOCAL enable_seqscan = off; ";
+
+    protected override string KeepPlans => SeekWithKeptPlans;
 
     // A snapshot locks no rows, but while it is open PostgreSQL can't clean up a row that was deleted or changed after it, in any table.
     protected override string LimitIdleTime => FormattableString.Invariant(

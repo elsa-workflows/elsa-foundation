@@ -195,6 +195,15 @@ internal static class PostgresRootPollPlanChecks
             Check((await owner.PollAsync(fences, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0 && idle.Last is { Visited: 0 },
                 "an idle owner of 1,024 partitions reads no message");
             Check(idle.Last!.Buffers <= 6 * count, $"it looks at a few pages for each of its partitions ({idle.Last.Buffers} buffers)");
+
+            // PostgreSQL takes every partition for an average one, so a batch in one of them makes all of them look full.
+            await write.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                SELECT -1, 'batch-' || n, 0, 7, '7/batch-' || n, 'engine.publish', 'P', 0, 0, 0, 0, false FROM generate_series(1, 20000) AS n
+                """, stop);
+            await write.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
+            var batch = await GenericPollPlan(write.Database.GetConnectionString()!, idle);
+            Check(batch.Buffers <= 6 * count + 20 * 500, $"a batch in one partition costs the poll about a page of its messages ({batch.Buffers} buffers)");
         }
 
         // Parked timers of other actors over the partitions, and the one due timer of the actor taking its turn. The read's
@@ -261,16 +270,16 @@ internal static class PostgresRootPollPlanChecks
             var (text, parameters) = plans.Poll!.Value;
             await using var poll = new NpgsqlCommand(text, session);
             foreach (var parameter in parameters) poll.Parameters.Add(parameter.Clone());
-            return (await PollPlans.ExplainAsync(poll, stop), await GenericPollPlan());
+            return (await PollPlans.ExplainAsync(poll, stop), await GenericPollPlan(connection, plans));
         }
 
         // The captured poll as a prepared statement, explained in its generic plan: the plan the poll keeps once Npgsql has
         // prepared it on a connection, which knows the owned partitions only as parameters.
-        async Task<PollPlan> GenericPollPlan()
+        async Task<PollPlan> GenericPollPlan(string database, PollPlans captured)
         {
-            await using var session = new NpgsqlConnection(connection);
+            await using var session = new NpgsqlConnection(database);
             await session.OpenAsync(stop);
-            var (text, parameters) = plans.Poll!.Value;
+            var (text, parameters) = captured.Poll!.Value;
             for (var i = 0; i < parameters.Length; i++)
                 text = Regex.Replace(text, $@"@{parameters[i].ParameterName.TrimStart('@')}\b", FormattableString.Invariant($"$${i + 1}"));
             var types = string.Join(", ", parameters.Select(parameter => parameter.Value switch
@@ -283,7 +292,7 @@ internal static class PostgresRootPollPlanChecks
                 string text => $"'{text}'",
                 var number => FormattableString.Invariant($"{number}")
             }));
-            await using (var prepare = new NpgsqlCommand($"SET plan_cache_mode = force_generic_plan; PREPARE poll({types}) AS {text}", session))
+            await using (var prepare = new NpgsqlCommand($"SET plan_cache_mode = force_generic_plan; SET enable_seqscan = off; PREPARE poll({types}) AS {text}", session))
                 await prepare.ExecuteNonQueryAsync(stop);
             await using var execute = new NpgsqlCommand($"EXECUTE poll({values})", session);
             var plan = await PollPlans.ExplainAsync(execute, stop);
@@ -304,7 +313,7 @@ internal static class PostgresRootPollPlanChecks
             plans.Observe = true;
             var polled = await store.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop);
             Check(polled.Messages.Count == 0 && plans.Last is not null, $"the poll over {timers} future timers returns nothing due");
-            return (plans.Last!, await GenericPollPlan());
+            return (plans.Last!, await GenericPollPlan(connection, plans));
         }
     }
 

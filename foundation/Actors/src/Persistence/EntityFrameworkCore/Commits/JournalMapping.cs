@@ -9,6 +9,9 @@ public interface IJournalSql
 {
     string Last(string select, string order);
     string InsertRecursive(string insert, string queries, string select);
+
+    /// <summary>Joins the rows of <paramref name="table"/> that <paramref name="key"/> names for each row before it, found by an index.</summary>
+    string JoinByKey(string table, string alias, string key);
 }
 
 /// <summary>How an EF provider projects one registered row type at its assigned journal position.</summary>

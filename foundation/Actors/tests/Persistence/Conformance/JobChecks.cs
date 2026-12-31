@@ -428,7 +428,7 @@ public static class JobChecks
         private IReadOnlyList<JobStart> Reserve(TurnOutcome turn) =>
             [.. turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: > 0 }).Select(message => new JobStart(
                 new(Tenant, message.Target.Partition, turn.Instance, turn.Row!.Creation, message.Read<JobTicket>().Key, message.JobGeneration),
-                "host", Guid.NewGuid().ToString("N"), lease ?? Lease, limit))];
+                JobPool.Default, "host", Guid.NewGuid().ToString("N"), lease ?? Lease, limit))];
     }
 
     private static async Task ExpiredReceipt(JobHost host)

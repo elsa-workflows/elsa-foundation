@@ -11,5 +11,5 @@ internal static class WorkflowJournalMapping
         JournalMapping.For<PlaybackCandidate>("f", c => c.Slot,
             [("Activity", false, c => c.Activity), ("Observation", true, c => c.Observation), ("Parent", false, c => c.Parent)],
             PlaybackWriter.PlaybackRows, PlaybackWriter.PlaybackScopeRowsFromWriter),
-        JournalMapping.For<PlaybackInvalidSlot>("i", g => g.Slot, [], (_, source) => PlaybackWriter.PlaybackInvalidMarks(source)));
+        JournalMapping.For<PlaybackInvalidSlot>("i", g => g.Slot, [], PlaybackWriter.PlaybackInvalidMarks));
 }

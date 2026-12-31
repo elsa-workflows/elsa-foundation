@@ -255,6 +255,9 @@ internal abstract class CommitDialect : IJournalSql
     /// <summary>An INSERT of what <paramref name="select"/> reads from <paramref name="queries"/>, which can refer to themselves.</summary>
     public virtual string InsertRecursive(string insert, string queries, string select) => $"{insert}\nWITH RECURSIVE {queries}\n{select}";
 
+    /// <inheritdoc/>
+    public virtual string JoinByKey(string table, string alias, string key) => $"JOIN \"{table}\" {alias} ON {key}";
+
     /// <summary>
     /// A DELETE of up to <paramref name="count"/> rows of <paramref name="table"/> whose <paramref name="until"/> has passed,
     /// oldest first. Several nodes may run it at once.

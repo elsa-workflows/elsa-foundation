@@ -43,13 +43,8 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         var byDue = Offered(snapshot.Dialect.MessagesByDue(snapshot.Engine));
         var byTarget = Offered(snapshot.Dialect.MessagesByTarget(snapshot.Engine));
         var first = partitions[Random.Shared.Next(partitions.Length)];
-        // Most partitions have no messages, and one can have thousands. PostgreSQL then takes them all for full ones and reads the whole table for each
-        // of them. So the empty ones go first, in the order of an index that finds the first message at once.
-        var pending = snapshot.Dialect.MessagesByDue(snapshot.Engine).Where(row => !row.Done && row.Due <= until);
         var owned = Partitions.Where(partition => partitions.Contains(partition.Id))
-            .OrderBy(partition => partition.Id < first ? 1 : 0).ThenBy(partition => partition.Id).Take(partitions.Length)
-            .Where(partition => pending.Where(row => row.Partition == partition.Id)
-                .OrderBy(row => row.Partition).ThenBy(row => row.Due).ThenBy(row => row.Seq).Select(row => (long?)row.Seq).FirstOrDefault() != null);
+            .OrderBy(partition => partition.Id < first ? 1 : 0).ThenBy(partition => partition.Id).Take(partitions.Length);
         // MySQL also applies the limit of a join to its ordered side before it joins, so it would skip the messages of later partitions.
         var enough = Math.Max(limit, partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.

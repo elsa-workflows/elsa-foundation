@@ -141,6 +141,7 @@
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.FenceRow.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql.InsertRecursive(string! insert, string! queries, string! select) -> string!
+[ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql.JoinByKey(string! table, string! alias, string! key) -> string!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.IJournalSql.Last(string! select, string! order) -> string!
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity
 [ELSAEXP001]Elsa.Actors.Persistence.EntityFrameworkCore.Commits.InstanceEntity.Children.get -> string?

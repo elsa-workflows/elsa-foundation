@@ -95,6 +95,7 @@ if (args is ["engine-http-waits"]) return await EngineHttpWaitChecks.RunAsync();
 if (args is ["engine-http-waits", var httpWaitProvider and ("server" or "sqlite")])
     return await EngineHttpWaitChecks.RunAsync(httpWaitProvider);
 if (args is ["pg-root-poll-plan"]) return await PostgresRootPollPlanChecks.RunAsync();
+if (args is ["pg-playback-plan"]) return await PostgresPlaybackPlanChecks.RunAsync();
 if (args is ["root-due-backlog", var backlogProvider and ("server" or "sqlite")])
     return await RootDueBacklogChecks.RunAsync(backlogProvider == "server");
 if (args is ["root-admission-pressure", var pressureProvider and ("server" or "sqlite")])

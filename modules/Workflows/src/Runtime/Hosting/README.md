@@ -22,14 +22,17 @@ Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given
 
 A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The engine needs a direct session for other reasons too: advisory locks and notifications.
 
-A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Two groups of them have one good plan whatever the array holds, and their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`):
+A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as a list in a parameter. Three groups of them have one good plan whatever the list holds, and their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`) without sequential scans (`enable_seqscan = off`):
 
 - the load of the actors that an owner works on, which seeks each by key;
-- the owner's poll, which takes its owned partitions and epochs as arrays and is the same statement for every owner. Its generic plan reads the same rows and pages as a custom one (`pg-root-poll-plan`), and planning it took 7.5 ms against 0.2 ms of execution. The setting stays on for the rest of the poll's transaction, whose reads after the poll seek by key: the load of the polled actors, and the Park facts of an operator message.
+- the owner's poll, which takes its owned partitions and epochs as arrays and is the same statement for every owner. Its generic plan reads the same rows and pages as a custom one (`pg-root-poll-plan`), and planning it took 7.5 ms against 0.2 ms of execution;
+- the owner's commit, which finds every row by key (`pg-playback-plan`).
+
+Without the second setting PostgreSQL reads a whole table when that seems cheaper than a seek for each key. It does so when one partition has most of the messages, and in a new database, because it keeps a plan that it made while a table was small. Both settings stay on until the transaction ends, so what else it reads has to seek by key too.
 
 Other engine statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
 
-The statements of the owner's commit take every value as a parameter. Their text depends only on the number of rows, which is 1, 2 or 4, and more rows are one JSON parameter. So PostgreSQL keeps their plans too.
+The statements of the owner's commit take every value as a parameter. Their text depends only on the number of rows, which is 1, 2 or 4, and more rows are one JSON parameter.
 
 ## Background jobs
 

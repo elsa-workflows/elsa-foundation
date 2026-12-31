@@ -143,7 +143,7 @@ internal abstract partial class EngineDialect
     /// <summary>Whether a query can take the first rows for each row of another table.</summary>
     internal virtual bool CanLimitPerRow => true;
 
-    /// <summary>The statement that makes the queries of a transaction keep their plans, on a database that would plan them again and again.</summary>
+    /// <summary>The statements that make the queries of a transaction seek by key and keep their plans, on a database that would choose otherwise.</summary>
     protected virtual string KeepPlans => "";
 
     /// <summary>The statement that makes the database end a transaction whose client is gone, on one that would keep it open.</summary>

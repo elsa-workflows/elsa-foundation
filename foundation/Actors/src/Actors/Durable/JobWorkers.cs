@@ -31,7 +31,10 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
     private static readonly TimeSpan ReceiptRetention = TimeSpan.FromMinutes(2);
 
     // The pickup of every queue competes for the same slots of the host.
-    private readonly JobQueue[] _queues = [.. tenants.SelectMany(tenant => (pools ?? [JobPool.Default]).Select(pool => new JobQueue(tenant, pool)))];
+    private readonly JobQueue[] _queues = [.. Queues(tenants, pools)];
+    // A commit can take seconds, and the slots that it keeps for its own jobs do nothing in that time. So the commits with jobs for one queue
+    // together keep no more than its equal part of the slots, which leaves room for the other queues.
+    private readonly Dictionary<JobQueue, SemaphoreSlim> _reservations = CreateReservations([.. Queues(tenants, pools)], jobsPerHost);
     private readonly int _jobsPerHost = Positive(jobsPerHost, nameof(jobsPerHost));
     private readonly int _jobsPerWorkflow = Positive(jobsPerWorkflow, nameof(jobsPerWorkflow));
     private readonly SemaphoreSlim _slots = new(jobsPerHost, jobsPerHost);
@@ -76,6 +79,12 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
         queueChanged ?? (_ => { }), TimeProvider.System);
 
     private string WorkerFor(QueuedWorkerDispatch dispatch) => dispatch.DetachedOrigin is null ? _worker : _carrierWorker;
+
+    private static IEnumerable<JobQueue> Queues(IReadOnlyList<string> tenants, IReadOnlyList<string>? pools) =>
+        tenants.SelectMany(tenant => (pools ?? [JobPool.Default]).Select(pool => new JobQueue(tenant, pool)));
+
+    private static Dictionary<JobQueue, SemaphoreSlim> CreateReservations(JobQueue[] queues, int slots) =>
+        queues.ToDictionary(queue => queue, _ => new SemaphoreSlim(Math.Max(1, slots / queues.Length)));
 
     private static int Positive(int value, string name)
     {

@@ -18,6 +18,7 @@ public static partial class WorkerStagedWakeChecks
         await VerifySweepsWithoutDatabaseAsync(128, onlyBrokenPartition: 3);
         await VerifyHandedInResultsAsync();
         await VerifyOwnJobsAsync();
+        await VerifyReservationsPerPoolAsync();
         await VerifyQueueWatchAsync();
         await VerifyJobWithoutCodeAsync();
         await VerifyOriginRefillAsync();

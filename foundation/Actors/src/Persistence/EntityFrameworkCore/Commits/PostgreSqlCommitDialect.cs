@@ -7,6 +7,13 @@ internal sealed class PostgreSqlCommitDialect() : ReturningDialect(EfStore.RootC
 {
     public override int ValuesRows => 4;
 
+    // A commit finds every row by key.
+    public override string Prelude => PostgreSqlDialect.SeekWithKeptPlans;
+
+    // PostgreSQL takes every row set for a hundred rows, for which reading a whole table can seem cheaper. OFFSET 0 makes it look up each row.
+    public override string JoinByKey(string table, string alias, string key) =>
+        $"CROSS JOIN LATERAL (SELECT * FROM \"{table}\" {alias} WHERE {key} OFFSET 0) {alias}";
+
     /// <summary>jsonb_array_elements: each element a row, its values cast to the model column's type; bytes from hexadecimal.</summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
         "SELECT (j->>0)::integer AS \"ord\"" + string.Concat(columns.Select((column, i) =>
