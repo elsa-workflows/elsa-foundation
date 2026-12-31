@@ -80,6 +80,16 @@ export async function comboBoxInputJourney(page: Page, info: TestInfo, capture: 
   await field.click();
   await expect(list.getByRole("option", { name: "application/xml", exact: true })).toBeVisible();
   await capture(page, info, "request-content-type-list");
+  await field.press("Escape");
+
+  const fails = page.getByRole("switch", { name: "Fail when the request fails", exact: true });
+  await expect(fails).not.toBeChecked();
+  await fails.check();
+  await saveWorkflow(page);
+  await openActivity("request");
+  await expect(fails).toBeChecked();
+  await fails.scrollIntoViewIfNeeded();
+  await capture(page, info, "request-fails-setting");
 
   // A list too long to show in full scrolls to the value that Arrow up selects.
   await page.goto(studioBackendLink(page, "/workflows/activity-definitions"));

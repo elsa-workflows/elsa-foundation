@@ -142,8 +142,8 @@ public sealed class SendHttpRequest(
     /// is not one that the workflow expects. The workflow's incident strategy then decides what happens, such as waiting for a retry.
     /// </summary>
     [ActivityInput(Key = nameof(FailWhenRequestFails), DisplayName = "Fail when the request fails",
-        Description = "Fail this activity, instead of using an outcome, when the connection fails, no answer comes in time or the status is not an expected one. The response is then not kept. The incident strategy of the workflow then applies, such as Wait for retry.",
-        DefaultValue = "false", DefaultSyntax = "Literal", Tier = InputTier.Setting)]
+        Description = "Fail instead of choosing an outcome when there is no answer, or a status that is not expected (by default, not 2xx). The response is not kept. The workflow's incident strategy then applies.",
+        DefaultValue = "false", DefaultSyntax = "Literal", Tier = InputTier.Optional)]
     public bool FailWhenRequestFails { get; set; }
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

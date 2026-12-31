@@ -56,7 +56,8 @@ activities that are held in other branches. Examples:
 
 An activity that reports a problem as an outcome doesn't fail, so no strategy applies. Send HTTP Request, for example,
 completes with `Failed` or `Timeout`. Turn on its setting **Fail when the request fails** to let it fail instead: when the
-connection failed, no answer came in time, or the status is not one that the workflow expects. The response is then not kept.
+connection failed, no answer came in time, or the status is not one that the workflow expects. The response is then not kept,
+and branches on `Failed`, `Timeout` and `Unmatched status code` are no longer taken.
 
 ## Recovery of a parked run
 
