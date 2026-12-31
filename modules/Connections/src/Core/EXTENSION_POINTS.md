@@ -41,8 +41,6 @@ database connection string, or `RuntimeConnectionToken`.
   These limits don't cover an access token that an `oauth2` connection has already stored: it stays in use after the
   settings change, and someone who manages connections can still send it to another host. Don't use a named credential
   as an OAuth2 client secret in a host whose tenants you don't trust.
-- `IConnectionGrantWriter`: compare-and-swap write of OAuth grant material on the expected secret
-  version. The distributed lock is an optimization only.
 
 ## Extend
 

@@ -4,7 +4,12 @@ namespace Elsa.Secrets.Core.Management;
 
 public sealed class CreateSecretRequest
 {
-    public string Name { get; set; } = "";
+    public string Name { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OwnerId { get; internal init; }
+    /// <summary>A host implementation must persist the approved destination alongside the temporary value.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PendingSecretWrite? PendingWrite { get; internal init; }
     public string? DisplayName { get; set; }
     public string? Description { get; set; }
     public string TypeName { get; set; } = SecretTypeNames.Text;

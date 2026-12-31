@@ -1,4 +1,6 @@
 using Elsa.Foundation.Identity.Authorization;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Management.List;
 using MinimalEndpoints;
 
 namespace Elsa.Secrets.Management.List;
@@ -6,7 +8,7 @@ namespace Elsa.Secrets.Management.List;
 [Post("/secrets/picker")]
 [RequirePermission(SecretsPermissions.Read)]
 [RequireTenant]
-internal sealed class PickSecretsEndpoint(ListSecrets list) : ApiEndpoint<SecretPickerRequest, SecretPickerResponse>
+internal sealed class PickSecretsEndpoint(ISecretAdministration secrets) : ApiEndpoint<SecretPickerRequest, SecretPickerResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -15,13 +17,16 @@ internal sealed class PickSecretsEndpoint(ListSecrets list) : ApiEndpoint<Secret
 
     public override async Task<SecretPickerResponse> HandleAsync(SecretPickerRequest request, CancellationToken cancellationToken)
     {
-        var page = await list.HandleAsync(HttpContext.User.RequireTenantId(), new SecretQuery(
-            request.Search,
-            TypeNames: request.TypeNames,
-            StoreNames: request.StoreNames,
-            Scope: request.Scope,
-            ActiveOnly: request.ActiveOnly,
-            PageSize: 50), cancellationToken);
+        var query = new SecretQuery
+        {
+            Search = request.Search,
+            TypeNames = request.TypeNames,
+            StoreNames = request.StoreNames,
+            Scope = request.Scope,
+            ActiveOnly = request.ActiveOnly,
+            PageSize = 50
+        };
+        var page = await secrets.ListAsync(HttpContext.User.RequireTenantId(), query, cancellationToken);
         return new SecretPickerResponse { Items = page.Items, CanCreateInline = true };
     }
 }

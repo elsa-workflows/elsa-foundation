@@ -139,7 +139,7 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound);
         }
         else if (!SecretRevisionMapper.SameToken(existing.ConcurrencyToken, expectedToken) ||
-                 !string.Equals(Map(existing, secret.TenantId).Id, secret.Id, StringComparison.Ordinal))
+                 !HasSameIdentity(Map(existing, secret.TenantId), secret))
         {
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
         }
@@ -277,6 +277,10 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
                 "Secret substring search is limited to scoped catalogs containing at most 10,000 rows; narrow the storage scope before searching.");
         }
     }
+
+    private static bool HasSameIdentity(Secret stored, Secret incoming) =>
+        string.Equals(stored.Id, incoming.Id, StringComparison.Ordinal) &&
+        string.Equals(stored.OwnerId, incoming.OwnerId, StringComparison.Ordinal);
 
     private static Secret Map(SecretRecord record, string tenantId)
     {

@@ -1,3 +1,4 @@
+using Elsa.Secrets.Tests.Support;
 using System.Reflection;
 using System.Runtime.Loader;
 using CShells.AspNetCore.Extensions;
@@ -145,6 +146,7 @@ internal static class Program
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
+        SecretTestIdentity.Register(builder.Services);
         builder.Services.AddCShellsAspNetCore(shells => shells
             .WithHostAssemblies()
             .WithAssemblies(typeof(SecretsFeature).Assembly, moduleAssembly, typeof(PackageFeedProbeEncryptionFeature).Assembly)
@@ -204,7 +206,8 @@ internal static class Program
 
     private static async Task AssertFirstRunAsync(IServiceProvider services, ISecretRecordStore recordStore)
     {
-        var manager = services.GetRequiredService<ISecretManager>();
+        SecretTestIdentity.SignIn(services, TenantId, SecretAdministration.WritePermission);
+        var manager = services.GetRequiredService<ISecretAdministration>();
         await manager.CreateAsync(TenantId, new CreateSecretRequest
         {
             Name = SecretName,
@@ -255,7 +258,8 @@ internal static class Program
 
     private static async Task AssertValidationRunAsync(IServiceProvider services, ISecretRecordStore recordStore)
     {
-        var found = await services.GetRequiredService<ISecretManager>().FindAsync(TenantId, SecretName);
+        SecretTestIdentity.SignIn(services, TenantId, SecretAdministration.ReadPermission);
+        var found = await services.GetRequiredService<ISecretAdministration>().FindAsync(TenantId, SecretName);
         if (found is null)
             throw new InvalidOperationException("The created secret was not found after validation restart.");
         Assert.Equal("OCC winner", found.Description ?? "");

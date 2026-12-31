@@ -22,6 +22,21 @@ at the end of each run and use durable execution where recovery is required.
 Show one short plain DI example with optional HTTP and CShells additions. Document supported
 customization, lifetimes and failures near the contract. Keep examples executable when practical.
 
+## Declare a protected service
+
+In an Elsa production project, put `[ProtectedService(typeof(ICatalogOperations), typeof(CatalogPolicy))]`
+on the partial consumer interface. Give every operation one `[RequiresPermission("catalog:read")]` or
+`[AllowAnonymousOperation]`. Match each operation’s parameter names, order, types and nullability in
+the implementation contract and the policy’s `AuthorizeAsync` overload. The policy takes a permission
+string first, then the operation parameters, including the final `CancellationToken`. Use a typed key
+when two resources would otherwise share an ambiguous signature.
+
+Register only the protected service for callers. Supply the selected implementation and scoped policy
+when constructing it. Calling an operation checks access before invoking the implementation. Use
+`Can` for a preview. Add `[GenerateTry]` for a single decision and a refusal result. Application errors
+still propagate. The generator runs inside this repository. A reference to Identity Core alone does
+not add enforcement.
+
 ## Keep data easy to reason about
 
 - Share a model when meaning, lifetime and exposure coincide. Bind only writable inputs.

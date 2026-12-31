@@ -66,7 +66,7 @@ internal sealed class CreateConnection(
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
         await scheme.ValidateAsync(tenantId, cancellationToken);
         await credentialSources.EnsureMayBindAsync(tenantId, request.SecretFields, cancellationToken);
-        await credentialSources.EnsureExistingSecretsAvailableAsync(tenantId, request.SecretFields, cancellationToken);
+        await credentialSources.ValidateBindingsAsync(tenantId, request.SecretFields, previous: null, cancellationToken);
         credentialSources.EnsureNamedCredentialsAllowed(tenantId, type, scheme, request.Settings,
             stored: new Dictionary<string, ConnectionSecretField>(), request.SecretFields);
 
@@ -98,12 +98,14 @@ internal sealed class CreateConnection(
         if (!await repository.TryAddAsync(document, cancellationToken))
             throw new ConnectionConflictException(name);
 
-        var createdOwnedSecrets = new List<ConnectionSecretField>();
+        var createdOwnedSecrets = new List<PendingCredential>();
         try
         {
-            await ownedSecrets.EnsureNamesAvailableAsync(tenantId, name, request.SecretFields, previous: null, cancellationToken);
-            await WriteSecretFieldsAsync(tenantId, name, request.SecretFields, document.Definition.SecretFields, createdOwnedSecrets, cancellationToken);
+            await ownedSecrets.InspectInlineFieldsAsync(document.Definition, request.SecretFields, cancellationToken);
+            await WriteSecretFieldsAsync(document.Definition, request.SecretFields, createdOwnedSecrets, cancellationToken);
             await repository.SaveAndAdvanceAsync(document, cancellationToken);
+            foreach (var credential in createdOwnedSecrets)
+                credential.Creation.Commit();
         }
         catch
         {
@@ -116,18 +118,16 @@ internal sealed class CreateConnection(
     }
 
     private async ValueTask WriteSecretFieldsAsync(
-        string tenantId,
-        string connectionName,
+        ConnectionDefinition definition,
         IDictionary<string, ConnectionSecretFieldInput> inputs,
-        IDictionary<string, ConnectionSecretField> fields,
-        ICollection<ConnectionSecretField> createdOwnedSecrets,
+        ICollection<PendingCredential> createdOwnedSecrets,
         CancellationToken cancellationToken)
     {
         foreach (var (fieldName, input) in inputs)
         {
-            var field = await ownedSecrets.BindAsync(tenantId, connectionName, fieldName, input, false, createdOwnedSecrets, cancellationToken);
+            var field = await ownedSecrets.BindAsync(definition, fieldName, input, false, createdOwnedSecrets, cancellationToken);
             if (field is not null)
-                fields[fieldName] = field;
+                definition.SecretFields[fieldName] = field;
         }
     }
 
@@ -136,7 +136,7 @@ internal sealed class CreateConnection(
     /// this create added it at, then the owned secrets it created. Every step is attempted whatever the earlier ones
     /// did, each failure is logged, and none escapes, so the create's original failure is the one the caller sees.
     /// </summary>
-    private async ValueTask RollBackAsync(string tenantId, string name, int addedVersion, IReadOnlyCollection<ConnectionSecretField> createdOwnedSecrets)
+    private async ValueTask RollBackAsync(string tenantId, string name, int addedVersion, IReadOnlyCollection<PendingCredential> createdOwnedSecrets)
     {
         try
         {

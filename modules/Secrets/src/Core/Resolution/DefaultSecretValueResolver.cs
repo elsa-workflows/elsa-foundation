@@ -10,7 +10,7 @@ namespace Elsa.Secrets.Core.Resolution;
 /// <summary>
 /// Default <see cref="ISecretValueResolver"/>: applies the lifecycle policy to the referenced secret
 /// and reads the payload from the per-provider store. Owns the whole resolution path (it does not
-/// route through <see cref="Management.ISecretManager"/>, which is the lifecycle facade only).
+/// route through <see cref="Management.ISecretAdministration"/>, which is the lifecycle facade only).
 /// </summary>
 /// <remarks>
 /// A failure to read the secret, from <see cref="ISecretRecordStore"/> (its metadata) or from its <see cref="ISecretStore"/>

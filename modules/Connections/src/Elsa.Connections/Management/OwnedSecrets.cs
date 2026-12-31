@@ -3,52 +3,58 @@ using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Secrets.Core.Management;
-using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Core.Types;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Elsa.Connections.Management;
 
+internal sealed record PendingCredential(string FieldName, string SecretName, PendingSecretCreation Creation);
+
 /// <summary>The secrets Connections creates for inline credential values, and deletes when no stored connection uses them.</summary>
 internal sealed class OwnedSecrets(
-    ISecretManager secretManager,
+    ConnectionSecrets secrets,
     IConnectionRepository repository,
-    IOptions<WritableSecretStoreOptions> writableSecretStore,
     ILogger<OwnedSecrets> logger)
 {
-    /// <summary>Refuses an inline value whose managed secret name is held by a secret this connection does not own.</summary>
-    public async ValueTask EnsureNamesAvailableAsync(
-        string tenantId,
-        string connectionName,
+    /// <summary>
+    /// Check every inline name before any write. For existing fields, retain the version used by the conditional
+    /// write after save. A missing owned secret must be recreated only after that save wins.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, ManagedSecretState?>> InspectInlineFieldsAsync(
+        ConnectionDefinition definition,
         IDictionary<string, ConnectionSecretFieldInput> inputs,
-        IDictionary<string, ConnectionSecretField>? previous,
         CancellationToken cancellationToken)
     {
+        var replacements = new Dictionary<string, ManagedSecretState?>(StringComparer.Ordinal);
         foreach (var (fieldName, input) in inputs)
         {
             if (string.IsNullOrWhiteSpace(input.Value))
                 continue;
 
-            var ownedSecretName = ConnectionName.OwnedSecretName(connectionName, fieldName);
-            if (await secretManager.FindAsync(tenantId, ownedSecretName, cancellationToken) is null)
-                continue;
-
-            var canRotateExistingOwnedSecret = previous is not null &&
-                IsOwned(previous, fieldName, ownedSecretName);
-            if (!canRotateExistingOwnedSecret)
+            var target = ConnectionSecrets.Field(definition, fieldName);
+            try
+            {
+                var current = await secrets.Credentials.FindAsync(target, cancellationToken);
+                if (IsOwned(definition.SecretFields, fieldName, secrets.Credentials.NameOf(target)))
+                    replacements.Add(fieldName, current);
+                else if (current is not null)
+                    throw NameConflict();
+            }
+            catch (SecretNameInUseException)
+            {
                 throw NameConflict();
+            }
         }
+
+        return replacements;
     }
 
     /// <summary>Turns a request's credential field into a stored one, creating the secret for an inline value.</summary>
     public async ValueTask<ConnectionSecretField?> BindAsync(
-        string tenantId,
-        string connectionName,
+        ConnectionDefinition definition,
         string fieldName,
         ConnectionSecretFieldInput input,
         bool retainExistingOwnedSecret,
-        ICollection<ConnectionSecretField> createdOwnedSecrets,
+        ICollection<PendingCredential> createdOwnedSecrets,
         CancellationToken cancellationToken)
     {
         var field = new ConnectionSecretField
@@ -73,13 +79,12 @@ internal sealed class OwnedSecrets(
         if (string.IsNullOrWhiteSpace(input.Value))
             return null;
 
-        var secretName = ConnectionName.OwnedSecretName(connectionName, fieldName);
-        if (await secretManager.FindAsync(tenantId, secretName, cancellationToken) is not null)
-            throw NameConflict();
-
+        var target = ConnectionSecrets.Field(definition, fieldName);
+        var secretName = secrets.Credentials.NameOf(target);
         try
         {
-            await CreateAsync(tenantId, connectionName, fieldName, secretName, input.Value, cancellationToken);
+            var creation = await secrets.Credentials.CreatePendingAsync(target, input.Value, cancellationToken);
+            createdOwnedSecrets.Add(new PendingCredential(fieldName, secretName, creation));
         }
         catch (SecretNameInUseException)
         {
@@ -89,70 +94,66 @@ internal sealed class OwnedSecrets(
 
         field.SecretName = secretName;
         field.IsOwnedSecret = true;
-        createdOwnedSecrets.Add(field);
         return field;
     }
 
-    public async ValueTask CreateAsync(
-        string tenantId,
-        string connectionName,
-        string fieldName,
-        string secretName,
-        string value,
-        CancellationToken cancellationToken) =>
-        await secretManager.CreateAsync(tenantId, new CreateSecretRequest
-        {
-            Name = secretName,
-            DisplayName = $"{connectionName} {fieldName}",
-            TypeName = SecretTypeNames.Text,
-            StoreName = DefaultWritableSecretStore.ResolveName(writableSecretStore.Value.DefaultWritableStoreName),
-            Value = value,
-            Tags = ["owned-by-connection", connectionName]
-        }, cancellationToken);
-
     /// <summary>Deletes the field's secret when Connections owns it and neither the retained fields nor a stored connection use it.</summary>
     public async ValueTask DeleteAsync(
-        string tenantId,
+        ConnectionDefinition definition,
         ConnectionSecretField field,
         IEnumerable<ConnectionSecretField>? retainedFields,
         string? excludedConnectionName,
         CancellationToken cancellationToken)
     {
-        if (!field.IsOwnedSecret || string.IsNullOrWhiteSpace(field.SecretName))
+        if (!field.IsOwnedSecret || string.IsNullOrWhiteSpace(field.SecretName) || string.IsNullOrWhiteSpace(definition.IncarnationId))
             return;
 
         if (retainedFields?.Any(retained =>
                 SameName(retained.SecretName, field.SecretName)) == true)
             return;
 
-        if (await repository.IsSecretReferencedAsync(tenantId, field.SecretName, excludedConnectionName, cancellationToken))
+        var target = ConnectionSecrets.Field(definition, field.FieldName);
+        if (!SameName(field.SecretName, secrets.Credentials.NameOf(target)))
             return;
 
-        await secretManager.DeleteAsync(tenantId, field.SecretName, cancellationToken);
+        if (await repository.IsSecretReferencedAsync(definition.TenantId, field.SecretName, excludedConnectionName, cancellationToken))
+            return;
+
+        // A successor with the same name belongs to someone else. Leave it untouched.
+        try
+        {
+            await secrets.Credentials.DeleteAsync(target, cancellationToken);
+        }
+        catch (SecretNameInUseException)
+        {
+            return;
+        }
     }
 
     /// <summary>
     /// Deletes the owned secrets a failed create or update created before its save was confirmed. Each is attempted
     /// whatever the others did, and one that a stored connection references (a save that committed and then failed)
-    /// is kept. Each failure is logged and none escapes. A secret that could not be deleted stays Active and
-    /// unreferenced.
+    /// is kept. A changed or replaced secret is left alone. Each failure is logged and none escapes.
     /// </summary>
     public async ValueTask RollBackAsync(
         string tenantId,
         string connectionName,
-        IReadOnlyCollection<ConnectionSecretField> createdOwnedSecrets,
+        IReadOnlyCollection<PendingCredential> createdOwnedSecrets,
         string operation)
     {
         foreach (var field in createdOwnedSecrets)
         {
             try
             {
-                await DeleteAsync(tenantId, field, retainedFields: null, excludedConnectionName: null, CancellationToken.None);
+                if (await repository.IsSecretReferencedAsync(tenantId, field.SecretName, excludedConnectionName: null, CancellationToken.None))
+                    field.Creation.Commit();
+                else
+                    await field.Creation.RollBackAsync();
             }
             catch (Exception exception)
             {
                 logger.LogWarning(exception,
-                    "Could not roll back secret '{SecretName}' of connection '{ConnectionName}' field '{FieldName}' after its {Operation} failed; it stays Active and unreferenced.",
+                    "Could not roll back secret '{SecretName}' of connection '{ConnectionName}' field '{FieldName}' after its {Operation} failed.",
                     field.SecretName, connectionName, field.FieldName, operation);
             }
         }

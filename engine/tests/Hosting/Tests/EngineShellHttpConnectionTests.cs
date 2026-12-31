@@ -16,6 +16,8 @@ using Elsa.Connections.Workflows;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Secrets;
+using Elsa.Secrets.Core.Management;
+using Elsa.Testing;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
@@ -104,6 +106,7 @@ public sealed class EngineShellHttpConnectionTests
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(config);
             services.AddLogging();
+            services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
             services.AddSecrets(config);
             services.AddConnections(config);
             new HttpConnectionsFeature().ConfigureServices(services);
@@ -139,7 +142,8 @@ public sealed class EngineShellHttpConnectionTests
                 }
                 if (scheme == HttpAuthSchemes.Basic)
                     settings[HttpConnectionSettingKeys.Username] = username;
-                await setup.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(tenant.Value, new()
+                var manager = ConnectionSetupCaller.ForTenant(setup.ServiceProvider, tenant.Value);
+                await manager.CreateAsync(tenant.Value, new()
                 {
                     Name = "loopback-partner",
                     AuthScheme = scheme,

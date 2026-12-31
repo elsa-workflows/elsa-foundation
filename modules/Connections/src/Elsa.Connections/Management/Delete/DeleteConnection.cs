@@ -13,7 +13,7 @@ internal sealed class DeleteConnection(IConnectionRepository repository, OwnedSe
             return false;
 
         foreach (var field in document.Definition.SecretFields.Values)
-            await ownedSecrets.DeleteAsync(tenantId, field, retainedFields: null, excludedConnectionName: document.Definition.Name, cancellationToken);
+            await ownedSecrets.DeleteAsync(document.Definition, field, retainedFields: null, excludedConnectionName: document.Definition.Name, cancellationToken);
         return await repository.DeleteAsync(tenantId, document.Definition.Name, cancellationToken);
     }
 }

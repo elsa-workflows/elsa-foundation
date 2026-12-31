@@ -10,7 +10,6 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Scopes;
 using Elsa.Secrets.Core.Stores;
-using Elsa.Secrets.Management;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -27,12 +26,14 @@ public sealed class SecretsFeatureRegistrationTests
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
         var services = new ServiceCollection()
             .AddSingleton<TimeProvider>(clock)
-            .AddScoped<IIdentityGenerator, ApplicationIdentities>()
-            .AddSecrets();
+            .AddScoped<IIdentityGenerator, ApplicationIdentities>();
+        Support.SecretTestIdentity.Register(services);
+        services.AddSecretsCore();
         services.Configure<SecretsOptions>(options => options.EncryptionKey = "tests-only-secret-key");
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = provider.CreateAsyncScope();
-        var manager = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        Support.SecretTestIdentity.SignIn(scope.ServiceProvider, "tenant-a", SecretAdministration.WritePermission);
+        var manager = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
 
         var created = await manager.CreateAsync("tenant-a", new CreateSecretRequest { Name = "sample", Value = "synthetic" });
 
@@ -51,7 +52,8 @@ public sealed class SecretsFeatureRegistrationTests
     {
         using var provider = new ServiceCollection().AddSecrets().BuildServiceProvider();
 
-        Assert.IsType<SecretManager>(provider.GetRequiredService<ISecretManager>());
+        Assert.IsType<ProtectedSecretAdministration>(provider.GetRequiredService<ISecretAdministration>());
+        Assert.Null(provider.GetService<ISecretOperations>());
         Assert.IsType<DefaultSecretValueResolver>(provider.GetRequiredService<ISecretValueResolver>());
         Assert.IsType<InMemorySecretRecordStore>(provider.GetRequiredService<ISecretRecordStore>());
         Assert.Contains(provider.GetServices<ISecretStore>(), x => x is EncryptedSecretStore);
@@ -68,14 +70,13 @@ public sealed class SecretsFeatureRegistrationTests
     [Fact]
     public void A_custom_value_resolver_swaps_in_without_touching_the_lifecycle_facade()
     {
-        // The point of the W18 store-vs-resolver split: resolution and lifecycle are separately
-        // overridable. A host replaces ISecretValueResolver only; ISecretManager keeps its default.
         var services = new ServiceCollection();
         services.AddSingleton<ISecretValueResolver, CustomValueResolver>();
         using var provider = services.AddSecrets().BuildServiceProvider();
 
         Assert.IsType<CustomValueResolver>(provider.GetRequiredService<ISecretValueResolver>());
-        Assert.IsType<SecretManager>(provider.GetRequiredService<ISecretManager>());
+        Assert.IsType<ProtectedSecretAdministration>(provider.GetRequiredService<ISecretAdministration>());
+        Assert.Null(provider.GetService<ISecretOperations>());
     }
 
     [Fact]

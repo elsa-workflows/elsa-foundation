@@ -1,3 +1,4 @@
+using Elsa.Secrets.Tests.Support;
 using System.Text.Json;
 using CShells.AspNetCore.Configuration;
 using CShells.AspNetCore.Extensions;
@@ -74,7 +75,8 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.DoesNotContain("Microsoft.EntityFrameworkCore.Sqlite", loadedAssemblies);
         Assert.DoesNotContain("Microsoft.EntityFrameworkCore.SqlServer", loadedAssemblies);
 
-        var manager = services.GetRequiredService<ISecretManager>();
+        SecretTestIdentity.SignIn(services, TenantId, SecretAdministration.WritePermission);
+        var manager = services.GetRequiredService<ISecretAdministration>();
         await manager.CreateAsync(TenantId, new CreateSecretRequest
         {
             Name = SecretName,
@@ -172,6 +174,7 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.ClearProviders();
             builder.Configuration.AddJsonFile(configurationPath, optional: false, reloadOnChange: false);
+            SecretTestIdentity.Register(builder.Services);
             builder.Services.AddCShellsAspNetCore(shells => shells
                 .WithHostAssemblies()
                 .WithAssemblies(

@@ -26,7 +26,4 @@ internal static class ConnectionName
                 nameof(name));
         }
     }
-
-    public static string OwnedSecretName(string connectionName, string fieldName) =>
-        $"connection:{Normalize(connectionName)}:{fieldName.Trim().ToLowerInvariant()}";
 }

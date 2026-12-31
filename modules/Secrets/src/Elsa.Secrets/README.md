@@ -6,12 +6,12 @@ Stores secrets per tenant, encrypts them, serves them over REST and resolves the
 
 | Folder | Holds |
 |---|---|
-| `Management/<Operation>/` | One operation each, such as `Rotate/`: `RotateSecretEndpoint.cs` is the HTTP edge, `RotateSecret.cs` the rule |
-| `Management/` | What the operations share: `SecretEditor` loads, changes, saves and audits a secret |
+| `Management/<Operation>/` | HTTP endpoints and request models, such as `RotateSecretEndpoint.cs` and `RotateSecretApiRequest.cs` |
+| `Management/` | The HTTP caller and shared route handling |
+| [Core management](../Core/Management/) | Protected administration, operation rules and auditing |
 | `Attention/`, `Expressions/` | Expiry alerts and the `Secret` expression type |
 
-[Secrets Core](../Core/EXTENSION_POINTS.md) owns resolution, encryption, storage, type and scope registries, name validation and auditing.
-The host supplies the authenticated actor. `ISecretManager` supports creation, lookup, rotation and deletion for existing integrations.
+HTTP endpoints and embedded callers use the same scoped `ISecretAdministration`. See [Secrets Core](../Core/EXTENSION_POINTS.md) for registering a caller, replacing operations and resolving values at runtime.
 
 ## Record identity
 

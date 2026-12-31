@@ -1,17 +1,23 @@
 ## What changes and why
 
 `Secrets.txt` records two optional properties in `elsa_secrets.Payload`.
-The `ownerId` identifies the connection that created a managed credential.
-A temporary credential can carry a `pendingWrite` with its approved
-`targetName` and the connection's `ownerVersion`. For an existing target,
-`targetId` and `expectedVersion` identify the record and version to update.
+A managed credential stores the creating connection's identity in `ownerId`.
+Reusing a connection name cannot transfer control of the previous credential.
+
+A temporary credential for a one-time exchange also stores `pendingWrite`.
+It binds the return to `ownerVersion` and `targetName`. For an existing target,
+`targetId` and `expectedVersion` pin the exact record and version to update.
+An exchange begun with no target can only create one.
 
 ## What happens to stored data
 
-Existing rows remain readable without a schema change or backfill. Saving an
-ordinary secret omits both properties. Reading a managed value requires its
-record to match the supplied tenant and owner. This change adds the reader
-without switching existing callers or assigning ownership based on a name.
+Existing rows need no schema change or automatic rewrite. An ordinary secret
+without these properties stays unowned when saved. A name match alone cannot
+authorize an integration to change or delete it. Previously managed credentials
+without a recorded owner must be provisioned again under the correct connection
+before it can manage them. Review the existing value before freeing its name.
+A pending exchange without a recorded destination must be started again.
 
-The SQLite record store tests reopen and save older documents and documents
-with both kinds of pending destination. They check the stored JSON directly.
+The SQLite record store tests reopen managed and ordinary records, check
+that a reused name cannot claim an unowned row and verify that a later write
+wins over a pending exchange.

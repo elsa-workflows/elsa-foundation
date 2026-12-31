@@ -13,6 +13,7 @@ public abstract class SecretStoreBase : ISecretStore
     protected abstract string TestFailureMessage { get; }
 
     public abstract SecretStoreDescriptor Descriptor { get; }
+    public virtual bool IsRecordBacked => false;
 
     public abstract ValueTask<SecretPayload> WriteAsync(SecretWriteContext context, CancellationToken cancellationToken = default);
 

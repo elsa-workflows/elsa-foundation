@@ -18,9 +18,7 @@ internal sealed class OAuth2HttpRequestAuthenticator(OAuth2TokenService tokens) 
         HttpConnectionCredentials.EnsureHostAllowed(request, connection);
 
         var refresh = request.Options.TryGetValue(HttpConnectionApplyOptions.RefreshCredentials, out var force) && force;
-        var grant = refresh
-            ? await tokens.RefreshAsync(connection, current: null, cancellationToken, forceRefresh: true)
-            : await tokens.GetValidGrantAsync(connection, cancellationToken);
+        var grant = await tokens.GetValidGrantAsync(connection, refresh, cancellationToken);
 
         var header = OAuth2Authorization.AuthorizationValue(connection, grant.AccessToken);
         HttpConnectionCredentials.SetAuthorization(request, connection, header);

@@ -103,7 +103,8 @@ internal sealed class InMemorySecretRecordStore : ISecretRecordStore
             if (!_secrets.TryGetValue(key, out var holder))
                 return new(new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound));
             if (!string.Equals(holder.Revision, expectedRevision, StringComparison.Ordinal) ||
-                !string.Equals(holder.Secret.Id, secret.Id, StringComparison.Ordinal))
+                !string.Equals(holder.Secret.Id, secret.Id, StringComparison.Ordinal) ||
+                !string.Equals(holder.Secret.OwnerId, secret.OwnerId, StringComparison.Ordinal))
                 return new(Conflict());
 
             // Taking the old state out first is what frees the name when the secret is saved as deleted.

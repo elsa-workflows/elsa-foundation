@@ -8,7 +8,7 @@ namespace Elsa.Secrets.Management.Revoke;
 [Post("/secrets/{name}/revoke")]
 [RequirePermission(SecretsPermissions.Delete)]
 [RequireTenant]
-internal sealed class RevokeSecretEndpoint(RevokeSecret revoke) : ApiEndpoint<SecretByName, SecretMetadata>
+internal sealed class RevokeSecretEndpoint(ISecretAdministration secrets) : ApiEndpoint<SecretByName, SecretMetadata>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -17,5 +17,5 @@ internal sealed class RevokeSecretEndpoint(RevokeSecret revoke) : ApiEndpoint<Se
     }
 
     public override async Task<SecretMetadata> HandleAsync(SecretByName request, CancellationToken cancellationToken) =>
-        await revoke.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken) ?? throw new SecretNotFoundException();
+        await secrets.RevokeAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken) ?? throw new SecretNotFoundException();
 }

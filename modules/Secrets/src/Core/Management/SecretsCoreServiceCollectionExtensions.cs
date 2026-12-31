@@ -1,3 +1,4 @@
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Identity;
 using Elsa.Secrets.Core.Auditing;
@@ -15,13 +16,23 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Secrets.Core.Management;
 
-/// <summary>Registers storage, runtime resolution and inventory restrictions without an HTTP or shell host.</summary>
+/// <summary>Registers protected administration, runtime resolution and storage without an HTTP or shell host.</summary>
 public static class SecretsCoreServiceCollectionExtensions
 {
     private static readonly ServiceDescriptor DefaultResolver = ServiceDescriptor.Scoped<ISecretValueResolver, DefaultSecretValueResolver>();
 
+    private static readonly ServiceDescriptor Administration = ServiceDescriptor.Scoped<ISecretAdministration>(CreateAdministration);
+    private static readonly ServiceDescriptor DefaultOperations = ServiceDescriptor.Singleton<OperationsFactory>(CreateDefault);
+
+    private static ISecretOperations CreateDefault(IServiceProvider provider) =>
+        ActivatorUtilities.CreateInstance<DefaultSecretOperations>(provider);
+
     public static IServiceCollection AddSecretsCore(this IServiceCollection services, IConfiguration? configuration = null)
     {
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(ISecretOperations)
+            || descriptor.ServiceType == typeof(ISecretAdministration) && descriptor != Administration))
+            throw new InvalidOperationException("Call UseSecretOperations to select the implementation behind protected administration.");
+
         if (configuration is not null)
         {
             var registered = services.Where(descriptor => !descriptor.IsKeyedService)
@@ -51,6 +62,12 @@ public static class SecretsCoreServiceCollectionExtensions
         services.TryAddScoped<SecretAuditTrail>();
         services.TryAddScoped<SecretInventoryScope>();
         services.TryAdd(DefaultResolver);
+        services.TryAdd(DefaultOperations);
+        services.TryAddScoped(provider => new SelectedSecretOperations(provider.GetRequiredService<OperationsFactory>()(provider)
+            ?? throw new InvalidOperationException("The selected Secrets operations factory returned null.")));
+        services.TryAddScoped<SecretEditor>();
+        services.TryAddScoped<ManagedSecretExchanges>();
+        services.TryAdd(Administration);
 
         services.TryAddSingleton<ISecretStoreRegistry, SecretStoreRegistry>();
         services.TryAddSingleton<SecretScopeRegistry>();
@@ -74,6 +91,70 @@ public static class SecretsCoreServiceCollectionExtensions
         services.AddSecretsCore();
         return services.Replace(ServiceDescriptor.Scoped<ISecretValueResolver, TResolver>());
     }
+
+    /// <summary>Select one implementation behind the authorization boundary. The factory runs once per scope. The host owns the lifetime of its implementation.</summary>
+    public static IServiceCollection UseSecretOperations(this IServiceCollection services, Func<IServiceProvider, ISecretOperations> create)
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(OperationsFactory) && descriptor != DefaultOperations))
+            throw new InvalidOperationException("Secrets operations were already selected.");
+
+        services.AddSecretsCore();
+        return services.Replace(ServiceDescriptor.Singleton<OperationsFactory>(create.Invoke));
+    }
+
+    /// <summary>Wrap the default implementation once per scope while retaining the authorization boundary.</summary>
+    public static IServiceCollection DecorateDefaultSecretOperations(this IServiceCollection services, Func<ISecretOperations, ISecretOperations> decorate)
+    {
+        ArgumentNullException.ThrowIfNull(decorate);
+        return services.UseSecretOperations(provider => decorate(CreateDefault(provider)));
+    }
+
+    /// <summary>
+    /// Bind one integration to its name prefix and application permissions at composition time.
+    /// Only a trusted runtime integration may own a field without an interactive caller.
+    /// Leave runtimeField unset to require application permissions for every ordinary edit.
+    /// </summary>
+    public static IServiceCollection AddManagedSecrets<TConsumer>(
+        this IServiceCollection services, string prefix, string managePermission, string bindPermission,
+        Func<ManagedSecrets, TConsumer> create, string? runtimeField = null) where TConsumer : class
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
+        var manage = PermissionKey.NormalizeRequirement(managePermission);
+        var bind = PermissionKey.NormalizeRequirement(bindPermission);
+        ArgumentNullException.ThrowIfNull(create);
+        if (prefix.Contains(':'))
+            throw new ArgumentException("Select a single credential prefix.", nameof(prefix));
+        if (runtimeField is not null && (string.IsNullOrWhiteSpace(runtimeField) || runtimeField.Contains(':')))
+            throw new ArgumentException("Select one runtime field.", nameof(runtimeField));
+
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(TConsumer)))
+            throw new InvalidOperationException($"A credential integration for {typeof(TConsumer).Name} is already registered.");
+
+        return services.AddSecretsCore().AddScoped(provider => create(new ManagedSecrets(
+            prefix, CreateAdministration(provider, manage), CreateAdministration(provider, bind),
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ManagedSecretExchanges>(),
+            DefaultWritableSecretStore.ResolveName(provider.GetRequiredService<IOptions<WritableSecretStoreOptions>>().Value.DefaultWritableStoreName), runtimeField)));
+    }
+
+    private static ISecretAdministration CreateAdministration(IServiceProvider provider) =>
+        CreateAdministration(provider, integrationPermission: null);
+
+    private static ISecretAdministration CreateAdministration(IServiceProvider provider, string? integrationPermission)
+    {
+        var caller = provider.GetServices<ISecretCaller>().ToArray() switch
+        {
+            [] => null,
+            [var current] => current,
+            _ => throw new InvalidOperationException("Register only one ISecretCaller for Secrets administration.")
+        };
+        var policy = new SecretPermissionPolicy(
+            provider.GetRequiredService<ISecretNameValidator>(), provider.GetRequiredService<SecretInventoryScope>(), caller, integrationPermission);
+        var implementation = provider.GetRequiredService<SelectedSecretOperations>().Implementation;
+        return new ProtectedSecretAdministration(implementation, policy);
+    }
+
+    internal delegate ISecretOperations OperationsFactory(IServiceProvider provider);
 
     private sealed class SecretSettings(IConfiguration configuration) : IConfigureOptions<SecretsOptions>
     {
@@ -100,4 +181,9 @@ public static class SecretsCoreServiceCollectionExtensions
     {
         public DateTimeOffset UtcNow => clock.GetUtcNow();
     }
+}
+
+internal sealed class SelectedSecretOperations(ISecretOperations implementation)
+{
+    public ISecretOperations Implementation { get; } = implementation;
 }

@@ -8,6 +8,7 @@ using Elsa.Connections.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Connections.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets;
 using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,7 @@ public sealed class ConnectionManagerRollbackTests
             }).Build();
             var services = new ServiceCollection();
             services.AddLogging();
+            SecretTestIdentity.Register(services);
             services.AddSecrets(configuration);
             services.AddConnections(configuration);
             services.AddConnectionsEntityFrameworkCore(new() { ConnectionString = "Data Source=" + path + ";Pooling=False" });
@@ -43,6 +45,7 @@ public sealed class ConnectionManagerRollbackTests
             await using var scope = provider.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<ConnectionsDbContext>();
             await context.Database.MigrateAsync();
+            SecretTestIdentity.SignIn(scope.ServiceProvider, "tenant", ConnectionsPermissions.Manage);
             var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
             var failure = await Assert.ThrowsAsync<ConnectionStoreException>(async () => await manager.CreateAsync("tenant", ConnectionsLifecycleTests.Request()));
             Assert.Same(cause, failure.InnerException);
@@ -51,7 +54,9 @@ public sealed class ConnectionManagerRollbackTests
                 .UseSqlite("Data Source=" + path + ";Pooling=False").Options);
             var repository = new EfConnectionRepository(verification);
             var document = await repository.FindAsync("tenant", "mail");
-            var secret = await scope.ServiceProvider.GetRequiredService<ISecretManager>().FindAsync("tenant", "connection:mail:token");
+            await using var inspection = provider.CreateAsyncScope();
+            SecretTestIdentity.SignIn(inspection.ServiceProvider, "tenant", SecretAdministration.ReadPermission);
+            var secret = await inspection.ServiceProvider.GetRequiredService<ISecretAdministration>().FindAsync("tenant", "connection:mail:token");
             Assert.Equal(commitBeforeFailure, document is not null);
             Assert.Equal(commitBeforeFailure, secret is not null);
             Assert.Equal(commitBeforeFailure, await repository.IsSecretReferencedAsync("tenant", "connection:mail:token"));

@@ -1,6 +1,9 @@
 using System.Net;
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -41,20 +44,24 @@ public sealed class AuthorizationLifecycleTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task Missing_grant_returns_NeedsAuthorization_and_ConnectionUnavailableException()
+    [Theory]
+    [InlineData(SecretStatus.Deleted)]
+    [InlineData(SecretStatus.Revoked)]
+    public async Task A_deleted_or_revoked_grant_requires_authorization_again(SecretStatus status)
     {
-        var preview = new MockOAuthServer();
+        using var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.AuthorizationCodeScheme(preview));
         await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
-
-        Assert.True(await harness.Secrets.DeleteAsync(
-            OAuth2TestSupport.TenantId,
-            OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)));
+        var grant = OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName);
+        if (status == SecretStatus.Deleted)
+            Assert.True(await harness.Secrets.DeleteAsync(OAuth2TestSupport.TenantId, grant));
+        else
+            Assert.NotNull(await harness.Secrets.RevokeAsync(OAuth2TestSupport.TenantId, grant));
 
         var unavailable = await Assert.ThrowsAsync<ConnectionUnavailableException>(
             () => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
         AssertConnectionUnavailable(unavailable);
+        Assert.Equal(1, harness.Server.TokenRequestCount);
         Assert.Contains("needs authorization", unavailable.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(ConnectionStatuses.NeedsAuthorization, (await ConnectionAsync(harness)).State.Status);
     }
@@ -136,6 +143,44 @@ public sealed class AuthorizationLifecycleTests
         Assert.Equal(before.State.GrantSecretVersion, after.State.GrantSecretVersion);
     }
 
+    [Fact]
+    public async Task Recreating_a_connection_cannot_reuse_the_previous_owners_grant()
+    {
+        using var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview));
+        using var first = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var original = await ConnectionAsync(harness);
+        var repository = harness.Services.GetRequiredService<IConnectionRepository>();
+        var tokens = harness.Services.GetRequiredService<OAuth2TokenService>();
+        await using var stale = await OAuth2TestSupport.ResolveAsync(harness);
+        Assert.True(await repository.DeleteAsync(stale.TenantId, stale.Name, stale.Version));
+        original.Definition.IncarnationId = "new-creation";
+        Assert.True(await repository.TryAddAsync(original));
+
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => tokens.GetValidGrantAsync(stale).AsTask());
+        await using var replacement = await OAuth2TestSupport.ResolveAsync(harness);
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => tokens.GetValidGrantAsync(replacement).AsTask());
+        await Assert.ThrowsAsync<SecretNameInUseException>(() => tokens.GetValidGrantAsync(replacement, forceRefresh: true).AsTask());
+        Assert.Equal(1, harness.Server.TokenRequestCount);
+    }
+
+    [Fact]
+    public async Task A_revoked_connection_cannot_request_its_first_token_from_an_old_snapshot()
+    {
+        using var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview));
+        var tokens = harness.Services.GetRequiredService<OAuth2TokenService>();
+        await using var stale = await OAuth2TestSupport.ResolveAsync(harness);
+        var document = await ConnectionAsync(harness);
+        document.State.Status = ConnectionStatuses.Revoked;
+        await harness.Services.GetRequiredService<IConnectionRepository>().SaveAsync(document);
+
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => tokens.GetValidGrantAsync(stale).AsTask());
+        Assert.Equal(0, harness.Server.TokenRequestCount);
+        Assert.Null(await harness.Secrets.FindAsync(stale.TenantId, OAuth2SecretKeys.Grant(stale.Name)));
+    }
+
     private static async Task<ConnectionDocument> ConnectionAsync(OAuth2Harness harness)
     {
         var document = await harness.Services.GetRequiredService<IConnectionRepository>()
@@ -151,12 +196,5 @@ public sealed class AuthorizationLifecycleTests
         Assert.False(exception.IsRetryable);
         Assert.False(classification.IsRetryable);
         Assert.Equal(ConnectionFaultCodes.Unavailable, classification.FailureCode);
-    }
-
-    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
-    {
-        private DateTimeOffset _utc = start;
-        public void Advance(TimeSpan delta) => _utc += delta;
-        public override DateTimeOffset GetUtcNow() => _utc;
     }
 }

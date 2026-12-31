@@ -40,6 +40,7 @@ public sealed class MockOAuthServer : HttpMessageHandler
     public Uri? TokenRedirect { get; set; }
     public int RequestCount { get; private set; }
     public int TokenRequestCount { get; private set; }
+    internal Func<Task>? BeforeNextTokenReply { get; set; }
     public string? LastAuthorizationScheme { get; private set; }
     public string? LastAuthorizationHeader { get; private set; }
     public string? LastTokenAuthorizationHeader { get; private set; }
@@ -65,18 +66,33 @@ public sealed class MockOAuthServer : HttpMessageHandler
         return code;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         RequestCount++;
         var path = request.RequestUri?.AbsolutePath.TrimEnd('/') ?? "";
-        return Task.FromResult(path switch
+        var response = path switch
         {
             "/authorize" => Authorize(request),
             "/token" => Token(request),
             "/scopes" => Json(HttpStatusCode.OK, new { scopes = new[] { "read", "write" } }),
             "/resource" => Resource(request),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
-        });
+        };
+
+        if (path == "/token" && BeforeNextTokenReply is { } beforeReply)
+        {
+            BeforeNextTokenReply = null;
+            try
+            {
+                await beforeReply();
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
+        }
+        return response;
     }
 
     private HttpResponseMessage Authorize(HttpRequestMessage request)

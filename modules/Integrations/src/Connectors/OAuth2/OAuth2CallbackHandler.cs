@@ -33,13 +33,13 @@ internal sealed class OAuth2CallbackHandler(
 
             if (!string.IsNullOrWhiteSpace(request.Error))
             {
-                await tokens.DeletePkceAsync(tenantId, connectionName, nonce, cancellationToken);
+                await tokens.AbandonAsync(connection, nonce, cancellationToken);
                 return new OAuthCallbackResponse(400, "error", request.ErrorDescription ?? request.Error);
             }
 
             if (string.IsNullOrWhiteSpace(request.Code))
             {
-                await tokens.DeletePkceAsync(tenantId, connectionName, nonce, cancellationToken);
+                await tokens.AbandonAsync(connection, nonce, cancellationToken);
                 return new OAuthCallbackResponse(400, "failed", "missing_code");
             }
 
@@ -52,7 +52,6 @@ internal sealed class OAuth2CallbackHandler(
         }
         catch (Exception)
         {
-            await tokens.DeletePkceAsync(tenantId, connectionName, nonce, cancellationToken);
             return new OAuthCallbackResponse(400, "failed", "authorization_failed");
         }
     }

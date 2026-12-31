@@ -20,12 +20,12 @@ internal sealed class SecretConnectionCredentialSource(ISecretValueResolver secr
                 $"Connection '{request.ConnectionName}' field '{request.FieldName}' has no secret reference.");
         }
 
-        var resolved = await secretValueResolver.ResolveAsync(
-            request.TenantId,
-            new SecretReference(request.SecretName),
-            cancellationToken);
+        var resolved = request.ExpectedSecretOwnerId is { } expectedOwnerId
+            ? await secretValueResolver.ResolveOwnedAsync(request.TenantId, request.SecretName, expectedOwnerId, cancellationToken)
+            : await secretValueResolver.ResolveAsync(request.TenantId, new SecretReference(request.SecretName), cancellationToken);
 
-        if (!resolved.Succeeded || resolved.Value is null)
+        if (!resolved.Succeeded || resolved.Value is null ||
+            request.ExpectedSecretOwnerId is { } ownerId && resolved.Metadata?.OwnerId != ownerId)
         {
             throw new ConnectionUnavailableException(
                 request.ConnectionName,

@@ -3,16 +3,16 @@ using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
-using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
 using Elsa.Connections.Management.Update;
 using Elsa.Connections.Persistence;
+using Elsa.Primitives.Persistence;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Testing;
@@ -30,13 +30,13 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
     // Shared arrange for the tests that script secret-store faults and race the connection save.
     private readonly SaveInterceptor _interceptor = new();
-    private readonly ScriptedSecretManager _secretHooks = new();
+    private readonly ScriptedSecretOperations _secretHooks = new();
     private readonly RecordingLogger _logger = new();
     private readonly ServiceProvider _provider;
     private readonly AsyncServiceScope _scope;
     private readonly IConnectionManager _manager;
     private readonly ConnectionOperations _operations;
-    private readonly ISecretManager _secrets;
+    private readonly ISecretAdministration _secrets;
     private readonly IConnectionResolver _resolver;
 
     public ConnectionManagerAndResolverTests()
@@ -45,7 +45,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         _scope = _provider.CreateAsyncScope();
         _manager = _scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         _operations = new(_scope.ServiceProvider);
-        _secrets = _scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        _secrets = _scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+        Assert.Null(_scope.ServiceProvider.GetService<ISecretOperations>());
         _resolver = _scope.ServiceProvider.GetRequiredService<IConnectionResolver>();
     }
 
@@ -718,107 +719,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task GrantWriter_CompareAndSwap_ConflictsOnStaleVersion()
-    {
-        var writer = _scope.ServiceProvider.GetRequiredService<IConnectionGrantWriter>();
-
-        var created = await _secrets.CreateAsync(Tenant, new CreateSecretRequest
-        {
-            Name = "oauth-grant",
-            Value = "{}",
-            TypeName = SecretTypeNames.Text
-        });
-        Assert.True(created.CurrentVersion.HasValue);
-        var expectedVersion = created.CurrentVersion.Value;
-
-        var first = await writer.TryCompareAndSwapAsync(new GrantWriteRequest
-        {
-            TenantId = Tenant,
-            ConnectionName = "oauth",
-            GrantSecretName = "oauth-grant",
-            ExpectedSecretVersion = expectedVersion,
-            AccessToken = "a1",
-            ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
-        });
-        Assert.Equal(GrantWriteStatus.Written, first.Status);
-
-        var stale = await writer.TryCompareAndSwapAsync(new GrantWriteRequest
-        {
-            TenantId = Tenant,
-            ConnectionName = "oauth",
-            GrantSecretName = "oauth-grant",
-            ExpectedSecretVersion = expectedVersion,
-            AccessToken = "a2",
-            ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
-        });
-        Assert.Equal(GrantWriteStatus.Conflict, stale.Status);
-
-        var missing = await writer.TryCompareAndSwapAsync(new GrantWriteRequest
-        {
-            TenantId = Tenant,
-            ConnectionName = "oauth",
-            GrantSecretName = "absent",
-            ExpectedSecretVersion = 1,
-            AccessToken = "a3",
-            ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
-        });
-        Assert.Equal(GrantWriteStatus.Missing, missing.Status);
-
-        var createdWithoutExpiry = await _secrets.CreateAsync(Tenant, new CreateSecretRequest
-        {
-            Name = "oauth-grant-shape",
-            Value = "{}",
-            TypeName = SecretTypeNames.Text
-        });
-        var written = await writer.TryCompareAndSwapAsync(new GrantWriteRequest
-        {
-            TenantId = Tenant,
-            ConnectionName = "oauth",
-            GrantSecretName = "oauth-grant-shape",
-            ExpectedSecretVersion = createdWithoutExpiry.CurrentVersion!.Value,
-            AccessToken = "kept",
-            RefreshToken = "refresh-kept",
-            TokenType = "Bearer",
-            Scope = "read"
-        });
-        Assert.Equal(GrantWriteStatus.Written, written.Status);
-        var payload = await _scope.ServiceProvider.GetRequiredService<ISecretValueResolver>()
-            .ResolveAsync(Tenant, new SecretReference("oauth-grant-shape"));
-        Assert.Contains("\"token_type\":\"Bearer\"", payload.Value, StringComparison.Ordinal);
-        Assert.Contains("\"scope\":\"read\"", payload.Value, StringComparison.Ordinal);
-        Assert.DoesNotContain("1970-01-01", payload.Value, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task GrantWriter_CompareAndSwap_OnlyOneWriterSucceedsForTheSameVersion()
-    {
-        var writer = _scope.ServiceProvider.GetRequiredService<IConnectionGrantWriter>();
-
-        var created = await _secrets.CreateAsync(Tenant, new CreateSecretRequest
-        {
-            Name = "oauth-grant-parallel",
-            Value = "{}",
-            TypeName = SecretTypeNames.Text
-        });
-        var expectedVersion = created.CurrentVersion!.Value;
-
-        var results = await Task.WhenAll(Enumerable.Range(0, 32).Select(index => writer.TryCompareAndSwapAsync(new GrantWriteRequest
-        {
-            TenantId = Tenant,
-            ConnectionName = "oauth",
-            GrantSecretName = "oauth-grant-parallel",
-            ExpectedSecretVersion = expectedVersion,
-            AccessToken = $"token-{index}",
-            ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
-        }).AsTask()));
-
-        Assert.Equal(1, results.Count(result => result.Status == GrantWriteStatus.Written));
-        Assert.Equal(31, results.Count(result => result.Status == GrantWriteStatus.Conflict));
-        var current = await _secrets.FindAsync(Tenant, "oauth-grant-parallel");
-        Assert.Equal(expectedVersion + 1, current!.CurrentVersion);
-    }
-
-    [Fact]
     public void HttpType_SupportsApiKeyBasicBearer_AndOAuthCanPlugIn()
     {
         var types = _provider.GetRequiredService<IConnectionTypeRegistry>();
@@ -876,9 +776,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Null(await _manager.FindAsync(Tenant, "rollback-secret"));
         Assert.NotNull(await _secrets.FindAsync(Tenant, "connection:rollback-secret:token"));
         Assert.Contains(_logger.Entries, entry => entry.Exception == deleteFault && entry.Message.Contains("connection:rollback-secret:token"));
-        // The caller cancelled mid-create; the rollback still ran with an uncancellable token.
-        Assert.NotEmpty(_secretHooks.DeleteTokens);
-        Assert.All(_secretHooks.DeleteTokens, token => Assert.False(token.CanBeCanceled));
+        // The caller cancelled mid-create. Pending cleanup has no request token or general delete authority.
+        Assert.Equal(1, _secretHooks.Rollbacks);
+        Assert.Empty(_secretHooks.DeleteTokens);
         Assert.NotEmpty(_interceptor.RepositoryDeleteTokens);
         Assert.All(_interceptor.RepositoryDeleteTokens, token => Assert.False(token.CanBeCanceled));
     }
@@ -934,10 +834,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     [Fact]
     public async Task CreateAndUpdate_ReportAnOwnedSecretNameTakenByAConcurrentWriterLikeTheManagedNameCheck()
     {
-        // The pre-save checks (one in the validation pass, one before the write) miss the secret a concurrent writer is creating.
+        // The preflight read misses the secret a concurrent writer is creating.
         await CreateSecretAsync("connection:raced-create:token", "external-value");
-        var createReads = 0;
-        _secretHooks.HideFind = name => name == "connection:raced-create:token" && createReads++ < 2;
+        _secretHooks.HideFind = name => name == "connection:raced-create:token";
         var created = await Record.ExceptionAsync(() => CreateConnectionAsync("raced-create", TokenValue("mine")).AsTask());
         Assert.IsType<ArgumentException>(created);
         Assert.Null(await _manager.FindAsync(Tenant, "raced-create"));
@@ -945,8 +844,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         _secretHooks.HideFind = null;
         await CreateConnectionAsync("raced-update");
         await CreateSecretAsync("connection:raced-update:token", "external-value");
-        var updateReads = 0;
-        _secretHooks.HideFind = name => name == "connection:raced-update:token" && updateReads++ < 2;
+        _secretHooks.HideFind = name => name == "connection:raced-update:token";
         var updated = await Record.ExceptionAsync(() => _operations.UpdateAsync(Tenant, "raced-update", new UpdateConnectionRequest
         {
             SecretFields = TokenValue("mine")
@@ -1047,6 +945,83 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Null(await _secrets.FindAsync(Tenant, "connection:rebind:token"));
         await using var resolved = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "rebind" });
         Assert.Equal("shared-value", (await resolved.GetSensitiveAsync(HttpConnectionSecretFields.Token)).Reveal());
+    }
+
+    [Fact]
+    public async Task Editing_and_rotating_the_original_secret_keeps_the_connection_linked()
+    {
+        const string connectionName = "edited";
+        const string secretName = "connection:edited:token";
+        await CreateConnectionAsync(connectionName, TokenValue("original"));
+
+        var edited = await _secrets.UpdateAsync(Tenant, secretName, "New label");
+        Assert.Equal("New label", edited.DisplayName);
+        Assert.Equal("original", await RevealAsync(connectionName));
+
+        var rotated = await _secrets.RotateAsync(Tenant, secretName, new RotateSecretRequest { Value = "rotated" });
+        Assert.Equal(edited.Id, rotated.Id);
+        Assert.Equal("rotated", await RevealAsync(connectionName));
+    }
+
+    [Fact]
+    public async Task A_managed_field_stops_resolving_when_its_name_is_reused()
+    {
+        const string connectionName = "managed-link";
+        const string secretName = "connection:managed-link:token";
+        await CreateConnectionAsync(connectionName, TokenValue("original"));
+        var request = new ConnectionResolveRequest { TenantId = Tenant, Name = connectionName };
+        await using var earlier = await _resolver.ResolveAsync(request);
+        Assert.True(await _secrets.DeleteAsync(Tenant, secretName));
+        await CreateSecretAsync(secretName, "replacement");
+
+        await using var latest = await _resolver.ResolveAsync(request);
+        await Assert.ThrowsAsync<ConnectionUnavailableException>(
+            () => earlier.GetSensitiveAsync(HttpConnectionSecretFields.Token).AsTask());
+        await Assert.ThrowsAsync<ConnectionUnavailableException>(
+            () => latest.GetSensitiveAsync(HttpConnectionSecretFields.Token).AsTask());
+    }
+
+    [Fact]
+    public async Task Relinking_a_replacement_allows_use_without_transferring_ownership()
+    {
+        const string connectionName = "relinked";
+        const string secretName = "connection:relinked:token";
+        await CreateConnectionAsync(connectionName, TokenValue("original"));
+        Assert.True(await _secrets.DeleteAsync(Tenant, secretName));
+        var replacement = await CreateSecretAsync(secretName, "replacement");
+
+        await _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        {
+            SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
+            {
+                [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = $"  {secretName.ToUpperInvariant()}  " }
+            }
+        });
+
+        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+        var stored = await repository.FindAsync(Tenant, connectionName);
+        Assert.NotNull(stored);
+        Assert.False(stored.Definition.SecretFields[HttpConnectionSecretFields.Token].IsOwnedSecret);
+        Assert.Equal("replacement", await RevealAsync(connectionName));
+        Assert.True(await _manager.DeleteAsync(Tenant, connectionName));
+        Assert.Equal(replacement.Id, (await _secrets.FindAsync(Tenant, secretName))?.Id);
+    }
+
+    [Fact]
+    public async Task An_external_name_reference_still_follows_the_current_value()
+    {
+        const string secretName = "shared-value";
+        await CreateSecretAsync(secretName, "original");
+        await CreateConnectionAsync("by-name", new Dictionary<string, ConnectionSecretFieldInput>
+        {
+            [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = secretName }
+        });
+        await using var resolved = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "by-name" });
+        Assert.True(await _secrets.DeleteAsync(Tenant, secretName));
+        await CreateSecretAsync(secretName, "current");
+
+        var value = await resolved.GetSensitiveAsync(HttpConnectionSecretFields.Token);
+        Assert.Equal("current", value.Reveal());
     }
 
     [Fact]
@@ -1522,7 +1497,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         const string connectionName = "deleted-after-save";
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
 
-        _interceptor.AfterOuterSave = () => _secrets.DeleteAsync(Tenant, "connection:deleted-after-save:token").AsTask();
+        _interceptor.AfterOuterSave = () => _secrets.DeleteAsync(Tenant, "connection:deleted-after-save:token");
         var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("stale-value")
@@ -1649,16 +1624,14 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }
     }
 
-    private static ServiceProvider CreateInstrumentedProvider(SaveInterceptor interceptor, ScriptedSecretManager secretHooks, ILogger logger) =>
+    private static ServiceProvider CreateInstrumentedProvider(SaveInterceptor interceptor, ScriptedSecretOperations secretHooks, ILogger logger) =>
         ConnectionsTestComposition.CreateProvider(NamedCredentialConfiguration(), configure: services =>
         {
             services.RemoveAll<IConnectionRepository>();
             services.AddSingleton<IConnectionRepository>(_ => new InterceptingConnectionRepository(new InMemoryConnectionRepository(), interceptor));
-            var secretManager = services.Last(service => service.ServiceType == typeof(ISecretManager)).ImplementationType!;
-            services.RemoveAll<ISecretManager>();
-            services.AddScoped<ISecretManager>(sp =>
+            services.DecorateDefaultSecretOperations(manager =>
             {
-                secretHooks.Inner = (ISecretManager)ActivatorUtilities.CreateInstance(sp, secretManager);
+                secretHooks.Inner = manager;
                 return secretHooks;
             });
             services.AddLogging(logging => logging.AddProvider(new ConnectionsLoggerProvider(logger)));
@@ -1750,7 +1723,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         repository.SaveAsync(replacement).AsTask().GetAwaiter().GetResult();
     }
 
-    private ValueTask<SecretMetadata> CreateSecretAsync(string name, string value) =>
+    private Task<SecretMetadata> CreateSecretAsync(string name, string value) =>
         _secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = name, Value = value });
 
     private async Task<string> RevealAsync(string connectionName)
@@ -1763,12 +1736,12 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         () => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { DisplayName = "Concurrent update" }).AsTask();
 
     private Func<Task> RotateConcurrently(string secretName) =>
-        () => _secrets.RotateAsync(Tenant, secretName, new RotateSecretRequest { Value = "concurrent-value" }).AsTask();
+        () => _secrets.RotateAsync(Tenant, secretName, new RotateSecretRequest { Value = "concurrent-value" });
 
     /// <summary>Wraps a real secret manager and lets a test fail or hide individual calls, to script faults the real one never raises on demand.</summary>
-    private sealed class ScriptedSecretManager : ISecretManager
+    private sealed class ScriptedSecretOperations : ISecretOperations
     {
-        public ISecretManager Inner { get; set; } = null!;
+        public ISecretOperations Inner { get; set; } = null!;
         public Func<string, Exception?>? OnCreate { get; set; }
         public Func<CreateSecretRequest, CreateSecretRequest>? RewriteCreate { get; set; }
         public Func<string, Exception?>? OnRotate { get; set; }
@@ -1776,34 +1749,61 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         public Func<string, bool>? HideFind { get; set; }
         public Func<string, Exception?>? OnFind { get; set; }
         public List<CancellationToken> DeleteTokens { get; } = [];
+        public int Rollbacks { get; private set; }
 
-        public ValueTask<SecretMetadata> CreateAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken = default)
+        public Task<SecretMetadata> CreateAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken = default)
         {
             if (OnCreate?.Invoke(request.Name) is { } fault)
                 throw fault;
             return Inner.CreateAsync(tenantId, RewriteCreate?.Invoke(request) ?? request, cancellationToken);
         }
 
-        public async ValueTask<SecretMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+        public async Task<PendingSecretCreation> CreatePendingAsync(string tenantId, CreateSecretRequest request, CancellationToken cancellationToken = default)
+        {
+            if (OnCreate?.Invoke(request.Name) is { } fault)
+                throw fault;
+            var creation = await Inner.CreatePendingAsync(tenantId, RewriteCreate?.Invoke(request) ?? request, cancellationToken);
+            return new PendingSecretCreation(() =>
+            {
+                Rollbacks++;
+                if (OnDelete?.Invoke(request.Name) is { } failure)
+                    throw failure;
+                return creation.RollBackAsync();
+            });
+        }
+
+        public Task<Page<SecretMetadata>> ListAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken) =>
+            Inner.ListAsync(tenantId, query, cancellationToken);
+
+        public async Task<SecretMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
             if (OnFind?.Invoke(name) is { } fault)
                 throw fault;
             return HideFind?.Invoke(name) == true ? null : await Inner.FindAsync(tenantId, name, cancellationToken);
         }
 
-        public ValueTask<SecretMetadata> RotateAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken = default)
+        public Task<SecretMetadata> RotateAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken = default)
         {
             if (OnRotate?.Invoke(name) is { } fault)
                 throw fault;
             return Inner.RotateAsync(tenantId, name, request, cancellationToken);
         }
 
-        public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
+        public Task<SecretMetadata> UpdateAsync(string tenantId, string name, string? displayName, string? description, CancellationToken cancellationToken) =>
+            Inner.UpdateAsync(tenantId, name, displayName, description, cancellationToken);
+
+        public Task<SecretMetadata?> RevokeAsync(string tenantId, string name, CancellationToken cancellationToken) =>
+            Inner.RevokeAsync(tenantId, name, cancellationToken);
+
+        public Task<SecretTestResult> TestAsync(string tenantId, string name, CancellationToken cancellationToken) =>
+            Inner.TestAsync(tenantId, name, cancellationToken);
+
+        public Task<bool> DeleteAsync(string tenantId, string name, string? expectedOwnerId = null, CancellationToken cancellationToken = default)
         {
             DeleteTokens.Add(cancellationToken);
             if (OnDelete?.Invoke(name) is { } fault)
                 throw fault;
-            return Inner.DeleteAsync(tenantId, name, cancellationToken);
+            return Inner.DeleteAsync(tenantId, name, expectedOwnerId, cancellationToken);
         }
     }
 

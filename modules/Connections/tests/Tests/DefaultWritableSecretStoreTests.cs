@@ -21,11 +21,11 @@ public sealed class DefaultWritableSecretStoreTests
         await using var provider = ConnectionsTestComposition.CreateProvider();
         await using var scope = provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
 
         await manager.CreateAsync(Tenant, Bearer("default-store", "tok"));
 
-        var secret = await secrets.FindAsync(Tenant, ConnectionName.OwnedSecretName("default-store", HttpConnectionSecretFields.Token));
+        var secret = await secrets.FindAsync(Tenant, "connection:default-store:token");
         Assert.Equal(SecretStoreNames.Encrypted, secret!.StoreName);
     }
 
@@ -40,11 +40,11 @@ public sealed class DefaultWritableSecretStoreTests
         });
         await using var scope = provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
 
         await manager.CreateAsync(Tenant, Bearer("custom-store", "tok"));
 
-        var name = ConnectionName.OwnedSecretName("custom-store", HttpConnectionSecretFields.Token);
+        const string name = "connection:custom-store:token";
         var secret = await secrets.FindAsync(Tenant, name);
         Assert.Equal(RecordingSecretStore.StoreName, secret!.StoreName);
         Assert.Contains(name, store.Written);
@@ -71,6 +71,8 @@ public sealed class DefaultWritableSecretStoreTests
 
         protected override string TestFailureCode => "unavailable";
         protected override string TestFailureMessage => "Custom store has no value.";
+
+        public override bool IsRecordBacked => true;
 
         public override SecretStoreDescriptor Descriptor { get; } = new(
             StoreName,

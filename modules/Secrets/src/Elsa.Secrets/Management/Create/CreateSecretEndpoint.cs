@@ -10,7 +10,7 @@ namespace Elsa.Secrets.Management.Create;
 [Post("/secrets")]
 [RequirePermission(SecretsPermissions.Write)]
 [RequireTenant]
-internal sealed class CreateSecretEndpoint(CreateSecret create) : ApiEndpoint<CreateSecretRequest, SecretMetadata>
+internal sealed class CreateSecretEndpoint(ISecretAdministration secrets) : ApiEndpoint<CreateSecretRequest, SecretMetadata>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -23,7 +23,7 @@ internal sealed class CreateSecretEndpoint(CreateSecret create) : ApiEndpoint<Cr
         SecretValueInUrl.Refuse(HttpContext.Request);
         try
         {
-            return await create.HandleAsync(HttpContext.User.RequireTenantId(), request, cancellationToken);
+            return await secrets.CreateAsync(HttpContext.User.RequireTenantId(), request, cancellationToken);
         }
         catch (SecretStoreConfigurationException exception)
         {

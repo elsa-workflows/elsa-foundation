@@ -1,7 +1,7 @@
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Management.Revoke;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,6 +28,7 @@ internal static class SecretsComposition
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Elsa:Secrets:EncryptionKey"] = EncryptionKey })
             .Build();
+        SecretTestIdentity.Register(services);
         return services.AddSingleton<IConfiguration>(configuration).AddSecrets(configuration);
     }
 
@@ -35,7 +36,8 @@ internal static class SecretsComposition
     internal static async Task StoreAsync(this IServiceProvider services, string name, string value, string tenantId = HostTenantId)
     {
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ISecretManager>().CreateAsync(tenantId, new()
+        SecretTestIdentity.SignIn(scope.ServiceProvider, tenantId, SecretAdministration.WritePermission);
+        await scope.ServiceProvider.GetRequiredService<ISecretAdministration>().CreateAsync(tenantId, new()
         {
             Name = name,
             DisplayName = name,
@@ -48,6 +50,7 @@ internal static class SecretsComposition
     internal static async Task RevokeAsync(this IServiceProvider services, string name, string tenantId = HostTenantId)
     {
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<RevokeSecret>().HandleAsync(tenantId, name, CancellationToken.None);
+        SecretTestIdentity.SignIn(scope.ServiceProvider, tenantId, SecretAdministration.DeletePermission);
+        await scope.ServiceProvider.GetRequiredService<ISecretAdministration>().RevokeAsync(tenantId, name);
     }
 }

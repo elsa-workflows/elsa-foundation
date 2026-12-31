@@ -1,6 +1,7 @@
 using System.Reflection;
 using Elsa.Api.Compatibility.Testing.Collectibility;
 using Elsa.Secrets.Tests.Support;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
@@ -22,6 +23,7 @@ public sealed class SecretsApiCollectibilityTests
         for (var cycle = 0; cycle < 10; cycle++)
         {
             using var evidenceCycle = SecretsCollectibleModule.Create();
+            AssertPickerSucceeded(evidenceCycle.Observation!);
             var evidence = evidenceCycle.VerifyCollection(ReleaseCollectionAttempts);
             Assert.True(evidence.Collected, evidence.Diagnostic);
             Assert.Equal(RetentionStage.Clean, evidence.Stage);
@@ -37,7 +39,7 @@ public sealed class SecretsApiCollectibilityTests
         using var cycle = SecretsCollectibleModule.Create(RetentionStage.Route);
 
         Assert.Equal(10, cycle.Observation!.RouteCount);
-        Assert.True(cycle.Observation.JsonExercised, "A representative JSON request must execute before unload verification.");
+        AssertPickerSucceeded(cycle.Observation);
         Assert.False(cycle.Observation.DocumentationGenerated);
 
         var retained = cycle.VerifyCollection();
@@ -48,6 +50,12 @@ public sealed class SecretsApiCollectibilityTests
         var released = cycle.VerifyCollection(ReleaseCollectionAttempts);
         Assert.True(released.Collected, released.Diagnostic);
         Assert.Equal(RetentionStage.Clean, released.Stage);
+    }
+
+    private static void AssertPickerSucceeded(SecretsObservation observation)
+    {
+        Assert.Equal(StatusCodes.Status200OK, observation.PickerStatusCode);
+        Assert.True(observation.PickerReturnedItems, "The picker must return an items array before the module is unloaded.");
     }
 
     [Fact]

@@ -12,10 +12,13 @@ using Elsa.Connections.Management.Revoke;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Secrets.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -55,8 +58,11 @@ public sealed class ConnectionsLifecycleTests
             var first = await registry.GetOrActivateAsync(ShellName);
             using (var scope = first.ServiceProvider.CreateScope())
             {
+                SecretTestIdentity.SignIn(scope.ServiceProvider, "tenant", ConnectionsPermissions.Manage);
                 var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
                 await manager.CreateAsync("tenant", Request());
+                var administration = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+                await Assert.ThrowsAsync<PermissionDeniedException>(() => administration.FindAsync("tenant", "connection:mail:token"));
                 Assert.True((await scope.ServiceProvider.GetRequiredService<IConnectionRepository>().GetCapabilitiesAsync()).IsDurable);
             }
             var reload = await registry.ReloadAsync(ShellName);
@@ -67,6 +73,8 @@ public sealed class ConnectionsLifecycleTests
             {
                 var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
                 Assert.NotNull(await manager.FindAsync("tenant", "mail"));
+                var administration = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
+                await Assert.ThrowsAsync<AuthenticationRequiredException>(() => administration.FindAsync("tenant", "connection:mail:token"));
                 var resolver = scope.ServiceProvider.GetRequiredService<IConnectionResolver>();
                 await using (var resolved = await resolver.ResolveAsync(new() { TenantId = "tenant", Name = "mail", RequiredType = ConnectionTypeNames.Http }))
                     Assert.Equal("fixture-only-token", (await resolved.GetSensitiveAsync(HttpConnectionSecretFields.Token)).Reveal());
@@ -112,6 +120,7 @@ public sealed class ConnectionsLifecycleTests
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
+        SecretTestIdentity.Register(builder.Services);
         builder.Services.AddCShellsAspNetCore(shells => shells
             .WithAssemblies(typeof(ConnectionsEntityFrameworkCoreFeature).Assembly, typeof(ConnectionsFeature).Assembly,
                 typeof(SecretsEntityFrameworkCoreFeature).Assembly, typeof(SecretsFeature).Assembly)

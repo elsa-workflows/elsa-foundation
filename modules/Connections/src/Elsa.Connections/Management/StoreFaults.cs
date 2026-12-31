@@ -1,6 +1,7 @@
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.Persistence;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Logging;
 
@@ -11,11 +12,12 @@ internal static class StoreFaults
 {
     /// <summary>
     /// Decides by exclusion, so a store's own exception types (which Connections cannot name) are wrapped and never
-    /// cross the connection boundary raw. The connection outcomes and cancellation are not faults, and neither are
-    /// programmer errors, which propagate unwrapped instead of carrying retry advice.
+    /// cross the connection boundary raw. Connection outcomes, authorization refusals, cancellation and
+    /// programmer errors propagate without store retry advice.
     /// </summary>
     public static bool IsStoreFault(Exception exception) =>
         exception is not (ArgumentException or ConnectionConflictException or ConnectionUnavailableException
+            or AuthenticationRequiredException or PermissionDeniedException
             or ConnectionStoreException or OperationCanceledException
             or NullReferenceException or InvalidCastException or NotImplementedException or NotSupportedException
             or ObjectDisposedException);

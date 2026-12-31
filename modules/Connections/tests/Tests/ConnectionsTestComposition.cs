@@ -1,9 +1,12 @@
 using Elsa.Connections.Workflows;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Connections.Tests;
 
@@ -49,7 +52,16 @@ internal static class ConnectionsTestComposition
                 return current => ReferenceEquals(current, admission) ? "actexec-1" : null;
             });
         }
+        services.Replace(ServiceDescriptor.Scoped<ISecretCaller, TestSecretCaller>());
         configure?.Invoke(services);
         return services.BuildServiceProvider();
+    }
+
+    private sealed class TestSecretCaller : ISecretCaller
+    {
+        public string ActorId => "connection-test";
+
+        public Task<OperationAuthorization> AuthorizeAsync(string permission, string tenantId, string? normalizedName, CancellationToken cancellationToken) =>
+            Task.FromResult(OperationAuthorization.Granted);
     }
 }

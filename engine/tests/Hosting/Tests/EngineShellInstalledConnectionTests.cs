@@ -18,6 +18,8 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Secrets;
+using Elsa.Secrets.Core.Management;
+using Elsa.Testing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
@@ -102,7 +104,8 @@ public sealed class EngineShellInstalledConnectionTests
                     settings[HttpConnectionSettingKeys.ApiKeyPlacement] = ApiKeyPlacements.Header;
                     settings[HttpConnectionSettingKeys.ApiKeyHeaderName] = keyHeader;
                 }
-                await setup.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(tenant.Value, new()
+                var manager = ConnectionSetupCaller.ForTenant(setup.ServiceProvider, tenant.Value);
+                await manager.CreateAsync(tenant.Value, new()
                 {
                     Name = "partner",
                     AuthScheme = redirects ? HttpAuthSchemes.ApiKey : HttpAuthSchemes.Bearer,
@@ -202,7 +205,8 @@ public sealed class EngineShellInstalledConnectionTests
             await using (var setup = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant))
             {
                 await setup.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
-                await setup.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(tenant.Value, new()
+                var manager = ConnectionSetupCaller.ForTenant(setup.ServiceProvider, tenant.Value);
+                await manager.CreateAsync(tenant.Value, new()
                 {
                     Name = "partner",
                     AuthScheme = HttpAuthSchemes.Bearer,
@@ -273,7 +277,8 @@ public sealed class EngineShellInstalledConnectionTests
             await using (var setup = await scopes.CreateAsyncScopeAsync(tenant))
             {
                 await setup.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
-                await setup.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(tenant.Value, new()
+                var manager = ConnectionSetupCaller.ForTenant(setup.ServiceProvider, tenant.Value);
+                await manager.CreateAsync(tenant.Value, new()
                 {
                     Name = "partner",
                     AuthScheme = HttpAuthSchemes.Bearer,
@@ -346,6 +351,7 @@ public sealed class EngineShellInstalledConnectionTests
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(config);
         services.AddLogging();
+        services.AddScoped<ISecretCaller, ConnectionSetupCaller>();
         services.AddSecrets(config);
         services.AddConnections(config);
         ShellHttp.Add(services, TimeSpan.FromSeconds(10));

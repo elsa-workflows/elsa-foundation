@@ -25,7 +25,7 @@ public sealed class HttpConnectionApplicatorTests
     {
         await using var provider = CreateProvider();
         await using var scope = provider.CreateAsyncScope();
-        var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
+        var secrets = scope.ServiceProvider.GetRequiredService<ISecretAdministration>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
         var applicator = scope.ServiceProvider.GetRequiredService<IHttpConnectionApplicator>();
         var mask = (RecordingMask)scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>();

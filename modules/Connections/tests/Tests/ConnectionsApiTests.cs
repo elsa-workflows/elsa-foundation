@@ -14,7 +14,6 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
-using Elsa.Secrets.Core.Types;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -406,15 +405,8 @@ public sealed class ConnectionsApiTests
     public async Task Binding_an_existing_secret_still_requires_bind_secret()
     {
         await using var host = await StartHostAsync();
-        await using (var scope = host.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<ISecretManager>().CreateAsync("tenant-a", new CreateSecretRequest
-            {
-                Name = "existing-token",
-                Value = "tok",
-                TypeName = SecretTypeNames.Text
-            });
-        }
+        await WithSecretsAsync(host, SecretAdministration.WritePermission, service =>
+            service.CreateAsync("tenant-a", new CreateSecretRequest { Name = "existing-token", Value = "tok" }));
 
         using var client = host.GetTestClient();
         var body = new
@@ -478,6 +470,116 @@ public sealed class ConnectionsApiTests
         using var fetched = await client.SendAsync(Authed(HttpMethod.Get, "/connections/declared-only"));
         var metadata = await fetched.Content.ReadFromJsonAsync<ConnectionMetadata>(Json);
         Assert.False(metadata!.Settings.ContainsKey("password"));
+    }
+
+    [Fact]
+    public async Task Managing_a_connection_does_not_grant_general_secret_access()
+    {
+        await using var host = await StartHostAsync();
+        using var client = host.GetTestClient();
+        using var created = await client.SendAsync(Authed(HttpMethod.Post, "/connections", BearerBody("limited"), "connections:manage"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var rotated = await client.SendAsync(Authed(HttpMethod.Put, "/connections/limited",
+            new { secretFields = new { token = new { value = "new-value" } } }, "connections:manage"));
+        Assert.True(rotated.IsSuccessStatusCode);
+        await WithSecretsAsync(host, "connections:manage,connections:bind-secret", async service =>
+        {
+            const string name = "connection:limited:token";
+            await Assert.ThrowsAsync<PermissionDeniedException>(() => service.FindAsync("tenant-a", name));
+            await Assert.ThrowsAsync<PermissionDeniedException>(() => service.DeleteAsync("tenant-a", name));
+            await Assert.ThrowsAsync<PermissionDeniedException>(() =>
+                service.CreateAsync("tenant-a", new CreateSecretRequest { Name = "unrelated", Value = "other" }));
+        });
+        await WithSecretsAsync(host, SecretAdministration.ReadPermission, async service =>
+            Assert.Equal(2, (await service.FindAsync("tenant-a", "connection:limited:token"))!.CurrentVersion));
+    }
+
+    [Fact]
+    public async Task A_reused_name_and_matching_tags_do_not_transfer_ownership()
+    {
+        const string name = "connection:reused:token";
+        await using var host = await StartHostAsync();
+        using var client = host.GetTestClient();
+        using var created = await client.SendAsync(Authed(HttpMethod.Post, "/connections", BearerBody("reused"), "connections:manage"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        string? successorId = null;
+        await WithSecretsAsync(host, "secrets:delete,secrets:write", async service =>
+        {
+            Assert.True(await service.DeleteAsync("tenant-a", name));
+            successorId = (await service.CreateAsync("tenant-a", new CreateSecretRequest
+            {
+                Name = name, Value = "successor", Tags = ["owned-by-connection", "reused"]
+            })).Id;
+        });
+
+        using var update = await client.SendAsync(Authed(HttpMethod.Put, "/connections/reused",
+            new { secretFields = new { token = new { value = "new-value" } } }, "connections:manage"));
+        Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        var link = new { secretFields = new { token = new { existingSecretName = name } } };
+        using var unauthorized = await client.SendAsync(Authed(HttpMethod.Put, "/connections/reused", link, "connections:manage"));
+        Assert.Equal(HttpStatusCode.Forbidden, unauthorized.StatusCode);
+        using var authorized = await client.SendAsync(Authed(HttpMethod.Put, "/connections/reused", link, "connections:manage,connections:bind-secret"));
+        Assert.True(authorized.IsSuccessStatusCode);
+
+        using var deleted = await client.SendAsync(Authed(HttpMethod.Delete, "/connections/reused", null, "connections:manage"));
+        Assert.True(deleted.IsSuccessStatusCode);
+
+        await WithSecretsAsync(host, SecretAdministration.ReadPermission, async service =>
+        {
+            var current = await service.FindAsync("tenant-a", name);
+            Assert.Equal(successorId, current!.Id);
+            Assert.Equal(SecretStatus.Active, current.Status);
+            Assert.Equal(1, current.CurrentVersion);
+        });
+    }
+
+    [Fact]
+    public async Task A_resource_veto_still_prevents_creation_with_manage_permission()
+    {
+        await using var host = await StartHostAsync(configure: services => services.AddSingleton<IPermissionResourceHandler, DenyTokenWrite>());
+        using var client = host.GetTestClient();
+        using var created = await client.SendAsync(Authed(HttpMethod.Post, "/connections", BearerBody("veto"), "connections:manage"));
+        Assert.Equal(HttpStatusCode.Forbidden, created.StatusCode);
+        await WithSecretsAsync(host, SecretAdministration.ReadPermission, async service =>
+            Assert.Null(await service.FindAsync("tenant-a", "connection:veto:token")));
+        using var lookup = await client.SendAsync(Authed(HttpMethod.Get, "/connections/veto"));
+        Assert.Equal(HttpStatusCode.NotFound, lookup.StatusCode);
+    }
+
+    private sealed class DenyTokenWrite : IPermissionResourceHandler
+    {
+        public ValueTask<PermissionEvaluationResult?> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<PermissionEvaluationResult?>(context.Permission == PermissionKey.NormalizeRequirement(SecretAdministration.WritePermission)
+                && context.Resource is "connection:veto:token"
+                ? PermissionEvaluationResult.Denied()
+                : null);
+    }
+
+    private static async Task WithSecretsAsync(WebApplication host, string permissions, Func<ISecretAdministration, Task> action)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        var originalContext = accessor.HttpContext;
+        try
+        {
+            accessor.HttpContext = new DefaultHttpContext { User = Principal(permissions.Split(','), "tenant-a") };
+            await action(scope.ServiceProvider.GetRequiredService<ISecretAdministration>());
+        }
+        finally
+        {
+            accessor.HttpContext = originalContext;
+        }
+    }
+
+    private static ClaimsPrincipal Principal(IEnumerable<string> permissions, string tenantId)
+    {
+        var claims = permissions.Select(permission => new Claim(IdentityClaimTypes.Permission, permission))
+            .Append(new Claim(IdentityClaimTypes.Normalized, "v1"))
+            .Append(new Claim(IdentityClaimTypes.Provider, "test"))
+            .Append(new Claim(IdentityClaimTypes.TenantId, tenantId));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, HeaderAuthenticationHandler.SchemeName));
     }
 
     private static object BearerBody(string name, string token = "tok") => new
@@ -575,12 +677,7 @@ public sealed class ConnectionsApiTests
             var tenantId = Request.Headers.TryGetValue("X-Test-Tenant", out var tenant) && !string.IsNullOrWhiteSpace(tenant)
                 ? tenant.ToString()
                 : "tenant-a";
-            var claims = permissions
-                .Select(permission => new Claim(IdentityClaimTypes.Permission, permission))
-                .Append(new Claim(IdentityClaimTypes.Normalized, "v1"))
-                .Append(new Claim(IdentityClaimTypes.Provider, "test"))
-                .Append(new Claim(IdentityClaimTypes.TenantId, tenantId));
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
+            var principal = Principal(permissions, tenantId);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
         }
 

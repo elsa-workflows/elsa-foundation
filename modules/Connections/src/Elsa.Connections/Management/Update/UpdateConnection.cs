@@ -37,7 +37,6 @@ internal sealed class UpdateConnection(
     IConnectionRepository repository,
     IConnectionTypeRegistry types,
     IAuthenticationSchemeRegistry schemes,
-    ISecretManager secretManager,
     IConnectionPermissionGate permissionGate,
     CredentialSources credentialSources,
     OwnedSecrets ownedSecrets,
@@ -98,28 +97,27 @@ internal sealed class UpdateConnection(
         if (request.Tags is not null)
             document.Definition.Tags = [..request.Tags];
 
-        if (request.SecretFields is not null)
-        {
-            await credentialSources.EnsureMayBindAsync(tenantId, request.SecretFields, cancellationToken);
-            await credentialSources.EnsureExistingSecretsAvailableAsync(tenantId, request.SecretFields, cancellationToken);
-        }
-        credentialSources.EnsureNamedCredentialsAllowed(tenantId, type, scheme, document.Definition.Settings, document.Definition.SecretFields,
-            request.SecretFields ?? new Dictionary<string, ConnectionSecretFieldInput>());
+        var inputs = request.SecretFields ?? new Dictionary<string, ConnectionSecretFieldInput>();
+        await credentialSources.EnsureMayBindAsync(tenantId, inputs, cancellationToken);
+        var retained = await credentialSources.ValidateBindingsAsync(tenantId, inputs, document.Definition, cancellationToken);
+        credentialSources.EnsureNamedCredentialsAllowed(tenantId, type, scheme, document.Definition.Settings, document.Definition.SecretFields, inputs);
 
-        var createdOwnedSecrets = new List<ConnectionSecretField>();
+        var createdOwnedSecrets = new List<PendingCredential>();
         try
         {
             if (request.SecretFields is not null)
             {
                 previousSecretFields = document.Definition.SecretFields;
-                await ownedSecrets.EnsureNamesAvailableAsync(tenantId, document.Definition.Name, request.SecretFields, previousSecretFields, cancellationToken);
+                var replacements = await ownedSecrets.InspectInlineFieldsAsync(document.Definition, request.SecretFields, cancellationToken);
                 nextSecretFields = await MergeSecretFieldsAsync(
-                    tenantId, document.Definition.Name, previousSecretFields, request.SecretFields, ownedSecretValues, createdOwnedSecrets, cancellationToken);
+                    document.Definition, replacements, retained, request.SecretFields, ownedSecretValues, createdOwnedSecrets, cancellationToken);
                 document.Definition.SecretFields = nextSecretFields;
             }
 
             document.State.UpdatedAt = timeProvider.GetUtcNow();
             await repository.SaveAndAdvanceAsync(document, cancellationToken);
+            foreach (var credential in createdOwnedSecrets)
+                credential.Creation.Commit();
         }
         catch
         {
@@ -134,7 +132,7 @@ internal sealed class UpdateConnection(
         var rotationFailed = true;
         try
         {
-            await replacedCredentials.WriteAsync(tenantId, document.Definition.Name, ownedSecretValues);
+            await replacedCredentials.WriteAsync(document.Definition, ownedSecretValues);
             rotationFailed = false;
         }
         finally
@@ -142,7 +140,7 @@ internal sealed class UpdateConnection(
             try
             {
                 if (previousSecretFields is not null && nextSecretFields is not null)
-                    await replacedCredentials.DeleteReplacedAsync(tenantId, document.Definition.Name, previousSecretFields, nextSecretFields, CancellationToken.None);
+                    await replacedCredentials.DeleteReplacedAsync(document.Definition, previousSecretFields, nextSecretFields, CancellationToken.None);
             }
             catch (ConnectionCredentialWriteException cleanupFailure) when (rotationFailed)
             {
@@ -157,40 +155,29 @@ internal sealed class UpdateConnection(
     }
 
     private async ValueTask<IDictionary<string, ConnectionSecretField>> MergeSecretFieldsAsync(
-        string tenantId,
-        string connectionName,
-        IDictionary<string, ConnectionSecretField> previous,
+        ConnectionDefinition definition,
+        IReadOnlyDictionary<string, ManagedSecretState?> replacements,
+        IReadOnlySet<string> retained,
         IDictionary<string, ConnectionSecretFieldInput> inputs,
         ICollection<ReplacementValue> ownedSecretValues,
-        ICollection<ConnectionSecretField> createdOwnedSecrets,
+        ICollection<PendingCredential> createdOwnedSecrets,
         CancellationToken cancellationToken)
     {
-        var fields = new Dictionary<string, ConnectionSecretField>(previous, StringComparer.Ordinal);
+        var fields = new Dictionary<string, ConnectionSecretField>(definition.SecretFields, StringComparer.Ordinal);
         foreach (var (fieldName, input) in inputs)
         {
             if (!CredentialSources.CarriesCredential(input))
                 continue;
 
-            var ownedSecretName = ConnectionName.OwnedSecretName(connectionName, fieldName);
-            if (!string.IsNullOrWhiteSpace(input.Value) && OwnedSecrets.IsOwned(previous, fieldName, ownedSecretName))
+            if (replacements.TryGetValue(fieldName, out var current))
             {
-                // The stored document already resolves this secret, so its new value waits for the save to win.
-                // A request that loses the save then leaves what the stored document resolves untouched.
-                var current = await secretManager.FindAsync(tenantId, ownedSecretName, cancellationToken);
-                ownedSecretValues.Add(new ReplacementValue(fieldName, ownedSecretName, input.Value, current));
-                fields[fieldName] = new ConnectionSecretField
-                {
-                    FieldName = fieldName,
-                    SourceKind = OwnedSecrets.SourceKindOf(input),
-                    SecretName = ownedSecretName,
-                    IsOwnedSecret = true
-                };
+                // The stored binding stays in place. Only its value changes after the save wins.
+                ownedSecretValues.Add(new ReplacementValue(fieldName, input.Value!, current));
                 continue;
             }
 
-            var retainExistingOwnedSecret = OwnedSecrets.IsOwned(previous, fieldName, input.ExistingSecretName);
             var field = await ownedSecrets.BindAsync(
-                tenantId, connectionName, fieldName, input, retainExistingOwnedSecret, createdOwnedSecrets, cancellationToken);
+                definition, fieldName, input, retained.Contains(fieldName), createdOwnedSecrets, cancellationToken);
             if (field is not null)
                 fields[fieldName] = field;
         }

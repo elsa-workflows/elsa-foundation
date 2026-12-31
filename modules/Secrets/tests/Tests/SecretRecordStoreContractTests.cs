@@ -22,11 +22,31 @@ public abstract class SecretRecordStoreContractTests
     public async Task A_revision_cannot_be_used_to_save_a_different_identity(SecretStatus status)
     {
         var original = ActiveSecret("payments.api");
+        var replacement = ActiveSecret(original.Name);
+        replacement.Status = status;
+
+        await AssertIdentityChangeRejectedAsync(original, replacement);
+    }
+
+    [Theory]
+    [InlineData(null, "owner", SecretStatus.Active)]
+    [InlineData("owner", null, SecretStatus.Active)]
+    [InlineData("owner", "OWNER", SecretStatus.Active)]
+    [InlineData("owner", "other", SecretStatus.Deleted)]
+    public async Task Saving_with_the_current_revision_cannot_change_the_owner(string? ownerId, string? attemptedOwnerId, SecretStatus status)
+    {
+        var original = ActiveSecret("payments.api", ownerId: ownerId);
+        var replacement = ActiveSecret(original.Name, id: original.Id, ownerId: attemptedOwnerId);
+        replacement.Status = status;
+
+        await AssertIdentityChangeRejectedAsync(original, replacement);
+    }
+
+    private async Task AssertIdentityChangeRejectedAsync(Secret original, Secret replacement)
+    {
         var saved = await RecordStore.SaveAsync(original, null);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
         Assert.NotNull(saved.Revision);
-        var replacement = ActiveSecret(original.Name);
-        replacement.Status = status;
 
         var result = await RecordStore.SaveAsync(replacement, saved.Revision);
 
@@ -34,6 +54,7 @@ public abstract class SecretRecordStoreContractTests
         var stored = await RecordStore.FindWithRevisionAsync(TenantId, original.Name);
         Assert.NotNull(stored);
         Assert.Equal(original.Id, stored.Secret.Id);
+        Assert.Equal(original.OwnerId, stored.Secret.OwnerId);
         Assert.Equal(saved.Revision, stored.Revision);
         Assert.Equal(SecretStatus.Active, stored.Secret.Status);
     }
@@ -351,9 +372,11 @@ public abstract class SecretRecordStoreContractTests
         string? scope = null,
         DateTimeOffset? expiresAt = null,
         IList<SecretVersion>? versions = null,
-        string? id = null) => new()
+        string? id = null,
+        string? ownerId = null) => new()
     {
         Id = id ?? SecretTestIds.Next(),
+        OwnerId = ownerId,
         TenantId = TenantId,
         Name = name,
         DisplayName = displayName ?? name,

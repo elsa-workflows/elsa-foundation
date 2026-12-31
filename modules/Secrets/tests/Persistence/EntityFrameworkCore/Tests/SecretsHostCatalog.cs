@@ -1,3 +1,4 @@
+using Elsa.Secrets.Tests.Support;
 using System.IO;
 using System.Reflection;
 using CShells.AspNetCore.Extensions;
@@ -62,6 +63,7 @@ internal static class SecretsHostCatalog
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.ClearProviders();
             builder.Configuration.AddJsonFile(path, optional: false, reloadOnChange: false);
+            SecretTestIdentity.Register(builder.Services);
             builder.Services.AddCShellsAspNetCore(shells =>
             {
                 shells

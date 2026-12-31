@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Management.Rotate;
+using Elsa.Secrets.Core.Management.Rotate;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -20,7 +20,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     private readonly InMemorySecretRecordStore _secrets = new();
     private readonly GatedStore _store = new();
     private readonly ServiceProvider _provider;
-    private readonly ISecretManager _manager;
+    private readonly ISecretOperations _manager;
 
     public SecretRotationFailureTests()
     {
@@ -30,7 +30,23 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
             .AddSingleton<ISecretStoreRegistry>(new SecretStoreRegistry([_store]))
             .AddSecrets(configuration)
             .BuildServiceProvider();
-        _manager = _provider.GetRequiredService<ISecretManager>();
+        _manager = ActivatorUtilities.CreateInstance<DefaultSecretOperations>(_provider);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_store_without_rollback_support_refuses_pending_and_managed_secrets_before_writing(bool pending)
+    {
+        _store.Write = () => throw new InvalidOperationException("The store must not receive the value.");
+        var request = new CreateSecretRequest { Name = Name, Value = "submitted", OwnerId = pending ? null : "owner" };
+
+        if (pending)
+            await Assert.ThrowsAsync<SecretStoreConfigurationException>(() => _manager.CreatePendingAsync(_tenantId, request));
+        else
+            await Assert.ThrowsAsync<SecretStoreConfigurationException>(() => _manager.CreateAsync(_tenantId, request));
+
+        Assert.Null(await _secrets.FindAsync(_tenantId, Name));
     }
 
     [Fact]
@@ -48,17 +64,17 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
             return finish.Task;
         };
 
-        var first = _manager.RotateAsync(_tenantId, Name, request, timeout.Token).AsTask();
+        var first = _manager.RotateAsync(_tenantId, Name, request, timeout.Token);
         try
         {
             await writing.Task.WaitAsync(timeout.Token);
             using var cancelled = new CancellationTokenSource();
-            var waiting = _manager.RotateAsync(_tenantId, "  PAYMENTS.API  ", request, cancelled.Token).AsTask();
+            var waiting = _manager.RotateAsync(_tenantId, "  PAYMENTS.API  ", request, cancelled.Token);
             Assert.False(waiting.IsCompleted);
             cancelled.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting).WaitAsync(timeout.Token);
 
-            var next = _manager.RotateAsync(_tenantId, Name, request, timeout.Token).AsTask();
+            var next = _manager.RotateAsync(_tenantId, Name, request, timeout.Token);
             Assert.False(next.IsCompleted);
             finish.SetResult(SecretPayload.FromValue("new"));
             Assert.Equal(2, (await first.WaitAsync(timeout.Token)).CurrentVersion);
@@ -136,7 +152,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
         var store = new TaskCompletionSource<SecretPayload>();
         _store.Write = () => store.Task;
 
-        var rotation = _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" }).AsTask();
+        var rotation = _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" });
 
         await AssertUnchangedAsync();
         store.SetException(new IOException("The store is unavailable."));

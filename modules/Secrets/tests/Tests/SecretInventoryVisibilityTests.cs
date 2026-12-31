@@ -4,7 +4,6 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management.List;
 using Elsa.Secrets.Core.Persistence;
-using Elsa.Secrets.Management.List;
 using Elsa.Secrets.Tests.Support;
 using Elsa.Testing;
 using Microsoft.Extensions.DependencyInjection;

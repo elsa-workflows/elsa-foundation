@@ -20,7 +20,8 @@ namespace Elsa.Secrets.Tests.Support;
 public sealed record SecretsObservation(
     int RouteCount,
     IReadOnlyList<string> PolicyNames,
-    bool JsonExercised,
+    int PickerStatusCode,
+    bool PickerReturnedItems,
     bool DocumentationGenerated);
 
 /// <summary>
@@ -70,36 +71,57 @@ public static class SecretsCollectibleModule
             .Select(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>()?.Policy)
             .OfType<string>()
             .ToArray();
-        return new(routeCount, policyNames, ExerciseJson(host), generateDocumentation && GenerateOpenApiDocument(host));
+        var (statusCode, returnedItems) = ExercisePicker(host);
+        return new(routeCount, policyNames, statusCode, returnedItems, generateDocumentation && GenerateOpenApiDocument(host));
     }
 
-    private static bool ExerciseJson(CollectibleModuleHost host)
+    private static (int StatusCode, bool ReturnedItems) ExercisePicker(CollectibleModuleHost host)
     {
-        var endpoint = host.FindEndpoint("/secrets/picker", HttpMethods.Post);
-        if (endpoint?.RequestDelegate is null)
-            return false;
+        var invoke = host.FindEndpoint("/secrets/picker", HttpMethods.Post)?.RequestDelegate
+            ?? throw new InvalidOperationException("The Secrets picker was not mapped.");
 
         using var requestScope = host.Services.CreateScope();
+        using var request = new MemoryStream("{}"u8.ToArray());
+        using var response = new MemoryStream();
         var context = new DefaultHttpContext
         {
             RequestServices = requestScope.ServiceProvider,
             User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(IdentityClaimTypes.TenantId, "collectibility-tenant")],
+                [
+                    new Claim(IdentityClaimTypes.Normalized, "v1"),
+                    new Claim(IdentityClaimTypes.Provider, "test"),
+                    new Claim(IdentityClaimTypes.TenantId, "collectibility-tenant"),
+                    new Claim(IdentityClaimTypes.Permission, "secrets:read")
+                ],
                 "test"))
         };
         context.Request.Method = HttpMethods.Post;
         context.Request.Path = "/secrets/picker";
         context.Request.ContentType = "application/json";
-        context.Request.Body = new MemoryStream("{}"u8.ToArray());
+        context.Request.Body = request;
+        context.Request.ContentLength = request.Length;
+        context.Response.Body = response;
+
+        // Invoking the route directly skips the server that normally sets and clears the current request.
+        var accessor = context.RequestServices.GetRequiredService<IHttpContextAccessor>();
+        var previous = accessor.HttpContext;
         try
         {
-            endpoint.RequestDelegate(context).GetAwaiter().GetResult();
-            return true;
+            accessor.HttpContext = context;
+            invoke(context).GetAwaiter().GetResult();
         }
-        catch (Exception exception) when (exception is InvalidOperationException or JsonException or NotSupportedException)
+        finally
         {
-            return false;
+            accessor.HttpContext = previous;
         }
+
+        var statusCode = context.Response.StatusCode;
+        if (statusCode != StatusCodes.Status200OK)
+            return (statusCode, false);
+
+        response.Position = 0;
+        using var document = JsonDocument.Parse(response);
+        return (statusCode, document.RootElement.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array);
     }
 
     /// <summary>
