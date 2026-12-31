@@ -38,7 +38,8 @@ public static class DecisionsDesignRegistration
             provider.GetRequiredService<IDecisionCompiler>(),
             provider.GetRequiredService<IDecisionEvaluator>(),
             policy,
-            provider.GetRequiredService<DecisionDesignOptions>());
+            provider.GetRequiredService<DecisionDesignOptions>(),
+            provider.GetService<TimeProvider>());
 
     public static IServiceCollection ValidateDecisionsDesign(this IServiceCollection services)
     {
