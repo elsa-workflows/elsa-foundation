@@ -705,7 +705,21 @@ def verify_pinned_packages(image_id, allow_add_ons, required_packages=()):
         raise RuntimeError("Unexpected profile offline policy")
     if settings["Reconciliation"]["StartupFailurePolicy"] != "FailHost":
         raise RuntimeError("Expected startup to fail if package admission fails")
+    lock = json.loads(read_image_file(image_id, lock_path))
+    verify_framework_copies(image_id, settings, (package["id"] for package in lock["packages"]))
     return verify_manifest(image_id, manifest_path, lock_path, required_packages)
+
+
+def verify_framework_copies(image_id, settings, package_ids):
+    """Refuse a package that loads a second copy of an assembly of the ASP.NET Core framework. Its types aren't the host's."""
+    files = docker("run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "sh", image_id, "-c",
+                   "ls /usr/share/dotnet/shared/Microsoft.AspNetCore.App/*/").split()
+    # Nuplane itself takes the framework's copy of System.* and Microsoft.Extensions.*.
+    framework = {name.removesuffix(".dll") for name in files
+                 if name.endswith(".dll") and not name.startswith(("System.", "Microsoft.Extensions."))}
+    shared = {assembly["Name"] for assembly in settings["Loading"]["SharedAssemblies"]}
+    if copies := framework.intersection(package_ids) - shared:
+        raise RuntimeError(f"Nuplane:Loading:SharedAssemblies must name these assemblies of the framework: {sorted(copies)}")
 
 
 def verify_manifest(image_id, manifest_path, lock_path, required_packages=()):
@@ -743,8 +757,10 @@ def verify_foundation(args):
 
     With --packages the host takes the Elsa packages from that folder, so only a run without it proves the Elsa feed.
     """
-    feeds = json.loads(read_image_file(args.image_id, "/app/appsettings.json"))["Nuplane"]["Setup"]["Feeds"]
+    nuplane = json.loads(read_image_file(args.image_id, "/app/appsettings.json"))["Nuplane"]
+    feeds = nuplane["Setup"]["Feeds"]
     args.pinned_package_count = sum(len(feed["IncludePatterns"]) for feed in feeds)
+    verify_framework_copies(args.image_id, nuplane, (pattern.split()[0] for feed in feeds for pattern in feed["IncludePatterns"]))
     versions = json.loads(read_image_file(args.image_id, "/app/package-versions.json"))
     elsa = next(feed["IncludePatterns"] for feed in feeds if feed["Name"] == "elsa-4")
     unlisted = set(elsa) - {f"{package} [{version}]" for package, version in versions.items()}

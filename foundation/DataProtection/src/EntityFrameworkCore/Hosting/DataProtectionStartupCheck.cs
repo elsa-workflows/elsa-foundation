@@ -17,9 +17,8 @@ namespace Elsa.Foundation.DataProtection;
 /// A host is clustered when it composed a durable membership provider. Its keys are shared when anything set a key repository:
 /// the EF key store, or one a host composed in code. A clustered host without one still starts, and a payload one host
 /// protects is refused by the next: a sign-in that does not survive the load balancer, a form post that fails its
-/// antiforgery check. It is a warning rather than a refusal because the key ring matters only to a shell that protects
-/// something, and which shells do is not known while the host starts: a cluster of hosts whose features sign nobody in
-/// shares nothing through it, and would be refused for a problem it does not have.
+/// antiforgery check, a second page of a run's history. It is a warning rather than a refusal because the key ring matters
+/// only to a shell that protects something, and which shells do is not known while the host starts.
 /// </para>
 /// <para>
 /// Without a certificate, the EF key store holds each key's secret as written, and ASP.NET Core says so only when it creates a
@@ -42,7 +41,7 @@ internal sealed class DataProtectionStartupCheck(
         if (options.XmlRepository is null && memberships.FirstOrDefault(membership => membership.Kind == ClusterProviderKind.Durable) is { } durable)
             logger.LogWarning(
                 "This host is clustered through the {MembershipProvider} membership provider, but its Data Protection key ring is its own, so a " +
-                "sign-in cookie or antiforgery token another host issued is refused here. Share the key ring by setting {KeyStoreSwitch}=true " +
+                "sign-in cookie, antiforgery token or continuation token another host issued is refused here. Share the key ring by setting {KeyStoreSwitch}=true " +
                 "on every host, with the same database.",
                 durable.Name, KeyStoreSwitch);
         if (options.XmlRepository is EfDataProtectionKeyRepository && options.XmlEncryptor is null)

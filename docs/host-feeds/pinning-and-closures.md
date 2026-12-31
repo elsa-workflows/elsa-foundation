@@ -83,7 +83,14 @@ or acquired into its graph, then binds the host's copy (since Nuplane `0.0.11-pr
 `null` token bound at all, and such a package loaded its own copy). An entry the matcher does not take is
 silent: the package loads its own copy, and its types stop being the host's.
 
-Both hosts declare all their shares, the Elsa ones included, when built with computed package versions, as CI
+An assembly of the ASP.NET Core shared framework that arrives as a package needs an entry in `SharedAssemblies` too.
+Nuplane by itself takes the framework's copy only of `System.*` and `Microsoft.Extensions.*`, so `Elsa.Foundation.Host`
+shares the four others that OpenIddict's packages depend on, Data Protection among them. With a copy of its own, a
+module protected its tokens with keys that no other host has. These are not declared in `HostProvidedPackages`: no
+`deps.json` says which package versions the framework carries, so there is nothing to check. The smoke test of the
+images (`tools/docker-profiles/smoke.py`) fails when a package brings another one.
+
+Both hosts declare all their other shares, the Elsa ones included, when built with computed package versions, as CI
 builds their images
 ([ADR 0067](../adr/0067-package-versioning-uses-two-lines-with-computed-patch.md),
 [#2084](https://github.com/elsa-workflows/elsa-foundation/issues/2084),

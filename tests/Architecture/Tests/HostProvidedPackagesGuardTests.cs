@@ -39,6 +39,10 @@ namespace Elsa.Architecture.Tests;
 /// versions records each Elsa package at the version the feed carries, which is what the exemptions wait for, so it
 /// has no exemptions: everything it shares, it declares.
 /// </para>
+/// <para>
+/// An assembly of the shared framework is never declared: no <c>deps.json</c> says which package versions the framework
+/// carries, so Nuplane would check nothing and warn about it at every start.
+/// </para>
 /// </remarks>
 public sealed class HostProvidedPackagesGuardTests
 {
@@ -125,7 +129,7 @@ public sealed class HostProvidedPackagesGuardTests
     public void Every_shared_assembly_a_source_build_runs_with_is_declared_or_exempted_by_name(string host, string? overlay)
     {
         var nuplane = ReadNuplane(host, overlay);
-        var shared = SharedAssemblies(nuplane);
+        var shared = SharedPackageAssemblies(nuplane);
         var declared = HostProvidedPackages(nuplane);
         var exempted = ExemptionsFor(host);
 
@@ -144,7 +148,7 @@ public sealed class HostProvidedPackagesGuardTests
     public void Every_shared_assembly_a_computed_build_runs_with_is_declared(string host, string? overlay)
     {
         var nuplane = ReadNuplane(host, overlay);
-        var shared = SharedAssemblies(nuplane);
+        var shared = SharedPackageAssemblies(nuplane);
 
         Assert.NotEmpty(shared);
         Assert.Empty(Undeclared(shared, HostProvidedPackages(nuplane), NoExemptions));
@@ -415,6 +419,9 @@ public sealed class HostProvidedPackagesGuardTests
                 shared.Select((name, index) => KeyValuePair.Create($"Loading:SharedAssemblies:{index}:Name", (string?)name))
                     .Concat(declared.Select((entry, index) => KeyValuePair.Create($"HostProvidedPackages:{index}", (string?)entry))))
             .Build();
+
+    private static IReadOnlyList<string> SharedPackageAssemblies(IConfiguration nuplane) =>
+        [.. SharedAssemblies(nuplane).Where(name => !FrameworkAssemblies.ContainsKey(name))];
 
     private static IReadOnlyList<string> HostProvidedPackages(IConfiguration nuplane) =>
         [.. nuplane.GetSection("HostProvidedPackages").GetChildren().Select(entry => entry.Value).OfType<string>()];

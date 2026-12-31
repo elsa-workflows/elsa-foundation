@@ -60,12 +60,13 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   modules, which Nuplane refuses without it ([Selecting the EF provider engine](pinning-and-closures.md#selecting-the-ef-provider-engine)); each
   module's own `Provider` feature setting chooses the engine it binds, and membership's `Provider` the one its table
   uses. They are normally all the same.
-- **Share the Data Protection key ring too.** Membership does not share it. A feed-loaded feature that signs users in
-  or checks antiforgery tokens protects them with the host's key ring, so hosts behind one load balancer refuse each
-  other's cookies unless every host sets `Elsa:DataProtection:EntityFrameworkCore:Enabled=true` (with its `Provider`,
-  and the same database), and a certificate under `Elsa:DataProtection:Certificate` to encrypt the keys at rest. A
-  clustered host without it logs a warning as it starts and still starts; a cluster whose features sign nobody in has
-  nothing to share. See [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
+- **Share the Data Protection key ring too.** Membership does not share it. Features protect sign-in cookies,
+  antiforgery tokens, sessions of an external identity provider and the continuation tokens of paged run history with
+  the host's key ring, so hosts behind one load balancer refuse each other's unless every host sets
+  `Elsa:DataProtection:EntityFrameworkCore:Enabled=true` (with its `Provider`, and the same database), and a certificate
+  under `Elsa:DataProtection:Certificate` to encrypt the keys at rest. A clustered host without it logs a warning as it
+  starts and still starts. See
+  [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
 
 **What one host publishes, the others serve.** On PostgreSQL, SQL Server and MySQL, a workflow published on one host can
 be started through the API on every host at once. Its HTTP endpoints and event starts, a replacement and an unpublication

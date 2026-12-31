@@ -35,13 +35,13 @@ namespace Elsa.Architecture.Tests;
 /// </para>
 /// <para>
 /// The assemblies a host carries are the ones its restore resolved, the closure its <c>deps.json</c> is written from, read
-/// from <c>obj/project.assets.json</c>: a package's assembly is read from the package folder, for its real name, token and
-/// version, and an Elsa project's is what the SDK really computes for it. <c>PackageVersioning.props</c> gives every Elsa
-/// assembly its line's major as its assembly version, whichever way it is built, and fails a build that overrides it
-/// (ELSAPV008), so this guard evaluates each shared project's version both ways and asks Nuplane's matcher whether each
-/// host's entries, as Nuplane binds them, take a reference to it: a source build's from the host's
-/// <c>appsettings.json</c>, a computed build's with the <c>ComputedVersions/appsettings.Production.json</c> it ships over it.
-/// An <c>Elsa.*</c> entry no project under <c>src/</c> builds is flagged, not skipped.
+/// from <c>obj/project.assets.json</c>, and the ones of its shared framework: a package's or the framework's assembly is
+/// read from its file, for its real name, token and version, and an Elsa project's is what the SDK really computes for it.
+/// <c>PackageVersioning.props</c> gives every Elsa assembly its line's major as its assembly version, whichever way it is
+/// built, and fails a build that overrides it (ELSAPV008), so this guard evaluates each shared project's version both ways
+/// and asks Nuplane's matcher whether each host's entries, as Nuplane binds them, take a reference to it: a source build's
+/// from the host's <c>appsettings.json</c>, a computed build's with the <c>ComputedVersions/appsettings.Production.json</c>
+/// it ships over it. An <c>Elsa.*</c> entry no project under <c>src/</c> builds is flagged, not skipped.
 /// </para>
 /// </remarks>
 public sealed class SharedAssemblyMajorVersionGuardTests
@@ -207,8 +207,8 @@ public sealed class SharedAssemblyMajorVersionGuardTests
 
     /// <summary>
     /// The assemblies <paramref name="host"/> carries, by name: the ones its restore resolved, which its <c>deps.json</c>
-    /// is written from, from <c>obj/project.assets.json</c>. The value is the file of a package's assembly, and null for a
-    /// project's, which the SDK evaluates. The assemblies of the shared framework are not in a restore and share none.
+    /// is written from, from <c>obj/project.assets.json</c>, and those of the ASP.NET Core shared framework it runs on. The
+    /// value is the file of the assembly, and null for a project's, which the SDK evaluates.
     /// </summary>
     private static IReadOnlyDictionary<string, string?> Carried(string host)
     {
@@ -234,6 +234,9 @@ public sealed class SharedAssemblyMajorVersionGuardTests
                         ?? throw new FileNotFoundException($"{assembly.Name} of {library.Name}, which {host} carries, is in none of the package folders {string.Join(", ", folders)}. Restore the project again."));
             }
         }
+
+        foreach (var (name, file) in FrameworkAssemblies)
+            carried.TryAdd(name, file);
 
         return carried;
     }
