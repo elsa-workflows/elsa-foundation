@@ -38,7 +38,8 @@ internal sealed class EngineWorkflowExecutableRetentionReader(EngineRuns runs, I
             return await ListTestRunsAsync(run => run.TestStart!.ScopeId == source.SourceReferenceId && run.Workflow == source.ArtifactId &&
                 run.Definition == source.DefinitionId && run.TestStart.SourceDigest == digest, cancellationToken).AnyAsync(cancellationToken);
 
-        // Every run that a published source started has both labels from its birth.
+        // Every run that can match has both labels from its birth. A run that an event started has none until its first commit,
+        // but its digest is of another record, so it never matches.
         return await runs.ListAsync(source.DefinitionId, source.ArtifactId, cancellationToken)
             .AnyAsync(item => MatchesPublishedSource(item.Run, source, digest), cancellationToken);
     }
