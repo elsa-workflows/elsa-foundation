@@ -44,7 +44,8 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
         catch (HttpRequestException error) when (error.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError
             or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError)
         {
-            return CallResult.Unavailable($"No connection to the endpoint. {error.Message}");
+            // The message can hold the address of a proxy, with its password.
+            return CallResult.Unavailable($"No connection to the endpoint ({error.HttpRequestError}).");
         }
         catch (OperationCanceledException error) when (error.InnerException is TimeoutException && !cancellationToken.IsCancellationRequested)
         {
@@ -64,13 +65,19 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
             if (JsonSerializer.Deserialize<PacedHttpRequest>(json, JsonBaseline.Options) is not { } request) return "The request is empty.";
             if (Combine(baseAddress, request.Path) is not { } address) return $"The path '{request.Path}' doesn't stay below the address of the endpoint.";
             message.Method = new HttpMethod(request.Method);
+            if (message.Method == HttpMethod.Connect) return "The method CONNECT is for proxies.";
             message.RequestUri = address;
-            if (request.Body is not { } body) return null;
+            if (request.Body is not { } body)
+            {
+                // .NET sends a request without content again when the server closes the connection, although it may have acted already.
+                message.Content = new ByteArrayContent([]);
+                return null;
+            }
             var text = body.ValueKind == JsonValueKind.String ? body.GetString()! : body.GetRawText();
             message.Content = new StringContent(text, new MediaTypeHeaderValue(request.ContentType, Encoding.UTF8.WebName));
             return null;
         }
-        catch (Exception error) when (error is JsonException or FormatException or ArgumentException)
+        catch (Exception error) when (error is JsonException or FormatException or ArgumentException or InvalidOperationException)
         {
             return $"The request is not valid. {error.Message}";
         }
@@ -78,7 +85,11 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
 
     /// <summary>The address below the base address, or <c>null</c> when the path leads elsewhere.</summary>
     internal static Uri? Combine(Uri baseAddress, string path) =>
-        Uri.TryCreate(baseAddress, path, out var address) && baseAddress.IsBaseOf(address) ? address : null;
+        Uri.TryCreate(baseAddress, path, out var address) && baseAddress.IsBaseOf(address) && !HasHiddenStepUp(address) ? address : null;
+
+    // Uri resolves a plain "..", but some servers also read "..%2f", "..%5c" and "..;x/" as a step up.
+    private static bool HasHiddenStepUp(Uri address) =>
+        Uri.UnescapeDataString(address.AbsolutePath).Split('/', '\\').Any(segment => segment.Split(';')[0] == "..");
 
     /// <summary>Returns why there are no credentials, if there are none.</summary>
     private async Task<string?> AddCredentialsAsync(HttpRequestMessage message, string connection, string attempt, TimeSpan longest, CancellationToken cancellationToken)
@@ -94,7 +105,8 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
         catch (Exception error)
         {
             // Without the message, which can hold a part of a secret.
-            return $"The connection '{connection}' could not be used ({error.GetType().Name}).";
+            var code = (error as IRuntimeFaultClassification)?.FailureCode ?? error.GetType().Name;
+            return $"The connection '{connection}' could not be used ({code}).";
         }
     }
 
@@ -103,10 +115,12 @@ internal class PacedHttpCallHandler(IHttpClientFactory clients, IEnumerable<Pace
         try
         {
             await content.LoadIntoBufferAsync(LargestAnswer, cancellationToken);
-            return await content.ReadAsStringAsync(cancellationToken);
+            var text = await content.ReadAsStringAsync(cancellationToken);
+            // Not text, and PostgreSQL can't store this character.
+            return text.Contains('\0') ? null : text;
         }
         catch (Exception error) when (error is HttpRequestException { HttpRequestError: HttpRequestError.ConfigurationLimitExceeded }
-            or InvalidOperationException { InnerException: ArgumentException })
+            or InvalidOperationException { InnerException: ArgumentException } or NotSupportedException)
         {
             // Too large, or in an encoding that this host doesn't know.
             return null;

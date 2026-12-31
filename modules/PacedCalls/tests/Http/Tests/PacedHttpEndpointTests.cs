@@ -70,7 +70,12 @@ public sealed class PacedHttpEndpointTests : IAsyncLifetime
     [InlineData("""{ "path": "../v2/orders" }""")]
     [InlineData("""{ "path": "%2e%2e/v2/orders" }""")]
     [InlineData("""{ "path": "..\\v2/orders" }""")]
+    [InlineData("""{ "path": "orders/..%2f..%2fadmin" }""")]
+    [InlineData("""{ "path": "..%5cadmin" }""")]
+    [InlineData("""{ "path": "..;x/admin" }""")]
     [InlineData("""{ "path": "orders", "method": "NOT VALID" }""")]
+    [InlineData("""{ "path": "orders", "method": "CONNECT" }""")]
+    [InlineData("""{ "path": "orders", "body": "\ud800" }""")]
     [InlineData("""{ "path": "orders", "body": "x", "contentType": "nonsense" }""")]
     [InlineData("null")]
     public async Task A_request_that_cannot_be_right_is_not_sent(string request)
@@ -119,6 +124,34 @@ public sealed class PacedHttpEndpointTests : IAsyncLifetime
         Assert.Single(_received);
     }
 
+    // .NET sends a request without content again when the server closes the connection, and reports only the last attempt.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_call_without_a_body_leaves_once_when_the_server_closes_the_connection(bool serverGoesDown)
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        var settings = new PacedHttpSettings { BaseAddress = new Uri($"http://{server.LocalEndpoint}/") };
+        var received = 0;
+        var serving = Task.Run(async () =>
+        {
+            while (true)
+            {
+                using var connection = await server.AcceptTcpClientAsync();
+                await connection.GetStream().ReadAtLeastAsync(new byte[4096], 1);
+                received++;
+                if (serverGoesDown) server.Stop();
+            }
+        });
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => SendAsync("""{ "path": "orders/1/cancel" }""", settings));
+
+        server.Stop();
+        await Assert.ThrowsAnyAsync<Exception>(() => serving);
+        Assert.Equal(1, received);
+    }
+
     [Fact]
     public async Task A_redirect_is_not_followed()
     {
@@ -148,14 +181,17 @@ public sealed class PacedHttpEndpointTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("text/plain", 300 * 1024)]
-    [InlineData("text/plain; charset=no-such-charset", 1)]
-    public async Task An_answer_that_cannot_be_kept_is_left_out(string contentType, int length)
+    [InlineData("text/plain", 'x', 300 * 1024)]
+    [InlineData("text/plain; charset=no-such-charset", 'x', 1)]
+    [InlineData("text/plain; charset=utf-7", 'x', 1)]
+    // A database can refuse this character in a text.
+    [InlineData("application/pdf", '\0', 1)]
+    public async Task An_answer_that_cannot_be_kept_is_left_out(string contentType, char character, int length)
     {
         _answer = context =>
         {
             context.Response.ContentType = contentType;
-            return context.Response.Body.WriteAsync(Encoding.ASCII.GetBytes(new string('x', length))).AsTask();
+            return context.Response.Body.WriteAsync(Encoding.ASCII.GetBytes(new string(character, length))).AsTask();
         };
 
         var result = await SendAsync("""{ "path": "orders" }""");
@@ -206,6 +242,7 @@ public sealed class PacedHttpEndpointTests : IAsyncLifetime
 
         Assert.Equal(CallResultKind.Unavailable, result.Kind);
         Assert.Contains("removed", result.Reason);
+        if (hasConnections) Assert.Contains("ConnectionMissing", result.Reason);
         Assert.Empty(_received);
     }
 
@@ -284,12 +321,18 @@ public sealed class PacedHttpEndpointTests : IAsyncLifetime
         }
     }
 
+    private sealed class NoConnection() : Exception("a part of s3cret"), IRuntimeFaultClassification
+    {
+        public bool IsRetryable => false;
+        public string FailureCode => "ConnectionMissing";
+    }
+
     private sealed class Connections : IWorkflowHttpConnectionApplier
     {
         public ValueTask ApplyAsync(HttpRequestMessage request, string name, string tenantId, IRuntimeSecretMask mask, string executionId,
             CancellationToken cancellationToken)
         {
-            if ((name, tenantId) != ("orders-api", "tenant-a")) throw new InvalidOperationException("No such connection.");
+            if ((name, tenantId) != ("orders-api", "tenant-a")) throw new NoConnection();
             mask.Register(executionId, name, "s3cret");
             request.Headers.Authorization = new("Bearer", "s3cret");
             return default;

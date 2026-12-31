@@ -11,7 +11,7 @@ public sealed record PacedHttpSettings
     /// </summary>
     public required Uri BaseAddress { get; init; }
 
-    /// <summary>The HTTP Connection that holds the credentials. This needs the <c>HttpConnections</c> feature.</summary>
+    /// <summary>The HTTP Connection that holds the credentials. This needs the <c>HttpConnections</c> feature. OAuth2 doesn't work here.</summary>
     public string? Connection { get; init; }
 
     /// <summary>
