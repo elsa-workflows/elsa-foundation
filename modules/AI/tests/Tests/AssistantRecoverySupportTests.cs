@@ -1,9 +1,11 @@
+using Elsa.AI.Core;
 using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Core.Turns;
 using Elsa.AI.Core.Sessions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
@@ -66,6 +68,17 @@ public sealed class AssistantRecoverySupportTests
         var diagnostic = Assert.IsType<InvalidOperationException>(failure).Message;
         Assert.Contains("durable", diagnostic, StringComparison.Ordinal);
         Assert.Contains(typeof(IAssistantTurnStateStore).Name, diagnostic, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Host_startup_runs_the_recovery_check()
+    {
+        using var harness = Harness("durable-replaced-pauses");
+        var lifecycle = Assert.Single(harness.Host.Services.GetServices<IHostedService>().OfType<AssistantLifecycle>());
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => lifecycle.StartAsync(CancellationToken.None));
+
+        Assert.Contains(nameof(IAssistantTurnStateStore), failure.Message, StringComparison.Ordinal);
     }
 
     private static AssistantRestartHarness Harness(string composition)

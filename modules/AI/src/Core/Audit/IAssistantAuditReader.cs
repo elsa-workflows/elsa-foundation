@@ -3,7 +3,7 @@ namespace Elsa.AI.Core.Audit;
 /// <summary>
 /// Replacement contract, at most one: the query facet of the audit store. It is replaced together with
 /// <see cref="IAssistantAuditSink"/> and <see cref="IAssistantAuditOwnership"/>, with <c>services.SelectAssistantAuditStore(...)</c>
-/// (<c>Elsa.AI.AssistantPersistenceSelection</c>); a second registration of any facet fails the assistant
+/// (<c>Elsa.AI.Core.Storage.AssistantPersistenceSelection</c>); a second registration of any facet fails the assistant
 /// registration validator.
 /// </summary>
 public interface IAssistantAuditReader

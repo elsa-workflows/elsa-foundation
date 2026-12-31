@@ -1,4 +1,3 @@
-
 namespace Elsa.AI.Core.Audit;
 
 /// <summary>

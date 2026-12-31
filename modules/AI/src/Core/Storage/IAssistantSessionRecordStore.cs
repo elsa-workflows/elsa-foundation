@@ -5,7 +5,7 @@ namespace Elsa.AI.Core.Storage;
 /// <summary>
 /// Preview replacement contract: the record of every session aggregate behind the default session owner. At most
 /// one implementation may be registered; select a replacement with
-/// <c>services.SelectAssistantSessionRecordStore(...)</c> (<c>Elsa.AI.AssistantPersistenceSelection</c>), which
+/// <c>services.SelectAssistantSessionRecordStore(...)</c> (<c>Elsa.AI.Core.Storage.AssistantPersistenceSelection</c>), which
 /// replaces only the process-local default and refuses a second selection.
 /// </summary>
 /// <remarks>

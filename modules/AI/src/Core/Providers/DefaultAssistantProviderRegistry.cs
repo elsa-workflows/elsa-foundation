@@ -1,4 +1,3 @@
-
 namespace Elsa.AI.Core.Providers;
 
 internal sealed class DefaultAssistantProviderRegistry : IAssistantProviderRegistry

@@ -3,7 +3,7 @@ namespace Elsa.AI.Core.Audit;
 /// <summary>
 /// Replacement contract, at most one: the append facet of the audit store. The sink, <see cref="IAssistantAuditReader"/>
 /// and <see cref="IAssistantAuditOwnership"/> are one store's facets and are replaced together, with
-/// <c>services.SelectAssistantAuditStore(...)</c> (<c>Elsa.AI.AssistantPersistenceSelection</c>); a second
+/// <c>services.SelectAssistantAuditStore(...)</c> (<c>Elsa.AI.Core.Storage.AssistantPersistenceSelection</c>); a second
 /// registration of any facet fails the assistant registration validator.
 /// </summary>
 public interface IAssistantAuditSink

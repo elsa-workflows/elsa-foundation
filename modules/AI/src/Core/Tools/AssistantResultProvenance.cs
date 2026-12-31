@@ -1,4 +1,3 @@
-
 namespace Elsa.AI.Core.Tools;
 
 /// <summary>Freezes the engine's preparation identity without altering a module's observed outcome.</summary>

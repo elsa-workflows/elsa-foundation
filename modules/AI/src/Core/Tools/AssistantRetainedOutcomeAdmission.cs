@@ -1,4 +1,3 @@
-
 namespace Elsa.AI.Core.Tools;
 
 /// <summary>Combines the per-outcome disclosure decisions of one admission of retained tool outcomes.</summary>

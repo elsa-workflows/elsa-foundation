@@ -6,7 +6,16 @@ This is the domain catalog for framework §2.22.1. The [root index](../../../../
 
 ## Composition and lifetimes
 
-`services.AddAssistantCore()` registers the assistant in any .NET application. The application also supplies an `IInlineEventPublisher`, one `IAssistantProvider` and an `IAssistantToolAuthorizer`; the default authorizer denies every tool. The generic host checks the composition at startup and releases session leases when it stops (`AssistantLifecycle`).
+`services.AddAssistantCore()` registers the assistant in any .NET application:
+
+```csharp
+new EventsFeature().ConfigureServices(services); // from Elsa.Events
+services.AddAssistantCore();
+services.AddScoped<IAssistantProvider, MyModelProvider>();
+services.Replace(ServiceDescriptor.Scoped<IAssistantToolAuthorizer, MyToolAuthorizer>());
+```
+
+Without the last line every tool call is denied. `Elsa.Events` is the only shipped `IInlineEventPublisher`, and it still references the shell abstractions; an application that avoids them supplies its own publisher. The generic host checks the composition at startup and releases session leases when it stops (`AssistantLifecycle`).
 
 `AssistantFeature` in `Elsa.AI` adds this to a shell. It retains the configured feature name `Assistant`. Its virtual registration calls `services.AddAssistant()` idempotently, which ties the same checks and release to each shell generation. API, workflow and provider features inherit this feature and declare Type dependencies. The base declares the string dependency `Events`; consumers must explicitly discover ordinary Events infrastructure. Missing Events fails composition.
 
@@ -124,7 +133,7 @@ All three [Core events](Contributions/AssistantContributionsCollecting.cs) imple
 | `AssistantCapabilitiesCollecting` | Collect supported capability descriptors. `Capabilities: ICollection<AssistantCapability>` | `IAssistantCapabilityProvider.GetCapabilitiesAsync` / `CollectAssistantCapabilities` | `DefaultAssistantCapabilityCatalog.ListAsync` |
 | `AssistantToolsCollecting` | Collect installed tools before per-turn admission. `Tools: ICollection<IAssistantTool>` | Registered `IAssistantTool` / `CollectAssistantTools` | `DefaultAssistantToolRegistry.ListAsync`, once per scoped registry |
 
-`AddAssistant()` registers those aggregators with `TryAddEventHandler<TEvent, THandler>()`. Modules add typed contributors, preserving one aggregator per contribution event. Duplicate context source/attachment and capability identities are diagnosed, as are duplicate tool identities by the registry. No background event or global catch-and-ignore delivery policy is introduced. Optional source faults and source deadlines become visible diagnostics; they do not change other Sequential handlers.
+`AddAssistantCore()` registers those aggregators with `TryAddEventHandler<TEvent, THandler>()`. Modules add typed contributors, preserving one aggregator per contribution event. Duplicate context source/attachment and capability identities are diagnosed, as are duplicate tool identities by the registry. No background event or global catch-and-ignore delivery policy is introduced. Optional source faults and source deadlines become visible diagnostics; they do not change other Sequential handlers.
 
 <a id="current-candidate-limits"></a>
 
