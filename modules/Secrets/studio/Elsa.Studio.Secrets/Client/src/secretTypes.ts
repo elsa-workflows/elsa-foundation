@@ -37,7 +37,8 @@ export interface SecretStoreDescriptor {
   name: string;
   displayName: string;
   description?: string | null;
-  capabilities?: number | string[] | null;
+  // Named flags arrive as one comma-separated string. Unrecognized bits serialize as a number.
+  capabilities: string | number;
   isReadOnly: boolean;
 }
 
