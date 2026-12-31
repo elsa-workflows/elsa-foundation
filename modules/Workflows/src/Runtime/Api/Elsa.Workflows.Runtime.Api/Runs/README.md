@@ -37,8 +37,8 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 ## Cancel
 
 `POST runtime/workflows/instances/{workflowExecutionId}/cancel` cancels a running or suspended run. The host advertises it
-as the runtime capability link `workflow-instance-cancel`, beside `workflow-instance-delete` and
-`workflow-instance-recovery`, when it serves the engine's operator ingress.
+as the runtime capability link `workflow-instance-cancel`, beside `workflow-instance-delete`,
+`workflow-instance-recovery` and `workflow-instances-retry`, when it serves the engine's operator ingress.
 
 - The caller needs the runtime manage permission (`workflows/runtime:manage`) and the run's resource policy must let it
   manage the run, in its own tenant. A caller without the permission gets `403`. A caller the run's policy refuses, a

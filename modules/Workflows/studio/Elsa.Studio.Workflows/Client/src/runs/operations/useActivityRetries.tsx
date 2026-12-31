@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton } from "@elsa-workflows/studio-ui";
 import type { WorkflowInstanceDetails } from "../../workflow-model/workflowTypes";
-import { readWorkflowParkRecovery, requestActivityRetry, resolveWorkflowParkRecovery, type ActivityRetry } from "./parkRecoveryApi";
+import { describeUnavailableRetry, readWorkflowParkRecovery, requestActivityRetry, resolveWorkflowParkRecovery, type ActivityRetry } from "./parkRecoveryApi";
 import "./runOperationStatus.css";
 
 interface WaitingRetries {
@@ -107,7 +107,7 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
   const error = failure ?? (canRetry && unread ? "The failed activities could not be loaded. Refresh the run to try again." : null);
   const text = error ?? (pending ? "Retrying." : items.length > 0 ? describeWaiting(items.length, retried)
     : retried && details ? describeOutcome(details.instance.status)
-    : waits && !canManage ? "A failed activity waits for a retry by somebody who can manage this run." : null);
+    : waits && !canManage ? describeUnavailableRetry(details.instance.runKind) : null);
 
   return {
     activityExecutionIds: new Set(items.map(item => item.activityExecutionId)),
