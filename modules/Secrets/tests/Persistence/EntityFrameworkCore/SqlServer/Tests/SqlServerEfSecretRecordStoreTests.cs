@@ -81,6 +81,9 @@ public sealed class SqlServerEfSecretRecordStoreTests(SqlServerContainerFixture 
                 "tenant-a",
                 new SecretRecordStoreListRequest(scope: longScope.ToUpperInvariant()))).Items,
             secret => secret.Name == "long.lookup");
+
+        var matches = await recordStore.ListPageAsync("tenant-a", new SecretRecordStoreListRequest(search: "PAYMENTS"));
+        Assert.Equal("payments.api", Assert.Single(matches.Items).Name);
     }
 
     [SkippableFact]

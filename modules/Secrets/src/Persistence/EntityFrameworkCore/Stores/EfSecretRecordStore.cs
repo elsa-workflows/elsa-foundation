@@ -62,9 +62,7 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
 
         var query = ListQuery(catalog, request);
         var totalCount = await query.LongCountAsync(cancellationToken);
-        var records = await query
-            .OrderBy(row => row.NormalizedName)
-            .ThenBy(row => row.Tombstone)
+        var records = await OrderByName(query)
             .Skip(request.Skip)
             .Take(request.Take)
             .ToListAsync(cancellationToken);
@@ -268,10 +266,13 @@ internal sealed class EfSecretRecordStore(SecretsDbContext context) : ISecretRec
         return query;
     }
 
+    private static IOrderedQueryable<SecretRecord> OrderByName(IQueryable<SecretRecord> records) =>
+        records.OrderBy(row => row.NormalizedName).ThenBy(row => row.Tombstone);
+
     private static async Task EnsureSubstringSearchCatalogBound(IQueryable<SecretRecord> catalog, CancellationToken cancellationToken)
     {
-        var count = await catalog.CountAsync(cancellationToken);
-        if (count > MaximumSubstringSearchCatalogRows)
+        // Stop at the first row over the limit, before applying the substring filter.
+        if (await OrderByName(catalog).Skip(MaximumSubstringSearchCatalogRows).AnyAsync(cancellationToken))
         {
             throw new InvalidOperationException(
                 "Secret substring search is limited to scoped catalogs containing at most 10,000 rows; narrow the storage scope before searching.");
