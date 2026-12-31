@@ -1,6 +1,6 @@
+using Elsa.Studio.Dashboard.Core;
 using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
-using Elsa.Studio.Dashboard.Management.Resources;
 using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;

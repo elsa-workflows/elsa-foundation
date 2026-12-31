@@ -1,7 +1,6 @@
 using Elsa.Events.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Query;
 
-namespace Elsa.Studio.Dashboard.Management.Query;
+namespace Elsa.Studio.Dashboard.Core.Query;
 
 internal sealed class CollectDashboardDatasets(IEnumerable<IDashboardDatasetExtension> extensions) : IEventHandler<DashboardDatasetsCollecting>
 {
