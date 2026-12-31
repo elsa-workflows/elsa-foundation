@@ -74,7 +74,7 @@ internal static partial class WorkerPickupRouteChecks
                 await FinishedAsync(pair);
                 await FinishedAsync(next);
                 Check(Volatile.Read(ref firstVisits) >= 2 && actor.Entries == 3 &&
-                    await ReadAsync(pair, 0) is { Number: 1, Slot: null } && await ReadAsync(pair, 1) is { Number: 1, Slot: null },
+                    await ReadAsync(pair, 0) is { SettledAtFirstAttempt: true } && await ReadAsync(pair, 1) is { SettledAtFirstAttempt: true },
                     "A is checked cold again and both exact siblings settle once on their first attempts");
 
                 await runtime.StopAsync(token);
