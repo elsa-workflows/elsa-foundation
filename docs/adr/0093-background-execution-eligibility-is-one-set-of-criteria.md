@@ -89,7 +89,8 @@ hold. The **Check** column says who must guarantee it under this ADR; the **Toda
 **C7 and services without a key (amended 2026-12-30).** Mail, Teams and Slack recognise no key, so C7 kept the activities that
 send there out of the background. That made repeats more likely, not less. An inline activity also runs again when its host is
 lost, and in Balanced and Ephemeral mode a loss during a later activity of the same turn is enough, because the turn is saved
-as a whole. A background activity's result is saved by itself. So such an activity may be marked, and its documentation says that
+as a whole. A background activity's result is saved by itself, or with the turn that uses it, and at most a quarter of a second
+after the activity has ended while the database answers. So such an activity may be marked, and its documentation says that
 the effect can happen twice. The engine tells it how many earlier attempts were lost
 (`ActivityExecutionContext.LostAttempts`), so that it can choose not to repeat the effect. An inline activity gets no such signal.
 

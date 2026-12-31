@@ -55,6 +55,25 @@ public sealed class LaterTurnTests
     }
 
     [Fact]
+    public void A_turn_ends_only_the_job_whose_result_it_takes()
+    {
+        var result = RootJobTicket.RecordedResult(Workflow, "charge", 3, JobResultEncoding.Payload(new("charge", "{}", null)));
+
+        Assert.True(Covers(Ends(result, "charge", 3)));
+        Assert.False(Covers(Ends(result, "charge", 2)));
+        Assert.False(Covers(Ends(result, "ship", 3)));
+        Assert.False(Covers(Ends(Paid, "charge", 3)));
+
+        static TurnCommit Ends(Message input, string key, long generation) => Continue(input) with
+        {
+            Command = new ContinueActor([input])
+            {
+                EndsJob = new(new("tenant", 0, Workflow, 1, key, generation), new("tenant", 0, Workflow, 1), "worker", "attempt", Slot: 1, AttemptNumber: 1, 0, 0)
+            }
+        };
+    }
+
+    [Fact]
     public void A_turn_with_an_effect_that_a_store_does_not_write_is_not_covered()
     {
         Assert.False(Covers(Continue(Paid) with { Held = [new("held")] }));

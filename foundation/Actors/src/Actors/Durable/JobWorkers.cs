@@ -42,6 +42,9 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     // A lost job soon goes to another worker. A healthy attempt renews its lease for as long as it runs.
     private readonly TimeSpan _workerLease = ValidateLease(workerLease ?? TimeSpan.FromSeconds(15));
 
+    // How long a result may be in memory only. When this host dies in that time, the job runs again.
+    private static readonly TimeSpan HandInPatience = TimeSpan.FromMilliseconds(250);
+
     // How long an offered job may wait in the other scheduler before it is offered again.
     private static readonly TimeSpan OfferLease = TimeSpan.FromMinutes(5);
     // How long the other scheduler gets to accept a job.
@@ -52,6 +55,10 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     // The owner that runs the jobs of this host, while one does.
     private sealed record Host(IWorkerJobStore Store, ActorAdapter Adapter, Action<Exception> ReportError, CancellationToken Stop);
     private Host? _host;
+
+    // The owners of this host that take a result without it being stored first.
+    private sealed record LocalOwner(Func<int, bool> Owns, HandInResult HandIn);
+    private ImmutableArray<LocalOwner> _owners = [];
 
     // A closing host starts no more jobs. Later it abandons the ones that still run.
     private readonly CancellationTokenSource _closing = new();
@@ -83,7 +90,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
     /// the jobs, and another one takes over when it stops.
     /// </summary>
     internal async Task RunAsync(IWorkerJobStore store, ActorAdapter adapter, AcceptStagedResult acceptStaged, int partitions,
-        Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
+        Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, TimeSpan poll, CancellationToken stop,
+        HandInResult? handIn = null)
     {
         Action<int> signalWaiting = SignalWaiting;
         Action<string> signalRunning = SignalRunning;
@@ -92,6 +100,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         Volatile.Write(ref adapter.WakeRunning, signalRunning);
         var results = CreatePending(tenants.Count);
         ImmutableInterlocked.Update(ref _results, current => current.AddRange(results));
+        var owner = handIn is null ? null : new LocalOwner(owns, handIn);
+        if (owner is not null) ImmutableInterlocked.Update(ref _owners, current => current.Add(owner));
         try
         {
             await Task.WhenAll([RunJobsAsync(), .. tenants.Select((tenant, index) =>
@@ -99,6 +109,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         }
         finally
         {
+            if (owner is not null) ImmutableInterlocked.Update(ref _owners, current => current.Remove(owner));
             Volatile.Write(ref adapter.WakeRunning, null);
             Interlocked.CompareExchange(ref adapter.WakeQueued, null, signalWaiting);
             ImmutableInterlocked.Update(ref _results, current => current.RemoveRange(results));
@@ -509,6 +520,14 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         }
     }
 
+    /// <summary>Offers a result to the owner in this host. False when it has to be stored, also while the owner still has it.</summary>
+    private async Task<bool> HandInAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken abandon)
+    {
+        if (_owners.FirstOrDefault(owner => owner.Owns(grant.Job.Partition)) is not { } owner) return false;
+        var taken = owner.HandIn(grant, outcome, ReceiptRetention);
+        return await Task.WhenAny(taken, Task.Delay(HandInPatience, abandon)) == taken && await taken;
+    }
+
     private async Task ExecuteAsync(Host host, QueuedWorkerDispatch dispatch, WorkerJobGrant grant, ContractActor handler, CancellationToken abandon)
     {
         using var measured = EngineMetrics.Jobs.Begin();
@@ -546,6 +565,12 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
                 return;
             }
             if (outcome is null) return;
+            if (outcome.RetryAfter is null)
+            {
+                // The code has returned, so that the end of the workflow has nothing to cancel here any more. The lease is still renewed.
+                _running.TryRemove(grant, out _);
+                if (await HandInAsync(grant, outcome.Finished, abandon)) return;
+            }
             // The job has run, so a failed save is tried again for as long as the lease holds.
             for (var delay = TimeSpan.FromMilliseconds(50);; delay = TimeSpan.FromMilliseconds(Math.Min(1_000, delay.TotalMilliseconds * 2)))
             {

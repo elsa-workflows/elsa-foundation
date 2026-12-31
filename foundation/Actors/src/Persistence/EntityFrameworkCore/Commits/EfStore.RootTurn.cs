@@ -13,6 +13,9 @@ internal sealed partial class EfStore
         internal RootChildEffects? ChildEffects { get; init; }
         internal TurnContributions? Contributions { get; init; }
 
+        /// <summary>The attempt whose result the turn took from memory. The job still has its ticket and its assignment.</summary>
+        internal WorkerJobGrant? EndsJob { get; init; }
+
         internal override Task<bool> BindCheckpointAsync(ActorDb db, CancellationToken cancellationToken) =>
             RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
     }

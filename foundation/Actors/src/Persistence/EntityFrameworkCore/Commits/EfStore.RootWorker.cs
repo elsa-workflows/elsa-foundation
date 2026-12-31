@@ -424,7 +424,7 @@ internal sealed partial class EfStore
             case TimeOutJob timeout: return PrepareJobTimeout(root, turn, timeout);
             case SettlementCommand settlement: return PrepareSettlement(root, turn, settlement);
             case ParkActor park when park.Covers(turn): return PreparePark(root, turn, park, fence);
-            case ContinueActor next when next.Covers(turn): return PrepareLaterTurn(root, turn, next.Inputs, next.CommandsOnly, fence);
+            case ContinueActor next when next.Covers(turn): return PrepareLaterTurn(root, turn, next.Inputs, next.CommandsOnly, fence, next.EndsJob);
             case ApplyOperatorCommand apply when apply.Covers(turn): return PrepareLaterTurn(root, turn, [apply.Operator], apply.CommandsOnly, fence);
             case OperatorDecision decision: return PrepareOperatorDecision(root, turn, decision);
             case StartActor first when first.Covers(turn): return PrepareStart(root, turn, first.Start, fence);
@@ -433,7 +433,8 @@ internal sealed partial class EfStore
     }
 
     /// <summary>A later turn of an actor that is not parked: one of its own, or an operator's command.</summary>
-    private PreparedRoot PrepareLaterTurn(WorkerRoot root, TurnCommit turn, IReadOnlyList<Message> inputs, bool commandsOnly, PartitionFence fence)
+    private PreparedRoot PrepareLaterTurn(WorkerRoot root, TurnCommit turn, IReadOnlyList<Message> inputs, bool commandsOnly, PartitionFence fence,
+        WorkerJobGrant? endsJob = null)
     {
         if (turn.Row is not { FoundationDispatchHeader: { } header } row ||
             turn.Contributions is { } contributions && !SupportsContributions(turn, contributions)) throw RootShape();
@@ -446,7 +447,8 @@ internal sealed partial class EfStore
             new RootTurnCheckpoint(root, row, StoredState.Encode(image), content, state is null ? null : RootSelfContent.Encode(state),
                 header.TerminalGrowth, inputs, commandsOnly, [.. turn.FoundationSelfRecalls?.Select(key => key.Id) ?? []], RootSelfIssuer)
             {
-                ChildEffects = turn.FoundationCascade is { Entries: var entries } ? WithCascade(root, row, entries, relatives) : relatives
+                ChildEffects = turn.FoundationCascade is { Entries: var entries } ? WithCascade(root, row, entries, relatives) : relatives,
+                EndsJob = endsJob
             });
     }
 

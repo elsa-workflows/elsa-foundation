@@ -25,8 +25,14 @@ public static class StoreFixture
         var store = (EfStore)workerStore;
         await store.PrepareOwnerAsync(default);
         return new JobOwner(store.WorkerAssignments, CreateOwner,
-            (owner, grant, result, receiptRetention) => owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, store.RootSelfIssuer, (fence, token) =>
-                store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token), default, out _));
+            (owner, grant, result, receiptRetention) => owner.QueueQualifiedWorkerResultAsync(grant.Job, store.RootSelfIssuer,
+                (fence, token) => CommitAsync(grant, result, receiptRetention, fence, token), default, out _),
+            (owner, grant, result) => owner.HandInResultAsync(grant, result, store.RootSelfIssuer,
+                (fence, token) => CommitAsync(grant, result, TimeSpan.FromMinutes(5), fence, token, taken: true), out _));
+
+        Task<QualifiedWorkerResult> CommitAsync(WorkerJobGrant grant, JobFinished? result, TimeSpan receiptRetention, PartitionFence fence, CancellationToken token,
+            bool taken = false) =>
+            store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token, taken);
 
         Worker CreateOwner(ActorType workflow, ActorType schedule)
         {

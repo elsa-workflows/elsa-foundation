@@ -27,6 +27,18 @@ public sealed class QualifiedWorkerResults
         return disposition;
     }
 
+    /// <summary>
+    /// Offers a result that is stored nowhere to the owner in this host. True once the workflow has taken it in a turn that is committed. After false the
+    /// worker still has to store the result.
+    /// </summary>
+    internal Task<bool> HandInAsync(WorkerJobGrant grant, JobFinished outcome, TimeSpan receiptRetention)
+    {
+        if (Volatile.Read(ref _attachment) is not { } binding || !MatchesScope(grant.Job)) return Task.FromResult(false);
+        var taken = binding.Store.HandInWorkerResultAsync(binding.Owner, grant, outcome, receiptRetention, binding.Watchdog, out var queued);
+        if (queued) binding.WakeLocal(grant.Job.Partition);
+        return taken;
+    }
+
     internal Task<WorkerResultDisposition> AcceptStagedAsync(WorkerJobGrant grant,
         TimeSpan receiptRetention, CancellationToken token)
     {

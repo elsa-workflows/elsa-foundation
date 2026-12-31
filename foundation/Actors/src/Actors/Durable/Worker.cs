@@ -453,6 +453,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // The turns of all results that wait now share the next poll and flush.
         var results = WaitingWorkerResults;
         for (var left = results; left > 0 && await TryAcceptWorkerResultAsync(cancellationToken); left--) { }
+        TakeHandedInResults();
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         if (_backlog is not null)
@@ -1261,6 +1262,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             // above may have called back and reset the worker again, and that reset has then ended what it held.
             var lost = _memory;
             _memory = NewMemory();
+            foreach (var item in lost.HandedInResults) item.HandedIn!.Reply.TrySetResult(false);
             foreach (var item in lost.Deliveries.All.ToList()) CancelJobDriver(item);
             // End volatile waits. A durable held operator can still be answered by the next owner.
             LoseCallers(lost, lost.Instances.All, lost.Deliveries.All);
@@ -2912,6 +2914,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 if (_memory.Deliveries.ById.TryGetValue(key, out var ticket) && ticket.Key is not null)
                     ticket.AwaitingJobMark = !handOver && !Has(Flaw.RunBeforeMark);
         var turns = _turnCommits.Build(units, PendingPromotion, _memory.Deliveries.ById);
+        if (_memory.HandedInResults.Count > 0 && HandedInToSave(units, turns) is { Count: > 0 } unsaved)
+        {
+            if (!await SaveHandedInResultsAsync(unsaved, generation, cancellationToken))
+            {
+                await FailAsync(units, generation, cancellationToken);
+                return Outcome.Lost;
+            }
+        }
         List<InboxKey> seen = [.. marks.Select(i => i.Message.InboxKey)], tried = [.. trial.Select(i => i.Message.InboxKey)];
         // A store without owned sets gets only today's positional batch, one partition per batch (a worker of several
         // partitions cannot take on it). With owned sets, one partition held is that same batch, and several are one
@@ -3270,6 +3280,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         long handOverDue = long.MaxValue)
     {
         EngineMetrics.Outcomes.Landed(unit, _options.WorkloadClassOf?.Invoke(unit.Instance));
+        if (unit.Consumed is [{ HandedIn: not null } taken]) EndHandedInResult(taken);
         TaskCompletionSource<InlineRootResult>? inlineReceipt = null;
         if (!unit.InMemory && (unit.Slot?.Row?.FoundationInlineBirth is not null ||
             unit.Row?.FoundationInlineBirth is not null ||
@@ -3489,6 +3500,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 committed.Row = null;
             PublishJobEligibility(committed);
             ReleaseJobRestriction(unit);
+            WithdrawHandedInResults(committed);
         }
         HandOver(unit, seqs, hold: handOver && !Has(Flaw.DeliverBeforeCommit), cancellationToken, fenced, handOverDue);
         if (unit.Slot is not { } slot) return;
@@ -3621,6 +3633,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
 
     private void Forget(Delivery item)
     {
+        if (item.HandedIn is not null) RemoveHandedInResult(item).Reply.TrySetResult(false);
         _memory.SchedulerRetries.Remove(item);
         _memory.Deliveries.Remove(item);
         if (HasPhysicalTrial(item) && item.JobDriver?.IsCompleted == false) item.RetainsTrialGate = true;

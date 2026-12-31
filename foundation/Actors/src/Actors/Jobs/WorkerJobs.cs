@@ -12,7 +12,8 @@ namespace Elsa.Actors.Jobs;
 /// <remarks>
 /// A grant gives one worker one attempt at a job. It holds a slot of the workflow that asked for the work, and its lease ends unless
 /// the worker renews it. The job's own deadline never moves. A worker needs no ownership of the partition: it saves the result, and
-/// the owner of the partition accepts it.
+/// the owner of the partition accepts it. An owner in the worker's own host takes the result from memory instead, and ends the job in the turn that
+/// uses it.
 /// </remarks>
 internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIssuer? issuer) : IWorkerJobStore
 {
@@ -293,8 +294,9 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     /// Accepts a worker's result inside the commit of the partition's owner. The payload is the accepted one, or null when it is not known here.
     /// </summary>
     /// <param name="submitted">The result that the worker reports, or null to take the one that it saved.</param>
+    /// <param name="taken">Whether a turn took the result in time. From then on it counts until another attempt has the job, whatever the time is.</param>
     internal static async Task<(WorkerResultDisposition Disposition, string? Payload)> SettleAsync(IWorkerAssignmentTransaction jobs,
-        WorkerJobGrant grant, JobFinished? submitted, TimeSpan receiptRetention, CancellationToken token)
+        WorkerJobGrant grant, JobFinished? submitted, bool taken, TimeSpan receiptRetention, CancellationToken token)
     {
         var job = grant.Job;
         var receiptMs = Milliseconds(receiptRetention, nameof(receiptRetention));
@@ -307,17 +309,17 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
 
         // Only the deadline's own message records a timeout, so that a report can't use its reserved error.
         if (submitted?.Error == JobResultEncoding.DeadlineError || held?.Actor is not { State.AcceptsResults: true } actor || !Registers(actor, job) ||
-            !Matches(stored, grant) || stored.EnteredAt is null || payload is null && !stored.HasPendingResult ||
+            !(taken ? IsLast(stored, grant) : Matches(stored, grant) && stored.EnteredAt is not null) || payload is null && !stored.HasPendingResult ||
             await ReadTicketAsync(jobs, job, stored, token) is null) return default;
         var now = await jobs.ReadTimeAsync(token);
-        if (!WorkerJobGrant.MaySettle(now, stored.Deadline, stored.LeaseUntil, fromStoredResult: payload is null)) return default;
+        if (!taken && !WorkerJobGrant.MaySettle(now, stored.Deadline, stored.LeaseUntil, fromStoredResult: payload is null)) return default;
 
         var pending = stored.HasPendingResult ? await jobs.ReadPendingResultAsync(job, token) : null;
         if (pending is not null && payload is not null && pending != payload) return default;
         payload ??= pending!;
         if (payload == JobResultEncoding.Payload(new(job.Key, null, JobResultEncoding.DeadlineError)) ||
             actor.State.Parked && !FoundationMetadataLimits.FitsContent(payload)) return default;
-        await jobs.AcceptResultAsync(job, payload, new(checked(now + receiptMs), Digest(payload)), token);
+        await jobs.AcceptResultAsync(grant, payload, now, new(checked(now + receiptMs), Digest(payload)), token);
         return (WorkerResultDisposition.Accepted, payload);
     }
 
@@ -366,6 +368,10 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
 
     private static bool Matches(StoredWorkerJob stored, WorkerJobGrant grant) =>
         stored.Slot == grant.Slot && MatchesAttempt(stored, grant);
+
+    // A released job keeps the number of its last attempt until another one gets it.
+    private static bool IsLast(StoredWorkerJob stored, WorkerJobGrant grant) =>
+        stored.AttemptNumber == grant.AttemptNumber && (stored.Attempt is null || stored.Attempt == grant.Attempt);
 
     private static bool MatchesAttempt(StoredWorkerJob stored, WorkerJobGrant grant) =>
         stored.Worker == grant.Worker && stored.Attempt == grant.Attempt && stored.AttemptNumber == grant.AttemptNumber &&

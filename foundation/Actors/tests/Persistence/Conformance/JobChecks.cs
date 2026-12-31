@@ -26,6 +26,18 @@ public static class JobChecks
             New("the jobs of a workflow share its slots", Slots),
             New("a workflow gets the result of its job once", Result),
             New("a result goes to the workflow without being saved first", DirectResult),
+            New("a workflow takes a result from memory and ends the job in the same commit", HandedInResult),
+            New("only the attempt that has the job can hand in its result", HandedInByAnother),
+            New("a lost worker can't hand in its result once another has the job", HandedInByLostWorker),
+            New("a result that is stored while the workflow takes it counts once", HandedInAndStored),
+            New("a result that is stored while the workflow is busy is accepted at once", HandedInToBusyWorkflow),
+            New("a result that waits in memory past its deadline gives way to the timeout", HandedInPastDeadline),
+            New("a workflow that fails on a result after its worker is lost keeps it", HandedInLongFailure),
+            New("a turn that outlasts the worker still ends the job", HandedInToLongTurn),
+            New("a workflow that ends gives back the results that wait for it", HandedInWhileEnding),
+            New("an owner that stops gives back the results that wait for it", HandedInWhileStopping),
+            New("a suspended workflow gives a handed-in result back", HandedInWhileSuspended),
+            New("a workflow that fails on a handed-in result keeps it", HandedInFailure),
             New("the receipt of a result goes once its time is over", ExpiredReceipt),
             New("the job of a lost worker waits again", LostWorker),
             New("an attempt that never ran is not counted", UnusedAttempt),
@@ -99,6 +111,189 @@ public static class JobChecks
         Equal(WorkerResultDisposition.Refused, await host.AcceptAsync(grant with { Attempt = "another" }, Sent), "the result of another attempt");
         Equal(WorkerResultDisposition.Accepted, await host.AcceptAsync(grant, Sent), "the result");
         await ReceivesAsync(host, workflow, "sent");
+    }
+
+    private static async Task HandedInResult(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail", "print");
+        foreach (var key in new[] { "mail", "print" })
+        {
+            var (grant, dispatch) = await TakeAsync(host, key);
+            await EnterAsync(host, grant, dispatch);
+            That(await host.HandInAsync(grant, Sent with { Key = key }), "the workflow did not take the result");
+            Equal(StageWorkerCompletion.Refused, await host.Jobs.StageWorkerCompletionAsync(grant, Sent with { Key = key }, default), "the result, saved after all");
+            That(!await host.HandInAsync(grant, Sent with { Key = key }), "the workflow took the result twice");
+        }
+        Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
+        Equal(2, host.ReceivedBy(workflow).Count(message => message.Kind == Kinds.JobFinished), "the results that the workflow received");
+    }
+
+    private static async Task HandedInByAnother(JobHost host)
+    {
+        await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, grant, dispatch);
+        That(!await host.HandInAsync(grant with { Attempt = "another" }, Sent), "the workflow took the result of another attempt");
+        Equal(StageWorkerCompletion.Staged, await host.Jobs.StageWorkerCompletionAsync(grant, Sent, default), "the result of the attempt that has the job");
+    }
+
+    private static async Task HandedInByLostWorker(JobHost host)
+    {
+        await StartAsync(host, "order", "mail");
+        var (lost, dispatch) = await TakeAsync(host, "mail", ShortLease);
+        await EnterAsync(host, lost, dispatch);
+        await Task.Delay(ShortLease);
+        That(await host.Jobs.TryExpireWorkerGrantAsync(lost, default), "the job was not taken from the lost worker");
+        var (next, nextDispatch) = await TakeAsync(host, "mail");
+        That(!await host.HandInAsync(lost, Sent), "the workflow took the result of the lost worker");
+        await EnterAsync(host, next, nextDispatch);
+        Equal(StageWorkerCompletion.Staged, await host.Jobs.StageWorkerCompletionAsync(next, Sent, default), "the result of the next worker");
+    }
+
+    private static async Task HandedInAndStored(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, grant, dispatch);
+        var (taken, gate) = await BeginResultTurnAsync(host, workflow, grant);
+        Equal(StageWorkerCompletion.Staged, await host.Jobs.StageWorkerCompletionAsync(grant, Sent, default), "the result, saved during the turn");
+        Equal(WorkerResultDisposition.Refused, await host.AcceptAsync(grant), "the saved result during the turn");
+        gate.SetResult();
+        await host.RunUntilAsync(() => taken.IsCompleted);
+        That(await taken, "the turn did not end the job");
+        Equal(WorkerResultDisposition.Refused, await host.AcceptAsync(grant), "the saved result after the turn");
+        Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
+        await ReceivesAsync(host, workflow, "sent");
+    }
+
+    private static async Task HandedInToBusyWorkflow(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail", "print");
+        var (first, firstDispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, first, firstDispatch);
+        var (second, secondDispatch) = await TakeAsync(host, "print");
+        await EnterAsync(host, second, secondDispatch);
+        var (_, gate) = await BeginResultTurnAsync(host, workflow, first);
+
+        var printed = Sent with { Key = "print" };
+        var taken = host.HandIn(second, printed);
+        await host.RunAsync();
+        That(!taken.IsCompleted, "the result did not wait for the turn");
+        Equal(StageWorkerCompletion.Staged, await host.Jobs.StageWorkerCompletionAsync(second, printed, default), "the result, saved meanwhile");
+        Equal(WorkerResultDisposition.Accepted, await host.AcceptAsync(second), "the saved result during the turn");
+        That(!await taken, "the owner kept the result in memory as well");
+        Equal(new(0, 1), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts during the turn");
+        gate.SetResult();
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Count(message => message.Kind == Kinds.JobFinished) == 2);
+        await host.RunAsync();
+        Equal(2, host.ReceivedBy(workflow).Count(message => message.Kind == Kinds.JobFinished), "the results that the workflow received");
+    }
+
+    private static async Task HandedInPastDeadline(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail", host.ShortJob);
+        var (first, firstDispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, first, firstDispatch);
+        var (late, lateDispatch) = await TakeAsync(host, host.ShortJob);
+        await EnterAsync(host, late, lateDispatch);
+        var (taken, gate) = await BeginResultTurnAsync(host, workflow, first);
+        var waits = host.HandIn(late, Sent with { Key = host.ShortJob });
+        await host.RunAsync();
+        That(!waits.IsCompleted, "the result did not wait for the turn");
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        gate.SetResult();
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Count(message => message.Kind == Kinds.JobFinished) == 2);
+        That(await taken, "the turn did not end the first job");
+        That(!await waits, "the workflow took the late result");
+        await host.RunAsync();
+        var results = host.ReceivedBy(workflow).Where(message => message.Kind == Kinds.JobFinished).ToArray();
+        That(results is [_, { Payload: { } payload }] && payload.Contains(JobResultEncoding.DeadlineError), "the workflow did not get the timeout once");
+    }
+
+    private static async Task HandedInLongFailure(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail", ShortLease);
+        await EnterAsync(host, grant, dispatch);
+        var (taken, gate) = await BeginResultTurnAsync(host, workflow, grant, Sent with { Result = "\"fail\"" });
+        await Task.Delay(ShortLease);
+        That(await host.Jobs.TryExpireWorkerGrantAsync(grant, default), "the job was not taken from its worker");
+        gate.SetResult();
+        await host.RunUntilAsync(async () => await host.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is ActorStatus.Faulted);
+        That(await taken, "the workflow did not keep the result");
+        Equal(0, (await WaitingAsync(host)).Length, "jobs that wait");
+    }
+
+    private static async Task HandedInToLongTurn(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail", ShortLease);
+        await EnterAsync(host, grant, dispatch);
+        var (taken, gate) = await BeginResultTurnAsync(host, workflow, grant);
+        await Task.Delay(ShortLease);
+        That(await host.Jobs.TryExpireWorkerGrantAsync(grant, default), "the job was not taken from its worker");
+        gate.SetResult();
+        await host.RunUntilAsync(() => taken.IsCompleted);
+        That(await taken, "the turn did not end the job");
+        Equal(0, (await WaitingAsync(host)).Length, "jobs that wait");
+        await ReceivesAsync(host, workflow, "sent");
+    }
+
+    private static async Task HandedInWhileEnding(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, grant, dispatch);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Gate = gate.Task;
+        await host.SendStopAsync(workflow, "stop", host.EndKind);
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == host.EndKind));
+        var taken = host.HandIn(grant, Sent);
+        await host.RunAsync();
+        That(!taken.IsCompleted, "the result did not wait for the turn");
+        gate.SetResult();
+        await host.RunUntilAsync(() => taken.IsCompleted);
+        That(!await taken, "the ended workflow took the result");
+        Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
+    }
+
+    private static async Task HandedInWhileStopping(JobHost host)
+    {
+        await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, grant, dispatch);
+        var taken = host.HandIn(grant, Sent);
+        await host.DisposeAsync();
+        That(taken.IsCompleted && !await taken, "the stopped owner kept the result");
+        Equal(StageWorkerCompletion.Staged, await host.Jobs.StageWorkerCompletionAsync(grant, Sent, default), "the result, saved for the next owner");
+    }
+
+    private static async Task HandedInWhileSuspended(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, grant, dispatch);
+        await host.ControlAsync(workflow, "suspend", Kinds.Suspend);
+        await host.RunAsync();
+        That(!await host.HandInAsync(grant, Sent), "the suspended workflow took the result");
+
+        Equal(StageWorkerCompletion.Staged, await host.Jobs.StageWorkerCompletionAsync(grant, Sent, default), "the result, saved by its worker");
+        await host.ControlAsync(workflow, "resume", Kinds.Resume);
+        await host.RunUntilAsync(async () => (await host.Jobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 10, default)).Grants.Length == 1);
+        Equal(WorkerResultDisposition.Accepted, await host.AcceptAsync(grant), "the result afterwards");
+        await ReceivesAsync(host, workflow, "sent");
+    }
+
+    private static async Task HandedInFailure(JobHost host)
+    {
+        var workflow = await StartAsync(host, "order", "mail");
+        var (grant, dispatch) = await TakeAsync(host, "mail");
+        await EnterAsync(host, grant, dispatch);
+        var broken = Sent with { Result = "\"fail\"" };
+        That(await host.HandInAsync(grant, broken), "the workflow that parks on the result did not keep it");
+        await host.RunUntilAsync(async () => await host.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is ActorStatus.Faulted);
+        Equal(StageWorkerCompletion.AlreadyAccepted, await host.Jobs.StageWorkerCompletionAsync(grant, broken, default), "the result that the workflow keeps");
+        Equal(new(0, 0), await host.Jobs.CountWorkerJobsAsync(Queue, 10, null, default), "the counts");
     }
 
     private static async Task ExpiredReceipt(JobHost host)
@@ -215,7 +410,7 @@ public static class JobChecks
         var workflow = await StartAsync(host, "order", "mail");
         var (job, _) = await FindAsync(host, "mail");
         var mayEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        host.MayEnd = mayEnd.Task;
+        host.Gate = mayEnd.Task;
         await host.SendStopAsync(workflow, "stop", host.EndKind);
         await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == host.EndKind));
         Task? ends = null;
@@ -316,6 +511,18 @@ public static class JobChecks
     {
         var job = (await WaitingAsync(host)).Single(job => job.Job.Key == key);
         return (job, (await host.Jobs.ReadQueuedWorkerDispatchAsync(job, null, default))!);
+    }
+
+    /// <summary>Has the workflow begin the turn that takes this result. The turn goes on when the gate is opened.</summary>
+    private static async Task<(Task<bool> Taken, TaskCompletionSource Gate)> BeginResultTurnAsync(JobHost host, Admission workflow, WorkerJobGrant grant,
+        JobFinished? result = null)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Gate = gate.Task;
+        await host.RunAsync();
+        var taken = host.HandIn(grant, result ?? Sent);
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == Kinds.JobFinished));
+        return (taken, gate);
     }
 
     private static async Task<(WorkerJobGrant Grant, QueuedWorkerDispatch Dispatch)> TakeAsync(JobHost host, string key, TimeSpan? lease = null)

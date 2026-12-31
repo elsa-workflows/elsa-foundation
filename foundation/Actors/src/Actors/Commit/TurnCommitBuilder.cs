@@ -114,7 +114,10 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         if (inMemoryStart is not null) return new StoreInMemoryActor(inMemoryStart) { Park = InMemoryParkOf(unit, inMemoryStart.Creator, held) };
         if (unit.OpensPark || kept is { Count: > 0 }) return ParkOf(unit, kept, publication);
         if (asked is not null && unit.Row.FoundationDispatchHeader is not null) return new ApplyOperatorCommand(asked, unit.Expected!.Value) { CommandsOnly = unit.CommandsOnly };
-        if (unit.Expected is not null) return new ContinueActor([.. unit.Consumed.Where(item => item.Durable).Select(item => item.Message)]) { CommandsOnly = unit.CommandsOnly };
+        if (unit.Expected is not null) return new ContinueActor([.. unit.Consumed.Where(item => item.Durable).Select(item => item.Message)])
+        {
+            CommandsOnly = unit.CommandsOnly, EndsJob = unit.Consumed is [{ HandedIn.Grant: var grant }] ? grant : null
+        };
         // Only the in-memory store writes an actor whose start it no longer has. It reads no command for that.
         return unit.Consumed.FirstOrDefault(item => item.Message.Start is not null)?.Message is { } start ? new StartActor(start) : null;
     }

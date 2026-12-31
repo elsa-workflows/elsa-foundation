@@ -126,7 +126,7 @@ internal static partial class WorkerPickupRouteChecks
                     throw;
                 }
                 await UntilFinishedAsync(target);
-                Check(await LeaseAsync(target, generation: 0) is { Number: 1, Slot: null },
+                Check(await LeaseAsync(target, generation: 0) is { SettledAtFirstAttempt: true },
                     "the exact job settles on its original grant and releases its slot");
             }
 
@@ -273,7 +273,11 @@ internal static partial class WorkerPickupRouteChecks
         long? Optional(int index) => rows.IsDBNull(index) ? null : rows.GetInt64(index);
     }
 
-    private sealed record LeaseSnapshot(int Number, long? Slot, long? EnteredAt, long? Until, long Deadline, string? Attempt);
+    private sealed record LeaseSnapshot(int Number, long? Slot, long? EnteredAt, long? Until, long Deadline, string? Attempt)
+    {
+        /// <summary>The first attempt ended the job. The row is gone when the turn took the result from memory, and keeps a receipt otherwise.</summary>
+        public bool SettledAtFirstAttempt => this is { Number: 1 or < 0, Slot: null };
+    }
 
     private static ActorCore.StartSpec Spec(string data) => new(Kind, data, Labels: new Dictionary<string, string> { ["executable"] = Kind });
 

@@ -126,13 +126,21 @@ internal sealed class ContinueActor(IReadOnlyList<Message> inputs) : TurnCommand
     /// <summary>The stored result of a job is always the only one.</summary>
     public IReadOnlyList<Message> Inputs { get; } = inputs;
 
+    /// <summary>
+    /// The attempt that ran the job, when <see cref="Inputs"/> is a result that its worker handed to the owner in memory. The turn then ends the job
+    /// as well.
+    /// </summary>
+    public WorkerJobGrant? EndsJob { get; init; }
+
     /// <summary>Whether the actor runs but takes nothing but commands now. Its parent can still end it.</summary>
     public bool CommandsOnly { get; init; }
 
     /// <summary>Whether <paramref name="turn"/> takes these messages and does nothing that a later turn can't do. A store refuses any other turn.</summary>
     public bool Covers(TurnCommit turn) => turn.Expected is not null &&
         Inputs.Count > 0 && (Inputs.Count == 1 || !Inputs.Any(input => input.FoundationJobResult)) && !Inputs.Any(input => input.Operator is not null) &&
-        Inputs.Select(input => input.InboxKey).ToHashSet().SetEquals([.. turn.Consumed, .. turn.Done]) && OrdinaryTurn.Covers(turn, this);
+        Inputs.Select(input => input.InboxKey).ToHashSet().SetEquals([.. turn.Consumed, .. turn.Done]) &&
+        (EndsJob is null || Inputs is [{ FoundationJobResult: true } result] && result.JobGeneration == EndsJob.Job.Generation &&
+            result.Read<JobFinished>().Key == EndsJob.Job.Key) && OrdinaryTurn.Covers(turn, this);
 }
 
 /// <summary>Applies an operator's command to an actor that is not parked: suspends it, resumes it or ends it.</summary>
