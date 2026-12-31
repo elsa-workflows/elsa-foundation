@@ -184,7 +184,8 @@ public sealed class InstalledActivityTests
         Assert.Single(waiting.Jobs);
         var recipe = Assert.Single(waiting.Native.Waits.Values).Job;
         Assert.NotNull(recipe);
-        Assert.Equal(waiting.Now + (timeoutMilliseconds ?? 300_000), recipe.Deadline);
+        Assert.Equal(TimeSpan.FromMilliseconds(timeoutMilliseconds ?? 300_000), JsonSerializer.Deserialize<Native.RegisteredWorkRequest>(recipe.Arguments!)!.TimeLimit);
+        Assert.True(recipe.Deadline - waiting.Now > TimeSpan.FromDays(3650).TotalMilliseconds);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
 
         var completed = await waiting.FinishJobsAsync(model);

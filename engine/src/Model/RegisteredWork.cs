@@ -5,7 +5,8 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model;
 
-internal sealed record RegisteredWorkRequest(string Name, JsonNode? Arguments, string Node, string WaitId, string EffectKey,
+/// <param name="TimeLimit">How long each attempt may run. The job may wait for a host for any time.</param>
+internal sealed record RegisteredWorkRequest(string Name, JsonNode? Arguments, string Node, string WaitId, string EffectKey, TimeSpan TimeLimit,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublicWaitId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpeningWaitPrefix = null);
 
@@ -25,6 +26,8 @@ internal static class RegisteredWork
 {
     internal const string Kind = "registered-work";
     internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(5);
+    /// <summary>The error of a job that ran longer than its time limit.</summary>
+    internal const string TimeoutError = "The background job ran out of time.";
     private const string Prefix = Kind + "/";
 
     internal static string Key(string wait) => Prefix + wait;
@@ -40,19 +43,17 @@ internal sealed partial class Burst
             publicWait = frame.OpeningWait is { } opening && opening.Prefix == prefix ? opening.Id : wait;
         frame.RegisteredWorkPublicWaitId = publicWait;
         var arguments = new RegisteredWorkRequest(work.Name, work.Arguments, frame.Node, wait,
-            EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait, publicWait == wait ? null : publicWait, work.OpeningWaitPrefix);
-        var timeout = work.Timeout ?? RegisteredWork.DefaultTimeout;
-        // Durable deadlines have millisecond resolution. Keep a positive sub-millisecond request positive.
-        var budget = (long)Math.Ceiling(timeout.TotalMilliseconds);
+            EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait,
+            work.Timeout ?? RegisteredWork.DefaultTimeout, publicWait == wait ? null : publicWait, work.OpeningWaitPrefix);
         var key = RegisteredWork.Key(wait);
         var pool = options.JobPool?.Invoke(work.Name);
-        turn.StartRegisteredWork(key, arguments, TimeSpan.FromMilliseconds(budget), pool);
+        turn.StartRegisteredWork(key, arguments, NoDeadline, pool);
         _s.Waits[wait] = new(frame.Id, RegisteredWork.Kind, key)
         {
             OpeningWaitPrefix = arguments.OpeningWaitPrefix,
             PublicWaitId = arguments.OpeningWaitPrefix is null ? null : arguments.PublicWaitId,
             Job = turn.SavesWaitRecipes
-                ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = checked(turn.Now + budget), Pool = pool }
+                ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = checked(turn.Now + (long)NoDeadline.TotalMilliseconds), Pool = pool }
                 : null
         };
     }

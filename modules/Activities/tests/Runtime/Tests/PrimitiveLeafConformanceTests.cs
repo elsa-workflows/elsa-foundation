@@ -34,7 +34,7 @@ public sealed class PrimitiveLeafConformanceTests
         }, result =>
         {
             Assert.Equal(Contract.ActivityTransitionKind.Fault, result.Kind);
-            Assert.Equal(new Contract.ActivityFault(expectedCode, expectedMessage, category: "business"), result.Fault);
+            Assert.Equal(new Contract.ActivityFault(expectedCode, expectedMessage, category: "business") { IsFinal = true }, result.Fault);
             Assert.Null(result.Result);
             Assert.Null(result.Effects);
         });

@@ -25,12 +25,15 @@ public sealed class EnginePersistenceModeTests
     }
 
     [Fact]
-    public void The_default_of_the_host_does_not_keep_the_runs_of_a_workflow_with_a_strategy_in_memory()
+    public void The_default_of_the_host_does_not_keep_the_runs_of_a_workflow_that_needs_them_recorded_in_memory()
     {
-        var workflow = WithActivationStrategy(Executable(Node("write", Types.WriteLine)), "Singleton");
+        var workflow = Executable(Node("write", Types.WriteLine));
 
-        Assert.Equal(PersistenceMode.Balanced, Resolver(new() { DefaultPersistenceMode = PersistenceMode.Ephemeral }).Resolve(workflow));
-        Assert.Equal(PersistenceMode.Durable, Resolver(new() { DefaultPersistenceMode = PersistenceMode.Durable }).Resolve(workflow));
+        foreach (var recorded in new[] { WithActivationStrategy(workflow, "Singleton"), WithIncidentStrategy(workflow, IncidentStrategyBuiltIns.WaitForRetryReference) })
+        {
+            Assert.Equal(PersistenceMode.Balanced, Resolver(new() { DefaultPersistenceMode = PersistenceMode.Ephemeral }).Resolve(recorded));
+            Assert.Equal(PersistenceMode.Durable, Resolver(new() { DefaultPersistenceMode = PersistenceMode.Durable }).Resolve(recorded));
+        }
     }
 
     [Fact]

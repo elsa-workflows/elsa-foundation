@@ -165,8 +165,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
-        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync, jobs.Settings.PoolOf,
-            (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync, jobs.Settings.PoolOf)]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new EngineJobHandlers(jobs, persistenceScope, tenant, model, actor, auxiliary);
         var jobDispatcher = findJobDispatcher();
@@ -693,23 +692,33 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
         if (ConnectionTenantFor(job.Tenant) is null)
             throw new InvalidOperationException("The background job belongs to another shell.");
         var registration = jobs.Find(request.Name) ?? throw new InvalidOperationException($"No module of this host registers the background job '{request.Name}'.");
-        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-        var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
-        Func<JsonElement?>? readResult = null;
-        try
+        if (await TimeLimited.RunAsync(RunAttemptAsync, request.TimeLimit, cancellationToken) is { } attempt) return await attempt;
+        // A job that its host gives back has not failed, however long its code goes on.
+        cancellationToken.ThrowIfCancellationRequested();
+        var timeout = new TimeoutException(RegisteredWork.TimeoutError);
+        jobs.ReportFailure(registration.Name, runId, timeout);
+        throw timeout;
+
+        async Task<object?> RunAttemptAsync(CancellationToken token)
         {
-            readResult = await registration.RunAsync(scope.ServiceProvider, arguments,
-                new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber) { LostAttempts = job.LostAttempts }, cancellationToken);
-            return waitId is null ? null : readResult();
-        }
-        // The cancellation may have caused the failure. A job that its host gives back has not failed.
-        catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
-        {
-            jobs.ReportFailure(registration.Name, runId, failure);
-            // A job that has done its work does not run again because its result cannot be saved.
-            if (readResult is null && jobs.DelayAfterFailure(registration, failure, job.FailedAttempts) is { } delay)
-                return new RetryableJobFailure(delay, Error: failure);
-            throw;
+            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
+            Func<JsonElement?>? readResult = null;
+            try
+            {
+                readResult = await registration.RunAsync(scope.ServiceProvider, arguments,
+                    new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber) { LostAttempts = job.LostAttempts }, token);
+                return waitId is null ? null : readResult();
+            }
+            // The cancellation may have caused the failure. A job that its host gives back has not failed.
+            catch (Exception failure) when (!token.IsCancellationRequested)
+            {
+                jobs.ReportFailure(registration.Name, runId, failure);
+                // A job that has done its work does not run again because its result cannot be saved.
+                if (readResult is null && jobs.DelayAfterFailure(registration, failure, job.FailedAttempts) is { } delay)
+                    return new RetryableJobFailure(delay, Error: failure);
+                throw;
+            }
         }
     }
 

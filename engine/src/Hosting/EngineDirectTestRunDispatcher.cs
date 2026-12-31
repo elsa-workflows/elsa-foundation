@@ -87,6 +87,7 @@ internal sealed class EngineDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
             ? PersistenceMode.Balanced
             : services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve(executable);
+        if (NativeExecutableMapper.FindUnsupportedIncidentStrategy(executable, mode) is { } unsupported) return Refused(unsupported.Message);
         var inline = mode == PersistenceMode.Ephemeral;
         var requestDriver = request.TriggerNodeId is { } triggerNode &&
             executable.NodesById.GetValueOrDefault(triggerNode) is { } selectedTriggerNode

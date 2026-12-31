@@ -31,6 +31,10 @@ internal static class EngineMetrics
     internal static readonly EventCounter LeaseTakeovers = new(Meter, "elsa.engine.lease.takeovers", "{partition}",
         "Partitions that this host took from a host whose lease ran out.");
 
+    internal static readonly EventCounter SkippedJobs = new(Meter, "elsa.engine.jobs.skipped", "{job}",
+        "Times that this host left a waiting job in the queue because it does not have the job's code.");
+    internal static readonly StrandedJobs StrandedJobs = new(Meter);
+
     internal static Lazy<Counter<long>> CreateCounter(string name, string unit, string description) =>
         new(() => Meter.CreateCounter<long>(name, unit, description), LazyThreadSafetyMode.PublicationOnly);
 

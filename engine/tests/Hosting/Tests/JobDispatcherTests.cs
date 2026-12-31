@@ -234,6 +234,48 @@ public sealed class JobDispatcherTests
         }
     }
 
+    [Fact]
+    public async Task The_time_limit_of_a_job_leaves_out_its_wait_for_a_host()
+    {
+        var timeLimit = TimeSpan.FromSeconds(3);
+        var scheduler = new Scheduler();
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: RequestServiceCall.Type, dispatcher: scheduler,
+            timeLimit: timeLimit);
+        var delivery = await scheduler.NextAsync();
+
+        await Task.Delay(timeLimit + TimeSpan.FromMilliseconds(500));
+        await run.Runner.RunAsync(delivery.Reference, CancellationToken.None);
+        await run.Runner.RunAsync((await scheduler.NextAsync()).Reference, CancellationToken.None);
+
+        Assert.Equal(ActorStatus.Finished, (await run.WaitForEndAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_attempt_ends_at_the_time_limit_of_its_job(bool detached)
+    {
+        var scheduler = new Scheduler();
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: RequestServiceCall.Type, detached: detached,
+            dispatcher: scheduler, holdCalls: true, timeLimit: TimeSpan.FromMilliseconds(500));
+        var delivery = await scheduler.NextAsync();
+        while (delivery.JobName != "fixture.service-call") delivery = await scheduler.NextAsync();
+
+        await run.Runner.RunAsync(delivery.Reference, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Single(run.ServiceCalls);
+        if (!detached) Assert.Equal((ActorStatus.Faulted, "hosted.work-timeout"), await run.WaitForEndAsync());
+    }
+
+    [Fact]
+    public async Task A_second_wait_limits_how_long_an_activity_waits_for_its_job()
+    {
+        await using var run = await ServiceCallRun.StartAsync((_, _) => HttpStatusCode.OK, activity: RequestServiceCall.Type, dispatcher: new Scheduler(),
+            totalLimit: TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal((ActorStatus.Faulted, "service.too-late"), await run.WaitForEndAsync());
+    }
+
     private sealed class HangingScheduler(ManualResetEventSlim hang) : IJobDispatcher
     {
         private readonly TaskCompletionSource _called = new();

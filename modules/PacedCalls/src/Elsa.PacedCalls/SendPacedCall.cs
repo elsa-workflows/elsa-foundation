@@ -23,9 +23,6 @@ public sealed class SendPacedCall(PacedEndpoints endpoints) : StatefulActivity<P
     internal const string KeyPrefix = "paced-call";
     internal static readonly JobType<CallToHandOver, HandOverResult> HandOver = new("paced-call.hand-over");
 
-    // The time counts while no host runs too, and at its end the workflow fails. The job itself gives up on the store much sooner, and asks again.
-    private static readonly TimeSpan LongestHandOver = TimeSpan.FromDays(1);
-
     /// <summary>The name of an endpoint that the host has set up.</summary>
     [ActivityInput, Required] public string Endpoint { get; set; } = "";
 
@@ -60,7 +57,7 @@ public sealed class SendPacedCall(PacedEndpoints endpoints) : StatefulActivity<P
     internal static string EventKey(string callId) => $"{KeyPrefix}:{callId}";
 
     private static ActivityTransition WaitForHandOver(CallToHandOver call) =>
-        Suspend(new(call), Wait.ForJob(HandOver, call, LongestHandOver, opensTrackedWait: true));
+        Suspend(new(call), Wait.ForJob(HandOver, call, opensTrackedWait: true));
 }
 
 /// <summary>What the activity keeps while it waits.</summary>

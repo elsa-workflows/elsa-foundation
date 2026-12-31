@@ -2,6 +2,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Publications.Incidents;
 using Elsa.Workflows.Runtime.Services.Incidents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -128,6 +129,7 @@ public static class IncidentStrategyServiceCollectionExtensions
 
         AddRuntimeOwnedIncidentStrategy<FaultIncidentStrategy>(services, IncidentStrategyBuiltIns.Fault);
         AddRuntimeOwnedIncidentStrategy<ContinueWithIncidentsIncidentStrategy>(services, IncidentStrategyBuiltIns.ContinueWithIncidents);
+        AddRuntimeOwnedIncidentStrategy<WaitForRetryIncidentStrategy>(services, IncidentStrategyBuiltIns.WaitForRetry);
         services.AddSingleton(new IncidentStrategyRuntimeDefaultsMarker());
     }
 

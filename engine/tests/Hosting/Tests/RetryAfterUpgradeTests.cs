@@ -118,7 +118,7 @@ public sealed class RetryAfterUpgradeTests
         Assert.Equal(["NumberToText", "Collection", "Canonical", "Json", "JsonText", "Number"], Enum.GetNames<ConversionKind>());
         Assert.Equal(["Any", "Object", "Array", "Scalar"], Enum.GetNames<JsonShape>());
         Assert.Equal(["Id", "CorrelationId"], Enum.GetNames<InstanceField>());
-        Assert.Equal(["Fault", "ContinueWithIncidents"], Enum.GetNames<IncidentStrategy>());
+        Assert.Equal(["Fault", "ContinueWithIncidents", "WaitForRetry"], Enum.GetNames<IncidentStrategy>());
     }
 
     // The workflow was published with 1.0.0. The upgrade brought 1.1.0, which gained an outcome.
