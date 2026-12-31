@@ -121,6 +121,7 @@ public class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigureShellS
         {
             services.AddScoped<IWorkflowInstanceDeletionService, EngineWorkflowInstanceDeletionService>();
             services.TryAddSingleton<SelectedRunDeletionAvailable>();
+            services.TryAddScoped<WorkflowRunOperationAudit>();
             services.TryAddScoped<EngineParkRecovery>();
             services.TryAddScoped<EngineRecoveryIterationPaths>();
             services.AddApiCapabilitySource<EngineParkRecoveryCapabilitySource>();

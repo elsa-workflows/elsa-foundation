@@ -224,7 +224,8 @@ internal sealed record ActivityExecutionInspectionView(
             ActivityExecutionInspectionDisclosure.Metadata(projection.Metadata, canInspectSensitiveValues))
         {
             WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
-            Warnings = ExecutionWarningView.From(projection)
+            Warnings = ExecutionWarningView.From(projection),
+            Retry = ActivityExecutionRetryView.From(projection.Retry, canInspectSensitiveValues)
         };
 
     /// <summary>
@@ -233,11 +234,25 @@ internal sealed record ActivityExecutionInspectionView(
     /// </summary>
     public IReadOnlyCollection<ExecutionWarningView>? Warnings { get; init; }
 
+    /// <summary>The retry that made this execution. Absent for a first attempt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetryView? Retry { get; init; }
+
     /// <summary>Accepted workflow-state effects, with no attempted values or output names.</summary>
     public IReadOnlyCollection<string> WorkflowStateEffects { get; init; } = [];
 
     /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
+}
+
+/// <summary>
+/// An operator's retry: the number of the new attempt, the failed execution it repeats, and the operator's reason. The reason
+/// is free text, so a caller who may not see values doesn't get it.
+/// </summary>
+internal sealed record ActivityExecutionRetryView(int Attempt, string ActivityExecutionId, string? Reason)
+{
+    public static ActivityExecutionRetryView? From(ActivityExecutionRetry? retry, bool canInspectSensitiveValues) =>
+        retry is null ? null : new(retry.Attempt, retry.ActivityExecutionId, canInspectSensitiveValues ? retry.Reason : null);
 }
 
 internal sealed record ActivityExecutionIncidentSummaryView(
@@ -372,6 +387,10 @@ internal sealed record ActivityExecutionInspectionSummaryView(
     /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
 
+    /// <summary>The retry that made this execution, without its reason. Absent for a first attempt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetryView? Retry { get; init; }
+
     public static ActivityExecutionInspectionSummaryView From(ActivityExecutionInspectionSummaryProjection projection) =>
         new(
             projection.ActivityExecutionId,
@@ -390,7 +409,7 @@ internal sealed record ActivityExecutionInspectionSummaryView(
             projection.OutcomeNames,
             projection.IncidentCount,
             ActivityExecutionInspectionDisclosure.EmptyMetadata)
-        { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
+        { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata), Retry = ActivityExecutionRetryView.From(projection.Retry, canInspectSensitiveValues: false) };
 }
 
 internal sealed record IncidentStateView(

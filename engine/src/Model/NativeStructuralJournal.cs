@@ -8,7 +8,9 @@ internal enum NativeJournalKind
     /// <summary>An incident the frame's fault raised under the workflow's incident strategy (#6727), with the fault's code and message.</summary>
     Incident = 6,
     /// <summary>A warning the frame's step raised (#6795), with its code, message, severity and details; it never carries a value.</summary>
-    Warning = 7
+    Warning = 7,
+    /// <summary>An operator retried the held frame, with the frame that runs it again and the reason the operator gave.</summary>
+    Retried = 8
 }
 
 // Model-owned object records have a distinct wire shape. CompositeContext.Record can contribute only strings.
@@ -37,6 +39,14 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
     /// <summary>A warning's structured details, such as the variable or input it names; absent on every other kind.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, string>? Details { get; init; }
+
+    /// <summary>The frame that runs a retried frame again; absent on every other kind.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Successor { get; init; }
+
+    /// <summary>The operator's reason for a retry; absent on every other kind.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
 
     // A malformed optional receipt cannot invalidate an otherwise readable lifecycle record.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -80,6 +90,8 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
                 NativeJournalKind.Incident when !string.IsNullOrEmpty(decoded.Frame) && !string.IsNullOrEmpty(decoded.Node) && !string.IsNullOrEmpty(decoded.Code) => decoded,
                 NativeJournalKind.Warning when !string.IsNullOrEmpty(decoded.Frame) && !string.IsNullOrEmpty(decoded.Node) && !string.IsNullOrEmpty(decoded.Code) &&
                     decoded.Message is not null && decoded.Severity is "Information" or "Warning" && !decoded.Open => decoded,
+                NativeJournalKind.Retried when !string.IsNullOrEmpty(decoded.Frame) && !string.IsNullOrEmpty(decoded.Node) &&
+                    !string.IsNullOrEmpty(decoded.Successor) && !string.IsNullOrEmpty(decoded.Reason) => decoded,
                 _ => null
             };
         }

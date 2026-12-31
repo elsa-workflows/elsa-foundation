@@ -29,7 +29,19 @@ internal sealed record ActivityExecutionInspectionProjection(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Elsa.Expressions.Core.Models.ExecutionWarning>? Warnings { get; init; }
+
+    /// <summary>
+    /// The retry that made this execution, or null for a first attempt.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetry? Retry { get; init; }
 }
+
+/// <summary>An operator's retry of a failed activity.</summary>
+/// <param name="Attempt">The number of the new attempt. The first retry is attempt 2.</param>
+/// <param name="ActivityExecutionId">The failed execution that was retried.</param>
+/// <param name="Reason">The operator's own words.</param>
+internal sealed record ActivityExecutionRetry(int Attempt, string ActivityExecutionId, string Reason);
 
 /// <summary>
 /// Lightweight runtime-owned summary for workflow-instance activity execution inspection lists.
@@ -52,6 +64,9 @@ internal sealed record ActivityExecutionInspectionSummaryProjection(
     int IncidentCount,
     IReadOnlyDictionary<string, string> Metadata)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityExecutionRetry? Retry { get; init; }
+
     public static ActivityExecutionInspectionSummaryProjection FromProjection(ActivityExecutionInspectionProjection projection)
     {
         ArgumentNullException.ThrowIfNull(projection);
@@ -72,6 +87,7 @@ internal sealed record ActivityExecutionInspectionSummaryProjection(
             projection.ParentActivityExecutionId,
             projection.OutcomeNames,
             projection.Incidents.Count,
-            projection.Metadata);
+            projection.Metadata)
+        { Retry = projection.Retry };
     }
 }
