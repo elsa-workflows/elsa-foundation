@@ -131,7 +131,7 @@ public sealed class JobRetryTests
         Retries(limit: null, new() { FirstDelay = TimeSpan.FromSeconds(1) }).DelayAfterFault(Activity(3, firstDelaySeconds: 10), earlierFaults: 1));
 
     private static EngineJobs Retries(int? limit, JobSettings job) =>
-        new(new(64, 2, limit, 10, new Dictionary<string, JobSettings> { [CallService.Type] = job }, [Elsa.Actors.Durable.JobPool.Default]), [], NullLogger<EngineJobs>.Instance);
+        new(new(64, 2, limit, 10, new Dictionary<string, JobSettings> { [CallService.Type] = job }, [Elsa.Actors.Durable.JobPool.Default], new Dictionary<int, string>()), [], NullLogger<EngineJobs>.Instance);
 
     private static HostedActivityRef Activity(int maxAttempts, int firstDelaySeconds)
     {

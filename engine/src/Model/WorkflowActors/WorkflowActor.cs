@@ -393,6 +393,7 @@ internal sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models)
         public object State { get; set; } = state;
         public object? Memory { get; set; }
         public object? Ambient => turn.Ambient;
+        public string? JobPool => turn.JobPool;
 
         public void Emit(string channel, object? item)
         {

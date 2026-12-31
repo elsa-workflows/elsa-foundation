@@ -51,10 +51,11 @@ internal static class EngineWorkerClusterNode
     /// <param name="ServiceRetryDelay">What the host sets as the first retry delay of <see cref="CallService"/>.</param>
     /// <param name="Pools">The worker pools this host is in.</param>
     /// <param name="ServicePool">The pool that the host sets for the jobs of <see cref="CallService"/> and <see cref="RequestServiceCall"/>.</param>
+    /// <param name="ClassPool">The pool that the host sets for the jobs of the workload class "batch", which has the workflow <paramref name="BatchWorkflow"/>.</param>
     /// <param name="EngineDatabase">Where the engine is, when it does not share the Runtime store's database. A path for SQLite.</param>
     internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
         string? Provider = null, string? EngineDatabase = null, int? JobAttempts = null, int? LostJobAttempts = null, TimeSpan? ServiceRetryDelay = null,
-        string[]? Pools = null, string? ServicePool = null);
+        string[]? Pools = null, string? ServicePool = null, string? ClassPool = null, string? BatchWorkflow = null);
 
     internal static async Task<int> RunAsync(string settings)
     {
@@ -124,10 +125,15 @@ internal static class EngineWorkerClusterNode
                 [CallService.Type] = new() { FirstDelay = settings.ServiceRetryDelay, Pool = settings.ServicePool },
                 [ServiceCallHandler.Job.Name] = new() { Pool = settings.ServicePool }
             },
+            WorkloadClasses = settings.BatchWorkflow is null ? null : new Dictionary<string, WorkloadClasses.WorkloadClassSettings>
+            {
+                ["batch"] = new() { Workflows = [settings.BatchWorkflow], JobPool = settings.ClassPool }
+            },
             AtomicFirstTurnOwners = settings.Owners
         };
         if (settings.LostJobAttempts is { } lost) hosting.LostJobAttempts = lost;
         hosting.ConfigureServices(services);
+        hosting.PostConfigureServices(services);
         engine.PostConfigureServices(services);
         api.PostConfigureServices(services);
         http.PostConfigureServices(services);

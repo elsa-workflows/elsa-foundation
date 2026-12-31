@@ -52,6 +52,8 @@ internal interface INativeTurn
     void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
         throw new NotSupportedException("The turn does not carry detached activity work.");
     void CancelChild(WaitEntry child);
+    /// <summary>The worker pool for the jobs of this run that have none of their own, or null for the default pool.</summary>
+    string? JobPool { get; }
     void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout, string? pool);
     void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout, string? pool) =>
         throw new NotSupportedException("The turn does not carry registered activity work.");

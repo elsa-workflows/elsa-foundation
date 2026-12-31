@@ -22,6 +22,8 @@ internal sealed partial class ActorAdapter : Elsa.Actors.Durable.IActorType
     internal Action<int>? WakeQueued;
     internal Action<string>? WakeRunning;
     internal JobStarter? JobStarter;
+    /// <summary>The worker pool for the jobs of an actor in a partition, or null.</summary>
+    internal Func<int, string?>? JobPoolOf { get; init; }
     internal bool HoldsRoots => roots is not null;
     internal bool HostsDifferentActor(string instance, Elsa.Actors.Durable.InstanceRow? row) =>
         roots is null && (row is { Retired: false } ? row.Model != actor.Type :

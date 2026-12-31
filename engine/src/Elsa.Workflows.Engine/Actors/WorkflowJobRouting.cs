@@ -15,7 +15,8 @@ internal sealed class WorkflowJobRouting(IJobHandlers handlers, string scheduleT
         var routing = new WorkflowJobRouting(settings.Handlers, scheduleType, matchesSchedule);
         return new(settings.Tenants.Select(scope => scope.Tenant).ToArray(), scheduleType, routing.FindAsync,
             settings.JobsPerHost, settings.JobsPerWorkflow, settings.Handlers.CarriesWorkForItsStarter, queueChanged: settings.QueueChanged, offer: settings.Offer,
-            pools: settings.Pools, otherPools: settings.OtherPools, hostStopping: settings.HostStopping);
+            pools: settings.Pools, otherPools: settings.OtherPools, hostStopping: settings.HostStopping,
+            poolsByGroup: settings.PoolsByGroup);
     }
 
     internal async ValueTask<JobRoute?> FindAsync(JobCandidate job, CancellationToken token)

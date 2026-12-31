@@ -18,6 +18,8 @@ internal sealed partial class JobWorkers(IReadOnlyList<string> tenants, string? 
     /// <summary>The tenants whose jobs this host runs.</summary>
     internal IReadOnlyList<string> Tenants => tenants;
     internal Func<string, string, bool> CarriesWorkForItsStarter { get; init; } = (_, _) => false;
+    /// <summary>The pools for the jobs that name none, by the number of the partition group that their actor is in.</summary>
+    internal IReadOnlyDictionary<int, string>? PoolsByGroup { get; init; }
     /// <summary>Where the search for jobs starts. Hosts start at random partitions, so that they do not all compete for the same jobs.</summary>
     internal int? FirstPartition { get; init; }
 

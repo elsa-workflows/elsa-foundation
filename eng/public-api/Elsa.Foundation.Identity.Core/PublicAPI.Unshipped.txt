@@ -264,6 +264,13 @@ Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult.Principal.ini
 Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult.Succeeded.get -> bool
 Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult.Succeeded.init -> void
 Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult.TokenValidationResult(bool Succeeded, System.Security.Claims.ClaimsPrincipal? Principal = null, string? Failure = null) -> void
+Elsa.Foundation.Identity.Core.Authorization.AllowAnonymousOperationAttribute
+Elsa.Foundation.Identity.Core.Authorization.AllowAnonymousOperationAttribute.AllowAnonymousOperationAttribute() -> void
+Elsa.Foundation.Identity.Core.Authorization.AuthenticationRequiredException
+Elsa.Foundation.Identity.Core.Authorization.AuthenticationRequiredException.AuthenticationRequiredException() -> void
+Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>
+Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>.Status.get -> Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization
+Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>.Value.get -> T
 Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule
 Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule!
 Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule.ClaimMappingRule(string! Id, string! TenantId, string! Provider, string! MatchClaimType, string! MatchValue, System.Collections.Generic.IReadOnlySet<string!>! GrantRoles, System.Collections.Generic.IReadOnlySet<string!>! GrantPermissions, int Order, bool StopOnMatch) -> void
@@ -342,6 +349,8 @@ Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionStatus.Denie
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionStatus.Granted = 0 -> Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionStatus
 Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionStatus.Unsupported = 2 -> Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionStatus
 Elsa.Foundation.Identity.Core.Authorization.DefaultIdentityPermissionKeys
+Elsa.Foundation.Identity.Core.Authorization.GenerateTryAttribute
+Elsa.Foundation.Identity.Core.Authorization.GenerateTryAttribute.GenerateTryAttribute() -> void
 Elsa.Foundation.Identity.Core.Authorization.IClaimMappingRuleEvaluator
 Elsa.Foundation.Identity.Core.Authorization.IClaimMappingRuleEvaluator.Matches(System.Security.Claims.ClaimsPrincipal! principal, Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule! rule) -> bool
 Elsa.Foundation.Identity.Core.Authorization.IClaimsNormalizer
@@ -369,6 +378,11 @@ Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler
 Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler.EvaluateAsync(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult?>
 Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler.MayRestrictIndividualResources(string! permission) -> bool
 Elsa.Foundation.Identity.Core.Authorization.IdentityClaimTypes
+Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization
+Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization.AuthenticationRequired = 1 -> Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization
+Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization.Forbidden = 0 -> Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization
+Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization.Granted = 2 -> Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization
+Elsa.Foundation.Identity.Core.Authorization.OperationAuthorizationExtensions
 Elsa.Foundation.Identity.Core.Authorization.Permission
 Elsa.Foundation.Identity.Core.Authorization.Permission.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.Permission!
 Elsa.Foundation.Identity.Core.Authorization.Permission.Category.get -> string!
@@ -386,6 +400,8 @@ Elsa.Foundation.Identity.Core.Authorization.Permission.Key.init -> void
 Elsa.Foundation.Identity.Core.Authorization.Permission.OwnerId.get -> string!
 Elsa.Foundation.Identity.Core.Authorization.Permission.OwnerId.init -> void
 Elsa.Foundation.Identity.Core.Authorization.Permission.Permission(string! Key, string! DisplayName, string! Category, string! Description) -> void
+Elsa.Foundation.Identity.Core.Authorization.PermissionDeniedException
+Elsa.Foundation.Identity.Core.Authorization.PermissionDeniedException.PermissionDeniedException() -> void
 Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext
 Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.<Clone>$() -> Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext!
 Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.CancellationToken.get -> System.Threading.CancellationToken
@@ -438,8 +454,15 @@ Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
 Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode.All = 2 -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
 Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode.Any = 1 -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
 Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode.Single = 0 -> Elsa.Foundation.Identity.Core.Authorization.PermissionRequirementMode
+Elsa.Foundation.Identity.Core.Authorization.ProtectedServiceAttribute
+Elsa.Foundation.Identity.Core.Authorization.ProtectedServiceAttribute.Implementation.get -> System.Type!
+Elsa.Foundation.Identity.Core.Authorization.ProtectedServiceAttribute.Policy.get -> System.Type!
+Elsa.Foundation.Identity.Core.Authorization.ProtectedServiceAttribute.ProtectedServiceAttribute(System.Type! implementation, System.Type! policy) -> void
 Elsa.Foundation.Identity.Core.Authorization.ReplacementContractAttribute
 Elsa.Foundation.Identity.Core.Authorization.ReplacementContractAttribute.ReplacementContractAttribute() -> void
+Elsa.Foundation.Identity.Core.Authorization.RequiresPermissionAttribute
+Elsa.Foundation.Identity.Core.Authorization.RequiresPermissionAttribute.Permission.get -> string!
+Elsa.Foundation.Identity.Core.Authorization.RequiresPermissionAttribute.RequiresPermissionAttribute(string! permission) -> void
 Elsa.Foundation.Identity.Core.Iam.ApplicationRecord
 Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.<Clone>$() -> Elsa.Foundation.Identity.Core.Iam.ApplicationRecord!
 Elsa.Foundation.Identity.Core.Iam.ApplicationRecord.AllowedGrantTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
@@ -1191,6 +1214,8 @@ static Elsa.Foundation.Identity.Core.Authentication.TokenValidationRequest.opera
 static Elsa.Foundation.Identity.Core.Authentication.TokenValidationRequest.operator ==(Elsa.Foundation.Identity.Core.Authentication.TokenValidationRequest? left, Elsa.Foundation.Identity.Core.Authentication.TokenValidationRequest? right) -> bool
 static Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult.operator !=(Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult? left, Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult? right) -> bool
 static Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult.operator ==(Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult? left, Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult? right) -> bool
+static Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>.Granted(T value) -> Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>!
+static Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>.Rejected(Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization status) -> Elsa.Foundation.Identity.Core.Authorization.AuthorizationAttempt<T>!
 static Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule.operator !=(Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule? left, Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule.operator ==(Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule? left, Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.ClaimsNormalizationContext.operator !=(Elsa.Foundation.Identity.Core.Authorization.ClaimsNormalizationContext? left, Elsa.Foundation.Identity.Core.Authorization.ClaimsNormalizationContext? right) -> bool
@@ -1204,6 +1229,8 @@ static Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResul
 static Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult.Unsupported(string! failure) -> Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult!
 static Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult.operator !=(Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult? left, Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult.operator ==(Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult? left, Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult? right) -> bool
+static Elsa.Foundation.Identity.Core.Authorization.OperationAuthorizationExtensions.Demand(this Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization decision) -> void
+static Elsa.Foundation.Identity.Core.Authorization.OperationAuthorizationExtensions.IsGranted(this Elsa.Foundation.Identity.Core.Authorization.OperationAuthorization decision) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.Permission.operator !=(Elsa.Foundation.Identity.Core.Authorization.Permission? left, Elsa.Foundation.Identity.Core.Authorization.Permission? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.Permission.operator ==(Elsa.Foundation.Identity.Core.Authorization.Permission? left, Elsa.Foundation.Identity.Core.Authorization.Permission? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext.operator !=(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext? left, Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext? right) -> bool

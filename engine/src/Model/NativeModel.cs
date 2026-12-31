@@ -136,7 +136,7 @@ internal class NativeExecutionOptions
     /// <summary>Throws when too many attempts of a background activity were lost, by its type, its run and that number.</summary>
     internal Action<string, string, int>? RefuseLostJob { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
-    /// <summary>The worker pool for the jobs of a name, or null for the default pool.</summary>
+    /// <summary>The worker pool for the jobs of a name, or null for the pool of the run.</summary>
     internal Func<string, string?>? JobPool { get; init; }
     /// <summary>Whether too many jobs wait for a worker of a pool. A run then waits before it starts another background activity there.</summary>
     internal Func<string?, bool>? JobQueueIsFull { get; init; }

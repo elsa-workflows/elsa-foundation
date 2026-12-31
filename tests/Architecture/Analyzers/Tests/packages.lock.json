@@ -120,6 +120,9 @@
       "elsa.architecture.analyzers": {
         "type": "Project"
       },
+      "elsa.foundation.identity.core": {
+        "type": "Project"
+      },
       "Newtonsoft.Json": {
         "type": "CentralTransitive",
         "requested": "[13.0.4, )",

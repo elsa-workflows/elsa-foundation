@@ -206,11 +206,13 @@ pool, and say which pools a host is in:
 "JobPools": [ "reports" ]
 ```
 
+A [workload class](../workload-classes.md) can give the jobs of its workflows a pool with `JobPool`. A job's own `Pool` goes before it.
+
 A host runs the jobs of its own pools and no others, however much room it has. That also holds for a job that runs again, after a
 failure or because its host died. Without settings, every host and every job is in the pool `default`. A host with `JobPools` is in
 `default` only when it lists that name, so keep at least one host there: most jobs, and those of schedules, belong to it.
 
-- **Give every host the same `Pool` values.** The host that starts the job reads them, which is the one that owns the workflow at
+- **Give every host the same `Pool` and `JobPool` values.** The host that starts the job reads them, which is the one that owns the workflow at
   that moment. The pool is saved with the job. A change of the setting applies to new jobs.
 - **A job waits while no host of its pool runs.** It uses none of its workflow's slots, so the workflow's other jobs go on.
   `JobsPerWorkflow` counts the running jobs of all pools together.
@@ -219,8 +221,8 @@ failure or because its host died. Without settings, every host and every job is 
   a free worker could start: at least four for each one that runs, and at least four times its own `JobsPerHost`.
 - **A host reports a pool that stands still.** Each host whose workflows start jobs for a pool that it is not in logs a warning when
   that pool had jobs to start for a minute and none ran, and counts them in the metric `elsa.engine.jobs.stranded`.
-- **Empty a pool before you rename or remove it.** Its waiting jobs keep the old name. Point the `Pool` settings to the new pool
-  first, and take the last host out of the old one when no job waits there. No host reports a pool that its settings no longer name.
+- **Empty a pool before you rename or remove it.** Its waiting jobs keep the old name. Point the `Pool` and `JobPool` settings to the new pool
+  first, and take the last host out of the old one when no job waits or runs there. No host reports a pool that its settings no longer name.
 - **A pool is not a permission.** It decides where a job runs, not what it may do.
 
 Names have 1 to 64 letters, digits, dashes and underscores, and are not case-sensitive

@@ -27,7 +27,7 @@ internal static partial class NativeExecutableMapper
         if (selected is null)
             return $"{type} is not installed on this host. Install the package that provides version {version}, then try again.";
         var installed = selected.Descriptor;
-        if (installed.Version != version)
+        if (CompareVersions(selected, root) != 0)
             return $"This host runs {type} {installed.Version}, not the selected version {version}. Test version {installed.Version}, or install {version}.";
         return installed is { Kind: Elsa.Activities.ActivityKind.Leaf, SideEffects: Elsa.Activities.SideEffectProfile.ReplaySafe,
                 IsTrigger: false, Background: null } &&
