@@ -60,6 +60,8 @@ internal sealed class PendingScopes(int partitions, TimeSpan poll) : IDisposable
         }
     }
 
+    internal void Wake() => _wake.Signal();
+
     internal Task<SweepReason> WaitAsync(CancellationToken stop) => _wake.WaitAsync(stop);
 
     public void Dispose() => _wake.Dispose();

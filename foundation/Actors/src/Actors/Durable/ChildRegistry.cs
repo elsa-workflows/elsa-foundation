@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Elsa.Actors.Addressing;
 
@@ -5,6 +6,13 @@ namespace Elsa.Actors.Durable;
 
 internal static class ChildRegistry
 {
+    // A parent can hear of hundreds of children at once, and each of them is looked up in the same stored list.
+    // The key is the string object of the loaded row, so a new row has a new entry and an old one disappears with its row.
+    private static readonly ConditionalWeakTable<string, HashSet<CreationAddress>> Lookups = [];
+
+    internal static bool Contains(string? json, CreationAddress child) =>
+        json is not null && Lookups.GetValue(json, static json => [.. Read(json)]).Contains(child);
+
     internal static List<CreationAddress> Read(string? json)
     {
         if (json is null) return [];

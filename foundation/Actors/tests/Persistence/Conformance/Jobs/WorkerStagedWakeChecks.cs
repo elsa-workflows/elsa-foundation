@@ -56,7 +56,33 @@ public static partial class WorkerStagedWakeChecks
         Check(store.Pages.ToArray() is [7, 8, TailScope] or [8, 7, TailScope] && actor.Entries == 2,
             "one exact page per result and no callback for remote or repeated delivery");
         Check(errors.ToArray() is [LostStageReply], "only the expected staging acknowledgement is lost");
+        await CheckBacklogAsync(budget.Token);
         return 0;
+    }
+
+    // The periodic pass runs once here, so everything after the first page depends on reading on.
+    private static async Task CheckBacklogAsync(CancellationToken budget)
+    {
+        const int results = 100, failing = 30;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget);
+        var store = new Store(results);
+        var errors = new ConcurrentQueue<Exception>();
+        for (var i = 0; i < results; i++) store.Stage(Job(1, i.ToString("D3")));
+        // Between the others, and together more than a page: reading the first page again would never get past them.
+        for (var i = 0; i < failing; i++) store.Stage(Job(1, i.ToString("D3") + "-fails"));
+        var actor = new Actor();
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key);
+        var loop = CheckJobWorkers.For(Tenant, actor, (_, _) => ValueTask.FromResult(true)).RunAsync(store, adapter,
+            (grant, retention, token) => grant.Job.Key.EndsWith("-fails", StringComparison.Ordinal) ? throw new IOException("no answer") : store.AcceptAsync(grant, retention, token), 2,
+            _ => true, () => stop.IsCancellationRequested, errors.Enqueue, TimeSpan.FromHours(1), stop.Token);
+        try { await store.ResultsApplied.Task.WaitAsync(budget); }
+        finally
+        {
+            stop.Cancel();
+            await loop;
+        }
+        Check(errors.Count == failing && errors.All(error => error is IOException),
+            "the results behind a page of failing ones apply without another periodic pass");
     }
 
     private static WorkerJobIdentity Job(int scope, string key) => new(Tenant, scope, key, 1, key, 0);
@@ -69,7 +95,7 @@ public static partial class WorkerStagedWakeChecks
 
     private sealed class LostStageReply : IOException;
 
-    private sealed class Store : IWorkerJobStore
+    private sealed class Store(int results = 3) : IWorkerJobStore
     {
         public Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token) =>
             Task.FromResult(new WorkerJobCount(0, 0));
@@ -91,7 +117,8 @@ public static partial class WorkerStagedWakeChecks
         internal ConcurrentQueue<(WorkerJobIdentity Job, int Scans)> Applications { get; } = new();
         public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value);
 
-        internal void StageRemote() => _staged.TryAdd(Remote, Grant(Remote, "remote-worker"));
+        internal void StageRemote() => Stage(Remote);
+        internal void Stage(WorkerJobIdentity job) => _staged.TryAdd(job, Grant(job, "remote-worker"));
 
         public async Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token)
         {
@@ -140,14 +167,16 @@ public static partial class WorkerStagedWakeChecks
             WorkerJobIdentity? after, int limit, CancellationToken token)
         {
             Pages.Enqueue(partition);
-            return Task.FromResult(new StagedWorkerCompletionPage(_staged.Values.Where(grant => grant.Job.Partition == partition).ToArray(), null));
+            var grants = _staged.Values.Where(grant => grant.Job.Partition == partition &&
+                    (after is null || string.CompareOrdinal(grant.Job.Key, after.Key) > 0)).OrderBy(grant => grant.Job.Key, StringComparer.Ordinal).ToArray();
+            return Task.FromResult(new StagedWorkerCompletionPage(grants.Take(limit).ToArray(), grants.Length > limit ? grants[limit - 1].Job : null));
         }
 
         internal Task<WorkerResultDisposition> AcceptAsync(WorkerJobGrant grant, TimeSpan retention, CancellationToken token)
         {
             if (!_staged.TryRemove(new KeyValuePair<WorkerJobIdentity, WorkerJobGrant>(grant.Job, grant))) throw Unexpected();
             Applications.Enqueue((grant.Job, Volatile.Read(ref _scans)));
-            if (Applications.Count == 3) ResultsApplied.TrySetResult();
+            if (Applications.Count == results) ResultsApplied.TrySetResult();
             return Task.FromResult(WorkerResultDisposition.Accepted);
         }
 

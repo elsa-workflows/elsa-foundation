@@ -29,6 +29,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private TaskCompletionSource? _drainBeat; // set while the node's job drain keeps ownership: a heartbeat answer wakes it
     private const long MaxPendingInlineRootBytes = 64 * 1024 * 1024;
     private const int InlineRootCaptureOverheadBytes = 8 * 1024;
+    // In characters. An actor that commits after each step keeps the results that it has not used yet in its state, and writes them with every commit.
+    private const int MaxChildResultsInTurn = 64 * 1024;
     private readonly ConcurrentQueue<(long Generation, Message Creator)> _inlineStarts = new();
     private long _lastReceivedJob; // owner-side observation order of the latest result moved into an inbox
 
@@ -1777,6 +1779,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             inputs = inputs.OrderBy(item => item, Comparer<Delivery>.Create((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot)));
         if (control is not null && !onTrial && !cohortFirst) inputs = inputs.Append(control);
         var selectedOnly = false;
+        var childResults = 0;
         foreach (var item in inputs)
         {
             if (selectedOnly && !TrialItems.Contains(item)) continue;
@@ -1813,6 +1816,13 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                 // could never end.
                 if (due.TrueForAll(i => i.Held)) due = [item];
                 break;
+            }
+            // Held results always go along: a held message would wait for ever behind the limit.
+            if (item is { Held: false, Message.Kind: Kinds.ChildFinished })
+            {
+                var size = item.Message.Payload?.Length ?? 0;
+                if (childResults > 0 && childResults + size > MaxChildResultsInTurn) break;
+                childResults += size;
             }
             due.Add(item);
         }
