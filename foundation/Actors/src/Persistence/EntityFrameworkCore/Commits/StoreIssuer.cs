@@ -22,6 +22,21 @@ internal static class StoreIssuer
     }
 
     /// <summary>
+    /// Adds the partitions of the groups up to <paramref name="group"/> that the store doesn't have yet, under the installer's marker lock and
+    /// transaction. Nothing removes a group: other hosts may still use it, and work may wait in it.
+    /// </summary>
+    internal static async Task AddGroupsAsync(ActorDb db, EngineDialect dialect, int ordinary, int group, CancellationToken token)
+    {
+        if (group == 0) return;
+        if (group > (dialect.HasPartitionGroups ? PartitionGroups.RoomBehind(ordinary) : 0))
+            throw new NotSupportedException("This database has no room for that many partition groups.");
+        var installed = await db.Partitions.CountAsync(token);
+        db.Partitions.AddRange(Enumerable.Range(installed, Math.Max(0, PartitionGroups.Total(ordinary, group) - installed))
+            .Select(id => new PartitionEntity { Id = id }));
+        await db.SaveChangesAsync(token);
+    }
+
+    /// <summary>
     /// Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>, with whole groups behind them
     /// (<see cref="PartitionGroups"/>) where the database can have them.
     /// </summary>

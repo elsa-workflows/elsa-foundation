@@ -128,7 +128,7 @@ public static class InlineMemoryChecks
         var leftName = ForPartition("left", 0);
         var rightName = ForPartition("right", 1);
         var approved = Creator(pure).Start! with { Creation = null };
-        Check(bounded.TryPlaceQualifiedInlineStart("changed-input", approved, capture(pure), null,
+        Check(bounded.TryPlaceQualifiedInlineStart(0, "changed-input", approved, capture(pure), null,
                 pressure, target => Creator(pure, input: "{}", address: target)) is null &&
             bounded.QueuedInlineRootCount == 0,
             "placement cannot swap the input after the exact creator spec is validated");
@@ -191,7 +191,7 @@ public static class InlineMemoryChecks
         {
             var material = capture(selected);
             var spec = Creator(selected, input: input).Start! with { Creation = null };
-            return bounded.TryPlaceQualifiedInlineStart(name, spec, material, null, pressure,
+            return bounded.TryPlaceQualifiedInlineStart(0, name, spec, material, null, pressure,
                 target => Creator(selected, input: spec.Input, address: target)) ??
                 throw new InvalidOperationException("The owner could not place a qualified creator.");
         }
@@ -225,7 +225,7 @@ public static class InlineMemoryChecks
             ?? throw new InvalidOperationException("The test owner could not queue its qualified creator.");
         // The name chooses among the partitions the owner holds, so the creator must already be addressed to that one.
         Task<InlineRootResult>? TryQueue(Worker owner, Message creator, object material) =>
-            owner.TryPlaceQualifiedInlineStart(NameOf(creator.Target), creator.Start! with { Creation = null }, material, null, null, target =>
+            owner.TryPlaceQualifiedInlineStart(0, NameOf(creator.Target), creator.Start! with { Creation = null }, material, null, null, target =>
                 target == creator.Target ? creator : throw new InvalidOperationException($"The owner placed the start at {target.Id}, not at {creator.Target.Id}."))?.Receipt;
         static string NameOf(InstanceRef target) => target.Id[(target.Id.IndexOf('/') + 1)..];
     }

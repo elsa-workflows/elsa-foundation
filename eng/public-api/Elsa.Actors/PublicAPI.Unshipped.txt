@@ -608,7 +608,7 @@
 [ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.PublishAsync(Elsa.Actors.Durable.HeldRootRequest! request, string! key, string? payload, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.HeldRootAdmission>!
 [ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.ReadClockAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<long>
 [ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.ReadStatusAsync(string! tenant, string! reference, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorStatus?>
-[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.RequireRoomForStart(string! tenant) -> void
+[ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.RequireRoomForStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> void
 [ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.SendAsync(Elsa.Actors.Durable.HeldRootRequest! request, string! reference, string! kind, string? payload, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Durable.HeldRootAdmission>!
 [ELSAEXP001]Elsa.Actors.Durable.IHeldRootAdmission.StartAsync(Elsa.Actors.Durable.HeldRootRequest! request, Elsa.Actors.Durable.StartSpec! spec, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<string?>!
 [ELSAEXP001]Elsa.Actors.Durable.IReplyTransport
@@ -867,14 +867,16 @@
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.RequireCapacity() -> void
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Attempt.RolledBack() -> void
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.Begin(string! tenant, Elsa.Actors.Durable.RootAdmissionKind kind) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
-[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.BeginStart(string! tenant) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.BeginStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.BeginTriggeredStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> Elsa.Actors.Durable.RootAdmissionPressure.Attempt!
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.LogTo(Microsoft.Extensions.Logging.ILogger! logger) -> void
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RefreshOnDemand(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! read) -> void
-[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RequireRoomForStart(string! tenant) -> void
+[ELSAEXP001]Elsa.Actors.Durable.RootAdmissionPressure.RequireRoomForStart(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> void
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused.Admission.get -> Elsa.Actors.Core.Admission!
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused.Reply.get -> Elsa.Actors.Core.Reply!
 [ELSAEXP001]Elsa.Actors.Durable.RootAdmissionRefused.RootAdmissionRefused(Elsa.Actors.Core.RefusalReason reason, System.TimeSpan? retryAfter, Elsa.Actors.Core.ActorRef? actor = null) -> void
+[ELSAEXP001]Elsa.Actors.Durable.SelectStartGroup
 [ELSAEXP001]Elsa.Actors.Durable.StartLabels
 [ELSAEXP001]Elsa.Actors.Durable.StartSpec
 [ELSAEXP001]Elsa.Actors.Durable.StartSpec.<Clone>$() -> Elsa.Actors.Durable.StartSpec!
@@ -1078,6 +1080,17 @@
 [ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Position.get -> long
 [ELSAEXP001]Elsa.Actors.Ownership.PartitionFence.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Partitions.Defaults
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.<Clone>$() -> Elsa.Actors.Partitions.PartitionGroup!
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Deconstruct(out int Number, out string! Name, out int Owners) -> void
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Equals(Elsa.Actors.Partitions.PartitionGroup? other) -> bool
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Name.get -> string!
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Name.init -> void
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Number.get -> int
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Number.init -> void
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Owners.get -> int
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.Owners.init -> void
+[ELSAEXP001]Elsa.Actors.Partitions.PartitionGroup.PartitionGroup(int Number, string! Name, int Owners) -> void
 [ELSAEXP001]Elsa.Actors.Storage.DurableKeyJson
 [ELSAEXP001]Elsa.Actors.Storage.DurableKeyJson.DurableKeyJson() -> void
 [ELSAEXP001]Elsa.Actors.Storage.Failure
@@ -1129,6 +1142,7 @@
 [ELSAEXP001]const Elsa.Actors.Durable.StoredState.Identity = "!engine-state/2:identity-only" -> string!
 [ELSAEXP001]const Elsa.Actors.Durable.StoredState.MetadataIdentity = "!engine-state/2:identity-metadata" -> string!
 [ELSAEXP001]const Elsa.Actors.Partitions.Defaults.ServerPartitions = 1024 -> int
+[ELSAEXP001]const Elsa.Actors.Partitions.PartitionGroup.HighestNumber = 4 -> int
 [ELSAEXP001]const Elsa.Actors.Storage.InboxKey.ChildCreatorScope = 9223372036854775807 -> long
 [ELSAEXP001]const Elsa.Actors.Storage.InboxKey.EventCreatorScope = -3 -> long
 [ELSAEXP001]const Elsa.Actors.Storage.InboxKey.EventDeliveryScope = -2 -> long
@@ -1277,6 +1291,9 @@
 [ELSAEXP001]override Elsa.Actors.Ownership.PartitionFence.Equals(object? obj) -> bool
 [ELSAEXP001]override Elsa.Actors.Ownership.PartitionFence.GetHashCode() -> int
 [ELSAEXP001]override Elsa.Actors.Ownership.PartitionFence.ToString() -> string!
+[ELSAEXP001]override Elsa.Actors.Partitions.PartitionGroup.Equals(object? obj) -> bool
+[ELSAEXP001]override Elsa.Actors.Partitions.PartitionGroup.GetHashCode() -> int
+[ELSAEXP001]override Elsa.Actors.Partitions.PartitionGroup.ToString() -> string!
 [ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
 [ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
 [ELSAEXP001]override Elsa.Actors.Storage.DurableKeyJson.Write(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
@@ -1431,7 +1448,7 @@
 [ELSAEXP001]static Elsa.Actors.Durable.Reply.operator ==(Elsa.Actors.Durable.Reply? left, Elsa.Actors.Durable.Reply? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Durable.ReplyTo.Of(string! node, string! request, long deadline, bool beforeCommit = false) -> string!
 [ELSAEXP001]static Elsa.Actors.Durable.ReplyTo.Parse(string! address) -> (string! Node, string! Request, long Deadline, bool BeforeCommit)
-[ELSAEXP001]static Elsa.Actors.Durable.RootAdmissionPressure.CreateDefault(int tenantRequestsPerSecond = 1000, System.TimeProvider? timeProvider = null) -> Elsa.Actors.Durable.RootAdmissionPressure!
+[ELSAEXP001]static Elsa.Actors.Durable.RootAdmissionPressure.CreateDefault(int tenantRequestsPerSecond = 1000, System.TimeProvider? timeProvider = null, Elsa.Actors.Durable.SelectStartGroup? selectGroup = null, System.Collections.Generic.IReadOnlyList<Elsa.Actors.Partitions.PartitionGroup!>? groups = null) -> Elsa.Actors.Durable.RootAdmissionPressure!
 [ELSAEXP001]static Elsa.Actors.Durable.RootAdmissionPressure.Operator(string! kind) -> Elsa.Actors.Durable.RootAdmissionKind
 [ELSAEXP001]static Elsa.Actors.Durable.StartLabels.Encode(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? labels) -> string?
 [ELSAEXP001]static Elsa.Actors.Durable.StartLabels.Executable(Elsa.Actors.Durable.StartSpec? spec) -> string?
@@ -1470,6 +1487,8 @@
 [ELSAEXP001]static Elsa.Actors.Ownership.OwnedLease.operator ==(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Ownership.PartitionFence.operator !=(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Ownership.PartitionFence.operator ==(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Partitions.PartitionGroup.operator !=(Elsa.Actors.Partitions.PartitionGroup? left, Elsa.Actors.Partitions.PartitionGroup? right) -> bool
+[ELSAEXP001]static Elsa.Actors.Partitions.PartitionGroup.operator ==(Elsa.Actors.Partitions.PartitionGroup? left, Elsa.Actors.Partitions.PartitionGroup? right) -> bool
 [ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.CodeUnits(string! value) -> byte[]!
 [ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.FromCodeUnits(byte[]! bytes) -> string!
 [ELSAEXP001]static Elsa.Actors.Storage.DurableKeyJson.HasUnpairedSurrogate(string! value) -> bool
@@ -1490,6 +1509,7 @@
 [ELSAEXP001]virtual Elsa.Actors.Admissions.ProtectChildBirthsAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Admissions.PendingChildBirth!>! births, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Admissions.ChildBirthProtectionOutcome>
 [ELSAEXP001]virtual Elsa.Actors.Admissions.ProtectInlineCommitAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Admissions.PendingRootStart!>! starts, System.Func<Elsa.Actors.Admissions.SharedStoreTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! write, System.Func<bool>! canCommit, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<bool>
 [ELSAEXP001]virtual Elsa.Actors.Admissions.ProtectRootStartAsync.Invoke(Elsa.Actors.Admissions.PendingRootStart! start, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+[ELSAEXP001]virtual Elsa.Actors.Durable.SelectStartGroup.Invoke(string! tenant, Elsa.Actors.Durable.StartSpec! start) -> int
 ~[ELSAEXP001]override Elsa.Actors.Addressing.InstanceRef.Equals(object obj) -> bool
 ~[ELSAEXP001]override Elsa.Actors.Admissions.InlineHeldStartOutcome.Equals(object obj) -> bool
 ~[ELSAEXP001]override Elsa.Actors.Admissions.InlineHeldStartOutcome.ToString() -> string

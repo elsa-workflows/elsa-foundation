@@ -19,9 +19,12 @@ public static class PressureFixture
     public static TimeSpan SampleInterval(this RootAdmissionPressure pressure) => pressure.Backlog.SampleInterval;
     public static void RefreshBacklog(this RootAdmissionPressure pressure, IReadOnlyDictionary<int, int> estimates) => pressure.Refresh(estimates);
 
+    public static RootAdmissionPressure.Attempt BeginStart(this RootAdmissionPressure pressure, string tenant) =>
+        pressure.BeginStart(tenant, new StartSpec("workflow", "one"));
+
     public static void RequireInlineStart(this RootAdmissionPressure pressure, string tenant)
     {
-        using var attempt = pressure.BeginInlineStart(tenant);
+        using var attempt = pressure.BeginInlineStart(tenant, group: 0);
         attempt.RequireInlineStart();
     }
 

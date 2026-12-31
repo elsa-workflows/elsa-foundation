@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using Elsa.Actors.Metrics;
+using Elsa.Actors.Partitions;
 using Microsoft.Extensions.Logging;
 using Contract = Elsa.Actors.Core;
 
@@ -26,8 +27,10 @@ namespace Elsa.Actors.Durable;
 /// so few says nothing. Once it is on, only a short wait takes it off.
 /// </para>
 /// <para>
-/// The owners of one host are judged together. They share its processor and its connections, and a caller that is refused
-/// by one of them and tries again reaches another. Other hosts learn at each heartbeat how long a start would wait here
+/// The owners of one host that serve the same partitions are judged together: those of the ordinary partitions, and those of each
+/// group (<see cref="PartitionGroups"/>). A caller that is refused by one of them and tries again reaches another. A group that is
+/// behind holds back no other starts. When an owner of the ordinary partitions has taken over a group that nobody serves, the
+/// starts that wait there count for that owner, because it does work on them. Other hosts learn at each heartbeat how long a start would wait here
 /// (<see cref="ToPublish"/>), and this host learns which partitions belong to hosts that are behind (<see cref="Elsewhere"/>).
 /// </para>
 /// <para>
@@ -36,11 +39,13 @@ namespace Elsa.Actors.Durable;
 /// The caller decides which starts these apply to: only those that somebody outside the engine asks for.
 /// </para>
 /// </summary>
-internal sealed class StartBrake(TimeProvider clock)
+/// <param name="groups">The partition groups that the metrics and the log give a name.</param>
+internal sealed class StartBrake(TimeProvider clock, IReadOnlyList<PartitionGroup>? groups = null)
 {
     private sealed class Owner(string node)
     {
         internal string Node => node;
+        internal int Group { get; } = PartitionGroups.ServedBy(node);
         internal int Waiting;                               // the stored starts that wait for it
         internal long Heard;                                // when it last told of its work, or when starts began to wait for it, if that is later
         internal double PerSecond;                          // its pace; 0 before it has measured one
@@ -52,10 +57,8 @@ internal sealed class StartBrake(TimeProvider clock)
 
     /// <summary>What the store said last about where a start can go.</summary>
     /// <param name="Elsewhere">The partitions of owners on other hosts that are behind.</param>
-    /// <param name="CountWithLocal">How many partitions those are together with the ones that this host's owners hold. The two come
-    /// from reads at different times, so after a partition changed hands both may name it: it counts once.</param>
-    /// <param name="Partitions">How many ordinary partitions the store has, the only ones that a start goes to; 0 before the first heartbeat.</param>
-    private sealed record Closed(IReadOnlySet<int> Elsewhere, int CountWithLocal, int Partitions);
+    /// <param name="Partitions">How many ordinary partitions the store has; 0 before the first heartbeat.</param>
+    private sealed record Closed(IReadOnlySet<int> Elsewhere, int Partitions);
 
     private static readonly IReadOnlySet<int> None = new HashSet<int>();
     private static readonly TimeSpan On = TimeSpan.FromSeconds(5);          // a host is behind once a new start would wait this long,
@@ -73,16 +76,24 @@ internal sealed class StartBrake(TimeProvider clock)
 
     private readonly object _sync = new();
     private Owner[] _owners = [];
-    private int _behindMs;          // how long a start would wait on this host while it is behind; 0 while it keeps up
-    private Closed _closed = new(None, 0, 0);
+    private readonly int[] _behindMs = new int[PartitionGroups.Most + 1];   // per group, how long a start would wait on this host while it is behind; 0 while it keeps up
+    private Closed _closed = new(None, 0);
+    private bool[] _full = new bool[PartitionGroups.Most + 1];              // per group, whether every partition has an owner that is behind
 
-    /// <summary>Called when this host falls behind (true) or has caught up (false), with how long a start would wait on it.</summary>
-    internal Action<bool, TimeSpan>? Changed { get; set; }
+    /// <summary>
+    /// Called when this host falls behind with a group (true) or has caught up (false), with how long a start would wait. Group 0 is
+    /// the ordinary partitions.
+    /// </summary>
+    internal Action<int, bool, TimeSpan>? Changed { get; set; }
 
     /// <summary>Tells an operator through <paramref name="logger"/> when this host falls behind and when it has caught up.</summary>
-    internal void LogTo(ILogger logger) => Changed = (behind, wait) =>
+    internal void LogTo(ILogger logger) => Changed = (group, behind, wait) =>
     {
-        if (behind)
+        if (group > 0 && behind)
+            logger.LogWarning("A new workflow of class {WorkloadClass} would wait {Wait} on this host before it begins. Until the host has " +
+                "caught up, new starts of that class are refused as NodeBusy. Other starts are not held back.", NameOf(group), wait);
+        else if (group > 0) logger.LogInformation("This host has caught up with class {WorkloadClass}. It takes new starts of it again.", NameOf(group));
+        else if (behind)
             logger.LogWarning("A new workflow would wait {Wait} on this host before it begins. Until the host has caught up, new starts for it " +
                 "are refused as NodeBusy. Timers, schedules, events and running workflows are not held back.", wait);
         else logger.LogInformation("This host has caught up. It takes new workflow starts again.");
@@ -91,43 +102,35 @@ internal sealed class StartBrake(TimeProvider clock)
     /// <summary>The owners on this host that the brake knows.</summary>
     internal IReadOnlyList<string> LocalNodes => [.. Volatile.Read(ref _owners).Select(owner => owner.Node)];
 
-    /// <summary>Whether this host is behind.</summary>
-    internal bool IsBehind => Volatile.Read(ref _behindMs) > 0;
+    /// <summary>Whether this host is behind with <paramref name="group"/>. Group 0 is the ordinary partitions.</summary>
+    internal bool IsBehind(int group = 0) => Volatile.Read(ref _behindMs[group]) > 0;
 
-    /// <summary>Whether the owner of <paramref name="partition"/> is on a host that is behind.</summary>
+    /// <summary>Whether the owner of <paramref name="partition"/> is behind, on this host or another.</summary>
     internal bool IsBehindAt(int partition) =>
-        Volatile.Read(ref _closed).Elsewhere.Contains(partition) || IsBehind && Holder(partition) is not null;
+        Volatile.Read(ref _closed).Elsewhere.Contains(partition) || Holder(partition) is { } owner && IsBehind(owner.Group);
 
-    /// <summary>Whether every partition has an owner on a host that is behind, so that a new start has nowhere to go.</summary>
-    internal bool IsBehindEverywhere
-    {
-        get
-        {
-            var closed = Volatile.Read(ref _closed);
-            var behind = IsBehind ? closed.CountWithLocal : closed.Elsewhere.Count;
-            return behind > 0 && behind >= closed.Partitions;
-        }
-    }
+    /// <summary>Whether every partition of <paramref name="group"/> has an owner that is behind, so that a new start has nowhere to go.</summary>
+    internal bool IsBehindEverywhere(int group = 0) => Volatile.Read(ref _full)[group];
 
-    /// <summary>Refuses a start on arrival when no partition could take it.</summary>
-    internal void RequireRoom()
+    /// <summary>Refuses a start on arrival when no partition of <paramref name="group"/> could take it.</summary>
+    internal void RequireRoom(int group = 0)
     {
-        if (IsBehindEverywhere) throw Refused("arrival");
+        if (IsBehindEverywhere(group)) throw Refused("arrival", group);
     }
 
     /// <summary>
-    /// Refuses a start that goes to <paramref name="partition"/> when the host of its owner is behind. It is not moved to
-    /// another partition: the hosts that keep up would then get every start.
+    /// Refuses a start that goes to <paramref name="partition"/> when its owner is behind. It is not moved to another partition: the
+    /// hosts that keep up would then get every start.
     /// </summary>
     internal void RequireRoomAt(int partition)
     {
-        if (IsBehindAt(partition)) throw Refused("placement");
+        if (IsBehindAt(partition)) throw Refused("placement", PartitionGroups.Of(partition, Volatile.Read(ref _closed).Partitions));
     }
 
-    /// <summary>Refuses a start that would run in this host's memory when this host is behind.</summary>
-    internal void RequireRoomHere()
+    /// <summary>Refuses a start that an owner of <paramref name="group"/> on this host would run in memory when those owners are behind.</summary>
+    internal void RequireRoomHere(int group = 0)
     {
-        if (IsBehind) throw Refused("arrival");
+        if (IsBehind(group)) throw Refused("arrival", group);
     }
 
     /// <summary>Counts a start that this host stored in <paramref name="partition"/>, if one of its own owners holds that.</summary>
@@ -135,7 +138,7 @@ internal sealed class StartBrake(TimeProvider clock)
     {
         if (Holder(partition) is not { } owner) return;
         lock (_sync) SetWaiting(owner, owner.Waiting + 1);
-        Judge();
+        Judge(owner.Group);
     }
 
     /// <summary>
@@ -163,7 +166,7 @@ internal sealed class StartBrake(TimeProvider clock)
             owner.Waiting = Math.Max(0, owner.Waiting - starts);
             owner.Heard = clock.GetTimestamp();
         }
-        Judge();
+        Judge(owner.Group);
     }
 
     /// <summary>
@@ -174,7 +177,7 @@ internal sealed class StartBrake(TimeProvider clock)
     internal int? ToPublish(string node)
     {
         var owner = Local(node);
-        var wait = Volatile.Read(ref _behindMs);
+        var wait = Volatile.Read(ref _behindMs[owner.Group]);
         if (wait == Volatile.Read(ref owner.Published)) return null;
         Volatile.Write(ref owner.Published, Unknown);
         return wait;
@@ -193,13 +196,12 @@ internal sealed class StartBrake(TimeProvider clock)
         lock (_sync)
         {
             Volatile.Write(ref owner.Partitions, owned);
-            var closed = _closed;
-            Volatile.Write(ref _closed, ClosedNow(closed.Elsewhere, closed.Partitions));
+            FindFullGroups();
             SetWaiting(owner, waiting);
             // An owner that holds nothing begins nothing. Its last pace must not count for the host.
             if (owned.Count == 0) (owner.PerSecond, owner.Worked, owner.Begun) = (0, TimeSpan.Zero, 0);
         }
-        Judge();
+        Judge(owner.Group);
     }
 
     /// <summary>Takes in what the store knew of the other hosts.</summary>
@@ -207,27 +209,54 @@ internal sealed class StartBrake(TimeProvider clock)
     /// <param name="partitions">How many ordinary partitions the store has.</param>
     internal void Elsewhere(IReadOnlySet<int> behind, int partitions)
     {
-        lock (_sync) Volatile.Write(ref _closed, ClosedNow(behind, partitions));
+        lock (_sync)
+        {
+            Volatile.Write(ref _closed, new(behind, partitions));
+            FindFullGroups();
+        }
     }
 
-    /// <summary>Under _sync.</summary>
-    private Closed ClosedNow(IReadOnlySet<int> elsewhere, int partitions)
+    /// <summary>Under _sync, after a change to which partitions have an owner that is behind.</summary>
+    private void FindFullGroups()
     {
-        var all = new HashSet<int>(elsewhere);
-        foreach (var owner in _owners) all.UnionWith(owner.Partitions);
-        return new(elsewhere, all.Count(partition => partition < partitions), partitions);
+        var (elsewhere, partitions) = _closed;
+        // What other hosts and this host's owners hold comes from reads at different times, so after a partition changed hands both may name it: it counts once.
+        var closed = new HashSet<int>(elsewhere);
+        foreach (var owner in _owners)
+            if (_behindMs[owner.Group] > 0) closed.UnionWith(owner.Partitions);
+        var full = new bool[_full.Length];
+        if (partitions > 0)
+            for (var group = 0; group < full.Length; group++)
+            {
+                var range = PartitionGroups.Range(group, partitions);
+                full[group] = closed.Count(range.Contains) == range.Count;
+            }
+        Volatile.Write(ref _full, full);
     }
 
     /// <summary>The refusal of a start that would wait too long. Its caller may try again in a second.</summary>
     /// <param name="at">Where it was refused, for the metric: on arrival, or once it had a partition.</param>
-    private static RootAdmissionRefused Refused(string at)
+    /// <param name="group">The group that it was for.</param>
+    private RootAdmissionRefused Refused(string at, int group)
     {
-        EngineMetrics.Add(Refusals, 1, new("at", at));
+        EngineMetrics.Add(Refusals, 1, [new("at", at), .. Of(group)]);
         return new(Contract.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
     }
 
-    /// <summary>Says again whether the host is behind, after a change to what waits or to its pace.</summary>
-    private void Judge()
+    /// <summary>What tells the metrics of a group apart. Those of the ordinary partitions have no such tag.</summary>
+    private KeyValuePair<string, object?>[] Of(int group) => NameOf(group) is { } name ? [new(EngineMetrics.WorkloadClass, name)] : [];
+
+    internal bool NamesGroups => groups is { Count: > 0 };
+
+    /// <summary>The name of <paramref name="group"/>, or null for the ordinary partitions. A host that takes over a group which it doesn't know has only its number.</summary>
+    internal string? NameOf(int group) => group == 0 ? null : NameOfGroup(group);
+
+    // Apart, because the search allocates, also when nothing calls it, and a host without groups asks at every start.
+    private string NameOfGroup(int group) =>
+        groups?.FirstOrDefault(known => known.Number == group)?.Name ?? FormattableString.Invariant($"group-{group}");
+
+    /// <summary>Says again whether the host is behind with <paramref name="group"/>, after a change to what waits for its owners or to their pace.</summary>
+    private void Judge(int group)
     {
         var waiting = 0;
         bool was, behind;
@@ -237,6 +266,7 @@ internal sealed class StartBrake(TimeProvider clock)
             var (perSecond, silence) = (0d, TimeSpan.Zero);
             foreach (var owner in _owners)
             {
+                if (owner.Group != group) continue;
                 waiting += owner.Waiting;
                 perSecond += owner.PerSecond;
                 if (owner.Waiting > 0 && clock.GetElapsedTime(owner.Heard) is var silent && silent > silence) silence = silent;
@@ -244,15 +274,16 @@ internal sealed class StartBrake(TimeProvider clock)
             // A start waits for those before it at the host's pace, and at least for as long as an owner has been silent.
             var seconds = Math.Max(perSecond == 0 ? 0 : waiting / perSecond, silence.TotalSeconds);
             wait = seconds < Longest.TotalSeconds ? TimeSpan.FromSeconds(seconds) : Longest;
-            was = _behindMs > 0;
+            was = _behindMs[group] > 0;
             // Few waiting starts are no backlog, however slow the host, so they never put the brake on. Once it is on, only a short wait
             // takes it off: with the number as a second lower level, a slow host would go on and off with every start.
             behind = waiting >= Fewest && wait >= On || was && wait > Off;
-            Volatile.Write(ref _behindMs, behind ? (int)wait.TotalMilliseconds : 0);
+            Volatile.Write(ref _behindMs[group], behind ? (int)wait.TotalMilliseconds : 0);
+            if (behind != was) FindFullGroups();
         }
-        EngineMetrics.Record(Wait, (long)wait.TotalMilliseconds);
-        EngineMetrics.Record(Waiting, waiting);
-        if (behind != was) Changed?.Invoke(behind, wait);
+        EngineMetrics.Record(Wait, (long)wait.TotalMilliseconds, Of(group));
+        EngineMetrics.Record(Waiting, waiting, Of(group));
+        if (behind != was) Changed?.Invoke(group, behind, wait);
     }
 
     /// <summary>Sets how many starts wait for <paramref name="owner"/>. Its silence counts from when the first of them began to wait.</summary>

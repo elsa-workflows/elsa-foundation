@@ -18,7 +18,7 @@ internal sealed partial class EfStore
         var committed = await CommitAsync(batch with { HandOver = false, Trial = [], Turns = [], PublicationReservation = null },
             work, sentAt, token);
         if (committed.Landed && work.Command is FailPublishedEvent { IsLast: false })
-            EngineMetrics.Add(EngineMetrics.EventTicketFailures, 1, new("kind", "publish"));
+            EngineMetrics.Add(EngineMetrics.EventTicketFailures, 1, [new("kind", "publish")]);
         return committed;
     }
 

@@ -1,5 +1,6 @@
 using Elsa.Actors.Admissions;
 using Elsa.Actors.Durable;
+using Elsa.Actors.Partitions;
 using JobWorkerSettings = Elsa.Workflows.Engine.Durable.JobWorkerSettings;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
@@ -37,6 +38,15 @@ public interface IEngineStoreProvider
 public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope,
     int TenantRequestsPerSecond)
 {
+    /// <summary>
+    /// The partition groups that this host serves beside the ordinary partitions. A store of several hosts gets their partitions when it is
+    /// prepared; a store of one host ignores groups.
+    /// </summary>
+    public IReadOnlyList<PartitionGroup> Groups { get; init; } = [];
+
+    /// <summary>Says in which of the <see cref="Groups"/> a start runs. Without it every start goes to the ordinary partitions.</summary>
+    public SelectStartGroup? SelectGroup { get; init; }
+
     internal void RequireOwner(EngineOwnerSettings settings)
     {
         // JobWorkers routes by schedule key even on a host that does not start a schedule actor.

@@ -25,15 +25,15 @@ internal static class StartBrakeChecks
     {
         var brake = New();
         brake.Counted("a", Left, 100_000);
-        check(!brake.IsBehind, "a host that has not measured its pace is not behind, whatever waits for it");
+        check(!brake.IsBehind(), "a host that has not measured its pace is not behind, whatever waits for it");
         brake.Worked("a", Second / 2, 5);
-        check(!brake.IsBehind, "half a second of work is no measurement");
+        check(!brake.IsBehind(), "half a second of work is no measurement");
 
         var idle = New();
         idle.Counted("a", Left, 0);
         idle.Worked("a", Second, 10);
         idle.Counted("a", Left, 1_000);
-        check(!idle.IsBehind, "work on starts that did not wait says nothing about the pace");
+        check(!idle.IsBehind(), "work on starts that did not wait says nothing about the pace");
 
         brake = Paced(100);
         brake.Counted("a", Left, 1_000);
@@ -56,34 +56,34 @@ internal static class StartBrakeChecks
         quiet.Counted("a", Left, 0);
         quiet.Worked("a", TimeSpan.FromMinutes(1), 0);
         quiet.Counted("a", Left, 500);
-        check(quiet.IsBehind, "a quiet host keeps the pace that it measured last");
+        check(quiet.IsBehind(), "a quiet host keeps the pace that it measured last");
     }
 
     private static void Levels(Action<bool, string> check)
     {
         var changes = new List<(bool Behind, TimeSpan Wait)>();
         var brake = Paced(100);
-        brake.Changed = (behind, wait) => changes.Add((behind, wait));
+        brake.Changed = (_, behind, wait) => changes.Add((behind, wait));
         brake.Counted("a", Left, 499);
-        check(!brake.IsBehind, "a wait under the upper level leaves the host as it was");
+        check(!brake.IsBehind(), "a wait under the upper level leaves the host as it was");
         brake.Counted("a", Left, 500);
-        check(brake.IsBehind && changes is [(true, var wait)] && wait == 5 * Second, "at the upper level the host is behind, and says so once");
+        check(brake.IsBehind() && changes is [(true, var wait)] && wait == 5 * Second, "at the upper level the host is behind, and says so once");
         brake.Counted("a", Left, 201);
-        check(brake.IsBehind && changes.Count == 1, "between the levels a host that is behind stays behind");
+        check(brake.IsBehind() && changes.Count == 1, "between the levels a host that is behind stays behind");
         brake.Counted("a", Left, 200);
-        check(!brake.IsBehind && changes is [_, (false, _)], "at the lower level the host has caught up, and says so once");
+        check(!brake.IsBehind() && changes is [_, (false, _)], "at the lower level the host has caught up, and says so once");
         brake.Counted("a", Left, 499);
-        check(!brake.IsBehind && changes.Count == 2, "between the levels a host that has caught up stays so");
+        check(!brake.IsBehind() && changes.Count == 2, "between the levels a host that has caught up stays so");
 
         var slow = Paced(1);
         slow.Counted("a", Left, 63);
-        check(!slow.IsBehind, "63 waiting starts never make a host behind");
+        check(!slow.IsBehind(), "63 waiting starts never make a host behind");
         slow.Counted("a", Left, 64);
-        check(slow.IsBehind, "64 waiting starts can");
+        check(slow.IsBehind(), "64 waiting starts can");
         slow.Counted("a", Left, 3);
-        check(slow.IsBehind, "a slow host that is behind stays behind with fewer than 64 waiting, until the wait is short");
+        check(slow.IsBehind(), "a slow host that is behind stays behind with fewer than 64 waiting, until the wait is short");
         slow.Counted("a", Left, 2);
-        check(!slow.IsBehind, "and has caught up at the lower level");
+        check(!slow.IsBehind(), "and has caught up at the lower level");
     }
 
     private static void Silence(Action<bool, string> check)
@@ -93,7 +93,7 @@ internal static class StartBrakeChecks
         brake.Counted("a", Left, 1_000);
         clock.Advance(4 * Second);
         brake.Accepted(0);
-        check(!brake.IsBehind, "a host without a pace is not behind while its owner has told nothing for 4 seconds");
+        check(!brake.IsBehind(), "a host without a pace is not behind while its owner has told nothing for 4 seconds");
         clock.Advance(Second);
         brake.Counted("a", Left, 1_000);
         check(Wait(brake) == 5_000, "it is behind once an owner that starts wait for has told nothing for 5 seconds, whatever the store counts");
@@ -103,30 +103,30 @@ internal static class StartBrakeChecks
         brake = Paced(100, clock);
         clock.Advance(TimeSpan.FromHours(1));
         brake.Counted("a", Left, 64);
-        check(!brake.IsBehind, "an owner is silent from when starts began to wait for it, not from its last pass");
+        check(!brake.IsBehind(), "an owner is silent from when starts began to wait for it, not from its last pass");
         clock.Advance(5 * Second);
         brake.Counted("b", Right, 1);
-        check(brake.IsBehind, "which makes a host with a pace behind too, whatever its other owners do");
+        check(brake.IsBehind(), "which makes a host with a pace behind too, whatever its other owners do");
         brake.Worked("a", Second / 100, 0);
-        check(!brake.IsBehind, "the host has caught up when the owner tells again and few starts wait");
+        check(!brake.IsBehind(), "the host has caught up when the owner tells again and few starts wait");
 
         brake.Worked("a", Second, 64);
         brake.Worked("b", Second, 1);
         clock.Advance(TimeSpan.FromHours(1));
         for (var start = 0; start < 64; start++) brake.Accepted(0);
-        check(!brake.IsBehind, "nor from before the first start that the host accepted for it");
+        check(!brake.IsBehind(), "nor from before the first start that the host accepted for it");
         brake.Worked("a", Second, 64);
         brake.Counted("b", Right, 64);
         clock.Advance(TimeSpan.FromHours(1));
         brake.Worked("b", Second / 100, 0);
-        check(!brake.IsBehind, "an owner that no start waits for is not silent");
+        check(!brake.IsBehind(), "an owner that no start waits for is not silent");
 
         clock.Advance(TimeSpan.FromHours(1));
         brake.Counted("b", Right, 0);
         brake.Counted("a", Left, 63);
         clock.Advance(TimeSpan.FromHours(1));
         brake.Counted("b", Right, 0);
-        check(!brake.IsBehind, "63 starts never make a host behind, however long they wait");
+        check(!brake.IsBehind(), "63 starts never make a host behind, however long they wait");
     }
 
     private static void Count(Action<bool, string> check)
@@ -134,23 +134,23 @@ internal static class StartBrakeChecks
         var brake = Paced(100);
         brake.Counted("a", Left, 0);
         for (var start = 0; start < 1_000; start++) brake.Accepted(2);
-        check(!brake.IsBehind, "a start stored for another host's owner does not count");
+        check(!brake.IsBehind(), "a start stored for another host's owner does not count");
         for (var start = 0; start < 499; start++) brake.Accepted(start % 2);
-        check(!brake.IsBehind, "499 stored starts are under the upper level at 100 a second");
+        check(!brake.IsBehind(), "499 stored starts are under the upper level at 100 a second");
         brake.Accepted(0);
-        check(brake.IsBehind, "the 500th stored start reaches it");
+        check(brake.IsBehind(), "the 500th stored start reaches it");
         brake.Worked("a", Second / 10, 300);
-        check(!brake.IsBehind, "the starts that an owner begins no longer wait");
+        check(!brake.IsBehind(), "the starts that an owner begins no longer wait");
 
         brake.Counted("a", Left, 10);
         brake.Worked("a", Second / 10, 50);
         for (var start = 0; start < 499; start++) brake.Accepted(0);
-        var before = brake.IsBehind;
+        var before = brake.IsBehind();
         brake.Accepted(0);
-        check(!before && brake.IsBehind, "an owner that begins more starts than the host knew of leaves none waiting, not fewer than none");
+        check(!before && brake.IsBehind(), "an owner that begins more starts than the host knew of leaves none waiting, not fewer than none");
 
         brake.Counted("a", Left, 0);
-        check(!brake.IsBehind, "the store's count at a heartbeat replaces the host's own");
+        check(!brake.IsBehind(), "the store's count at a heartbeat replaces the host's own");
     }
 
     private static void Hosts(Action<bool, string> check)
@@ -162,59 +162,59 @@ internal static class StartBrakeChecks
         brake.Elsewhere(new HashSet<int>(), 6);
         brake.Counted("a", Left, 600);
         brake.Counted("b", Right, 399);
-        check(!brake.IsBehind && !brake.IsBehindAt(0), "999 starts wait under 5 seconds for two owners that begin 100 a second each");
+        check(!brake.IsBehind() && !brake.IsBehindAt(0), "999 starts wait under 5 seconds for two owners that begin 100 a second each");
         brake.Counted("b", Right, 400);
-        check(brake.IsBehind && brake.IsBehindAt(0) && brake.IsBehindAt(2), "the owners of a host are behind together");
+        check(brake.IsBehind() && brake.IsBehindAt(0) && brake.IsBehindAt(2), "the owners of a host are behind together");
         check(!brake.IsBehindAt(4), "a partition of a host that keeps up stays open");
-        check(!brake.IsBehindEverywhere, "so a start still has somewhere to go");
+        check(!brake.IsBehindEverywhere(), "so a start still has somewhere to go");
 
         brake.Elsewhere(new HashSet<int> { 4 }, 6);
-        check(brake.IsBehindAt(4) && !brake.IsBehindAt(5) && !brake.IsBehindEverywhere,
+        check(brake.IsBehindAt(4) && !brake.IsBehindAt(5) && !brake.IsBehindEverywhere(),
             "a partition of another host that is behind is closed, and one without an owner is not");
         brake.Elsewhere(new HashSet<int> { 4, 5 }, 6);
-        check(brake.IsBehindEverywhere, "a start has nowhere to go once every partition has an owner on a host that is behind");
+        check(brake.IsBehindEverywhere(), "a start has nowhere to go once every partition has an owner on a host that is behind");
         brake.Counted("a", Left, 0);
         brake.Counted("b", Right, 0);
-        check(!brake.IsBehindAt(0) && brake.IsBehindAt(4) && !brake.IsBehindEverywhere, "this host has caught up while the other is still behind");
+        check(!brake.IsBehindAt(0) && brake.IsBehindAt(4) && !brake.IsBehindEverywhere(), "this host has caught up while the other is still behind");
 
         var handover = Paced(100);
         handover.Counted("a", Left, 1_000);
         handover.Elsewhere(new HashSet<int> { 0, 1 }, 3);
-        check(handover.IsBehind && !handover.IsBehindEverywhere,
+        check(handover.IsBehind() && !handover.IsBehindEverywhere(),
             "a partition that both reads name, after it changed hands, counts once: the third partition is open, so a start has somewhere to go");
         handover.Elsewhere(new HashSet<int> { 1, 2 }, 3);
-        check(handover.IsBehindEverywhere, "and with the third behind too it has not");
+        check(handover.IsBehindEverywhere(), "and with the third behind too it has not");
 
         var order = New();
         order.Elsewhere(new HashSet<int> { 2, 3 }, 4);
         order.Counted("a", Left, 100);
         order.Worked("a", Second, 100);
         order.Counted("a", Left, 1_000);
-        check(order.IsBehind && order.IsBehindEverywhere, "what an owner holds counts from its own heartbeat on, also when the read of the other hosts came first");
+        check(order.IsBehind() && order.IsBehindEverywhere(), "what an owner holds counts from its own heartbeat on, also when the read of the other hosts came first");
 
-        check(!New().IsBehindEverywhere, "a host that has heard nothing from the store yet refuses nothing");
+        check(!New().IsBehindEverywhere(), "a host that has heard nothing from the store yet refuses nothing");
 
         var moved = Paced(100);
         moved.Counted("a", new HashSet<int>(), 0);
         moved.Counted("b", Right, 100_000);
-        check(!moved.IsBehind, "the pace of an owner that holds no partition any more does not count for its host");
+        check(!moved.IsBehind(), "the pace of an owner that holds no partition any more does not count for its host");
     }
 
     private static void Refusals(Action<bool, string> check)
     {
         var brake = Paced(100);
         brake.Elsewhere(new HashSet<int> { 4 }, 6);
-        check(Refusal(brake.RequireRoom) is null && Refusal(brake.RequireRoomHere) is null && Refusal(() => brake.RequireRoomAt(0)) is null,
+        check(Refusal(() => brake.RequireRoom()) is null && Refusal(() => brake.RequireRoomHere()) is null && Refusal(() => brake.RequireRoomAt(0)) is null,
             "a host that keeps up refuses no start");
         check(Refusal(() => brake.RequireRoomAt(4)) is { Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == Second,
             "a start for a partition of a host that is behind is refused as NodeBusy, to try again in a second");
         brake.Counted("a", Left, 500);
-        check(Refusal(brake.RequireRoomHere) is not null && Refusal(() => brake.RequireRoomAt(1)) is not null,
+        check(Refusal(() => brake.RequireRoomHere()) is not null && Refusal(() => brake.RequireRoomAt(1)) is not null,
             "a host that is behind refuses a start that would run in its memory, and one for its own partitions");
-        check(Refusal(brake.RequireRoom) is null && Refusal(() => brake.RequireRoomAt(5)) is null,
+        check(Refusal(() => brake.RequireRoom()) is null && Refusal(() => brake.RequireRoomAt(5)) is null,
             "it takes a start on arrival while a partition is open, and one that goes to an open partition");
         brake.Elsewhere(new HashSet<int> { 2, 3, 4, 5 }, 6);
-        check(Refusal(brake.RequireRoom) is not null, "a start is refused on arrival once no partition is open");
+        check(Refusal(() => brake.RequireRoom()) is not null, "a start is refused on arrival once no partition is open");
 
         static ActorCore.Admission? Refusal(Action require)
         {
